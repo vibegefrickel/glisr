@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: `03e7922`, milestone 5.
+- Commit: `a5ae3c9`, milestone 6.
 - Done: the research, the analysis of the 18 exports in `lists/`, every question of the
   maintainer. The section "Decisions" holds the answers.
 - Done: milestone 0. The scaffolding of wettr, `AGENTS.md`, `README.md`, `src/main.rs` with
@@ -42,13 +42,18 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   default closet category of a new item. A paste arrives as plain key events, because bracketed
   paste is off. The review round fixed the remove of `Miscellaneous`, the duplicate name error
   and the picker scroll. `Grams::checked_add` is gone.
-- Open (agent): milestone 6, the vim moves and the cut buffer, as a herdr worktree worker in the
-  automatic review mode.
+- Done: milestone 6 (`a5ae3c9`). The vim moves, the cut buffer and the schema v2. The review
+  round emptied the buffer after a removed item and cleared up the help box.
+- Done: the maintainer's 18 exports are in the real database (2026-11-21): 18 lists, 1041 rows,
+  321 items, 42 closet categories.
+- Open (agent): later work. One transaction for an edit that adds a category with its row or
+  item. The hint of the item form writes `ctrl+s`, the help box writes `^s`.
 - Open (user): run `glisr` on the imported data and compare the chart of `Kelten April 2026`
-  with the lighterpack pie.
+  with the lighterpack pie. Tidy the closet categories with `c` and the duplicate items with
+  `M`. Rename the two lists with lost umlauts.
 - Open (agent): a worker worktree needs the symlink `~/.herdr/worktrees/glisr/tuilibr`. The
   first worker removed it two times. `.claude/worker-rules.md` forbids that now.
-- Health: `just check` is green on `03e7922`.
+- Health: `just check` is green on `a5ae3c9`. No worker is live.
 
 ## Facts that the plan rests on
 
@@ -188,8 +193,8 @@ The maintainer made these decisions on 2026-11-20.
 
 ## Data model
 
-The schema version 1. Every id is an `INTEGER PRIMARY KEY`. Every `position` is the order inside
-its parent, from 0.
+The schema version 2. Version 2 adds `items.position`, dense per closet category. Every id is an
+`INTEGER PRIMARY KEY`. Every `position` is the order inside its parent, from 0.
 
 ```sql
 CREATE TABLE closet_categories (
@@ -203,6 +208,7 @@ CREATE TABLE items (
     description TEXT NOT NULL DEFAULT '',
     weight_g INTEGER NOT NULL,
     closet_category_id INTEGER NOT NULL REFERENCES closet_categories(id),
+    position INTEGER NOT NULL,  -- schema v2, the order inside the closet category
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -582,7 +588,13 @@ module reaches 90 % line coverage. The milestone that needs a crate adds it to `
 - `J` `K` over rows, over the border of a category, over categories and over lists. `dd`, `yy`,
   `p`, `P`, `x`. The `position` values after each move.
 - Tests on the app state and the store: every move keeps the `position` values dense, from 0.
-- Done: a row moves from the first to the last category with `J` only.
+- Done: a row moves from the first to the last category with `J` only. Done in `a5ae3c9`.
+- The store moved to schema version 2: `items.position`, dense per closet category, filled in id
+  order by the migration. The maintainer chose this over moves of the headings only. New store
+  methods: `reorder_item`, `reorder_closet_category` and `put_row`.
+- A removed or merged item empties the cut buffer. The status bar shows the item of the buffer
+  as a pill. The help box writes each Control key with `^`, and it has no `?` row, because the
+  message row shows `? help` in every view.
 
 ### Milestone 7: the chart
 
