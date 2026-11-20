@@ -147,6 +147,32 @@ fn the_new_item_choice_opens_the_form_and_the_form_adds_the_item_and_its_row() {
 }
 
 #[test]
+fn a_list_category_without_a_closet_category_gives_the_new_item_miscellaneous() {
+    let mut fixture = Fixture::new();
+    fixture.open_list("Bavarian Forest");
+    fixture.keys("ALeft pannier\n");
+    let pannier = fixture.category("Bavarian Forest", "Left pannier").id;
+    assert_eq!(fixture.line(), Some(ContentLine::Category(pannier)));
+    fixture.keys("aBivy bag\n\t\t180");
+    fixture.control('s');
+    let bivy = item_named(&fixture.app().library, "Bivy bag");
+    assert_eq!(
+        bivy.closet_category,
+        fixture.closet_category("Miscellaneous").id,
+        "a list category names a place, so it never becomes a closet category"
+    );
+    let names: Vec<_> = fixture
+        .app()
+        .library
+        .closet_categories
+        .iter()
+        .map(|category| category.name.as_str())
+        .collect();
+    assert!(!names.contains(&"Left pannier"), "{names:?}");
+    assert_eq!(fixture.stored(), fixture.app().library);
+}
+
+#[test]
 fn a_prompt_edits_its_text_and_esc_closes_it_without_a_write() {
     let mut fixture = Fixture::new();
     fixture.open(Selection::Lists);

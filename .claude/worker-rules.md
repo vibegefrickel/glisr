@@ -21,3 +21,7 @@
   `/Users/webgefrickel/Projects/dev/`: the same formatting, lints, checks and test layout.
 - Do not edit `../tuilibr`. A change of a shared part goes as a note in your report. The
   orchestrator sends it to the session that owns the crate.
+- The crate `../tuilibr` resolves in a worktree through the symlink
+  `~/.herdr/worktrees/glisr/tuilibr`. The orchestrator keeps it. If cargo cannot find the crate,
+  write that into your report and stop. Do not create, edit or remove a symlink. A plain
+  `ln -s` on an existing link writes a second link into `~/Projects/dev/tuilibr`.

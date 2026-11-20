@@ -95,6 +95,7 @@ impl Fixture {
         for character in text.chars() {
             let code = match character {
                 '\t' => KeyCode::Tab,
+                '\n' => KeyCode::Enter,
                 _ => KeyCode::Char(character),
             };
             self.press(code);

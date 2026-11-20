@@ -14,6 +14,9 @@ use crate::model::{
     CategoryId, ClosetCategoryId, Flags, Grams, ImportReport, ImportRow, ItemId, ListId,
 };
 
+/// The closet category of the items that an import creates. The user sorts them from there.
+pub(crate) const UNSORTED_CATEGORY: &str = "Unsorted";
+
 impl Store {
     /// Creates a list from the rows of a file and links each row to a closet item. A row that
     /// matches no item creates one. The method needs its own transaction, because the import
@@ -98,7 +101,7 @@ impl<'a> Importer<'a> {
             self.report.linked += 1;
             return Ok(id);
         }
-        let closet_category = self.closet_category_for(&row.category)?;
+        let closet_category = self.unsorted()?;
         let id = insert_item(
             self.connection,
             &key.0,
@@ -111,13 +114,15 @@ impl<'a> Importer<'a> {
         Ok(id)
     }
 
-    /// Finds the closet category with the name, or creates it at the end.
-    fn closet_category_for(&mut self, name: &str) -> Result<ClosetCategoryId> {
-        let key = name.trim().to_lowercase();
+    /// Finds the closet category `Unsorted`, or creates it at the end. A list category names a
+    /// place or a function in one list, not a kind of gear, so a new item waits there until the
+    /// user sorts it.
+    fn unsorted(&mut self) -> Result<ClosetCategoryId> {
+        let key = UNSORTED_CATEGORY.to_lowercase();
         if let Some(&id) = self.closet_categories.get(&key) {
             return Ok(id);
         }
-        let id = insert_closet_category(self.connection, name.trim())?;
+        let id = insert_closet_category(self.connection, UNSORTED_CATEGORY)?;
         self.closet_categories.insert(key, id);
         Ok(id)
     }

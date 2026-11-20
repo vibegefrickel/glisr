@@ -199,13 +199,15 @@ impl App {
         }
     }
 
-    /// The closet category of a new item from a list: the one with the name of the category
-    /// of the cursor, else `Miscellaneous`.
+    /// The closet category of a new item from a list: an existing one with the name of the
+    /// category of the cursor, else `Miscellaneous`. A list category names a place or a
+    /// function, so it never becomes a new closet category.
     pub(crate) fn form_place(&self, category: Option<CategoryId>) -> ClosetPlace {
-        let name = category
+        category
             .and_then(|category| self.category_name(category))
-            .unwrap_or(FALLBACK_CATEGORY);
-        self.closet_place(name)
+            .map(|name| self.closet_place(name))
+            .filter(|place| matches!(place, ClosetPlace::Existing(_)))
+            .unwrap_or_else(|| self.closet_place(FALLBACK_CATEGORY))
     }
 
     /// The name of a category of the selected list.

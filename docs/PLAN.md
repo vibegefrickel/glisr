@@ -46,6 +46,12 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   round emptied the buffer after a removed item and cleared up the help box.
 - Done: the maintainer's 18 exports are in the real database (2026-11-21): 18 lists, 1041 rows,
   321 items, 42 closet categories.
+- Done (2026-11-21, uncommitted): the 321 items of the real database sit in 16 generic closet
+  categories: Clothing, Insulation, Rain & wind, Footwear, Shelter, Sleeping gear, Packs & bags,
+  Cooking gear, Water, Electronics, Bike, Repair & tools, Hygiene & first aid, Personal items,
+  Consumables, Miscellaneous. The import puts a new item into `Unsorted`. A new item from a list
+  takes only an existing closet category. The two list names with lost umlauts are fixed. A
+  backup of the database before the change is `/tmp/glisr-backup-before-closet.sqlite3`.
 - Open (agent): later work. One transaction for an edit that adds a category with its row or
   item. The hint of the item form writes `ctrl+s`, the help box writes `^s`.
 - Open (user): run `glisr` on the imported data and compare the chart of `Kelten April 2026`
@@ -137,10 +143,14 @@ The maintainer made these decisions on 2026-11-20.
   weight in grams, after a trim of the name. A match links the row to the item and keeps the
   description of the item. No match creates the item with the description of the row. The two
   `Bandana` rows of the example become one closet item and two list rows. The import never asks.
-- **Closet categories from the import.** A new item takes the CSV category of its first
-  appearance as its closet category. The match on the name has no regard to case, so
-  `Worn items` and `Worn Items` are one closet category. The categories of a list match the same
-  way. The maintainer tidies the rest in the TUI with the two merge commands.
+- **Closet categories are kinds of gear, list categories are places or functions.** The closet
+  holds generic buckets: clothing, insulation, shelter, sleeping gear, cooking gear and so on. A
+  list sorts its rows by function or by place on the bike: `Cockpit`, `Left pannier`, `Kitchen`,
+  `Electronics`. A list category never becomes a closet category (decision of the maintainer,
+  2026-11-21).
+- **Closet categories from the import.** A new item goes into the closet category `Unsorted`.
+  The user sorts it from there with `c`. The categories of a list match with no regard to case,
+  so `Worn items` and `Worn Items` are one list category.
 - **Merge commands.** `c` on a closet category heading opens the picker. Every item of the
   category moves to the picked category, then the category goes away. `M` on a closet item opens
   the picker. Every row of the item moves to the picked item, then the item goes away. Both ask
@@ -434,8 +444,8 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
   in the form closes it. The weight field takes digits only. The picker of the form offers
   `New closet category "<text>"` as its last choice.
 - **The closet category of a new item.** In the closet, the closet category of the cursor. From
-  the item picker of a list, the closet category with the name of the category of the cursor,
-  with no regard to case, or a new one with that name. Else `Miscellaneous`.
+  the item picker of a list, an existing closet category with the name of the category of the
+  cursor, with no regard to case. Else `Miscellaneous`. The form can change it.
 - **Prompts.** The text is `<label>: <text>` with `enter save · esc cancel` at the right. A
   closet category name that exists, with no regard to case, is an error before the store.
 - **Questions.** `frame::draw_question` in the message row, as the remove of wettr.
@@ -451,8 +461,7 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
 3. Each row: the weight in grams from `weight` and `unit`. `qty` empty means 1. If the `worn` column is
    not empty, the row is worn. If the `consumable` column is not empty, the row is consumable.
 4. The closet item: the match on the trimmed name and the grams. No match creates the item in the
-   closet category with the name of the CSV category, matched with no regard to case. If no such
-   closet category exists, the import creates it.
+   closet category `Unsorted`. If `Unsorted` does not exist, the import creates it.
 5. The list category: the CSV category, matched with no regard to case, in the order of its
    first row. `qty` 0 stays 0.
 6. One transaction for the whole file. An error leaves the database as it was.

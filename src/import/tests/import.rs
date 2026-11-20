@@ -50,7 +50,8 @@ fn the_categories_keep_the_order_of_the_first_row_and_ignore_the_case() {
         .collect();
     assert_eq!(
         names,
-        ["Shelter", "Sleep", "Worn Items", "Kitchen", "Small stuff"]
+        ["Unsorted"],
+        "a list category never becomes a closet category"
     );
     let worn = &library.lists[0].categories[2];
     assert_eq!(worn.rows.len(), 3);
@@ -115,7 +116,13 @@ fn a_known_item_keeps_its_description_and_a_new_weight_makes_a_new_item() {
     assert_eq!(library.items.len(), 2);
     assert_eq!(library.items[0].description, "My own text");
     assert_eq!(library.items[1].description, "Heavy");
-    assert_eq!(library.closet_categories.len(), 1);
+    let names: Vec<_> = library
+        .closet_categories
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    assert_eq!(names, ["Gear", "Unsorted"]);
+    assert_eq!(library.items[0].closet_category, closet);
 }
 
 #[test]
