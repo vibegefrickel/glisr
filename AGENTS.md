@@ -109,6 +109,12 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    positions (positions.rs), the import transaction (import.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
                    and `glisr export --all` (export.rs), fixtures/example.csv, tests/
+src/config.rs      config.toml: Config with a frame::Layout, the defaults for a missing file
+src/chart/         bars.rs: the horizontal bars as strings, pure and without ratatui
+src/tui/           mod.rs (the terminal setup, the reader thread), session/ (the loop over
+                   the mpsc channel), app/ (the state: the entries, the content lines, the
+                   navigation, the filter, the status), draw/ (entries, closet, lists, list,
+                   chart, body, status, pictures), mouse/, keys, format, help
 docs/PLAN.md       the design, the milestones and the decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)

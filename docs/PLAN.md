@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: `2452df4`, milestone 3.
+- Commit: `650158c`, milestone 4.
 - Done: the research, the analysis of the 18 exports in `lists/`, every question of the
   maintainer. The section "Decisions" holds the answers.
 - Done: milestone 0. The scaffolding of wettr, `AGENTS.md`, `README.md`, `src/main.rs` with
@@ -31,13 +31,18 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   `glisr list`, 95 % line coverage or more per file of `src/import/`. The import of the 18
   exports gives 321 closet items in 42 closet categories. The review round fixed a lost file of
   `export --all` when two lists give the same file name.
-- Open (agent): milestone 4 with the pure chart module of milestone 7 runs as a herdr worktree
-  worker in the automatic review mode. Milestones 5 and 6 need 4. They run one after the other,
-  because they share the key map and the app state.
+- Done: milestone 4 and the chart of milestone 7 (`650158c`). The read-only TUI, 100 % line
+  coverage of `src/tui/app/`, `src/chart/` and `src/config.rs`. The loop reads a
+  `std::sync::mpsc` channel without tokio. The review round fixed the cursor after a filter and
+  limited `t` to a list.
+- Open (agent): milestone 5, then milestone 6, as herdr worktree workers in the automatic review
+  mode. They run one after the other, because they share the key map and the app state.
+  `Grams::checked_add` waits for a caller in milestone 5. If the item form needs none, remove it.
+- Open (user): run `glisr` on the imported data and compare the chart of `Kelten April 2026`
+  with the lighterpack pie.
 - Open (agent): a worker worktree needs the symlink `~/.herdr/worktrees/glisr/tuilibr`. The
   first worker removed it two times. `.claude/worker-rules.md` forbids that now.
-- Open (user): none.
-- Health: `just check` is green on `2452df4`.
+- Health: `just check` is green on `650158c`.
 
 ## Facts that the plan rests on
 
@@ -470,10 +475,11 @@ src/store/            mod.rs (Store, Library, load), schema.rs (version, migrati
 src/import/           mod.rs (`glisr import`), csv.rs (the parse, the units), export.rs
                       (`glisr export`), fixtures/example.csv
 src/chart/            bars.rs: the horizontal bars as strings, pure and without ratatui
-src/tui/              mod.rs (terminal setup, the reader thread, the loop), app/ (state,
-                      lists, navigation, filter, cursor, buffer, form, picker, status),
-                      draw/ (panes, closet, lists, list, chart, form, picker, status, pictures),
-                      mouse/, keys, format, help
+src/tui/              mod.rs (terminal setup, the reader thread), session/ (the loop), app/
+                      (state, content, lists, navigation, filter, status; milestones 5 and 6
+                      add the edits, the picker, the form and the buffer), draw/ (entries,
+                      closet, lists, list, chart, body, status, pictures), mouse/, keys,
+                      format, help
 ../tuilibr/           the shared screen frame, a sibling crate (path dependency)
 docs/PLAN.md          this file
 ```
@@ -533,6 +539,17 @@ module reaches 90 % line coverage. The milestone that needs a crate adds it to `
 - Draw tests through `frame::buffer` with an invented library: the left pane with and without
   starred lists, the compact list, the closet view, the lists view, a list view, the narrow pane.
 - Done: the TUI shows an imported list, and every key of the table that reads only works.
+  Done in `650158c`.
+- Behavior: the right pane always shows the entry under the cursor of the left pane, as the
+  weather pane of wettr. `Enter` and `l` move the focus there. `Enter` on a row of the lists
+  table opens that list. A filter of the left pane puts the cursor on the first list that
+  matches. The `/` filter of the lists table matches the names and the descriptions. In the
+  closet and in a list, it matches the item names and the descriptions. A new entry in the left
+  pane drops the filter of the right pane.
+- Behavior: a narrow lists table drops the description first, then the number columns from the
+  right. The name keeps at least 8 cells. A totals row that does not fit leaves out the unit
+  `g`. The chart gives way in a short pane, because the categories below it need 3 rows. The
+  closet view shows `unused` for an item that no list uses.
 
 ### Milestone 5: the edits
 
@@ -554,6 +571,9 @@ module reaches 90 % line coverage. The milestone that needs a crate adds it to `
   The draw in the list view, the `t` toggle, the selected category in the accent colour.
 - Tests: the bar lengths for known subtotals, a category of 0 g, the toggle order.
 - Done: the chart of the real export matches the lighterpack pie by proportion.
+- The module, the draw, the `t` toggle (in a list only) and the accent are done in `650158c`.
+  A partial cell uses the eighth blocks `▏` to `▉`, so a difference below one cell shows. The
+  check against the lighterpack pie is open. The maintainer does it by hand.
 
 ## Open questions
 
