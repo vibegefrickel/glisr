@@ -73,8 +73,9 @@ config, data and state directories below one root.
 - **No abbreviations** in names. Write `category`, not `cat`.
 - **Language:** code, comments and docs are in English. Docs follow ASD-STE100 Simplified
   Technical English.
-- **Every edit goes through `Store`.** The TUI reads the `Library` in memory. A `Store` method
-  writes one SQLite transaction, then changes the `Library`. No other module opens the database.
+- **Every edit goes through `Store`.** The TUI reads the `Library` in memory. A key builds an
+  `Edit`. The session writes it through a `Store` method, one SQLite transaction each, then loads
+  the `Library` again. `App` has no disk access. No other module opens the database.
 - **Shared types live in `src/model.rs`.** A module adds no second `Item` or `List` type.
 - **A pure module without a caller** has `#![cfg_attr(not(test), expect(dead_code, reason =
   "..."))]` at the top of its module root. The reason names the milestone that adds the caller.
@@ -112,9 +113,11 @@ src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs)
 src/config.rs      config.toml: Config with a frame::Layout, the defaults for a missing file
 src/chart/         bars.rs: the horizontal bars as strings, pure and without ratatui
 src/tui/           mod.rs (the terminal setup, the reader thread), session/ (the loop over
-                   the mpsc channel), app/ (the state: the entries, the content lines, the
-                   navigation, the filter, the status), draw/ (entries, closet, lists, list,
-                   chart, body, status, pictures), mouse/, keys, format, help
+                   the mpsc channel, edit.rs writes an Edit through the store), app/ (the
+                   state: the entries, the content lines, the navigation, the filter, the
+                   status, dialog.rs, picker.rs, form.rs, edit/ with the Edit type and the edit
+                   keys per view), draw/ (entries, closet, lists, list, chart, body, form,
+                   picker, status, pictures), mouse/, keys, format, help
 docs/PLAN.md       the design, the milestones and the decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)

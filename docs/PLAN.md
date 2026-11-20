@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: `650158c`, milestone 4.
+- Commit: `03e7922`, milestone 5.
 - Done: the research, the analysis of the 18 exports in `lists/`, every question of the
   maintainer. The section "Decisions" holds the answers.
 - Done: milestone 0. The scaffolding of wettr, `AGENTS.md`, `README.md`, `src/main.rs` with
@@ -35,14 +35,20 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   coverage of `src/tui/app/`, `src/chart/` and `src/config.rs`. The loop reads a
   `std::sync::mpsc` channel without tokio. The review round fixed the cursor after a filter and
   limited `t` to a list.
-- Open (agent): milestone 5, then milestone 6, as herdr worktree workers in the automatic review
-  mode. They run one after the other, because they share the key map and the app state.
-  `Grams::checked_add` waits for a caller in milestone 5. If the item form needs none, remove it.
+- Done: milestone 5 (`03e7922`). Every edit key except the moves and the buffer, the picker,
+  the item form, the questions and the merges. 293 tests, 93 % line coverage or more per file.
+  The orchestrator accepted the four deviations of the worker: the fzf keys of the picker, the
+  save on the choice of the closet category, the new closet category from the form, and the
+  default closet category of a new item. A paste arrives as plain key events, because bracketed
+  paste is off. The review round fixed the remove of `Miscellaneous`, the duplicate name error
+  and the picker scroll. `Grams::checked_add` is gone.
+- Open (agent): milestone 6, the vim moves and the cut buffer, as a herdr worktree worker in the
+  automatic review mode.
 - Open (user): run `glisr` on the imported data and compare the chart of `Kelten April 2026`
   with the lighterpack pie.
 - Open (agent): a worker worktree needs the symlink `~/.herdr/worktrees/glisr/tuilibr`. The
   first worker removed it two times. `.claude/worker-rules.md` forbids that now.
-- Health: `just check` is green on `650158c`.
+- Health: `just check` is green on `03e7922`.
 
 ## Facts that the plan rests on
 
@@ -410,13 +416,22 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
 
 - **Prompts.** A one-line text field in the message row, as the rename of wettr: a list name, a
   category name, a description.
-- **Picker.** A `frame::draw_omnibox` over the right pane with a filter line and up to 10
-  choices. `j` `k` and the typed text select, Enter takes, Esc cancels. The item picker, the
-  category picker and the closet category picker use it.
+- **Picker.** A `frame::dialog_box` over the right pane: the filter line through
+  `frame::draw_omnibox`, a rule, then up to 10 choices. Every letter goes into the filter, as in
+  fzf. `↓` `↑`, `Ctrl-j` `Ctrl-k` and `Ctrl-n` `Ctrl-p` move the cursor. Enter takes, Esc
+  cancels. The cursor stays in view in a short pane. The item picker, the category picker and
+  the closet category picker use it. If a sibling needs it, it moves to tuilibr.
 - **Item form.** A `frame::dialog_box` with four fields: name, description, weight in grams,
-  closet category. `Tab` and `Shift-Tab` move between the fields, Enter saves, Esc cancels. The
-  weight field takes digits only. The category field opens the picker. The form is new code in
-  `src/tui/draw/form.rs` and `src/tui/app/form.rs`. If a sibling needs it, it moves to tuilibr.
+  closet category. `Tab` and `Shift-Tab` move between the fields. Enter on the first three
+  fields goes to the next field. Enter on the closet category opens the picker, and the choice
+  saves the form. `Ctrl-S` saves from every field. Esc in the picker goes back to the form, Esc
+  in the form closes it. The weight field takes digits only. The picker of the form offers
+  `New closet category "<text>"` as its last choice.
+- **The closet category of a new item.** In the closet, the closet category of the cursor. From
+  the item picker of a list, the closet category with the name of the category of the cursor,
+  with no regard to case, or a new one with that name. Else `Miscellaneous`.
+- **Prompts.** The text is `<label>: <text>` with `enter save · esc cancel` at the right. A
+  closet category name that exists, with no regard to case, is an error before the store.
 - **Questions.** `frame::draw_question` in the message row, as the remove of wettr.
 
 ## Import and export
@@ -556,7 +571,11 @@ module reaches 90 % line coverage. The milestone that needs a crate adds it to `
 - The prompts, the picker, the item form, the questions and the two merge commands. Every edit
   key of the table except the moves and the buffer. Each edit goes through `Store` before the next draw.
 - Tests on the app state: each edit changes the `Library` and the store below a `tempdir()`.
-- Done: a user can build a list from an empty database without the CLI.
+- Done: a user can build a list from an empty database without the CLI. Done in `03e7922`.
+- After each edit, the session loads the `Library` again, so the rules of the merges and the
+  removals live in SQLite only. An edit that adds a new category or closet category with its
+  row or item runs two transactions. An error between them leaves an empty category and loses
+  no data. One transaction for both is later work.
 
 ### Milestone 6: the vim moves and the buffer
 
