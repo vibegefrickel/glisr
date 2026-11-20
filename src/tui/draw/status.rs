@@ -12,7 +12,7 @@ use ratatui::{
 use tuilibr::time;
 
 use crate::tui::{
-    app::{App, Mode, Selection},
+    app::{App, Mode, Overlay, Pane, Selection, remove_question},
     draw::Clock,
     format,
     frame::{self, BarText, BarView, ModeView, OmniboxView, Tone},
@@ -71,6 +71,15 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
             right: None,
             cursor: true,
         }
+    } else if let Some(Overlay::Prompt(prompt)) = &app.overlay {
+        OmniboxView::Typed {
+            prompt: Span::raw(prompt.kind.label()),
+            field: &prompt.field,
+            right: Some(Span::raw("enter save · esc cancel")),
+            cursor: true,
+        }
+    } else if let Some(Overlay::Question(question)) = &app.overlay {
+        OmniboxView::Question(remove_question(&question.text))
     } else if let Some(error) = &app.status.error {
         OmniboxView::Status {
             text: error,
@@ -93,11 +102,24 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame::draw_omnibox(frame, inset, &view);
 }
 
-/// The keys that fit the view: `t` with the current measure in a list, `?` everywhere.
+/// The main keys of the pane with the focus and its view. `?` shows every key.
 fn hint(app: &App) -> String {
-    match app.selection() {
-        Selection::List(_) => format!("t: {} · ? help", format::measure_name(app.measure)),
-        Selection::Closet | Selection::Lists => "? help".to_owned(),
+    match (app.pane, app.selection()) {
+        (Pane::Lists, Selection::List(_)) => {
+            "R rename · e describe · s star · x remove · ? help".to_owned()
+        }
+        (Pane::Lists, Selection::Lists) => "a add a list · ? help".to_owned(),
+        (Pane::Lists, Selection::Closet) => "enter open · ? help".to_owned(),
+        (Pane::Content, Selection::Closet) => {
+            "a add · e edit · c category · M merge · x remove · ? help".to_owned()
+        }
+        (Pane::Content, Selection::Lists) => {
+            "a add · R rename · e describe · s star · x remove · ? help".to_owned()
+        }
+        (Pane::Content, Selection::List(_)) => format!(
+            "a add · e edit · + - qty · w C % u ! $ flags · t: {} · ? help",
+            format::measure_name(app.measure)
+        ),
     }
 }
 
@@ -107,5 +129,8 @@ const fn mode_color(mode: Mode) -> Color {
         Mode::Normal => Color::Red,
         Mode::Filter => Color::Blue,
         Mode::Help => Color::LightCyan,
+        Mode::Edit => Color::Green,
+        Mode::Pick => Color::Magenta,
+        Mode::Confirm => Color::Yellow,
     }
 }

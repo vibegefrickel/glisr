@@ -5,8 +5,10 @@ mod body;
 mod chart;
 mod closet;
 mod entries;
+mod form;
 mod list;
 mod lists;
+mod picker;
 mod pictures;
 mod status;
 #[cfg(test)]
@@ -20,7 +22,7 @@ use ratatui::{
 };
 
 use crate::tui::{
-    app::{App, Mode, Pane, Selection},
+    app::{App, Mode, Overlay, Pane, Selection},
     frame::{self, lines::rule},
     help,
     mouse::ScreenLayout,
@@ -91,8 +93,24 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock) {
     join_rules(buffer, &panes, app.pane, &entry_rules, &content_rules);
     status::draw_bar(frame, app, bar, clock);
     status::draw_message(frame, app, message);
+    draw_dialog(frame, app, main, panes.content);
     if app.mode() == Mode::Help {
         help::draw(frame);
+    }
+}
+
+/// The item form over the panes, and the picker over the right pane. The picker of the form
+/// sits on top of the form.
+fn draw_dialog(frame: &mut Frame<'_>, app: &App, main: Rect, content: Rect) {
+    match &app.overlay {
+        Some(Overlay::Form(item_form)) => {
+            form::draw_form(frame, app, item_form, main);
+            if let Some(open) = &item_form.picker {
+                picker::draw_picker(frame, app, open, content);
+            }
+        }
+        Some(Overlay::Picker(open)) => picker::draw_picker(frame, app, open, content),
+        _ => {}
     }
 }
 

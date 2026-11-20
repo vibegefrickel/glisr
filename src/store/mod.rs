@@ -12,7 +12,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "milestone 5 adds the edits that call the rest of the store"
+        reason = "milestone 6 adds the moves that call the reorder methods"
     )
 )]
 

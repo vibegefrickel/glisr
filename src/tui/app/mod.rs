@@ -2,9 +2,13 @@
 //! with plain values.
 
 mod content;
+mod dialog;
+mod edit;
 mod filter;
+mod form;
 mod lists;
 mod navigation;
+mod picker;
 mod status;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -17,6 +21,10 @@ use crate::{
 };
 
 pub(crate) use content::ContentLine;
+pub(crate) use dialog::remove_question;
+pub(crate) use edit::{ClosetPlace, Edit, ItemDraft, RowPlace, Target};
+pub(crate) use form::{FormField, ItemForm};
+pub(crate) use picker::{PICKER_ROWS, Picker, PickerChoice};
 pub(crate) use status::{Mode, Overlay, Status};
 
 /// The fixed entries `Closet` and `Lists` at the top of the left pane.
@@ -31,9 +39,11 @@ pub(crate) enum Pane {
 }
 
 /// Work that the app state cannot do itself. The session runs it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
     Quit,
+    /// A write of the store. The session loads the library again and calls `App::edited`.
+    Edit(Edit),
 }
 
 /// An entry of the left pane. The right pane shows its content.
@@ -130,7 +140,7 @@ impl App {
     /// Gives the action its meaning in the current pane.
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
         // The help screen takes the next key, whatever it is.
-        if self.overlay == Some(Overlay::Help) {
+        if self.waits_for_a_key() {
             self.overlay = None;
             return None;
         }
@@ -141,6 +151,7 @@ impl App {
             Action::NextMeasure => self.next_measure(),
             Action::OtherPane => self.pane = self.other_pane(),
             Action::Quit => return Some(Command::Quit),
+            action if action.edits() => return self.apply_edit(action),
             _ => {
                 return match self.pane {
                     Pane::Lists => self.apply_entries(action),

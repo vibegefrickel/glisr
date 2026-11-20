@@ -11,6 +11,7 @@ use crate::tui::{
 };
 
 mod closet;
+mod dialogs;
 mod entries;
 mod glyphs;
 mod list;

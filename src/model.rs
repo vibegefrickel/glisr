@@ -40,21 +40,6 @@ impl Grams {
         self.0
     }
 
-    /// Adds two weights and returns `None` when the sum does not fit.
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "milestone 5 adds the item form, which checks a weight sum with it"
-        )
-    )]
-    pub(crate) const fn checked_add(self, other: Self) -> Option<Self> {
-        match self.0.checked_add(other.0) {
-            Some(sum) => Some(Self(sum)),
-            None => None,
-        }
-    }
-
     /// Adds two weights so that a huge list stops at the maximum and never wraps.
     pub(crate) const fn saturating_add(self, other: Self) -> Self {
         Self(self.0.saturating_add(other.0))
@@ -120,6 +105,33 @@ pub(crate) struct Flags {
     pub(crate) undecided: bool,
     pub(crate) reweigh: bool,
     pub(crate) luxury: bool,
+}
+
+/// One of the six flags of a row, for the key that toggles it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Flag {
+    Worn,
+    Consumable,
+    Partner,
+    Undecided,
+    Reweigh,
+    Luxury,
+}
+
+impl Flags {
+    /// Gives the flags with `flag` turned over and the other five as they are.
+    pub(crate) const fn toggled(self, flag: Flag) -> Self {
+        let mut flags = self;
+        match flag {
+            Flag::Worn => flags.worn = !flags.worn,
+            Flag::Consumable => flags.consumable = !flags.consumable,
+            Flag::Partner => flags.partner = !flags.partner,
+            Flag::Undecided => flags.undecided = !flags.undecided,
+            Flag::Reweigh => flags.reweigh = !flags.reweigh,
+            Flag::Luxury => flags.luxury = !flags.luxury,
+        }
+        flags
+    }
 }
 
 /// One item in one list, with a quantity and the flags. The row holds the id, not the item.
@@ -280,12 +292,24 @@ mod tests {
     }
 
     #[test]
-    fn grams_checked_add() {
-        assert_eq!(
-            Grams::new(217).checked_add(Grams::new(754)),
-            Some(Grams::new(971))
-        );
-        assert_eq!(Grams::new(u32::MAX).checked_add(Grams::new(1)), None);
+    fn toggled_turns_over_one_flag_only() {
+        let flags = Flags {
+            worn: true,
+            ..Flags::default()
+        };
+        for flag in [
+            Flag::Worn,
+            Flag::Consumable,
+            Flag::Partner,
+            Flag::Undecided,
+            Flag::Reweigh,
+            Flag::Luxury,
+        ] {
+            let toggled = flags.toggled(flag);
+            assert_ne!(toggled, flags, "{flag:?}");
+            assert_eq!(toggled.toggled(flag), flags, "{flag:?}");
+        }
+        assert_eq!(flags.toggled(Flag::Worn), Flags::default());
     }
 
     #[test]

@@ -40,7 +40,7 @@ impl App {
 
     /// The wheel works on the pane under it and leaves the focus where it is.
     fn wheel(&mut self, position: Position, action: Action) -> Option<Command> {
-        if self.waits_for_a_key() || self.filtering() {
+        if self.waits_for_a_key() || self.filtering() || self.in_dialog() {
             return None;
         }
         let pane = self.mouse.layout.pane(position)?;
@@ -51,10 +51,13 @@ impl App {
     }
 
     /// A click selects and focuses. While the help waits, a click closes it. While the filter
-    /// waits, a click keeps the filter.
+    /// waits, a click keeps the filter. A dialog takes keys only.
     fn click(&mut self, position: Position) -> Option<Command> {
         if self.waits_for_a_key() {
             return self.apply(Action::Back);
+        }
+        if self.in_dialog() {
+            return None;
         }
         if self.filtering() {
             self.filter_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));

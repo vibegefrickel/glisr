@@ -14,7 +14,7 @@ fn edit_text(field: &mut TextField, key: &KeyEvent) -> bool {
 
 impl App {
     /// `/` filters the pane with the focus.
-    pub(super) const fn start_filter(&mut self) {
+    pub(super) fn start_filter(&mut self) {
         self.overlay = Some(Overlay::Filter);
     }
 

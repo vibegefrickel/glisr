@@ -55,14 +55,48 @@ fn the_status_bar_shows_the_mode_the_counts_and_the_clock() {
 fn the_message_row_shows_the_hint_of_the_view() {
     let mut app = app();
     let terminal = drawn(&mut app, 80, 26);
-    assert_eq!(row_of(&terminal, 25).trim(), "? help");
+    assert_eq!(row_of(&terminal, 25).trim(), "enter open · ? help");
     let mut app = content_app(Selection::List(ListId(1)));
     let terminal = drawn(&mut app, 80, 26);
-    assert_eq!(row_of(&terminal, 25).trim(), "t: total · ? help");
+    let flags = "a add · e edit · + - qty · w C % u ! $ flags";
+    assert_eq!(
+        row_of(&terminal, 25).trim(),
+        format!("{flags} · t: total · ? help")
+    );
     assert!(row_of(&terminal, 24).contains("chart total"));
     app.apply(Action::NextMeasure);
     let terminal = drawn(&mut app, 80, 26);
-    assert_eq!(row_of(&terminal, 25).trim(), "t: base · ? help");
+    assert_eq!(
+        row_of(&terminal, 25).trim(),
+        format!("{flags} · t: base · ? help")
+    );
+}
+
+#[test]
+fn the_hint_names_the_main_keys_of_each_pane() {
+    for (selection, pane, hint) in [
+        (Selection::Lists, Pane::Lists, "a add a list · ? help"),
+        (
+            Selection::List(ListId(1)),
+            Pane::Lists,
+            "R rename · e describe · s star · x remove · ? help",
+        ),
+        (
+            Selection::Closet,
+            Pane::Content,
+            "a add · e edit · c category · M merge · x remove · ? help",
+        ),
+        (
+            Selection::Lists,
+            Pane::Content,
+            "a add · R rename · e describe · s star · x remove · ? help",
+        ),
+    ] {
+        let mut app = app_on(selection);
+        app.pane = pane;
+        let terminal = drawn(&mut app, 80, 26);
+        assert_eq!(row_of(&terminal, 25).trim(), hint, "{selection:?} {pane:?}");
+    }
 }
 
 #[test]

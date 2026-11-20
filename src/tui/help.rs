@@ -4,7 +4,8 @@ use ratatui::Frame;
 
 use crate::tui::frame::{self, HelpView, Section};
 
-/// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
+/// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it, and
+/// the bar under the box stays in view.
 const COLUMNS: [&[Section<'static>]; 2] = [
     &[
         (
@@ -13,8 +14,10 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("j k", "next / previous"),
                 ("g g  G", "first / last"),
                 ("h l tab", "left / right pane"),
-                ("enter", "open the entry"),
+                ("enter", "open the entry or list"),
                 ("esc", "back to the left pane"),
+                ("/ esc", "filter the pane / clear"),
+                ("t", "chart: next measure"),
             ],
         ),
         (
@@ -23,23 +26,35 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("B", "maximal (default)/minimal"),
                 ("?", "this help"),
                 ("q ctrl+c", "quit"),
+                ("wheel", "scroll under the pointer"),
+                ("click", "select an entry, focus"),
             ],
         ),
     ],
     &[
         (
-            "Views",
+            "Edit",
             &[
-                ("/ esc", "filter the pane / clear"),
-                ("t", "chart: next measure"),
-                ("enter", "open a list of the table"),
+                ("a A", "add an entry / category"),
+                ("e", "edit the item / describe"),
+                ("R", "rename"),
+                ("c", "move to a category"),
+                ("M", "merge into another item"),
+                ("x", "remove"),
+                ("s", "star the list"),
+                ("+ -", "quantity up / down"),
+                ("w C %", "worn consumable partner"),
+                ("u ! $", "undecided reweigh luxury"),
             ],
         ),
         (
-            "Mouse",
+            "Dialogs",
             &[
-                ("wheel", "scroll under the pointer"),
-                ("click", "select an entry, focus"),
+                ("y esc", "answer / cancel"),
+                ("↑↓ ^j ^k", "picker: next / previous"),
+                ("enter", "take / next field"),
+                ("tab ⇧tab", "form: next / previous"),
+                ("ctrl+s", "form: save"),
             ],
         ),
     ],
@@ -106,6 +121,8 @@ mod tests {
             "left / right pane",
             "chart: next measure",
             "select an entry",
+            "merge into another item",
+            "form: save",
         ] {
             assert!(text.contains(line), "{line} is cut in\n{text}");
         }

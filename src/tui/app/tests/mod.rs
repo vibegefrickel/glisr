@@ -8,6 +8,7 @@ use crate::model::{
 };
 
 mod content;
+pub(crate) mod edits;
 mod filter;
 mod navigation;
 

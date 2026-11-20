@@ -1,6 +1,7 @@
 //! The session: the app state, the key map and the store, and the loop over the events of the
 //! terminal. glisr has no background task, so the loop waits on one channel only.
 
+mod edit;
 #[cfg(test)]
 mod tests;
 
@@ -39,7 +40,6 @@ fn needs_draw(changed: bool, clock: &MinuteClock, now: SystemTime) -> bool {
 pub(crate) struct Session {
     pub(crate) app: App,
     keys: KeyMap,
-    #[expect(dead_code, reason = "milestone 5 writes the edits through the store")]
     store: Store,
 }
 
@@ -102,7 +102,7 @@ impl Session {
             // A pointer move carries no action and keeps the text on the screen.
             Event::Mouse(mouse) if mouse_acts(mouse.kind) => {
                 let command = self.app.mouse(*mouse);
-                return quits(command);
+                return self.run(command);
             }
             _ => return false,
         };
@@ -119,16 +119,32 @@ impl Session {
             self.app.filter_key(*key);
             return false;
         }
+        // A dialog takes the plain key, so its letters never reach the key map.
+        if self.app.in_dialog() {
+            let command = self.app.dialog_key(*key);
+            return self.run(command);
+        }
         let Some(action) = self.keys.action(*key) else {
             return false;
         };
-        quits(self.app.apply(action))
+        let command = self.app.apply(action);
+        self.run(command)
     }
-}
 
-/// `true` for the command that ends the run.
-fn quits(command: Option<Command>) -> bool {
-    command == Some(Command::Quit)
+    /// Runs the command of the app. An edit goes to the store, and the app then gets the new
+    /// library before the next draw. The result is `true` when the user quits.
+    fn run(&mut self, command: Option<Command>) -> bool {
+        match command {
+            Some(Command::Quit) => true,
+            Some(Command::Edit(change)) => {
+                let result = edit::run(&self.store, &change)
+                    .and_then(|target| Ok((self.store.load()?, target)));
+                self.app.edited(result);
+                false
+            }
+            None => false,
+        }
+    }
 }
 
 /// The mouse events that `App::mouse` acts on.

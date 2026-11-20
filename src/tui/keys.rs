@@ -3,6 +3,8 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
+use crate::model::Flag;
+
 /// What a key asks for, before the pane gives it a meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Action {
@@ -25,6 +27,48 @@ pub(crate) enum Action {
     NextMeasure,
     Back,
     Quit,
+    /// `a`: adds an item, a row or a list, after the view.
+    Add,
+    /// `A`: adds a category of a list or a closet category.
+    AddCategory,
+    /// `e`: the item form or the description of a list.
+    Edit,
+    /// `R`: renames a list, a category or a closet category.
+    Rename,
+    /// `c`: moves the entry to another category through the picker.
+    ChangeCategory,
+    /// `M`: merges the item into another item.
+    Merge,
+    /// `x`: removes the entry, after a question when more goes with it.
+    Remove,
+    /// `s`: stars a list or takes its star.
+    Star,
+    /// `+`: one more of the row.
+    More,
+    /// `-`: one less of the row, down to 0.
+    Less,
+    /// `w` `C` `%` `u` `!` `$`: turns over one flag of the row.
+    Toggle(Flag),
+}
+
+impl Action {
+    /// `true` for the keys that change the library. The pane and the view give them a meaning.
+    pub(crate) const fn edits(self) -> bool {
+        matches!(
+            self,
+            Self::Add
+                | Self::AddCategory
+                | Self::Edit
+                | Self::Rename
+                | Self::ChangeCategory
+                | Self::Merge
+                | Self::Remove
+                | Self::Star
+                | Self::More
+                | Self::Less
+                | Self::Toggle(_)
+        )
+    }
 }
 
 /// Holds the first `g` of `g g`, because one key event alone cannot tell it.
@@ -63,10 +107,35 @@ impl KeyMap {
             KeyCode::Char('t') => Action::NextMeasure,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,
+            KeyCode::Char(character) => return edit_action(character),
             _ => return None,
         };
         Some(action)
     }
+}
+
+/// The edit keys. Shift is part of the character, so `A` and `%` need no modifier test.
+const fn edit_action(character: char) -> Option<Action> {
+    let action = match character {
+        'a' => Action::Add,
+        'A' => Action::AddCategory,
+        'e' => Action::Edit,
+        'R' => Action::Rename,
+        'c' => Action::ChangeCategory,
+        'M' => Action::Merge,
+        'x' => Action::Remove,
+        's' => Action::Star,
+        '+' => Action::More,
+        '-' => Action::Less,
+        'w' => Action::Toggle(Flag::Worn),
+        'C' => Action::Toggle(Flag::Consumable),
+        '%' => Action::Toggle(Flag::Partner),
+        'u' => Action::Toggle(Flag::Undecided),
+        '!' => Action::Toggle(Flag::Reweigh),
+        '$' => Action::Toggle(Flag::Luxury),
+        _ => return None,
+    };
+    Some(action)
 }
 
 /// `Ctrl-c` quits, because raw mode turns it into a plain key.
@@ -115,6 +184,34 @@ mod tests {
         ] {
             assert_eq!(keys.action(press(code)), Some(action), "{code:?}");
         }
+    }
+
+    #[test]
+    fn the_edit_keys_map_to_their_actions() {
+        let mut keys = KeyMap::default();
+        for (character, action) in [
+            ('a', Action::Add),
+            ('A', Action::AddCategory),
+            ('e', Action::Edit),
+            ('R', Action::Rename),
+            ('c', Action::ChangeCategory),
+            ('M', Action::Merge),
+            ('x', Action::Remove),
+            ('s', Action::Star),
+            ('+', Action::More),
+            ('-', Action::Less),
+            ('w', Action::Toggle(Flag::Worn)),
+            ('C', Action::Toggle(Flag::Consumable)),
+            ('%', Action::Toggle(Flag::Partner)),
+            ('u', Action::Toggle(Flag::Undecided)),
+            ('!', Action::Toggle(Flag::Reweigh)),
+            ('$', Action::Toggle(Flag::Luxury)),
+        ] {
+            let shifted = KeyEvent::new(KeyCode::Char(character), KeyModifiers::SHIFT);
+            assert_eq!(keys.action(shifted), Some(action), "{character}");
+            assert!(action.edits(), "{character}");
+        }
+        assert!(!Action::Down.edits());
     }
 
     #[test]

@@ -1,0 +1,146 @@
+//! The dialogs of the message row: the one-line prompt for a name or a description, and the
+//! question before a removal. The picker and the item form have their own modules.
+
+use crossterm::event::{KeyCode, KeyEvent};
+use tuilibr::text_field::{TextField, line_edit_for_key};
+
+use crate::{
+    model::{CategoryId, ClosetCategoryId, ListId},
+    tui::{
+        app::{App, Command, Overlay, edit::Edit},
+        frame::{Choice, QuestionView, question_answer},
+    },
+};
+
+/// What a prompt asks for. Each kind becomes one edit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PromptKind {
+    NewList,
+    RenameList(ListId),
+    DescribeList(ListId),
+    NewCategory(ListId),
+    RenameCategory(CategoryId),
+    NewClosetCategory,
+    RenameClosetCategory(ClosetCategoryId),
+}
+
+impl PromptKind {
+    /// The text before the field.
+    pub(crate) const fn label(self) -> &'static str {
+        match self {
+            Self::NewList => "new list: ",
+            Self::NewCategory(_) => "new category: ",
+            Self::NewClosetCategory => "new closet category: ",
+            Self::RenameList(_) | Self::RenameCategory(_) | Self::RenameClosetCategory(_) => {
+                "rename: "
+            }
+            Self::DescribeList(_) => "description: ",
+        }
+    }
+
+    /// The edit of the typed text. Every kind except the description needs a name.
+    fn edit(self, text: &str) -> Result<Edit, &'static str> {
+        let text = text.trim().to_owned();
+        if text.is_empty() && !matches!(self, Self::DescribeList(_)) {
+            return Err("the name is empty");
+        }
+        Ok(match self {
+            Self::NewList => Edit::AddList(text),
+            Self::RenameList(id) => Edit::RenameList(id, text),
+            Self::DescribeList(id) => Edit::DescribeList(id, text),
+            Self::NewCategory(list) => Edit::AddCategory(list, text),
+            Self::RenameCategory(id) => Edit::RenameCategory(id, text),
+            Self::NewClosetCategory => Edit::AddClosetCategory(text),
+            Self::RenameClosetCategory(id) => Edit::RenameClosetCategory(id, text),
+        })
+    }
+}
+
+/// A one-line text field in the message row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Prompt {
+    pub(crate) kind: PromptKind,
+    pub(crate) field: TextField,
+}
+
+/// A question in the message row. `y` writes the edit.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Question {
+    pub(crate) text: String,
+    pub(crate) edit: Edit,
+}
+
+/// The answers of every question of glisr, for the draw and for the key.
+pub(crate) const fn remove_question(text: &str) -> QuestionView<'_> {
+    QuestionView {
+        text,
+        answers: &[('y', "remove")],
+        cancel: "keep",
+    }
+}
+
+impl App {
+    /// Opens a prompt with `text` in the field and the cursor at its end.
+    pub(crate) fn prompt(&mut self, kind: PromptKind, text: &str) {
+        self.overlay = Some(Overlay::Prompt(Prompt {
+            kind,
+            field: TextField::from(text),
+        }));
+    }
+
+    /// A key while a dialog is open. The dialog takes every key, so `q` and `j` go into it.
+    pub(crate) fn dialog_key(&mut self, key: KeyEvent) -> Option<Command> {
+        match self.overlay.take()? {
+            Overlay::Prompt(prompt) => self.prompt_key(prompt, &key),
+            Overlay::Question(question) => self.question_key(question, &key),
+            Overlay::Picker(picker) => self.picker_key(picker, &key),
+            Overlay::Form(form) => self.form_key(form, &key),
+            overlay @ (Overlay::Filter | Overlay::Help) => {
+                self.overlay = Some(overlay);
+                None
+            }
+        }
+    }
+
+    /// Enter writes the text, Esc closes the prompt, and the other keys edit the text. An empty
+    /// name or a closet category name that exists closes the prompt with an error.
+    fn prompt_key(&mut self, mut prompt: Prompt, key: &KeyEvent) -> Option<Command> {
+        match key.code {
+            KeyCode::Esc => None,
+            KeyCode::Enter => {
+                let checked = prompt
+                    .kind
+                    .edit(prompt.field.text())
+                    .map_err(str::to_owned)
+                    .and_then(|edit| self.closet_name_taken(&edit).map_or(Ok(edit), Err));
+                match checked {
+                    Ok(edit) => Some(Command::Edit(edit)),
+                    Err(error) => {
+                        self.status.error = Some(error);
+                        None
+                    }
+                }
+            }
+            _ => {
+                if let Some(edit) = line_edit_for_key(key) {
+                    prompt.field.edit_text(edit);
+                }
+                self.overlay = Some(Overlay::Prompt(prompt));
+                None
+            }
+        }
+    }
+
+    /// Only `y` writes the edit. Esc closes the question. The question stays for every other
+    /// key.
+    fn question_key(&mut self, question: Question, key: &KeyEvent) -> Option<Command> {
+        match question_answer(key, &remove_question(&question.text)) {
+            Some(Choice::Picked(_)) => Some(Command::Edit(question.edit)),
+            Some(Choice::Cancel) => None,
+            None => {
+                self.overlay = Some(Overlay::Question(question));
+                None
+            }
+        }
+    }
+}
