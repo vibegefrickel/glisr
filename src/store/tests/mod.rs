@@ -1,0 +1,98 @@
+//! The tests of the store. Each test opens its own database below a `tempfile::tempdir()`. The
+//! gear is invented.
+
+mod closet;
+mod items;
+mod lists;
+mod migration;
+mod round_trip;
+mod rows;
+
+use std::path::PathBuf;
+
+use tempfile::TempDir;
+
+use super::Store;
+use crate::model::{Category, CategoryId, ClosetCategoryId, Grams, ItemId, Library, ListId, RowId};
+
+/// A store in a temporary directory. The directory goes away when the value drops.
+pub(super) struct Bench {
+    _directory: TempDir,
+    pub(super) path: PathBuf,
+    pub(super) store: Store,
+}
+
+impl Bench {
+    /// Opens a new empty store.
+    pub(super) fn new() -> Self {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("glisr.sqlite3");
+        let store = Store::open(&path).unwrap();
+        Self {
+            _directory: directory,
+            path,
+            store,
+        }
+    }
+
+    /// Loads the library, which every test uses to read the result of an edit.
+    pub(super) fn library(&self) -> Library {
+        self.store.load().unwrap()
+    }
+
+    /// Adds a closet category.
+    pub(super) fn closet_category(&self, name: &str) -> ClosetCategoryId {
+        self.store.add_closet_category(name).unwrap()
+    }
+
+    /// Adds an item of the given weight in grams.
+    pub(super) fn item(&self, name: &str, grams: u32, category: ClosetCategoryId) -> ItemId {
+        self.store
+            .add_item(name, "", Grams::new(grams), category)
+            .unwrap()
+    }
+
+    /// Adds a list with one category and `count` rows. The list, the category and the closet
+    /// category share the name. The rows sit at the positions 0 to `count - 1`.
+    pub(super) fn filled_category(
+        &self,
+        name: &str,
+        count: u32,
+    ) -> (ListId, CategoryId, Vec<RowId>) {
+        let closet_category = self.closet_category(name);
+        let list = self.store.add_list(name).unwrap();
+        let category = self.store.add_category(list, name).unwrap();
+        let rows = (0..count)
+            .map(|index| {
+                let item = self.item(&format!("{name} {index}"), 100 + index, closet_category);
+                self.store.add_row(category, item).unwrap()
+            })
+            .collect();
+        (list, category, rows)
+    }
+
+    /// Counts the rows of a table with a plain connection, to see what SQLite really holds.
+    pub(super) fn count(&self, table: &str) -> i64 {
+        rusqlite::Connection::open(&self.path)
+            .unwrap()
+            .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| {
+                row.get(0)
+            })
+            .unwrap()
+    }
+}
+
+/// Gives the ids of the rows of a category in their order.
+pub(super) fn row_ids(category: &Category) -> Vec<RowId> {
+    category.rows.iter().map(|row| row.id).collect()
+}
+
+/// Gives the positions of the rows of a category in their order.
+pub(super) fn row_positions(category: &Category) -> Vec<u32> {
+    category.rows.iter().map(|row| row.position).collect()
+}
+
+/// Gives the dense positions `0..count` that every order must have.
+pub(super) fn dense(count: u32) -> Vec<u32> {
+    (0..count).collect()
+}

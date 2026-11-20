@@ -1,0 +1,153 @@
+//! The edits of the items: add, update, move, remove and merge.
+
+use super::{Bench, dense, row_ids, row_positions};
+use crate::model::{ClosetCategoryId, Grams, Item, ItemId};
+
+#[test]
+fn add_stores_every_field() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let id = bench
+        .store
+        .add_item("Tarp", "Silnylon, 2.4 x 3 m", Grams::new(217), shelter)
+        .unwrap();
+    assert_eq!(
+        bench.library().items,
+        [Item {
+            id,
+            name: "Tarp".to_owned(),
+            description: "Silnylon, 2.4 x 3 m".to_owned(),
+            weight: Grams::new(217),
+            closet_category: shelter,
+        }]
+    );
+}
+
+#[test]
+fn a_weight_above_the_range_of_i32_survives() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let id = bench
+        .store
+        .add_item("Anvil", "", Grams::new(u32::MAX), shelter)
+        .unwrap();
+    assert_eq!(
+        bench.library().item(id).unwrap().weight,
+        Grams::new(u32::MAX)
+    );
+}
+
+#[test]
+fn an_item_with_an_unknown_closet_category_is_an_error() {
+    let bench = Bench::new();
+    bench
+        .store
+        .add_item("Tarp", "", Grams::new(217), ClosetCategoryId(99))
+        .unwrap_err();
+    assert!(bench.library().items.is_empty());
+}
+
+#[test]
+fn update_writes_every_field() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let kitchen = bench.closet_category("Kitchen");
+    let id = bench.item("Tarp", 217, shelter);
+    let changed = Item {
+        id,
+        name: "Pot".to_owned(),
+        description: "Titanium".to_owned(),
+        weight: Grams::new(95),
+        closet_category: kitchen,
+    };
+    bench.store.update_item(&changed).unwrap();
+    assert_eq!(bench.library().items, [changed]);
+}
+
+#[test]
+fn update_of_an_unknown_item_is_an_error() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let ghost = Item {
+        id: ItemId(99),
+        name: "Ghost".to_owned(),
+        description: String::new(),
+        weight: Grams::new(1),
+        closet_category: shelter,
+    };
+    let error = bench.store.update_item(&ghost).unwrap_err();
+    assert!(error.to_string().contains("99"), "{error}");
+}
+
+#[test]
+fn move_changes_the_closet_category_and_keeps_the_rows() {
+    let bench = Bench::new();
+    let (_list, category, rows) = bench.filled_category("Weekend", 1);
+    let kitchen = bench.closet_category("Kitchen");
+    let item = bench.library().items[0].id;
+    bench.store.move_item(item, kitchen).unwrap();
+    let library = bench.library();
+    assert_eq!(library.item(item).unwrap().closet_category, kitchen);
+    assert_eq!(row_ids(&library.lists[0].categories[0]), rows);
+    assert_eq!(library.lists[0].categories[0].id, category);
+    bench.store.move_item(ItemId(99), kitchen).unwrap_err();
+    bench
+        .store
+        .move_item(item, ClosetCategoryId(99))
+        .unwrap_err();
+}
+
+#[test]
+fn remove_deletes_the_item_and_all_its_rows_and_closes_the_gaps() {
+    let bench = Bench::new();
+    let (first, first_category, first_rows) = bench.filled_category("Weekend", 3);
+    let (second, second_category, second_rows) = bench.filled_category("Trip", 2);
+    let item = bench.library().items[1].id;
+    // The item has a row in a second list as well.
+    let extra = bench.store.add_row(second_category, item).unwrap();
+    bench.store.remove_item(item).unwrap();
+    let library = bench.library();
+    assert!(library.item(item).is_none());
+    let weekend = &library.list(first).unwrap().categories[0];
+    assert_eq!(weekend.id, first_category);
+    assert_eq!(row_ids(weekend), [first_rows[0], first_rows[2]]);
+    assert_eq!(row_positions(weekend), dense(2));
+    let trip = &library.list(second).unwrap().categories[0];
+    assert_eq!(row_ids(trip), second_rows);
+    assert!(!row_ids(trip).contains(&extra));
+    assert_eq!(bench.count("rows"), 4);
+}
+
+#[test]
+fn remove_of_an_unknown_item_is_an_error() {
+    let bench = Bench::new();
+    bench.store.remove_item(ItemId(99)).unwrap_err();
+}
+
+#[test]
+fn merge_moves_every_row_and_removes_the_item() {
+    let bench = Bench::new();
+    let (list, category, rows) = bench.filled_category("Weekend", 3);
+    let items = bench.library().items;
+    let (from, into) = (items[0].id, items[2].id);
+    bench.store.merge_item(from, into).unwrap();
+    let library = bench.library();
+    assert!(library.item(from).is_none());
+    let merged = &library.list(list).unwrap().categories[0];
+    assert_eq!(merged.id, category);
+    assert_eq!(row_ids(merged), rows);
+    let targets: Vec<ItemId> = merged.rows.iter().map(|row| row.item).collect();
+    assert_eq!(targets, [into, items[1].id, into]);
+    assert_eq!(row_positions(merged), dense(3));
+}
+
+#[test]
+fn merge_refuses_itself_and_unknown_items() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let tarp = bench.item("Tarp", 217, shelter);
+    bench.store.merge_item(tarp, tarp).unwrap_err();
+    bench.store.merge_item(tarp, ItemId(99)).unwrap_err();
+    bench.store.merge_item(ItemId(99), tarp).unwrap_err();
+    assert_eq!(bench.library().items.len(), 1);
+}

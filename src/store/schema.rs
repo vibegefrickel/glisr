@@ -1,0 +1,90 @@
+//! The schema version and the migrations. `PRAGMA user_version` holds the version. One function
+//! per version builds the schema step by step.
+
+use anyhow::Result;
+use rusqlite::Connection;
+
+/// The schema version that this release writes. A change adds a migration step. Never change an
+/// old step.
+pub(super) const SCHEMA_VERSION: u32 = 1;
+
+/// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
+pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
+    let status: String = connection.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+    anyhow::ensure!(status == "ok", "SQLite integrity check: {status}");
+    Ok(())
+}
+
+/// Reads the schema version of the file, so the caller can compare it with this release.
+pub(super) fn version(connection: &Connection) -> Result<u32> {
+    Ok(connection.query_row("PRAGMA user_version", [], |row| row.get(0))?)
+}
+
+/// Brings the schema to `SCHEMA_VERSION`. The migration refuses a file from a newer release and
+/// leaves it untouched.
+pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
+    let current = version(connection)?;
+    anyhow::ensure!(
+        current <= SCHEMA_VERSION,
+        "database schema version {current} is newer than this glisr release (supports up to {SCHEMA_VERSION}); update glisr before you open this database"
+    );
+    connection.execute_batch("PRAGMA journal_mode=WAL;")?;
+    if current < 1 {
+        migrate_to_v1(connection)?;
+    }
+    Ok(())
+}
+
+/// Creates the closet, the lists, their categories and their rows.
+fn migrate_to_v1(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE closet_categories (
+             id INTEGER PRIMARY KEY,
+             name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+             position INTEGER NOT NULL
+         );
+         CREATE TABLE items (
+             id INTEGER PRIMARY KEY,
+             name TEXT NOT NULL,
+             description TEXT NOT NULL DEFAULT '',
+             weight_g INTEGER NOT NULL,
+             closet_category_id INTEGER NOT NULL REFERENCES closet_categories(id),
+             created_at TEXT NOT NULL,
+             updated_at TEXT NOT NULL
+         );
+         CREATE TABLE lists (
+             id INTEGER PRIMARY KEY,
+             name TEXT NOT NULL,
+             description TEXT NOT NULL DEFAULT '',
+             starred INTEGER NOT NULL DEFAULT 0,
+             position INTEGER NOT NULL,
+             created_at TEXT NOT NULL,
+             updated_at TEXT NOT NULL
+         );
+         CREATE TABLE categories (
+             id INTEGER PRIMARY KEY,
+             list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+             name TEXT NOT NULL,
+             position INTEGER NOT NULL
+         );
+         CREATE TABLE rows (
+             id INTEGER PRIMARY KEY,
+             category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+             item_id INTEGER NOT NULL REFERENCES items(id),
+             position INTEGER NOT NULL,
+             qty INTEGER NOT NULL DEFAULT 1,
+             worn INTEGER NOT NULL DEFAULT 0,
+             consumable INTEGER NOT NULL DEFAULT 0,
+             partner INTEGER NOT NULL DEFAULT 0,
+             undecided INTEGER NOT NULL DEFAULT 0,
+             reweigh INTEGER NOT NULL DEFAULT 0,
+             luxury INTEGER NOT NULL DEFAULT 0
+         );
+         CREATE INDEX rows_item_idx ON rows(item_id);
+         CREATE INDEX rows_category_idx ON rows(category_id);
+         PRAGMA user_version=1;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
