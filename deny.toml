@@ -1,0 +1,48 @@
+# cargo-deny: dependency policy. `just deny` runs all four checks.
+
+[graph]
+targets = ["aarch64-apple-darwin"]
+all-features = true
+
+[advisories]
+# RustSec database. `ignore` names each unmaintained direct dependency with its reason.
+yanked = "warn"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+# glisr is MIT, so dependencies must be permissive. glisr links the bundled SQLite of rusqlite
+# (public domain, no license text) from milestone 2 on.
+# Add a license here only when a new dependency needs it: unused entries are warnings.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "Zlib",
+  "BSL-1.0",
+  "Unlicense",
+  "Unicode-3.0",
+]
+confidence-threshold = 0.8
+# This crate is not published (publish = false).
+private = { ignore = true }
+
+[bans]
+# Several versions of one crate give a warning, not an error.
+multiple-versions = "warn"
+wildcards = "deny"
+# The path dependency on the sibling crate `../tuilibr` has no version. glisr is not published,
+# so cargo deny accepts it.
+allow-wildcard-paths = true
+highlight = "all"
+# The older of two versions that the dependencies pull in next to each other. Each entry names
+# the crate that holds the old one, so a dependency update that drops it shows up as an unused
+# skip. The list keeps `just check` and the pre-commit hook free of warnings.
+skip = [
+  { crate = "syn@2.0.119", reason = "derive_more, strum_macros and tracing-attributes still derive with syn 2. clap_derive and thiserror use syn 3" },
+]
+
+[sources]
+# crates.io only: no git dependencies, no other registries.
+unknown-registry = "deny"
+unknown-git = "deny"

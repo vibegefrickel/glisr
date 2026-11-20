@@ -1,0 +1,5 @@
+/target/
+.DS_Store
+# The lighterpack exports of the maintainer. They stay on disk for `glisr import` and never go
+# into the repository. The fixtures use invented gear.
+/lists/

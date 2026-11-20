@@ -1,0 +1,128 @@
+//! Where glisr reads and writes. The layout follows the XDG base directories, also on macOS,
+//! so the files sit next to the dotfiles of the user: `~/.config/glisr`, `~/.local/share/glisr`
+//! and `~/.local/state/glisr`.
+
+use std::{ffi::OsString, path::PathBuf};
+
+use tuilibr::dirs::AppDirs;
+
+#[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_field_names,
+    reason = "the three directories are named after their XDG kind"
+)]
+pub(crate) struct Paths {
+    /// `config.toml`.
+    pub(crate) config_dir: PathBuf,
+    /// The SQLite file with the closet and the lists. It is the only copy of the data.
+    pub(crate) data_dir: PathBuf,
+    /// The log file.
+    pub(crate) state_dir: PathBuf,
+}
+
+impl From<AppDirs> for Paths {
+    /// glisr has no use for the `cache` directory of the crate: it has no network.
+    fn from(dirs: AppDirs) -> Self {
+        Self {
+            config_dir: dirs.config,
+            data_dir: dirs.data,
+            state_dir: dirs.state,
+        }
+    }
+}
+
+impl Paths {
+    /// Reads `HOME`, `GLISR_HOME` and the `XDG_*_HOME` variables of the process.
+    pub(crate) fn from_env() -> anyhow::Result<Self> {
+        Self::from_vars(|name| std::env::var_os(name))
+    }
+
+    /// `GLISR_HOME` puts all directories below one root, for tests and for a second profile.
+    pub(crate) fn from_vars(lookup: impl Fn(&str) -> Option<OsString>) -> anyhow::Result<Self> {
+        Ok(AppDirs::from_vars("glisr", Some("GLISR_HOME"), lookup)?.into())
+    }
+
+    /// All directories below one root, for the tests of the app.
+    #[cfg(test)]
+    pub(crate) fn below(root: &std::path::Path) -> Self {
+        AppDirs::below(root, root.to_path_buf()).into()
+    }
+
+    pub(crate) fn config_file(&self) -> PathBuf {
+        self.config_dir.join("config.toml")
+    }
+
+    pub(crate) fn database_file(&self) -> PathBuf {
+        self.data_dir.join("glisr.sqlite3")
+    }
+
+    pub(crate) fn log_file(&self) -> PathBuf {
+        self.state_dir.join("glisr.log")
+    }
+
+    /// The output of `glisr paths`.
+    #[expect(
+        clippy::print_stdout,
+        reason = "the command exists to print these lines"
+    )]
+    pub(crate) fn print(&self) {
+        println!("config    {}", self.config_file().display());
+        println!("database  {}", self.database_file().display());
+        println!("log       {}", self.log_file().display());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn lookup(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
+        let pairs: Vec<(String, String)> = pairs
+            .iter()
+            .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
+            .collect();
+        move |name| {
+            pairs
+                .iter()
+                .find(|(key, _)| key == name)
+                .map(|(_, value)| OsString::from(value))
+        }
+    }
+
+    #[test]
+    fn the_files_sit_below_the_xdg_directories() {
+        let paths = Paths::from_vars(lookup(&[("HOME", "/home/hiker")])).unwrap();
+        assert_eq!(
+            paths.config_file(),
+            PathBuf::from("/home/hiker/.config/glisr/config.toml")
+        );
+        assert_eq!(
+            paths.database_file(),
+            PathBuf::from("/home/hiker/.local/share/glisr/glisr.sqlite3")
+        );
+        assert_eq!(
+            paths.log_file(),
+            PathBuf::from("/home/hiker/.local/state/glisr/glisr.log")
+        );
+    }
+
+    #[test]
+    fn the_root_variable_moves_every_directory() {
+        let paths = Paths::from_vars(lookup(&[
+            ("HOME", "/home/hiker"),
+            ("GLISR_HOME", "/tmp/profile"),
+        ]))
+        .unwrap();
+        assert!(paths.config_file().starts_with("/tmp/profile"));
+        assert!(paths.database_file().starts_with("/tmp/profile"));
+        assert!(paths.log_file().starts_with("/tmp/profile"));
+    }
+
+    #[test]
+    fn below_puts_everything_under_one_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        assert!(paths.database_file().starts_with(dir.path()));
+        paths.print();
+    }
+}
