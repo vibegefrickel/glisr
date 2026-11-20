@@ -23,9 +23,8 @@ dependency on the sibling checkout `../tuilibr`, without its default feature `pi
 has no tokio and no background task.
 
 Milestone 0 uses only anyhow, clap, tracing, tracing-subscriber and `tuilibr`. cargo denies a
-dependency that no target uses. The milestone that needs a crate adds it to `Cargo.toml`: jiff
-(milestone 1), rusqlite (milestone 2), csv (milestone 3) and ratatui, crossterm, serde and toml
-(milestone 4).
+dependency that no target uses. The milestone that needs a crate adds it to `Cargo.toml`: rusqlite
+and jiff (milestone 2), csv (milestone 3) and ratatui, crossterm, serde and toml (milestone 4).
 
 ## Build, test, run
 
@@ -102,6 +101,9 @@ config, data and state directories below one root.
 src/main.rs        clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
                    `glisr paths`, logging
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
+src/model.rs       the ids, Grams, Library, Item, ClosetCategory, List, Category, Row, Flags,
+                   Measure, Totals
+src/totals.rs      the weight totals of a list and of a category, pure
 docs/PLAN.md       the design, the milestones and the decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)

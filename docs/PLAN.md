@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: none yet. Milestone 0 waits for the first commit of the maintainer.
+- Commit: `25d1f4a`, milestone 1.
 - Done: the research, the analysis of the 18 exports in `lists/`, every question of the
   maintainer. The section "Decisions" holds the answers.
 - Done: milestone 0. The scaffolding of wettr, `AGENTS.md`, `README.md`, `src/main.rs` with
@@ -17,12 +17,15 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   `../tuilibr` shows no drift for glisr.
 - Done (tuilibr-82, uncommitted): the justfile of tuilibr lists `../glisr` in `apps`, and
   `lints-allow.toml` has an empty `[app.glisr]` table.
-- Open (agent): after the commit, milestones 1 to 7 run as herdr worktree workers. Milestones 1
-  and 2 share `src/model.rs`, so milestone 1 runs first. Milestone 3 needs 2. Milestone 4 needs
-  1 and 2. Milestones 5, 6 and 7 need 4. Milestone 7 (the chart) can start its pure module with
-  milestone 1.
+- Done: milestone 1 (`25d1f4a`). `src/model.rs` and `src/totals.rs`, 32 tests, 100 % line
+  coverage of both files. The review round fixed two doc comments.
+- Open (agent): milestones 2 to 7 run as herdr worktree workers in the automatic review mode.
+  Milestone 3 needs 2. Milestone 4 needs 2. Milestones 5 and 6 need 4. The pure chart module of
+  milestone 7 goes with milestone 4. The briefs are in `/tmp/glisr-brief-<topic>.md`.
+- Open (agent): a worker worktree needs the symlink `~/.herdr/worktrees/glisr/tuilibr`. The
+  first worker removed it two times. `.claude/worker-rules.md` forbids that now.
 - Open (user): none.
-- Health: `just check` is green on the working tree. No worker is live.
+- Health: `just check` is green on `25d1f4a`.
 
 ## Facts that the plan rests on
 
@@ -258,6 +261,9 @@ lighterpack, plus the `partner` flag:
 - `base` = `total` − `worn` − `consumable`.
 - `pack` = `total` − `worn`.
 - A row that is worn and consumable counts in both sums, as on lighterpack.
+- `base` and `pack` saturate at 0 g. Each category saturates on its own. If a row is worn and
+  consumable, the sum of the category bases can differ from the list base. The maintainer
+  accepts this difference, because a negative weight has no meaning on the screen.
 - The category subtotals use the same rules. The chart shows the subtotal of the selected
   measure.
 
@@ -478,7 +484,7 @@ module reaches 90 % line coverage. The milestone that needs a crate adds it to `
 
 ### Milestone 1: the model and the totals
 
-- `src/model.rs` and `src/totals.rs`, pure. Dependency: jiff with serde for the times.
+- `src/model.rs` and `src/totals.rs`, pure. No new dependency. Done in `25d1f4a`.
 - Tests: `Grams` display, the totals with every flag, `qty > 1`, the lighterpack worn rule.
 - Done: the totals of an invented list match hand-computed values.
 
