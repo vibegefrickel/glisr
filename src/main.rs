@@ -1,10 +1,13 @@
 //! glisr: a gear closet and packing lists in the terminal, as lighterpack. It shows the items of
 //! a list by category with the weight totals, on the shared screen frame of tuilibr.
 
+mod import;
 mod model;
 mod paths;
 mod store;
 mod totals;
+
+use std::path::PathBuf;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
@@ -12,6 +15,7 @@ use tracing_subscriber::EnvFilter;
 use tuilibr::log_file::{CappedLog, DEFAULT_CAP};
 
 use crate::paths::Paths;
+use crate::store::Store;
 
 #[derive(Debug, Parser)]
 #[command(name = "glisr", version, about)]
@@ -25,6 +29,27 @@ struct Cli {
 enum Command {
     /// Show the paths that glisr uses.
     Paths,
+    /// Import a lighterpack CSV file as a new list.
+    Import {
+        file: PathBuf,
+        /// The name of the list. The default is the file name without its extension.
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Export a list as a lighterpack CSV, or all lists into a directory.
+    Export {
+        /// The name or the id of the list.
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        list: Option<String>,
+        /// The file for the CSV. The default is stdout.
+        #[arg(long, conflicts_with = "all")]
+        out: Option<PathBuf>,
+        /// Write one CSV file per list into this directory.
+        #[arg(long, value_name = "DIR")]
+        all: Option<PathBuf>,
+    },
+    /// Show the lists with their rows and weights.
+    List,
 }
 
 fn main() -> anyhow::Result<()> {
@@ -35,8 +60,7 @@ fn main() -> anyhow::Result<()> {
     let Some(command) = &cli.command else {
         anyhow::bail!("the TUI comes with milestone 4; run `glisr paths`");
     };
-    run(command, &paths);
-    Ok(())
+    run(command, &paths)
 }
 
 /// Logs go to a file in the state directory, because the TUI owns the terminal. `GLISR_LOG`
@@ -53,11 +77,35 @@ fn init_logging(paths: &Paths) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Milestone 3 adds the commands that can fail, and the result type with them.
-fn run(command: &Command, paths: &Paths) {
+/// Runs one command without the TUI. The commands write their report to stdout.
+fn run(command: &Command, paths: &Paths) -> anyhow::Result<()> {
+    let mut out = std::io::stdout().lock();
     match command {
-        Command::Paths => paths.print(),
+        Command::Paths => {
+            paths.print();
+            Ok(())
+        }
+        Command::Import { file, name } => {
+            import::import(&open_store(paths)?, file, name.as_deref(), &mut out)
+        }
+        Command::Export {
+            list,
+            out: file,
+            all,
+        } => import::export(
+            &open_store(paths)?,
+            list.as_deref(),
+            file.as_deref(),
+            all.as_deref(),
+            &mut out,
+        ),
+        Command::List => import::list(&open_store(paths)?, &mut out),
     }
+}
+
+/// Opens the database of the maintainer, and creates it when it is missing.
+fn open_store(paths: &Paths) -> anyhow::Result<Store> {
+    Store::open(paths.database_file())
 }
 
 #[cfg(test)]
@@ -86,6 +134,48 @@ mod tests {
     fn paths_runs_without_files() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path());
-        run(&Command::Paths, &paths);
+        run(&Command::Paths, &paths).unwrap();
+    }
+
+    #[test]
+    fn the_import_and_export_commands_parse() {
+        let command = cli(&["import", "trip.csv", "--name", "Trip"])
+            .unwrap()
+            .command;
+        assert!(matches!(
+            command,
+            Some(Command::Import { name: Some(_), .. })
+        ));
+        cli(&["import"]).unwrap_err();
+        cli(&["export", "Trip", "--out", "trip.csv"]).unwrap();
+        cli(&["export", "--all", "backup"]).unwrap();
+        cli(&["export"]).unwrap_err();
+        cli(&["export", "Trip", "--all", "backup"]).unwrap_err();
+        cli(&["export", "--all", "backup", "--out", "x.csv"]).unwrap_err();
+        assert!(matches!(
+            cli(&["list"]).unwrap().command,
+            Some(Command::List)
+        ));
+    }
+
+    #[test]
+    fn the_commands_run_on_a_temporary_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("src/import/fixtures/example.csv");
+        let import = Command::Import {
+            file: fixture,
+            name: None,
+        };
+        run(&import, &paths).unwrap();
+        run(&Command::List, &paths).unwrap();
+        let export = Command::Export {
+            list: Some("example".to_owned()),
+            out: Some(dir.path().join("example.csv")),
+            all: None,
+        };
+        run(&export, &paths).unwrap();
+        assert!(dir.path().join("example.csv").exists());
     }
 }

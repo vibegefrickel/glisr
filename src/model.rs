@@ -5,7 +5,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "milestone 2 adds the store that fills the library"
+        reason = "milestone 4 adds the TUI that reads the rest of the model"
     )
 )]
 
@@ -187,6 +187,28 @@ impl Measure {
             Self::Consumable => Self::Total,
         }
     }
+}
+
+/// One row of an imported file, before the import matches it to the closet.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ImportRow {
+    pub(crate) name: String,
+    pub(crate) category: String,
+    pub(crate) description: String,
+    pub(crate) qty: u32,
+    pub(crate) weight: Grams,
+    pub(crate) worn: bool,
+    pub(crate) consumable: bool,
+}
+
+/// What one import did, for the report on stdout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ImportReport {
+    pub(crate) list: ListId,
+    pub(crate) rows: usize,
+    pub(crate) categories: usize,
+    pub(crate) new_items: usize,
+    pub(crate) linked: usize,
 }
 
 /// The whole database in memory. The store fills it and changes it after each write.

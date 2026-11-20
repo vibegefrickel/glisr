@@ -73,22 +73,7 @@ impl Store {
         weight: Grams,
         closet_category: ClosetCategoryId,
     ) -> Result<ItemId> {
-        self.edit(|connection| {
-            let timestamp = now();
-            connection.execute(
-                "INSERT INTO items
-                     (name, description, weight_g, closet_category_id, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
-                (
-                    name,
-                    description,
-                    weight.value(),
-                    closet_category.0,
-                    &timestamp,
-                ),
-            )?;
-            Ok(ItemId(connection.last_insert_rowid()))
-        })
+        self.edit(|connection| insert_item(connection, name, description, weight, closet_category))
     }
 
     /// Writes every field of an item, because the edit dialog saves all fields at once.
@@ -152,8 +137,35 @@ impl Store {
     }
 }
 
+/// Inserts an item and gives back its id. The import calls it too, inside its own transaction.
+pub(super) fn insert_item(
+    connection: &Connection,
+    name: &str,
+    description: &str,
+    weight: Grams,
+    closet_category: ClosetCategoryId,
+) -> Result<ItemId> {
+    let timestamp = now();
+    connection.execute(
+        "INSERT INTO items
+             (name, description, weight_g, closet_category_id, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+        (
+            name,
+            description,
+            weight.value(),
+            closet_category.0,
+            &timestamp,
+        ),
+    )?;
+    Ok(ItemId(connection.last_insert_rowid()))
+}
+
 /// Inserts a closet category at the end and gives back its id.
-fn insert_closet_category(connection: &Connection, name: &str) -> Result<ClosetCategoryId> {
+pub(super) fn insert_closet_category(
+    connection: &Connection,
+    name: &str,
+) -> Result<ClosetCategoryId> {
     let position = CLOSET_CATEGORIES.next_position(connection, None)?;
     connection.execute(
         "INSERT INTO closet_categories (name, position) VALUES (?1, ?2)",

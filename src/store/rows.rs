@@ -13,12 +13,7 @@ impl Store {
         self.edit(|connection| {
             ensure_exists(connection, "categories", category.0, "category")?;
             ensure_exists(connection, "items", item.0, "item")?;
-            let position = ROWS.next_position(connection, Some(category.0))?;
-            connection.execute(
-                "INSERT INTO rows (category_id, item_id, position) VALUES (?1, ?2, ?3)",
-                (category.0, item.0, position),
-            )?;
-            Ok(RowId(connection.last_insert_rowid()))
+            insert_row(connection, category, item, 1, Flags::default())
         })
     }
 
@@ -89,6 +84,37 @@ impl Store {
             ROWS.compact(connection, Some(category))
         })
     }
+}
+
+/// Inserts a row at the end of a category and gives back its id. The import calls it too,
+/// inside its own transaction.
+pub(super) fn insert_row(
+    connection: &Connection,
+    category: CategoryId,
+    item: ItemId,
+    qty: u32,
+    flags: Flags,
+) -> Result<RowId> {
+    let position = ROWS.next_position(connection, Some(category.0))?;
+    connection.execute(
+        "INSERT INTO rows
+             (category_id, item_id, position, qty, worn, consumable, partner, undecided,
+              reweigh, luxury)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+        (
+            category.0,
+            item.0,
+            position,
+            qty,
+            flags.worn,
+            flags.consumable,
+            flags.partner,
+            flags.undecided,
+            flags.reweigh,
+            flags.luxury,
+        ),
+    )?;
+    Ok(RowId(connection.last_insert_rowid()))
 }
 
 /// Finds the category of a row, because the order of the rows is per category.

@@ -5,7 +5,7 @@
     not(test),
     expect(
         dead_code,
-        reason = "milestone 2 adds the store that fills the library"
+        reason = "milestone 4 adds the TUI that reads the rest of the model"
     )
 )]
 

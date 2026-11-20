@@ -10,9 +10,13 @@
 
 #![cfg_attr(
     not(test),
-    expect(dead_code, reason = "milestone 3 adds the import that calls the store")
+    expect(
+        dead_code,
+        reason = "milestone 5 adds the edits that call the rest of the store"
+    )
 )]
 
+mod import;
 mod items;
 mod lists;
 mod load;

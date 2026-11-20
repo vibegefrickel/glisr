@@ -1,6 +1,7 @@
 //! The edits of the lists and of the categories inside a list.
 
 use anyhow::Result;
+use rusqlite::Connection;
 
 use super::positions::{CATEGORIES, LISTS};
 use super::{Store, ensure_exists, expect_changed, lookup, now};
@@ -9,16 +10,7 @@ use crate::model::{CategoryId, ListId};
 impl Store {
     /// Adds an empty list at the end of the lists.
     pub(crate) fn add_list(&self, name: &str) -> Result<ListId> {
-        self.edit(|connection| {
-            let position = LISTS.next_position(connection, None)?;
-            let timestamp = now();
-            connection.execute(
-                "INSERT INTO lists (name, position, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?3)",
-                (name, position, &timestamp),
-            )?;
-            Ok(ListId(connection.last_insert_rowid()))
-        })
+        self.edit(|connection| insert_list(connection, name))
     }
 
     /// Renames a list, so the maintainer can fix a name that the import made.
@@ -75,12 +67,7 @@ impl Store {
     pub(crate) fn add_category(&self, list: ListId, name: &str) -> Result<CategoryId> {
         self.edit(|connection| {
             ensure_exists(connection, "lists", list.0, "list")?;
-            let position = CATEGORIES.next_position(connection, Some(list.0))?;
-            connection.execute(
-                "INSERT INTO categories (list_id, name, position) VALUES (?1, ?2, ?3)",
-                (list.0, name, position),
-            )?;
-            Ok(CategoryId(connection.last_insert_rowid()))
+            insert_category(connection, list, name)
         })
     }
 
@@ -113,8 +100,36 @@ impl Store {
     }
 }
 
+/// Inserts an empty list at the end and gives back its id. The import calls it too, inside its
+/// own transaction.
+pub(super) fn insert_list(connection: &Connection, name: &str) -> Result<ListId> {
+    let position = LISTS.next_position(connection, None)?;
+    let timestamp = now();
+    connection.execute(
+        "INSERT INTO lists (name, position, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?3)",
+        (name, position, &timestamp),
+    )?;
+    Ok(ListId(connection.last_insert_rowid()))
+}
+
+/// Inserts an empty category at the end of a list and gives back its id. The import calls it
+/// too, inside its own transaction.
+pub(super) fn insert_category(
+    connection: &Connection,
+    list: ListId,
+    name: &str,
+) -> Result<CategoryId> {
+    let position = CATEGORIES.next_position(connection, Some(list.0))?;
+    connection.execute(
+        "INSERT INTO categories (list_id, name, position) VALUES (?1, ?2, ?3)",
+        (list.0, name, position),
+    )?;
+    Ok(CategoryId(connection.last_insert_rowid()))
+}
+
 /// Finds the list of a category, because the order of the categories is per list.
-fn category_list(connection: &rusqlite::Connection, id: CategoryId) -> Result<i64> {
+fn category_list(connection: &Connection, id: CategoryId) -> Result<i64> {
     lookup(
         connection,
         "SELECT list_id FROM categories WHERE id = ?1",
