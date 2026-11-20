@@ -71,6 +71,25 @@ impl Bench {
         (list, category, rows)
     }
 
+    /// Gives the items of a closet category in their order. The positions must be dense from 0.
+    pub(super) fn item_order(&self, category: ClosetCategoryId) -> Vec<ItemId> {
+        let connection = rusqlite::Connection::open(&self.path).unwrap();
+        let mut statement = connection
+            .prepare(
+                "SELECT id, position FROM items WHERE closet_category_id = ?1
+                 ORDER BY position, id",
+            )
+            .unwrap();
+        let order: Vec<(i64, u32)> = statement
+            .query_map([category.0], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let positions: Vec<u32> = order.iter().map(|(_, position)| *position).collect();
+        assert_eq!(positions, dense(u32::try_from(order.len()).unwrap()));
+        order.into_iter().map(|(id, _)| ItemId(id)).collect()
+    }
+
     /// Counts the rows of a table with a plain connection, to see what SQLite really holds.
     pub(super) fn count(&self, table: &str) -> i64 {
         rusqlite::Connection::open(&self.path)

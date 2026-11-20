@@ -151,3 +151,21 @@ fn a_damaged_b_tree_page_fails_the_integrity_check() {
     let error = Store::open(&bench.path).unwrap_err();
     assert!(error.to_string().contains("integrity check"), "{error}");
 }
+
+#[test]
+fn a_version_1_file_gets_dense_item_positions_in_id_order() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let kitchen = bench.closet_category("Kitchen");
+    let tarp = bench.item("Tarp", 217, shelter);
+    let pot = bench.item("Pot", 95, kitchen);
+    let pegs = bench.item("Pegs", 40, shelter);
+    bench.store.reorder_item(pegs, 0).unwrap();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch("ALTER TABLE items DROP COLUMN position; PRAGMA user_version=1;")
+        .unwrap();
+    Store::open(&bench.path).unwrap();
+    assert_eq!(bench.item_order(shelter), [tarp, pegs]);
+    assert_eq!(bench.item_order(kitchen), [pot]);
+}

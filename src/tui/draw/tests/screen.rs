@@ -163,3 +163,28 @@ fn every_view_fits_every_size_and_layout() {
         }
     }
 }
+
+#[test]
+fn the_bar_shows_the_item_of_the_buffer_as_a_pill() {
+    let mut app = app();
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(
+        !row_of(&terminal, 24).contains(" Stove "),
+        "{}",
+        shown(&terminal)
+    );
+    app.buffer = Some(crate::tui::app::Buffer {
+        item: crate::model::ItemId(4),
+        qty: 1,
+        flags: crate::model::Flags::default(),
+    });
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(
+        row_of(&terminal, 24).contains(" Stove "),
+        "{}",
+        shown(&terminal)
+    );
+    let pill = (0..80).find(|x| cell(&terminal, *x, 24).symbol() == "S");
+    let x = pill.unwrap();
+    assert_eq!(cell(&terminal, x, 24).bg, frame::pill().bg.unwrap());
+}

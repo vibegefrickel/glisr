@@ -149,3 +149,45 @@ fn merge_refuses_itself_and_unknown_ids() {
         .unwrap_err();
     assert_eq!(bench.library().closet_categories.len(), 1);
 }
+
+#[test]
+fn reorder_moves_a_closet_category_and_its_items_follow_in_the_load() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let kitchen = bench.closet_category("Kitchen");
+    let clothing = bench.closet_category("Clothing");
+    let tarp = bench.item("Tarp", 217, shelter);
+    let pot = bench.item("Pot", 95, kitchen);
+    bench.store.reorder_closet_category(clothing, 0).unwrap();
+    bench.store.reorder_closet_category(shelter, 99).unwrap();
+    let library = bench.library();
+    assert_eq!(
+        names(&library.closet_categories),
+        ["Clothing", "Kitchen", "Shelter"]
+    );
+    assert_eq!(positions(&library.closet_categories), dense(3));
+    let items: Vec<_> = library.items.iter().map(|item| item.id).collect();
+    assert_eq!(items, [pot, tarp]);
+    bench
+        .store
+        .reorder_closet_category(ClosetCategoryId(99), 0)
+        .unwrap_err();
+}
+
+#[test]
+fn merged_items_go_to_the_end_in_their_order() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let sleep = bench.closet_category("Sleep");
+    let tarp = bench.item("Tarp", 217, shelter);
+    let pegs = bench.item("Pegs", 40, shelter);
+    let quilt = bench.item("Quilt", 610, sleep);
+    bench.store.reorder_item(pegs, 0).unwrap();
+    bench.store.merge_closet_category(shelter, sleep).unwrap();
+    assert_eq!(bench.item_order(sleep), [quilt, pegs, tarp]);
+    let kitchen = bench.closet_category("Kitchen");
+    let pot = bench.item("Pot", 95, kitchen);
+    bench.store.remove_closet_category(kitchen).unwrap();
+    let misc = bench.library().item(pot).unwrap().closet_category;
+    assert_eq!(bench.item_order(misc), [pot]);
+}

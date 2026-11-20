@@ -40,6 +40,12 @@ impl App {
             }
             Action::More | Action::Less | Action::Toggle(_) => return self.row_edit(action),
             Action::Remove => return self.remove_in_list(),
+            Action::MoveDown | Action::MoveUp => {
+                return self.move_in_list(action == Action::MoveDown);
+            }
+            Action::Cut => return self.cut_row(),
+            Action::Copy => self.copy_entry()?,
+            Action::PutAfter | Action::PutBefore => return self.put(action == Action::PutAfter),
             _ => {}
         }
         None
@@ -78,7 +84,7 @@ impl App {
     }
 
     /// The row under the cursor with its category.
-    fn cursor_row(&self) -> Option<(CategoryId, &Row)> {
+    pub(super) fn cursor_row(&self) -> Option<(CategoryId, &Row)> {
         let ContentLine::Row(category, id) = self.content_line()? else {
             return None;
         };
@@ -96,7 +102,7 @@ impl App {
     }
 
     /// A category of the selected list.
-    fn list_category(&self, id: CategoryId) -> Option<&Category> {
+    pub(super) fn list_category(&self, id: CategoryId) -> Option<&Category> {
         self.selected_list()?
             .categories
             .iter()

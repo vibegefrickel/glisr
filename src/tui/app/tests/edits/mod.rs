@@ -14,15 +14,17 @@ use crate::{
     },
 };
 
+mod buffer;
 mod build;
 mod closet;
 mod dialogs;
 mod list;
 mod lists;
+mod moves;
 
 /// A session over a store in a temporary directory. The directory goes away with the value.
 pub(crate) struct Fixture {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     pub(crate) store: Store,
     pub(crate) session: Session,
 }
@@ -41,7 +43,7 @@ impl Fixture {
         let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
         let session = Session::new(&Config::default(), store.load().unwrap(), store.clone());
         Self {
-            _dir: dir,
+            dir,
             store,
             session,
         }
@@ -152,6 +154,41 @@ impl Fixture {
             .iter()
             .find(|row| row.item == item)
             .unwrap()
+    }
+
+    /// Makes sure that the app holds the library of the store and that every `position` in the
+    /// store counts from 0 without a gap inside its parent.
+    pub(crate) fn assert_dense(&self) {
+        let stored = self.stored();
+        assert_eq!(stored, self.app().library);
+        let connection = rusqlite::Connection::open(self.dir.path().join("glisr.sqlite3")).unwrap();
+        for (table, parent) in [
+            ("closet_categories", None),
+            ("items", Some("closet_category_id")),
+            ("lists", None),
+            ("categories", Some("list_id")),
+            ("rows", Some("category_id")),
+        ] {
+            let sibling = parent.map_or_else(
+                || "1 = 1".to_owned(),
+                |column| format!("other.{column} = this.{column}"),
+            );
+            let gaps: i64 = connection
+                .query_row(
+                    &format!(
+                        "SELECT COUNT(*) FROM {table} AS this
+                         WHERE this.position != (
+                             SELECT COUNT(*) FROM {table} AS other
+                             WHERE {sibling}
+                               AND (other.position, other.id) < (this.position, this.id)
+                         )"
+                    ),
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            assert_eq!(gaps, 0, "the positions of {table} have a gap");
+        }
     }
 
     /// The error of the message row.

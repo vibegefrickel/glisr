@@ -22,7 +22,7 @@ use crate::{
 
 pub(crate) use content::ContentLine;
 pub(crate) use dialog::remove_question;
-pub(crate) use edit::{ClosetPlace, Edit, ItemDraft, RowPlace, Target};
+pub(crate) use edit::{Buffer, ClosetPlace, Edit, ItemDraft, RowPlace, Target};
 pub(crate) use form::{FormField, ItemForm};
 pub(crate) use picker::{PICKER_ROWS, Picker, PickerChoice};
 pub(crate) use status::{Mode, Overlay, Status};
@@ -103,6 +103,8 @@ pub(crate) struct App {
     pub(crate) mouse: MouseState,
     /// The layout of this run: the config value at the start, then `B`.
     pub(crate) layout: Layout,
+    /// The row of `dd` and `yy`. It ends with the run.
+    pub(crate) buffer: Option<Buffer>,
 }
 
 impl App {
@@ -127,6 +129,7 @@ impl App {
             content_filter: TextField::default(),
             mouse: MouseState::default(),
             layout,
+            buffer: None,
         };
         app.refresh_entries();
         app

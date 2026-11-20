@@ -29,7 +29,7 @@ pub(super) fn draw_bar(frame: &mut Frame<'_>, app: &App, area: Rect, clock: &Clo
             short_name: mode.letter().to_string(),
             color: mode_color(mode),
         },
-        left: vec![Span::raw("glisr")],
+        left: left_group(app),
         middle: vec![BarText {
             parts: vec![format!(
                 "{} · {}",
@@ -44,6 +44,16 @@ pub(super) fn draw_bar(frame: &mut Frame<'_>, app: &App, area: Rect, clock: &Clo
         icons: Vec::new(),
     };
     frame::draw_bar(frame, view, area, 0);
+}
+
+/// The app name, and the item of the buffer as a pill while the buffer holds a row.
+fn left_group(app: &App) -> Vec<Span<'static>> {
+    let mut spans = vec![Span::raw("glisr")];
+    if let Some(item) = app.buffer.and_then(|buffer| app.library.item(buffer.item)) {
+        spans.push(Span::raw(" "));
+        spans.push(Span::styled(format!(" {} ", item.name), frame::pill()));
+    }
+    spans
 }
 
 /// The measure of the chart, while a list shows.

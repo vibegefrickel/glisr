@@ -151,3 +151,68 @@ fn merge_refuses_itself_and_unknown_items() {
     bench.store.merge_item(ItemId(99), tarp).unwrap_err();
     assert_eq!(bench.library().items.len(), 1);
 }
+
+#[test]
+fn add_puts_each_item_at_the_end_of_its_closet_category() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let kitchen = bench.closet_category("Kitchen");
+    let tarp = bench.item("Tarp", 217, shelter);
+    let pot = bench.item("Pot", 95, kitchen);
+    let pegs = bench.item("Pegs", 40, shelter);
+    assert_eq!(bench.item_order(shelter), [tarp, pegs]);
+    assert_eq!(bench.item_order(kitchen), [pot]);
+    let ids: Vec<ItemId> = bench.library().items.iter().map(|item| item.id).collect();
+    assert_eq!(ids, [tarp, pegs, pot]);
+}
+
+#[test]
+fn reorder_moves_an_item_inside_its_closet_category() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let tarp = bench.item("Tarp", 217, shelter);
+    let pegs = bench.item("Pegs", 40, shelter);
+    let bivy = bench.item("Bivy", 180, shelter);
+    bench.store.reorder_item(bivy, 0).unwrap();
+    assert_eq!(bench.item_order(shelter), [bivy, tarp, pegs]);
+    bench.store.reorder_item(bivy, 99).unwrap();
+    assert_eq!(bench.item_order(shelter), [tarp, pegs, bivy]);
+    let ids: Vec<ItemId> = bench.library().items.iter().map(|item| item.id).collect();
+    assert_eq!(ids, [tarp, pegs, bivy]);
+    bench.store.reorder_item(ItemId(99), 0).unwrap_err();
+}
+
+#[test]
+fn a_new_closet_category_puts_the_item_at_its_end_and_closes_the_gap() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let kitchen = bench.closet_category("Kitchen");
+    let tarp = bench.item("Tarp", 217, shelter);
+    let pegs = bench.item("Pegs", 40, shelter);
+    let pot = bench.item("Pot", 95, kitchen);
+    bench.store.move_item(tarp, kitchen).unwrap();
+    assert_eq!(bench.item_order(shelter), [pegs]);
+    assert_eq!(bench.item_order(kitchen), [pot, tarp]);
+    let mut moved = bench.library().item(pegs).unwrap().clone();
+    moved.closet_category = kitchen;
+    bench.store.update_item(&moved).unwrap();
+    assert_eq!(bench.item_order(shelter), []);
+    assert_eq!(bench.item_order(kitchen), [pot, tarp, pegs]);
+    moved.name = "Stakes".to_owned();
+    bench.store.update_item(&moved).unwrap();
+    assert_eq!(bench.item_order(kitchen), [pot, tarp, pegs]);
+}
+
+#[test]
+fn remove_and_merge_close_the_gap_in_the_closet_category() {
+    let bench = Bench::new();
+    let shelter = bench.closet_category("Shelter");
+    let tarp = bench.item("Tarp", 217, shelter);
+    let pegs = bench.item("Pegs", 40, shelter);
+    let bivy = bench.item("Bivy", 180, shelter);
+    let stakes = bench.item("Stakes", 60, shelter);
+    bench.store.remove_item(tarp).unwrap();
+    assert_eq!(bench.item_order(shelter), [pegs, bivy, stakes]);
+    bench.store.merge_item(pegs, stakes).unwrap();
+    assert_eq!(bench.item_order(shelter), [bivy, stakes]);
+}

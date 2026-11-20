@@ -41,10 +41,12 @@ fn read_closet_categories(connection: &Connection) -> Result<Vec<ClosetCategory>
     Ok(categories)
 }
 
-/// Reads the items in the order in which the maintainer made them.
+/// Reads the items in the order of the closet: by closet category, then by position.
 fn read_items(connection: &Connection) -> Result<Vec<Item>> {
     let mut statement = connection.prepare(
-        "SELECT id, name, description, weight_g, closet_category_id FROM items ORDER BY id",
+        "SELECT items.id, items.name, items.description, items.weight_g, items.closet_category_id
+         FROM items JOIN closet_categories ON closet_categories.id = items.closet_category_id
+         ORDER BY closet_categories.position, items.position, items.id",
     )?;
     let items = statement
         .query_map([], |row| {

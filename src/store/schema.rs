@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 1;
+pub(super) const SCHEMA_VERSION: u32 = 2;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -31,6 +31,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     connection.execute_batch("PRAGMA journal_mode=WAL;")?;
     if current < 1 {
         migrate_to_v1(connection)?;
+    }
+    if current < 2 {
+        migrate_to_v2(connection)?;
     }
     Ok(())
 }
@@ -84,6 +87,23 @@ fn migrate_to_v1(connection: &mut Connection) -> Result<()> {
          CREATE INDEX rows_item_idx ON rows(item_id);
          CREATE INDEX rows_category_idx ON rows(category_id);
          PRAGMA user_version=1;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Gives each item a place inside its closet category, so `J` and `K` can order the closet. The
+/// order by id of version 1 becomes the first order.
+fn migrate_to_v2(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE items ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+         UPDATE items SET position = (
+             SELECT COUNT(*) FROM items AS earlier
+             WHERE earlier.closet_category_id = items.closet_category_id
+               AND earlier.id < items.id
+         );
+         PRAGMA user_version=2;",
     )?;
     transaction.commit()?;
     Ok(())

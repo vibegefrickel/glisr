@@ -171,3 +171,37 @@ fn remove_row_closes_the_gap() {
     assert_eq!(library.items.len(), 3);
     bench.store.remove_row(rows[1]).unwrap_err();
 }
+
+#[test]
+fn put_row_places_the_row_with_its_qty_and_flags() {
+    let bench = Bench::new();
+    let (_list, category, rows) = bench.filled_category("Weekend", 2);
+    let item = bench.library().items[0].id;
+    let flags = Flags {
+        worn: true,
+        luxury: true,
+        ..Flags::default()
+    };
+    let first = bench.store.put_row(category, item, 3, flags, 0).unwrap();
+    let middle = bench
+        .store
+        .put_row(category, item, 1, Flags::default(), 2)
+        .unwrap();
+    let last = bench
+        .store
+        .put_row(category, item, 2, Flags::default(), 99)
+        .unwrap();
+    let library = bench.library();
+    let stored = &library.lists[0].categories[0];
+    assert_eq!(row_ids(stored), [first, rows[0], middle, rows[1], last]);
+    assert_eq!(row_positions(stored), dense(5));
+    assert_eq!((stored.rows[0].qty, stored.rows[0].flags), (3, flags));
+    bench
+        .store
+        .put_row(CategoryId(99), item, 1, Flags::default(), 0)
+        .unwrap_err();
+    bench
+        .store
+        .put_row(category, ItemId(99), 1, Flags::default(), 0)
+        .unwrap_err();
+}

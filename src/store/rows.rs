@@ -17,6 +17,25 @@ impl Store {
         })
     }
 
+    /// Puts a row at `position` of a category with its quantity and flags, for `p` and `P` of
+    /// the buffer. A position past the end means the end.
+    pub(crate) fn put_row(
+        &self,
+        category: CategoryId,
+        item: ItemId,
+        qty: u32,
+        flags: Flags,
+        position: u32,
+    ) -> Result<RowId> {
+        self.edit(|connection| {
+            ensure_exists(connection, "categories", category.0, "category")?;
+            ensure_exists(connection, "items", item.0, "item")?;
+            let id = insert_row(connection, category, item, qty, flags)?;
+            ROWS.place(connection, Some(category.0), id.0, position)?;
+            Ok(id)
+        })
+    }
+
     /// Sets the quantity of a row. Quantity 0 is valid and counts 0 g.
     pub(crate) fn set_qty(&self, id: RowId, qty: u32) -> Result<()> {
         self.edit(|connection| {

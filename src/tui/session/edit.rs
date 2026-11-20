@@ -3,9 +3,9 @@
 use anyhow::Result;
 
 use crate::{
-    model::{ClosetCategoryId, Item, ItemId},
+    model::{CategoryId, ClosetCategoryId, Item, ItemId},
     store::Store,
-    tui::app::{ClosetPlace, ContentLine, Edit, ItemDraft, RowPlace, Target},
+    tui::app::{Buffer, ClosetPlace, ContentLine, Edit, ItemDraft, RowPlace, Target},
 };
 
 /// The row goes to the end of its new category.
@@ -66,17 +66,51 @@ pub(super) fn run(store: &Store, edit: &Edit) -> Result<Target> {
             line(ContentLine::Item(*into))
         }
         Edit::RemoveItem(id) => store.remove_item(*id).map(|()| Target::Stay),
+        Edit::ReorderList(id, position) => {
+            store.reorder_list(*id, *position)?;
+            Ok(Target::List(*id))
+        }
+        Edit::ReorderCategory(id, position) => {
+            store.reorder_category(*id, *position)?;
+            line(ContentLine::Category(*id))
+        }
+        Edit::PlaceRow(row, category, position) => {
+            store.move_row_to_category(*row, *category, *position)?;
+            line(ContentLine::Row(*category, *row))
+        }
+        Edit::ReorderClosetCategory(id, position) => {
+            store.reorder_closet_category(*id, *position)?;
+            line(ContentLine::ClosetCategory(*id))
+        }
+        Edit::ReorderItem(id, position) => {
+            store.reorder_item(*id, *position)?;
+            line(ContentLine::Item(*id))
+        }
+        Edit::PutRow(place, position, buffer) => put_row(store, place, *position, *buffer),
     }
 }
 
 /// Adds the row, and first its category when the list has none with the name.
 fn add_row(store: &Store, place: &RowPlace, item: ItemId) -> Result<Target> {
-    let category = match place {
-        RowPlace::Category(id) => *id,
-        RowPlace::NewCategory(list, name) => store.add_category(*list, name)?,
-    };
+    let category = row_category(store, place)?;
     let row = store.add_row(category, item)?;
     Ok(Target::Line(ContentLine::Row(category, row)))
+}
+
+/// Puts the row of the buffer at `position`, and first its category when the list has none
+/// with the name.
+fn put_row(store: &Store, place: &RowPlace, position: u32, buffer: Buffer) -> Result<Target> {
+    let category = row_category(store, place)?;
+    let row = store.put_row(category, buffer.item, buffer.qty, buffer.flags, position)?;
+    Ok(Target::Line(ContentLine::Row(category, row)))
+}
+
+/// The id of the category of a new row. A new category goes to the store first.
+fn row_category(store: &Store, place: &RowPlace) -> Result<CategoryId> {
+    match place {
+        RowPlace::Category(id) => Ok(*id),
+        RowPlace::NewCategory(list, name) => store.add_category(*list, name),
+    }
 }
 
 /// Adds the item, first its closet category when it is new, then its row when a list asked

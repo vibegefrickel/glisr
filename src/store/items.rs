@@ -3,8 +3,8 @@
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension};
 
-use super::positions::{CLOSET_CATEGORIES, ROWS};
-use super::{Store, ensure_exists, expect_changed, now};
+use super::positions::{CLOSET_CATEGORIES, ITEMS, ROWS};
+use super::{Store, ensure_exists, expect_changed, lookup, now};
 use crate::model::{ClosetCategoryId, Grams, Item, ItemId};
 
 /// The closet category that takes the items of a removed closet category.
@@ -76,9 +76,11 @@ impl Store {
         self.edit(|connection| insert_item(connection, name, description, weight, closet_category))
     }
 
-    /// Writes every field of an item, because the edit dialog saves all fields at once.
+    /// Writes every field of an item, because the edit dialog saves all fields at once. An item
+    /// in a new closet category goes to its end.
     pub(crate) fn update_item(&self, item: &Item) -> Result<()> {
         self.edit(|connection| {
+            relocate_item(connection, item.id, item.closet_category)?;
             let changed = connection.execute(
                 "UPDATE items
                  SET name = ?1, description = ?2, weight_g = ?3, closet_category_id = ?4,
@@ -100,6 +102,7 @@ impl Store {
     /// Removes an item and all its rows, so no row points to a missing item.
     pub(crate) fn remove_item(&self, id: ItemId) -> Result<()> {
         self.edit(|connection| {
+            let closet_category = item_closet_category(connection, id)?;
             let categories = categories_of_rows(connection, id.0)?;
             connection.execute("DELETE FROM rows WHERE item_id = ?1", [id.0])?;
             let changed = connection.execute("DELETE FROM items WHERE id = ?1", [id.0])?;
@@ -107,18 +110,40 @@ impl Store {
             for category in categories {
                 ROWS.compact(connection, Some(category))?;
             }
-            Ok(())
+            ITEMS.compact(connection, Some(closet_category))
         })
     }
 
-    /// Moves an item to another closet category, so the closet stays sorted. The rows of the item stay where they are.
+    /// Moves an item to the end of another closet category, so the closet stays sorted. The rows
+    /// of the item stay where they are.
     pub(crate) fn move_item(&self, id: ItemId, closet_category: ClosetCategoryId) -> Result<()> {
         self.edit(|connection| {
+            relocate_item(connection, id, closet_category)?;
             let changed = connection.execute(
-                "UPDATE items SET closet_category_id = ?1, updated_at = ?2 WHERE id = ?3",
-                (closet_category.0, now(), id.0),
+                "UPDATE items SET updated_at = ?1 WHERE id = ?2",
+                (now(), id.0),
             )?;
             expect_changed(changed, &format!("item {}", id.0))
+        })
+    }
+
+    /// Moves an item to a new position inside its closet category and renumbers the others.
+    pub(crate) fn reorder_item(&self, id: ItemId, position: u32) -> Result<()> {
+        self.edit(|connection| {
+            let closet_category = item_closet_category(connection, id)?;
+            ITEMS.place(connection, Some(closet_category), id.0, position)
+        })
+    }
+
+    /// Moves a closet category to a new position and renumbers the others.
+    pub(crate) fn reorder_closet_category(
+        &self,
+        id: ClosetCategoryId,
+        position: u32,
+    ) -> Result<()> {
+        self.edit(|connection| {
+            ensure_exists(connection, "closet_categories", id.0, "closet category")?;
+            CLOSET_CATEGORIES.place(connection, None, id.0, position)
         })
     }
 
@@ -127,17 +152,19 @@ impl Store {
         anyhow::ensure!(from != into, "cannot merge an item into itself");
         self.edit(|connection| {
             ensure_exists(connection, "items", into.0, "item")?;
+            let closet_category = item_closet_category(connection, from)?;
             connection.execute(
                 "UPDATE rows SET item_id = ?1 WHERE item_id = ?2",
                 (into.0, from.0),
             )?;
-            let changed = connection.execute("DELETE FROM items WHERE id = ?1", [from.0])?;
-            expect_changed(changed, &format!("item {}", from.0))
+            connection.execute("DELETE FROM items WHERE id = ?1", [from.0])?;
+            ITEMS.compact(connection, Some(closet_category))
         })
     }
 }
 
-/// Inserts an item and gives back its id. The import calls it too, inside its own transaction.
+/// Inserts an item at the end of its closet category and gives back its id. The import calls
+/// it too, inside its own transaction.
 pub(super) fn insert_item(
     connection: &Connection,
     name: &str,
@@ -146,15 +173,17 @@ pub(super) fn insert_item(
     closet_category: ClosetCategoryId,
 ) -> Result<ItemId> {
     let timestamp = now();
+    let position = ITEMS.next_position(connection, Some(closet_category.0))?;
     connection.execute(
         "INSERT INTO items
-             (name, description, weight_g, closet_category_id, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+             (name, description, weight_g, closet_category_id, position, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?6)",
         (
             name,
             description,
             weight.value(),
             closet_category.0,
+            position,
             &timestamp,
         ),
     )?;
@@ -189,13 +218,50 @@ fn fallback_category(connection: &Connection) -> Result<i64> {
     }
 }
 
-/// Moves every item of one closet category to another one.
+/// Moves every item of one closet category to the end of another one, in their order.
 fn reassign_items(connection: &Connection, from: i64, into: i64) -> Result<()> {
+    let offset = ITEMS.next_position(connection, Some(into))?;
     connection.execute(
-        "UPDATE items SET closet_category_id = ?1, updated_at = ?2 WHERE closet_category_id = ?3",
-        (into, now(), from),
+        "UPDATE items SET closet_category_id = ?1, position = position + ?2, updated_at = ?3
+         WHERE closet_category_id = ?4",
+        (into, offset, now(), from),
     )?;
-    Ok(())
+    ITEMS.compact(connection, Some(into))
+}
+
+/// Puts an item at the end of a new closet category and closes the gap in the old one. An item
+/// that keeps its closet category keeps its place.
+fn relocate_item(
+    connection: &Connection,
+    id: ItemId,
+    closet_category: ClosetCategoryId,
+) -> Result<()> {
+    let old = item_closet_category(connection, id)?;
+    if old == closet_category.0 {
+        return Ok(());
+    }
+    ensure_exists(
+        connection,
+        "closet_categories",
+        closet_category.0,
+        "closet category",
+    )?;
+    let position = ITEMS.next_position(connection, Some(closet_category.0))?;
+    connection.execute(
+        "UPDATE items SET closet_category_id = ?1, position = ?2 WHERE id = ?3",
+        (closet_category.0, position, id.0),
+    )?;
+    ITEMS.compact(connection, Some(old))
+}
+
+/// Finds the closet category of an item, because the order of the items is per closet category.
+fn item_closet_category(connection: &Connection, id: ItemId) -> Result<i64> {
+    lookup(
+        connection,
+        "SELECT closet_category_id FROM items WHERE id = ?1",
+        id.0,
+        "item",
+    )
 }
 
 /// Deletes an empty closet category and closes the gap in the order.

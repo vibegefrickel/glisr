@@ -17,6 +17,12 @@ pub(super) const CLOSET_CATEGORIES: Siblings = Siblings {
     parent_column: None,
 };
 
+/// The items of one closet category.
+pub(super) const ITEMS: Siblings = Siblings {
+    table: "items",
+    parent_column: Some("closet_category_id"),
+};
+
 /// The lists have no parent.
 pub(super) const LISTS: Siblings = Siblings {
     table: "lists",

@@ -1,9 +1,11 @@
 //! The edits. A key or a dialog builds an `Edit`, the session writes it through the store, and
 //! the app then takes the new library and puts the cursor on the edited thing.
 
+mod buffer;
 mod closet;
 mod list;
 mod lists;
+mod moves;
 
 use tuilibr::text_field::TextField;
 
@@ -51,6 +53,25 @@ pub(crate) enum Edit {
     /// Every row of the first item moves to the second, then the first goes away.
     MergeItem(ItemId, ItemId),
     RemoveItem(ItemId),
+    /// The list goes to the position among all lists, starred or not.
+    ReorderList(ListId, u32),
+    ReorderCategory(CategoryId, u32),
+    /// The row goes to the position in the category, which can be another category.
+    PlaceRow(RowId, CategoryId, u32),
+    ReorderClosetCategory(ClosetCategoryId, u32),
+    /// The item goes to the position inside its closet category.
+    ReorderItem(ItemId, u32),
+    /// A new row of the buffer at the position of the category.
+    PutRow(RowPlace, u32, Buffer),
+}
+
+/// The row of `dd` and `yy`: the item, the quantity and the flags. `p` and `P` add it as a new
+/// row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Buffer {
+    pub(crate) item: ItemId,
+    pub(crate) qty: u32,
+    pub(crate) flags: Flags,
 }
 
 /// The category that takes a new row.
@@ -93,11 +114,23 @@ pub(crate) enum Target {
 impl App {
     /// The edit keys. The pane and the view give each key its meaning.
     pub(super) fn apply_edit(&mut self, action: Action) -> Option<Command> {
+        if action.needs_order() && self.pane_filtered() {
+            "J K p P need the whole order, esc clears the filter".clone_into(&mut self.status.text);
+            return None;
+        }
         match (self.pane, self.selection()) {
             (Pane::Lists, Selection::Closet) => None,
             (Pane::Lists, _) | (Pane::Content, Selection::Lists) => self.lists_edit(action),
             (Pane::Content, Selection::Closet) => self.closet_edit(action),
             (Pane::Content, Selection::List(list)) => self.list_edit(list, action),
+        }
+    }
+
+    /// `true` while the `/` filter of the pane with the focus hides a part of its order.
+    const fn pane_filtered(&self) -> bool {
+        match self.pane {
+            Pane::Lists => !self.entry_filter.is_empty(),
+            Pane::Content => !self.content_filter.is_empty(),
         }
     }
 
@@ -114,6 +147,13 @@ impl App {
         };
         let before = self.selection();
         self.library = library;
+        // A removed or merged item empties the buffer, so `p` cannot put a missing item.
+        if self
+            .buffer
+            .is_some_and(|buffer| self.library.item(buffer.item).is_none())
+        {
+            self.buffer = None;
+        }
         self.refresh_entries();
         self.entry_cursor = self.entry_cursor.min(self.entries.len().saturating_sub(1));
         self.keep_entry_visible();

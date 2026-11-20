@@ -49,6 +49,18 @@ pub(crate) enum Action {
     Less,
     /// `w` `C` `%` `u` `!` `$`: turns over one flag of the row.
     Toggle(Flag),
+    /// `J`: moves the entry one step down.
+    MoveDown,
+    /// `K`: moves the entry one step up.
+    MoveUp,
+    /// `d d`: cuts the row into the buffer.
+    Cut,
+    /// `y y`: copies the row or the item into the buffer.
+    Copy,
+    /// `p`: puts the buffer after the cursor.
+    PutAfter,
+    /// `P`: puts the buffer before the cursor.
+    PutBefore,
 }
 
 impl Action {
@@ -67,30 +79,46 @@ impl Action {
                 | Self::More
                 | Self::Less
                 | Self::Toggle(_)
+                | Self::MoveDown
+                | Self::MoveUp
+                | Self::Cut
+                | Self::Copy
+                | Self::PutAfter
+                | Self::PutBefore
+        )
+    }
+
+    /// `true` for the keys that need the whole order of the pane, so a filter blocks them.
+    pub(crate) const fn needs_order(self) -> bool {
+        matches!(
+            self,
+            Self::MoveDown | Self::MoveUp | Self::PutAfter | Self::PutBefore
         )
     }
 }
 
-/// Holds the first `g` of `g g`, because one key event alone cannot tell it.
+/// Holds the first key of `g g`, `d d` and `y y`, because one key event alone cannot tell it.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
-    pending_g: bool,
+    pending: Option<char>,
 }
 
 impl KeyMap {
-    /// `None` for a key without a meaning and for the first `g`.
+    /// `None` for a key without a meaning and for the first key of a pair.
     pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
         if key.kind == KeyEventKind::Release {
             return None;
         }
-        let pending_g = std::mem::take(&mut self.pending_g);
+        let pending = self.pending.take();
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return control_action(key.code);
         }
         let action = match key.code {
-            KeyCode::Char('g') if pending_g => Action::First,
-            KeyCode::Char('g') => {
-                self.pending_g = true;
+            KeyCode::Char('g') if pending == Some('g') => Action::First,
+            KeyCode::Char('d') if pending == Some('d') => Action::Cut,
+            KeyCode::Char('y') if pending == Some('y') => Action::Copy,
+            KeyCode::Char(character @ ('g' | 'd' | 'y')) => {
+                self.pending = Some(character);
                 return None;
             }
             KeyCode::Char('j') | KeyCode::Down => Action::Down,
@@ -133,6 +161,10 @@ const fn edit_action(character: char) -> Option<Action> {
         'u' => Action::Toggle(Flag::Undecided),
         '!' => Action::Toggle(Flag::Reweigh),
         '$' => Action::Toggle(Flag::Luxury),
+        'J' => Action::MoveDown,
+        'K' => Action::MoveUp,
+        'p' => Action::PutAfter,
+        'P' => Action::PutBefore,
         _ => return None,
     };
     Some(action)
@@ -206,6 +238,10 @@ mod tests {
             ('u', Action::Toggle(Flag::Undecided)),
             ('!', Action::Toggle(Flag::Reweigh)),
             ('$', Action::Toggle(Flag::Luxury)),
+            ('J', Action::MoveDown),
+            ('K', Action::MoveUp),
+            ('p', Action::PutAfter),
+            ('P', Action::PutBefore),
         ] {
             let shifted = KeyEvent::new(KeyCode::Char(character), KeyModifiers::SHIFT);
             assert_eq!(keys.action(shifted), Some(action), "{character}");
@@ -231,6 +267,36 @@ mod tests {
         assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
         assert_eq!(keys.action(control('c')), Some(Action::Quit));
         assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+    }
+
+    #[test]
+    fn d_d_cuts_and_y_y_copies() {
+        let mut keys = KeyMap::default();
+        assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('d'))), Some(Action::Cut));
+        assert_eq!(keys.action(press(KeyCode::Char('y'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('y'))), Some(Action::Copy));
+        assert!(Action::Cut.edits() && Action::Copy.edits());
+        assert!(!Action::Cut.needs_order() && !Action::Copy.needs_order());
+        assert!(Action::MoveDown.needs_order() && Action::PutBefore.needs_order());
+    }
+
+    #[test]
+    fn a_pending_key_drops_after_another_key() {
+        let mut keys = KeyMap::default();
+        assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('y'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('y'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('j'))), Some(Action::Down));
+        assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
+        assert_eq!(
+            keys.action(press(KeyCode::Char('J'))),
+            Some(Action::MoveDown)
+        );
+        assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('d'))), Some(Action::Cut));
     }
 
     #[test]

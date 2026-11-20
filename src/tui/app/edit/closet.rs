@@ -35,6 +35,10 @@ impl App {
                 self.open_picker(PickerKind::MergeItem(item), None);
             }
             Action::Remove => return self.remove_in_closet(),
+            Action::MoveDown | Action::MoveUp => {
+                return self.move_in_closet(action == Action::MoveDown);
+            }
+            Action::Copy => self.copy_entry()?,
             _ => {}
         }
         None
