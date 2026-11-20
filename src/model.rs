@@ -1,0 +1,335 @@
+//! The shared types of glisr: the closet, the lists and the weights. The types hold plain data.
+//! The store fills the `Library` and the TUI reads it.
+
+#![cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "milestone 2 adds the store that fills the library"
+    )
+)]
+
+use std::fmt;
+use std::iter::Sum;
+use std::ops::Mul;
+
+/// The id of an item in the closet, as SQLite gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ItemId(pub(crate) i64);
+
+/// The id of a list, as SQLite gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ListId(pub(crate) i64);
+
+/// The id of a category of a list, as SQLite gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct CategoryId(pub(crate) i64);
+
+/// The id of a row of a list, as SQLite gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct RowId(pub(crate) i64);
+
+/// The id of a category of the closet, as SQLite gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ClosetCategoryId(pub(crate) i64);
+
+/// A weight in grams. glisr shows grams only, so the type has no other unit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub(crate) struct Grams(u32);
+
+impl Grams {
+    /// Makes a weight in a `const` context, for tables and tests.
+    pub(crate) const fn new(grams: u32) -> Self {
+        Self(grams)
+    }
+
+    /// Gives the plain number, for the chart and the store.
+    pub(crate) const fn value(self) -> u32 {
+        self.0
+    }
+
+    /// Adds two weights and returns `None` when the sum does not fit.
+    pub(crate) const fn checked_add(self, other: Self) -> Option<Self> {
+        match self.0.checked_add(other.0) {
+            Some(sum) => Some(Self(sum)),
+            None => None,
+        }
+    }
+
+    /// Adds two weights so that a huge list stops at the maximum and never wraps.
+    pub(crate) const fn saturating_add(self, other: Self) -> Self {
+        Self(self.0.saturating_add(other.0))
+    }
+
+    /// Subtracts a weight so that the result never goes below 0 g.
+    pub(crate) const fn saturating_sub(self, other: Self) -> Self {
+        Self(self.0.saturating_sub(other.0))
+    }
+}
+
+impl fmt::Display for Grams {
+    /// Writes grams only, never kilograms, as lighterpack shows them.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{} g", self.0)
+    }
+}
+
+impl Mul<u32> for Grams {
+    type Output = Self;
+
+    /// Multiplies a weight by a quantity and saturates when the product does not fit.
+    fn mul(self, rhs: u32) -> Self {
+        Self(self.0.saturating_mul(rhs))
+    }
+}
+
+impl Sum for Grams {
+    /// Sums weights with saturation, so `Iterator::sum` never panics.
+    fn sum<I: Iterator<Item = Self>>(iter: I) -> Self {
+        iter.fold(Self::default(), Self::saturating_add)
+    }
+}
+
+/// A category of the closet. An item has exactly one of them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ClosetCategory {
+    pub(crate) id: ClosetCategoryId,
+    pub(crate) name: String,
+    pub(crate) position: u32,
+}
+
+/// A piece of gear in the closet. A row of a list points to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Item {
+    pub(crate) id: ItemId,
+    pub(crate) name: String,
+    pub(crate) description: String,
+    pub(crate) weight: Grams,
+    pub(crate) closet_category: ClosetCategoryId,
+}
+
+/// The six flags of a row. Only `worn`, `consumable` and `partner` change the totals.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the six flags mirror the six columns of a row"
+)]
+pub(crate) struct Flags {
+    pub(crate) worn: bool,
+    pub(crate) consumable: bool,
+    pub(crate) partner: bool,
+    pub(crate) undecided: bool,
+    pub(crate) reweigh: bool,
+    pub(crate) luxury: bool,
+}
+
+/// One item in one list, with a quantity and the flags. The row holds the id, not the item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Row {
+    pub(crate) id: RowId,
+    pub(crate) item: ItemId,
+    pub(crate) position: u32,
+    pub(crate) qty: u32,
+    pub(crate) flags: Flags,
+}
+
+/// A group of rows in a list. It has a name and an order, but no link to a closet category.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Category {
+    pub(crate) id: CategoryId,
+    pub(crate) name: String,
+    pub(crate) position: u32,
+    pub(crate) rows: Vec<Row>,
+}
+
+/// A packing list with its categories.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct List {
+    pub(crate) id: ListId,
+    pub(crate) name: String,
+    pub(crate) description: String,
+    pub(crate) starred: bool,
+    pub(crate) position: u32,
+    pub(crate) categories: Vec<Category>,
+}
+
+/// The weight sums of a list or of a category. The module `totals` computes them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Totals {
+    pub(crate) total: Grams,
+    pub(crate) pack: Grams,
+    pub(crate) base: Grams,
+    pub(crate) worn: Grams,
+    pub(crate) consumable: Grams,
+    /// The number of rows with a known item, with partner rows and rows with qty 0 included.
+    pub(crate) rows: usize,
+    /// The sum of the quantities of the rows that count, without partner rows and rows with qty 0.
+    pub(crate) items: u64,
+}
+
+/// The weight that the chart shows. The key `t` cycles through the four values.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Measure {
+    #[default]
+    Total,
+    Base,
+    Worn,
+    Consumable,
+}
+
+impl Measure {
+    /// Gives the next measure of the cycle, so the key `t` needs no state.
+    pub(crate) const fn next(self) -> Self {
+        match self {
+            Self::Total => Self::Base,
+            Self::Base => Self::Worn,
+            Self::Worn => Self::Consumable,
+            Self::Consumable => Self::Total,
+        }
+    }
+}
+
+/// The whole database in memory. The store fills it and changes it after each write.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Library {
+    pub(crate) closet_categories: Vec<ClosetCategory>,
+    pub(crate) items: Vec<Item>,
+    pub(crate) lists: Vec<List>,
+}
+
+impl Library {
+    /// Finds an item by id, because a row holds only the id.
+    pub(crate) fn item(&self, id: ItemId) -> Option<&Item> {
+        self.items.iter().find(|item| item.id == id)
+    }
+
+    /// Finds a list by id, for the screen that opens a list.
+    pub(crate) fn list(&self, id: ListId) -> Option<&List> {
+        self.lists.iter().find(|list| list.id == id)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(id: i64) -> Item {
+        Item {
+            id: ItemId(id),
+            name: "Tarp".to_owned(),
+            description: String::new(),
+            weight: Grams::new(217),
+            closet_category: ClosetCategoryId(1),
+        }
+    }
+
+    fn list(id: i64) -> List {
+        List {
+            id: ListId(id),
+            name: "Weekend".to_owned(),
+            description: String::new(),
+            starred: false,
+            position: 0,
+            categories: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn grams_display_uses_grams_only() {
+        assert_eq!(Grams::new(0).to_string(), "0 g");
+        assert_eq!(Grams::new(10065).to_string(), "10065 g");
+    }
+
+    #[test]
+    fn grams_new_and_value_round_trip() {
+        assert_eq!(Grams::new(754).value(), 754);
+        assert_eq!(Grams::default(), Grams::new(0));
+    }
+
+    #[test]
+    fn grams_multiply_by_quantity() {
+        assert_eq!(Grams::new(1000) * 2, Grams::new(2000));
+        let none = 0;
+        assert_eq!(Grams::new(1000) * none, Grams::new(0));
+    }
+
+    #[test]
+    fn grams_multiply_saturates() {
+        assert_eq!(Grams::new(u32::MAX) * 2, Grams::new(u32::MAX));
+    }
+
+    #[test]
+    fn grams_checked_add() {
+        assert_eq!(
+            Grams::new(217).checked_add(Grams::new(754)),
+            Some(Grams::new(971))
+        );
+        assert_eq!(Grams::new(u32::MAX).checked_add(Grams::new(1)), None);
+    }
+
+    #[test]
+    fn grams_saturating_add_and_sub() {
+        assert_eq!(
+            Grams::new(u32::MAX).saturating_add(Grams::new(1)),
+            Grams::new(u32::MAX)
+        );
+        assert_eq!(Grams::new(5).saturating_sub(Grams::new(9)), Grams::new(0));
+        assert_eq!(Grams::new(9).saturating_sub(Grams::new(5)), Grams::new(4));
+    }
+
+    #[test]
+    fn grams_sum_saturates() {
+        let small: Grams = [Grams::new(217), Grams::new(754)].into_iter().sum();
+        assert_eq!(small, Grams::new(971));
+        let huge: Grams = [Grams::new(u32::MAX), Grams::new(10)].into_iter().sum();
+        assert_eq!(huge, Grams::new(u32::MAX));
+    }
+
+    #[test]
+    fn measure_cycles_through_four_values() {
+        let mut measure = Measure::default();
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            seen.push(measure);
+            measure = measure.next();
+        }
+        assert_eq!(
+            seen,
+            [
+                Measure::Total,
+                Measure::Base,
+                Measure::Worn,
+                Measure::Consumable
+            ]
+        );
+        assert_eq!(measure, Measure::Total);
+    }
+
+    #[test]
+    fn library_finds_item_and_list_by_id() {
+        let library = Library {
+            closet_categories: Vec::new(),
+            items: vec![item(1), item(2)],
+            lists: vec![list(7)],
+        };
+        assert_eq!(library.item(ItemId(2)), Some(&library.items[1]));
+        assert_eq!(library.item(ItemId(3)), None);
+        assert_eq!(library.list(ListId(7)), Some(&library.lists[0]));
+        assert_eq!(library.list(ListId(8)), None);
+    }
+
+    #[test]
+    fn flags_default_to_all_off() {
+        assert_eq!(
+            Flags::default(),
+            Flags {
+                worn: false,
+                consumable: false,
+                partner: false,
+                undecided: false,
+                reweigh: false,
+                luxury: false,
+            }
+        );
+    }
+}

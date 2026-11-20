@@ -1,7 +1,9 @@
 //! glisr: a gear closet and packing lists in the terminal, as lighterpack. It shows the items of
 //! a list by category with the weight totals, on the shared screen frame of tuilibr.
 
+mod model;
 mod paths;
+mod totals;
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
