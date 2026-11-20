@@ -1,0 +1,190 @@
+//! The screen: the left pane with the closet and the lists, the right pane with the content of
+//! the selected entry, and the status bar and the message row at the bottom.
+
+mod body;
+mod chart;
+mod closet;
+mod entries;
+mod list;
+mod lists;
+mod pictures;
+mod status;
+#[cfg(test)]
+mod tests;
+
+use jiff::{Timestamp, tz::TimeZone};
+use ratatui::{
+    Frame,
+    buffer::Buffer,
+    layout::{Constraint, Layout, Rect},
+};
+
+use crate::tui::{
+    app::{App, Mode, Pane, Selection},
+    frame::{self, lines::rule},
+    help,
+    mouse::ScreenLayout,
+};
+
+/// The time of a draw and the zone of the computer, so a test draws a fixed minute.
+#[derive(Debug, Clone)]
+pub(crate) struct Clock {
+    pub(crate) now: Timestamp,
+    pub(crate) zone: TimeZone,
+}
+
+impl Clock {
+    /// The clock of the computer.
+    pub(crate) fn system() -> Self {
+        Self {
+            now: Timestamp::now(),
+            zone: TimeZone::system(),
+        }
+    }
+}
+
+/// The left pane and the right pane, and what frames them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Panes {
+    /// The areas for the content. In the maximal layout, they are inside the boxes.
+    lists: Rect,
+    content: Rect,
+    border: Border,
+}
+
+/// The frame of the panes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Border {
+    /// The minimal layout: one line between the panes.
+    Line,
+    /// The maximal layout: the box of the left pane and the box of the right pane.
+    Boxes { lists: Rect, content: Rect },
+}
+
+/// One frame. The scroll and the mouse depend on the terminal size. For this reason, the draw
+/// also stores the visible rows and the screen areas in the app.
+pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock) {
+    let [main, bar, message] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(frame.area());
+    let title = content_title(app);
+    let panes = draw_panes(frame.buffer_mut(), app.layout, app.pane, main, &title);
+    app.mouse.layout = ScreenLayout {
+        screen: frame.area(),
+        lists: panes.lists,
+        content: panes.content,
+        ..ScreenLayout::default()
+    };
+    let entry_rules = entries::draw_entries(frame, app, panes.lists);
+    draw_rules(frame.buffer_mut(), panes.lists, &entry_rules);
+    let content_rules = draw_content(frame, app, panes.content);
+    draw_rules(frame.buffer_mut(), panes.content, &content_rules);
+    let buffer = frame.buffer_mut();
+    let inactive = match app.pane {
+        Pane::Lists => panes.content,
+        Pane::Content => panes.lists,
+    };
+    frame::dim_pane(buffer, Some(inactive));
+    join_rules(buffer, &panes, app.pane, &entry_rules, &content_rules);
+    status::draw_bar(frame, app, bar, clock);
+    status::draw_message(frame, app, message);
+    if app.mode() == Mode::Help {
+        help::draw(frame);
+    }
+}
+
+/// The view of the selected entry. Returns the rows of its rules.
+fn draw_content(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec<u16> {
+    match app.selection() {
+        Selection::Closet => {
+            closet::draw_closet(frame, app, area);
+            Vec::new()
+        }
+        Selection::Lists => {
+            lists::draw_lists(frame, app, area);
+            Vec::new()
+        }
+        Selection::List(_) => list::draw_list(frame, app, area),
+    }
+}
+
+/// The title of the box of the right pane: the name of the selected entry.
+fn content_title(app: &App) -> String {
+    match app.selection() {
+        Selection::Closet => "Closet".to_owned(),
+        Selection::Lists => "Lists".to_owned(),
+        Selection::List(_) => app
+            .selected_list()
+            .map_or_else(String::new, |list| list.name.clone()),
+    }
+}
+
+/// A dim line across `pane` on each row of `rows`.
+fn draw_rules(buffer: &mut Buffer, pane: Rect, rows: &[u16]) {
+    for &y in rows {
+        rule(
+            buffer,
+            Rect {
+                y,
+                height: 1,
+                ..pane
+            },
+        );
+    }
+}
+
+/// Splits `area` into the two panes and draws their frame: the line of the minimal layout or
+/// the titled boxes of the maximal layout. The box of the pane with the focus takes the accent.
+fn draw_panes(
+    buffer: &mut Buffer,
+    layout: frame::Layout,
+    focus: Pane,
+    area: Rect,
+    content_title: &str,
+) -> Panes {
+    if layout == frame::Layout::Minimal {
+        let (lists, split, content) = frame::split(area, true);
+        frame::divider(buffer, split);
+        return Panes {
+            lists,
+            content,
+            border: Border::Line,
+        };
+    }
+    let (lists_box, content_box) = frame::split_boxed(area, true);
+    let lists_active = focus == Pane::Lists;
+    let content = frame::pane_box(buffer, content_box, content_title, !lists_active);
+    let lists = frame::pane_box(buffer, lists_box, "glisr", lists_active);
+    Panes {
+        lists,
+        content,
+        border: Border::Boxes {
+            lists: lists_box,
+            content: content_box,
+        },
+    }
+}
+
+/// In the maximal layout, the rules of both panes meet the sides of their box (`├────┤`). It
+/// runs after the dim, so the joined row keeps the colour of the border.
+fn join_rules(
+    buffer: &mut Buffer,
+    panes: &Panes,
+    focus: Pane,
+    entry_rules: &[u16],
+    content_rules: &[u16],
+) {
+    let Border::Boxes { lists, content } = panes.border else {
+        return;
+    };
+    let lists_active = focus == Pane::Lists;
+    for &y in entry_rules {
+        frame::join_rule(buffer, lists, y, lists_active);
+    }
+    for &y in content_rules {
+        frame::join_rule(buffer, content, y, !lists_active);
+    }
+}

@@ -1,0 +1,147 @@
+//! The lines of the right pane that the cursor stands on. Each view of the right pane gives its
+//! lines here, so the keys, the draw and the mouse count the same lines.
+
+use std::collections::HashMap;
+
+use crate::{
+    model::{CategoryId, ClosetCategoryId, Item, ItemId, List, ListId, RowId},
+    tui::app::{App, Selection},
+};
+
+/// One line of the right pane that the cursor can stand on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ContentLine {
+    /// The heading of a closet category in the closet view.
+    ClosetCategory(ClosetCategoryId),
+    /// An item in the closet view.
+    Item(ItemId),
+    /// A row of the lists table.
+    List(ListId),
+    /// The heading of a category in a list.
+    Category(CategoryId),
+    /// A row of a list, with its category, so the chart knows the category of the cursor.
+    Row(CategoryId, RowId),
+}
+
+impl App {
+    /// The lines of the view of the selected entry, narrowed by the filter of the right pane.
+    pub(crate) fn content_lines(&self) -> Vec<ContentLine> {
+        match self.selection() {
+            Selection::Closet => self.closet_lines(),
+            Selection::Lists => self.list_lines(),
+            Selection::List(_) => self
+                .selected_list()
+                .map_or_else(Vec::new, |list| self.row_lines(list)),
+        }
+    }
+
+    /// The line under the cursor of the right pane.
+    pub(crate) fn content_line(&self) -> Option<ContentLine> {
+        self.content_lines().get(self.content_cursor).copied()
+    }
+
+    /// The category of the cursor in a list, for the accent of its bar in the chart.
+    pub(crate) fn selected_category(&self) -> Option<CategoryId> {
+        match self.content_line()? {
+            ContentLine::Category(category) | ContentLine::Row(category, _) => Some(category),
+            ContentLine::ClosetCategory(_) | ContentLine::Item(_) | ContentLine::List(_) => None,
+        }
+    }
+
+    /// The number of lists that use each item, for the closet view.
+    pub(crate) fn item_uses(&self) -> HashMap<ItemId, usize> {
+        let mut uses = HashMap::new();
+        for list in &self.library.lists {
+            let mut items: Vec<ItemId> = list
+                .categories
+                .iter()
+                .flat_map(|category| category.rows.iter().map(|row| row.item))
+                .collect();
+            items.sort_unstable_by_key(|item| item.0);
+            items.dedup();
+            for item in items {
+                *uses.entry(item).or_insert(0) += 1;
+            }
+        }
+        uses
+    }
+
+    /// `true` when the filter of the right pane is empty or matches the name or the description
+    /// of `item`, without a difference between upper and lower case.
+    pub(crate) fn item_matches(&self, item: &Item) -> bool {
+        text_matches(&self.content_filter_text(), &item.name, &item.description)
+    }
+
+    /// `true` when the filter of the right pane matches the name or the description of `list`.
+    pub(crate) fn list_matches(&self, list: &List) -> bool {
+        text_matches(&self.content_filter_text(), &list.name, &list.description)
+    }
+
+    /// The filter of the right pane in lower case, for the match without case.
+    fn content_filter_text(&self) -> String {
+        self.content_filter.text().to_lowercase()
+    }
+
+    /// The closet categories with their items. A heading without a match of the filter goes
+    /// away, but an empty category stays while the filter is empty.
+    fn closet_lines(&self) -> Vec<ContentLine> {
+        let filtering = !self.content_filter.is_empty();
+        let mut lines = Vec::new();
+        for category in &self.library.closet_categories {
+            let items: Vec<ContentLine> = self
+                .library
+                .items
+                .iter()
+                .filter(|item| item.closet_category == category.id && self.item_matches(item))
+                .map(|item| ContentLine::Item(item.id))
+                .collect();
+            if filtering && items.is_empty() {
+                continue;
+            }
+            lines.push(ContentLine::ClosetCategory(category.id));
+            lines.extend(items);
+        }
+        lines
+    }
+
+    /// One line per list, in the order of the store.
+    fn list_lines(&self) -> Vec<ContentLine> {
+        self.library
+            .lists
+            .iter()
+            .filter(|list| self.list_matches(list))
+            .map(|list| ContentLine::List(list.id))
+            .collect()
+    }
+
+    /// The categories of `list` with their rows. A row matches through its item.
+    fn row_lines(&self, list: &List) -> Vec<ContentLine> {
+        let filtering = !self.content_filter.is_empty();
+        let mut lines = Vec::new();
+        for category in &list.categories {
+            let rows: Vec<ContentLine> = category
+                .rows
+                .iter()
+                .filter(|row| {
+                    self.library
+                        .item(row.item)
+                        .is_some_and(|item| self.item_matches(item))
+                })
+                .map(|row| ContentLine::Row(category.id, row.id))
+                .collect();
+            if filtering && rows.is_empty() {
+                continue;
+            }
+            lines.push(ContentLine::Category(category.id));
+            lines.extend(rows);
+        }
+        lines
+    }
+}
+
+/// `true` when `filter` is empty or is part of `name` or `description` in lower case.
+fn text_matches(filter: &str, name: &str, description: &str) -> bool {
+    filter.is_empty()
+        || name.to_lowercase().contains(filter)
+        || description.to_lowercase().contains(filter)
+}

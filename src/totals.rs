@@ -1,14 +1,6 @@
 //! The weight totals of a list and of a category. The rules copy lighterpack, plus the flag
 //! `partner`. The module is pure: it reads a `Library` and changes nothing.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "milestone 4 adds the TUI that reads the rest of the model"
-    )
-)]
-
 use crate::model::{Category, Grams, Library, List, Measure, Row, Totals};
 
 impl Totals {

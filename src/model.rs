@@ -1,14 +1,6 @@
 //! The shared types of glisr: the closet, the lists and the weights. The types hold plain data.
 //! The store fills the `Library` and the TUI reads it.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "milestone 4 adds the TUI that reads the rest of the model"
-    )
-)]
-
 use std::fmt;
 use std::iter::Sum;
 use std::ops::Mul;
@@ -49,6 +41,13 @@ impl Grams {
     }
 
     /// Adds two weights and returns `None` when the sum does not fit.
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "milestone 5 adds the item form, which checks a weight sum with it"
+        )
+    )]
     pub(crate) const fn checked_add(self, other: Self) -> Option<Self> {
         match self.0.checked_add(other.0) {
             Some(sum) => Some(Self(sum)),

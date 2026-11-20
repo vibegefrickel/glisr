@@ -1,11 +1,14 @@
 //! glisr: a gear closet and packing lists in the terminal, as lighterpack. It shows the items of
 //! a list by category with the weight totals, on the shared screen frame of tuilibr.
 
+mod chart;
+mod config;
 mod import;
 mod model;
 mod paths;
 mod store;
 mod totals;
+mod tui;
 
 use std::path::PathBuf;
 
@@ -14,6 +17,7 @@ use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
 use tuilibr::log_file::{CappedLog, DEFAULT_CAP};
 
+use crate::config::Config;
 use crate::paths::Paths;
 use crate::store::Store;
 
@@ -58,9 +62,18 @@ fn main() -> anyhow::Result<()> {
     init_logging(&paths)?;
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "glisr starts");
     let Some(command) = &cli.command else {
-        anyhow::bail!("the TUI comes with milestone 4; run `glisr paths`");
+        return start_tui(&paths);
     };
     run(command, &paths)
+}
+
+/// Opens the store, loads the library and reads the config before the terminal changes, so an
+/// error shows on a normal screen.
+fn start_tui(paths: &Paths) -> anyhow::Result<()> {
+    let config = Config::load(paths)?;
+    let store = open_store(paths)?;
+    let library = store.load()?;
+    tui::run(&config, library, store, paths)
 }
 
 /// Logs go to a file in the state directory, because the TUI owns the terminal. `GLISR_LOG`
