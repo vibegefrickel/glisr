@@ -104,6 +104,9 @@ src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppD
 src/model.rs       the ids, Grams, Library, Item, ClosetCategory, List, Category, Row, Flags,
                    Measure, Totals
 src/totals.rs      the weight totals of a list and of a category, pure
+src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
+                   Library (load.rs), the edits (items.rs, lists.rs, rows.rs), the dense
+                   positions (positions.rs), tests/ below a temp directory
 docs/PLAN.md       the design, the milestones and the decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)

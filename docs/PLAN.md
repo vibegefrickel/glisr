@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: `25d1f4a`, milestone 1.
+- Commit: `446fbf1`, milestone 2.
 - Done: the research, the analysis of the 18 exports in `lists/`, every question of the
   maintainer. The section "Decisions" holds the answers.
 - Done: milestone 0. The scaffolding of wettr, `AGENTS.md`, `README.md`, `src/main.rs` with
@@ -19,13 +19,21 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   `lints-allow.toml` has an empty `[app.glisr]` table.
 - Done: milestone 1 (`25d1f4a`). `src/model.rs` and `src/totals.rs`, 32 tests, 100 % line
   coverage of both files. The review round fixed two doc comments.
-- Open (agent): milestones 2 to 7 run as herdr worktree workers in the automatic review mode.
-  Milestone 3 needs 2. Milestone 4 needs 2. Milestones 5 and 6 need 4. The pure chart module of
-  milestone 7 goes with milestone 4. The briefs are in `/tmp/glisr-brief-<topic>.md`.
+- Done: milestone 2 (`446fbf1`). `src/store/` with the schema v1 and every edit, 82 tests, 94 %
+  line coverage or more per file. The store keeps the path and opens one connection per method.
+  Each edit is one immediate transaction, so a second process cannot commit between the read
+  and the write of an edit. The review round added a test of the failed integrity check.
+- Store facts for the next milestones: an unknown id is an error in every edit. `reorder` clamps
+  a position past the end. `Miscellaneous` with items cannot go away. The store does not apply
+  the rule "a row joins the category with the name of the closet category of its item".
+  Milestone 5 applies it.
+- Open (agent): milestones 3 and 4 run in parallel as herdr worktree workers in the automatic
+  review mode. Both change `Cargo.toml` and `src/main.rs`. Milestones 5 and 6 need 4. The pure
+  chart module of milestone 7 goes with milestone 4.
 - Open (agent): a worker worktree needs the symlink `~/.herdr/worktrees/glisr/tuilibr`. The
   first worker removed it two times. `.claude/worker-rules.md` forbids that now.
 - Open (user): none.
-- Health: `just check` is green on `25d1f4a`.
+- Health: `just check` is green on `446fbf1`.
 
 ## Facts that the plan rests on
 
