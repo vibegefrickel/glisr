@@ -106,7 +106,9 @@ src/model.rs       the ids, Grams, Library, Item, ClosetCategory, List, Category
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
                    Library (load.rs), the edits (items.rs, lists.rs, rows.rs), the dense
-                   positions (positions.rs), tests/ below a temp directory
+                   positions (positions.rs), the import transaction (import.rs), tests/
+src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
+                   and `glisr export --all` (export.rs), fixtures/example.csv, tests/
 docs/PLAN.md       the design, the milestones and the decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)
@@ -120,7 +122,8 @@ module adds its line here.
 - cargo denies a dependency that no target uses (`[lints.cargo] unused_dependencies`). It never
   checks `[dev-dependencies]`. `just audit` runs cargo-shear for those and for empty files.
 - The TUI owns stdout. Never print in the TUI code. Use `tracing`. The commands `glisr list`,
-  `glisr import`, `glisr export` and `glisr paths` print on purpose, with
+  `glisr import` and `glisr export` write to the `Write` that `run` takes from stdout, so the
+  tests read their output. Only `glisr paths` prints, with
   `#[expect(clippy::print_stdout, reason = "...")]`.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
 - The frame, the terminal session, the text field, the time texts, the XDG directories, the

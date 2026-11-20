@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-20
-- Commit: `446fbf1`, milestone 2.
+- Commit: `2452df4`, milestone 3.
 - Done: the research, the analysis of the 18 exports in `lists/`, every question of the
   maintainer. The section "Decisions" holds the answers.
 - Done: milestone 0. The scaffolding of wettr, `AGENTS.md`, `README.md`, `src/main.rs` with
@@ -27,13 +27,17 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   a position past the end. `Miscellaneous` with items cannot go away. The store does not apply
   the rule "a row joins the category with the name of the closet category of its item".
   Milestone 5 applies it.
-- Open (agent): milestones 3 and 4 run in parallel as herdr worktree workers in the automatic
-  review mode. Both change `Cargo.toml` and `src/main.rs`. Milestones 5 and 6 need 4. The pure
-  chart module of milestone 7 goes with milestone 4.
+- Done: milestone 3 (`2452df4`). `glisr import`, `glisr export`, `glisr export --all` and
+  `glisr list`, 95 % line coverage or more per file of `src/import/`. The import of the 18
+  exports gives 321 closet items in 42 closet categories. The review round fixed a lost file of
+  `export --all` when two lists give the same file name.
+- Open (agent): milestone 4 with the pure chart module of milestone 7 runs as a herdr worktree
+  worker in the automatic review mode. Milestones 5 and 6 need 4. They run one after the other,
+  because they share the key map and the app state.
 - Open (agent): a worker worktree needs the symlink `~/.herdr/worktrees/glisr/tuilibr`. The
   first worker removed it two times. `.claude/worker-rules.md` forbids that now.
 - Open (user): none.
-- Health: `just check` is green on `446fbf1`.
+- Health: `just check` is green on `2452df4`.
 
 ## Facts that the plan rests on
 
@@ -437,10 +441,15 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
   `partner`, `undecided`, `reweigh` and `luxury` do not exist in the format, so they stay out.
 - Without `--out`, the CSV goes to stdout.
 - `--all <dir>` writes one file per list into the directory: `<name>.csv`, with `/` and the
-  control characters of the name as `_`. A file of the same name is written over. The report
-  on stdout names each file. `--all` and `<list>` together are an error.
+  control characters of the name as `_`. A file of the same name is written over. If two lists
+  give the same file name, with no regard to case, the second file is `<name> (<id>).csv`. The
+  report on stdout names each file. `--all` and `<list>` together are an error.
+- The export writes the rows by category, in the order of the list.
 
-The import of the example reproduces the totals of lighterpack.com. A test imports the fixture
+The import rounds each item to whole grams before it multiplies by `qty`. A list in `oz` can
+differ from lighterpack.com by a few grams. The 18 exports of the maintainer use grams only. The
+import of `Kelten April 2026` gives 10065 g total, 1981 g worn, 2925 g consumable and 5159 g base,
+the same as lighterpack.com (tested by hand on 2026-11-20). A test imports the fixture
 and compares the totals. A second test exports the import and compares the CSV with the input,
 except for the merged `Bandana` description.
 
@@ -509,6 +518,7 @@ module reaches 90 % line coverage. The milestone that needs a crate adds it to `
 
 - `src/import/` with the CSV parse, the unit table, the match rule, the transaction and the
   report. `glisr import`, `glisr export`, `glisr export --all`, `glisr list`. Dependency: csv.
+  Done in `2452df4`.
 - Tests with `fixtures/example.csv`: the totals, the merge of a duplicate name, the units, a BOM,
   a missing column, `qty` 0, the case variants of a category, the list name from the file stem,
   the export round trip.
