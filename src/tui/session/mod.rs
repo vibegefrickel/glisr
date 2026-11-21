@@ -2,6 +2,7 @@
 //! terminal. The icons render on the draw thread, so the loop waits on one channel only.
 
 mod edit;
+mod editor;
 #[cfg(test)]
 mod tests;
 
@@ -21,9 +22,11 @@ use ratatui::{
 };
 use tuilibr::{
     terminal::{
+        LendError,
         answers::{Filtered, LateAnswerFilter},
         start::Start,
     },
+    text_field::editor::edit_text,
     time::MinuteClock,
 };
 
@@ -39,6 +42,8 @@ use crate::{
         pictures::PictureCache,
     },
 };
+
+pub(crate) use editor::Edited;
 
 /// The wait of the loop runs on `Instant`, which stops while the Mac sleeps. The wall clock
 /// decides whether the minute of the bar changed, also after a wake or a step back.
@@ -75,6 +80,11 @@ pub(crate) struct Session {
     answer_keys: LateAnswerFilter,
     /// Opens the URL of a link. The tests put a function here that opens no browser.
     open_url: fn(&str) -> io::Result<()>,
+    /// Ctrl-G in a text field asks for the editor. The loop opens it after the key.
+    editor_pending: bool,
+    /// Edits a text in the editor of the user. The tests put a function here that starts no
+    /// editor.
+    edit_text: fn(&str, bool) -> Edited,
 }
 
 impl Session {
@@ -88,6 +98,8 @@ impl Session {
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
             open_url: open_in_browser,
+            editor_pending: false,
+            edit_text: |text, multi_line| edit_text(text, multi_line),
         }
     }
 
@@ -98,10 +110,15 @@ impl Session {
 
     /// Runs until the user quits or the reader thread ends. The loop draws after each event that
     /// can change the screen, at each full minute, and while picture placements wait for a flush.
+    /// `lend` gives the terminal to the editor of Ctrl-G.
     pub(crate) fn event_loop<B: PictureOutput>(
         &mut self,
         terminal: &mut Terminal<B>,
         events: &Receiver<io::Result<Event>>,
+        lend: &mut impl FnMut(
+            &mut Terminal<B>,
+            &mut dyn FnMut() -> Edited,
+        ) -> Result<Edited, LendError<Edited>>,
     ) -> anyhow::Result<()>
     where
         B::Error: Send + Sync + 'static,
@@ -133,6 +150,10 @@ impl Session {
             match self.on_filtered(read) {
                 ControlFlow::Continue(draw) => changed = draw,
                 ControlFlow::Break(()) => return Ok(()),
+            }
+            if std::mem::take(&mut self.editor_pending) {
+                self.run_editor(terminal, lend);
+                changed = true;
             }
         }
     }
@@ -202,6 +223,11 @@ impl Session {
             return true;
         }
         self.app.status.clear();
+        // Ctrl-G in a text field opens the editor after this key.
+        if editor::opens_editor(key) && self.app.editor_text().is_some() {
+            self.editor_pending = true;
+            return false;
+        }
         // The filter input takes the letters, so `q` and `j` go into the text.
         if self.app.filtering() {
             self.app.filter_key(*key);

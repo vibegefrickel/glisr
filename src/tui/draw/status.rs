@@ -25,7 +25,7 @@ use crate::{
 /// The prompt of the first row of a draft and the indent of the rows below it, as in schnattr.
 const DRAFT_PROMPT: &str = "❯ ";
 /// The keys of a draft, in the middle of the bar while the draft is open.
-const DRAFT_KEYS: &str = "enter save · alt-enter new line · esc cancel";
+const DRAFT_KEYS: &str = "enter save · ⌥enter newline · ^g editor · esc cancel";
 /// The most cells of the name of the selected list in the bar, as the chat title of schnattr.
 const LIST_CELLS: usize = 40;
 
@@ -151,7 +151,7 @@ fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
         OmniboxView::Typed {
             prompt: Span::raw(prompt.kind.label()),
             field: &prompt.field,
-            right: Some(Span::raw("enter save · esc cancel")),
+            right: Some(Span::raw("enter save · ^g editor · esc cancel")),
             cursor: true,
         }
     } else if let Some(Overlay::Question(question)) = &app.overlay {

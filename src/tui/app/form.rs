@@ -143,7 +143,7 @@ impl ItemForm {
     }
 
     /// The text field with the focus.
-    const fn focused_field(&mut self) -> Option<&mut TextField> {
+    pub(super) const fn focused_field(&mut self) -> Option<&mut TextField> {
         match self.field {
             FormField::Name => Some(&mut self.name),
             FormField::Description => Some(&mut self.description),

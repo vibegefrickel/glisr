@@ -4,6 +4,7 @@
 mod content;
 mod dialog;
 mod edit;
+mod editor;
 mod filter;
 mod form;
 mod lists;

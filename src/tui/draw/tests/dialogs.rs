@@ -221,7 +221,10 @@ fn a_prompt_shows_its_label_and_its_text_in_the_message_row() {
     let terminal = drawn(&mut app, 80, 26);
     let message = row_of(&terminal, 25);
     assert!(message.contains("new list: Coast"), "{message}");
-    assert!(message.contains("enter save · esc cancel"), "{message}");
+    assert!(
+        message.contains("enter save · ^g editor · esc cancel"),
+        "{message}"
+    );
     assert!(
         row_of(&terminal, 24).starts_with(" EDIT "),
         "{}",
@@ -289,7 +292,7 @@ fn the_description_draft_grows_over_more_rows_of_the_message_row() {
     assert_eq!(row_of(&terminal, 25).trim(), "Day 3");
     let bar = row_of(&terminal, 22);
     assert!(
-        bar.contains("enter save · alt-enter new line · esc cancel"),
+        bar.contains("enter save · ⌥enter newline · ^g editor · esc cancel"),
         "the bar shows the keys of the draft: {bar}"
     );
     press(&mut app, KeyCode::Esc);

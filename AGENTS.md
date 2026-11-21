@@ -111,10 +111,12 @@ src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs)
                    and `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config.rs      config.toml: Config with a frame::Layout, the defaults for a missing file
 src/chart/         bars.rs: the horizontal bars as strings, pure and without ratatui
-src/tui/           mod.rs (the terminal setup, the reader thread), session/ (the loop over
-                   the mpsc channel, edit.rs writes an Edit through the store), app/ (the
+src/tui/           mod.rs (the terminal setup, the pausable reader thread), session/ (the
+                   loop over the mpsc channel, edit.rs writes an Edit through the store,
+                   editor.rs lends the terminal to the editor of Ctrl-G), app/ (the
                    state: the entries, the content lines, the navigation, the filter, the
-                   status, dialog.rs, picker.rs, form.rs, order.rs (the `o` order of the rows), edit/
+                   status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
+                   order.rs (the `o` order of the rows), edit/
                    with the Edit type and the edit keys per view, links.rs for the details),
                    draw/ (entries, closet, lists, list, details (the chart, the note and
                    the links), chart, body, form, picker, status, pictures), colors (the category

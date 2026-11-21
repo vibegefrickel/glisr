@@ -43,7 +43,7 @@ impl App {
     /// The text of the filter changed, so the cursor and the scroll of the pane start again. A
     /// new entry filter also starts the right pane again, because its entry can change. The
     /// filter never hides the fixed entries, so the cursor goes to the first list that matches.
-    fn filter_changed(&mut self) {
+    pub(super) fn filter_changed(&mut self) {
         match self.pane {
             Pane::Lists => {
                 self.refresh_entries();

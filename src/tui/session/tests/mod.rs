@@ -1,10 +1,13 @@
 //! The session on plain events and the loop on a `TestBackend`. No test touches the terminal.
+//! `editor.rs` holds the tests of Ctrl-G.
 
 use std::sync::mpsc;
 
 use crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::backend::TestBackend;
 use tuilibr::pictures::kitty::answers::Answer;
+
+mod editor;
 
 use super::*;
 use crate::tui::app::{Mode, Pane, tests::library};
@@ -16,6 +19,18 @@ fn session() -> (tempfile::TempDir, Session) {
         dir,
         Session::new(&Config::default(), library(), store, Start::without_kitty()),
     )
+}
+
+/// The lend of the tests: the work runs at once, and no terminal changes.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the lend of the session returns a result"
+)]
+fn lend_in_place<B: Backend>(
+    _terminal: &mut Terminal<B>,
+    work: &mut dyn FnMut() -> Edited,
+) -> Result<Edited, LendError<Edited>> {
+    Ok(work())
 }
 
 fn key(code: KeyCode) -> Event {
@@ -121,7 +136,9 @@ fn the_loop_draws_and_ends_with_q() {
     for code in [KeyCode::Char('j'), KeyCode::Char('l'), KeyCode::Char('q')] {
         tx.send(Ok(key(code))).unwrap();
     }
-    session.event_loop(&mut terminal, &rx).unwrap();
+    session
+        .event_loop(&mut terminal, &rx, &mut lend_in_place)
+        .unwrap();
     assert_eq!(session.app.pane, Pane::Content);
     let screen = frame::buffer::text(terminal.backend().buffer());
     assert!(screen.contains("Bavarian Forest"), "{screen}");
@@ -162,10 +179,14 @@ fn the_loop_ends_when_the_reader_ends_and_fails_on_a_read_error() {
     let (tx, rx) = mpsc::channel();
     tx.send(Ok(key(KeyCode::Char('j')))).unwrap();
     drop(tx);
-    session.event_loop(&mut terminal, &rx).unwrap();
+    session
+        .event_loop(&mut terminal, &rx, &mut lend_in_place)
+        .unwrap();
     let (tx, rx) = mpsc::channel();
     tx.send(Err(io::Error::other("the tty went away"))).unwrap();
-    let error = session.event_loop(&mut terminal, &rx).unwrap_err();
+    let error = session
+        .event_loop(&mut terminal, &rx, &mut lend_in_place)
+        .unwrap_err();
     assert!(
         format!("{error:#}").contains("read the terminal"),
         "{error:#}"

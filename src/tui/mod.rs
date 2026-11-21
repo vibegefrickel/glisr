@@ -13,7 +13,10 @@ mod mouse;
 mod pictures;
 mod session;
 
-use std::{io, sync::mpsc};
+use std::{
+    io,
+    sync::{Arc, mpsc},
+};
 
 use anyhow::Context;
 use crossterm::event::Event;
@@ -21,7 +24,7 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 use tuilibr::{
     pictures::kitty::{Loops, protocol, query::LateAnswers},
     terminal::{
-        Modes,
+        Modes, ReaderPause,
         start::{Start, StartOptions},
     },
 };
@@ -58,9 +61,13 @@ pub(crate) fn run(
         .context("start the terminal")
         .and_then(|mut terminal| {
             let start = query_terminal(config.pictures);
-            let events = terminal_events()?;
+            // The reader holds still while the editor of Ctrl-G owns the terminal.
+            let pause = Arc::new(ReaderPause::default());
+            let events = terminal_events(Arc::clone(&pause))?;
             let mut session = Session::new(config, library, store, start);
-            let result = session.event_loop(&mut terminal, &events);
+            let result = session.event_loop(&mut terminal, &events, &mut |terminal, work| {
+                terminal_session.lend_keeping(terminal, Some(&pause), work)
+            });
             // The terminal keeps each picture until a delete. The next program must not inherit it.
             if let Err(error) = session.delete_pictures(terminal.backend_mut()) {
                 tracing::warn!(%error, "delete the pictures at the end");
@@ -100,10 +107,10 @@ fn query_terminal(pictures: bool) -> Start {
 }
 
 /// The reader thread of the crate sends each event into a channel. The channel ends after the
-/// first read error.
-fn terminal_events() -> anyhow::Result<mpsc::Receiver<io::Result<Event>>> {
+/// first read error. `pause` stops the reader while the editor owns the terminal.
+fn terminal_events(pause: Arc<ReaderPause>) -> anyhow::Result<mpsc::Receiver<io::Result<Event>>> {
     let (tx, rx) = mpsc::channel();
-    tuilibr::terminal::spawn_reader(move |event| tx.send(event).is_ok())
+    tuilibr::terminal::spawn_pausable_reader(pause, move |event| tx.send(event).is_ok())
         .context("start the terminal reader")?;
     Ok(rx)
 }
