@@ -60,6 +60,9 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   too many blue tones. The left box has the title `Lists`, the right box the title
   `Details`. A row shows `qty`, the name, the description, the flags and the weight. 416 tests.
 - Open (user): a flag glyph of a row directly left of the border of a picker has no free slot.
+- Done (uncommitted, 2026-11-21): the description is the multi-line draft of schnattr in the
+  message row. The status bar shows the selected list with its kind. 421 tests.
+- Open (user): Ctrl-G in the description opens the editor of the user, as in schnattr.
 - Done: the 154 items of the lighterpack gear library that no list uses are in the closet
   category `Unsorted` (from `lists/dump.html`, 2026-11-21). 15 of them weigh 0 g.
 - Open (user): sort or remove the items in `Unsorted`.
@@ -429,8 +432,10 @@ The minimal layout, the list `Kelten, April 2026` selected, the row `Tarp` under
   undecided, reweigh, luxury. The glyphs are in the section "Icons". The sketch above shows one
   letter in place of the glyph, because the pane is narrow in the sketch. The real column is 12
   cells wide.
-- **Status bar.** The app name, the counts, the mode pills and the clock, through
-  `frame::draw_bar`. The message row shows a hint, a question or an error.
+- **Status bar.** The mode block, the item of the buffer, the counts, the selected list with its
+  kind (`gear: Bavarian Forest`, at most 40 cells, as the chat title of schnattr), the measure or
+  the order, and the clock, through `frame::draw_bar`. In the lists table, the bar names the
+  list under the cursor. The message row shows a hint, a prompt, a question or an error.
 
 ## Keys
 
@@ -480,7 +485,10 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
 ## Dialogs
 
 - **Prompts.** A one-line text field in the message row, as the rename of wettr: a list name, a
-  category name, a description.
+  category name, a link. The description is the multi-line draft of schnattr
+  (`OmniboxView::Draft`): the message row grows with the text, up to a third of the screen.
+  Alt-Enter and Shift-Enter break the line, Enter saves, Esc cancels. The bar shows these keys.
+  Shift-Enter needs a terminal that reports Shift. Ctrl-G (the editor) is not in glisr yet.
 - **Picker.** A `frame::dialog_box` over the right pane: the filter line through
   `frame::draw_omnibox`, a rule, then up to 10 choices. Every letter goes into the filter, as in
   fzf. `↓` `↑`, `Ctrl-j` `Ctrl-k` and `Ctrl-n` `Ctrl-p` move the cursor. Enter takes, Esc

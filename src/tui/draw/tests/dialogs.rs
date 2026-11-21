@@ -261,3 +261,68 @@ fn every_dialog_draws_on_every_size_and_layout_and_on_a_tiny_screen() {
         }
     }
 }
+
+/// `e` on the list `Bavarian Forest` in the left pane, then `lines` below its note, each after
+/// Alt-Enter.
+fn description_draft(lines: &[&str]) -> App {
+    let mut app = content_app(Selection::List(ListId(1)));
+    app.pane = Pane::Lists;
+    app.apply(Action::Edit);
+    for line in lines {
+        app.dialog_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT));
+        type_text(&mut app, line);
+    }
+    app
+}
+
+#[test]
+fn the_description_draft_grows_over_more_rows_of_the_message_row() {
+    let mut app = description_draft(&["Day 2", "Day 3"]);
+    let terminal = drawn(&mut app, 80, 26);
+    assert_eq!(
+        row_of(&terminal, 23).trim(),
+        "❯ Three days on the ridge.",
+        "{}",
+        shown(&terminal)
+    );
+    assert_eq!(row_of(&terminal, 24).trim(), "Day 2");
+    assert_eq!(row_of(&terminal, 25).trim(), "Day 3");
+    let bar = row_of(&terminal, 22);
+    assert!(
+        bar.contains("enter save · alt-enter new line · esc cancel"),
+        "the bar shows the keys of the draft: {bar}"
+    );
+    press(&mut app, KeyCode::Esc);
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(
+        row_of(&terminal, 24).contains("3 lists"),
+        "the bar goes back down{}",
+        shown(&terminal)
+    );
+}
+
+#[test]
+fn a_draft_taller_than_a_third_of_the_screen_keeps_the_cursor_row_in_view() {
+    let days: Vec<String> = (2..=12).map(|day| format!("Day {day}")).collect();
+    let days: Vec<&str> = days.iter().map(String::as_str).collect();
+    let mut app = description_draft(&days);
+    let terminal = drawn(&mut app, 80, 26);
+    // 26 / 3 = 8 rows for the draft, below the bar on row 17.
+    assert!(
+        row_of(&terminal, 17).contains("EDIT"),
+        "{}",
+        shown(&terminal)
+    );
+    assert_eq!(
+        row_of(&terminal, 18).trim(),
+        "Day 5",
+        "{}",
+        shown(&terminal)
+    );
+    assert_eq!(
+        row_of(&terminal, 25).trim(),
+        "Day 12",
+        "{}",
+        shown(&terminal)
+    );
+}

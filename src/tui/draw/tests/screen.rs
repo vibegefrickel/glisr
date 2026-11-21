@@ -246,3 +246,28 @@ fn the_right_pane_has_padding_in_both_layouts() {
         );
     }
 }
+
+#[test]
+fn the_bar_shows_the_selected_list_with_its_kind() {
+    let mut app = content_app(Selection::List(ListId(2)));
+    let terminal = drawn(&mut app, 100, 26);
+    let bar = row_of(&terminal, 24);
+    assert!(bar.contains("gear: Elbe by bike"), "{bar}");
+    app.pane = Pane::Lists;
+    let terminal = drawn(&mut app, 100, 26);
+    assert!(row_of(&terminal, 24).contains("gear: Elbe by bike"));
+    // In the lists table, the bar names the list under the cursor of the right pane.
+    let mut app = content_app(Selection::Lists);
+    let terminal = drawn(&mut app, 100, 26);
+    let first = app.selected_list().map(|list| list.name.clone());
+    assert_eq!(first, None);
+    let bar = row_of(&terminal, 24);
+    assert!(bar.contains(": Bavarian Forest"), "{bar}");
+    let mut app = content_app(Selection::Closet);
+    let terminal = drawn(&mut app, 100, 26);
+    assert!(
+        !row_of(&terminal, 24).contains(": "),
+        "{}",
+        shown(&terminal)
+    );
+}

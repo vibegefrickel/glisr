@@ -1,7 +1,8 @@
-//! The two bottom rows. The status bar works as the status line of vim: the mode block at the
-//! left, the item of the buffer, the counts of the library in the middle, and at the right the
-//! measure of the chart, the order of the rows and the clock. Under it, the message row shows
-//! the filter input, an error, a notice or the hint.
+//! The bottom rows. The status bar works as the status line of vim: the mode block at the left,
+//! the item of the buffer, the counts of the library in the middle, and at the right the selected
+//! list, the measure of the chart, the order of the rows and the clock. Under it, the message row
+//! shows the filter input, a prompt, an error, a notice or the hint. The draft of a description
+//! grows over more rows, as the draft of schnattr does.
 
 use ratatui::{
     Frame,
@@ -11,12 +12,22 @@ use ratatui::{
 };
 use tuilibr::time;
 
-use crate::tui::{
-    app::{App, Mode, Overlay, Pane, Selection, remove_question},
-    draw::Clock,
-    format,
-    frame::{self, BarText, BarView, ModeView, OmniboxView, Tone},
+use crate::{
+    model::List,
+    tui::{
+        app::{App, ContentLine, Mode, Overlay, Pane, Selection, remove_question},
+        draw::Clock,
+        format,
+        frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
+    },
 };
+
+/// The prompt of the first row of a draft and the indent of the rows below it, as in schnattr.
+const DRAFT_PROMPT: &str = "❯ ";
+/// The keys of a draft, in the middle of the bar while the draft is open.
+const DRAFT_KEYS: &str = "enter save · alt-enter new line · esc cancel";
+/// The most cells of the name of the selected list in the bar, as the chat title of schnattr.
+const LIST_CELLS: usize = 40;
 
 /// The bar, left to right: the mode block, the item of the buffer, the counts centered in the
 /// free room, the measure, the order and the clock.
@@ -31,11 +42,15 @@ pub(super) fn draw_bar(frame: &mut Frame<'_>, app: &App, area: Rect, clock: &Clo
         },
         left: left_group(app),
         middle: vec![BarText {
-            parts: vec![format!(
-                "{} · {}",
-                format::count(library.lists.len(), "list", "lists"),
-                format::count(library.items.len(), "item", "items")
-            )],
+            parts: vec![if drafting(app) {
+                DRAFT_KEYS.to_owned()
+            } else {
+                format!(
+                    "{} · {}",
+                    format::count(library.lists.len(), "list", "lists"),
+                    format::count(library.items.len(), "item", "items")
+                )
+            }],
             style: Style::new(),
             keep_end: false,
         }],
@@ -58,19 +73,47 @@ fn left_group(app: &App) -> Vec<Span<'static>> {
         })
 }
 
-/// The measure of the chart in the details and the order of the rows, while a list shows. The
-/// stored order shows nothing.
+/// The selected list with its kind, then the measure of the chart in the details or the order
+/// of the rows. The stored order shows nothing.
 fn right_groups(app: &App) -> Vec<String> {
+    let mut groups: Vec<String> = current_list(app)
+        .map(|list| {
+            let name = truncate_width(&list.name, LIST_CELLS);
+            format!("{}: {name}", list.kind.name())
+        })
+        .into_iter()
+        .collect();
     match app.selection() {
         Selection::List(_) if app.shows_details() => {
-            vec![format!("chart {}", format::measure_name(app.measure))]
+            groups.push(format!("chart {}", format::measure_name(app.measure)));
         }
-        Selection::List(_) => app
-            .order
-            .name()
-            .map_or_default(|order| vec![format!("sort {order}")]),
-        Selection::Closet | Selection::Lists => Vec::new(),
+        Selection::List(_) => groups.extend(app.order.name().map(|order| format!("sort {order}"))),
+        Selection::Closet | Selection::Lists => {}
     }
+    groups
+}
+
+/// The list of the left pane, or in the lists table the list under the cursor of the right pane.
+fn current_list(app: &App) -> Option<&List> {
+    match app.selection() {
+        Selection::List(_) => app.selected_list(),
+        Selection::Lists => match app.content_line()? {
+            ContentLine::List(id) => app.library.list(id),
+            _ => None,
+        },
+        Selection::Closet => None,
+    }
+}
+
+/// `true` while the multi-line draft of a description is open.
+const fn drafting(app: &App) -> bool {
+    matches!(&app.overlay, Some(Overlay::Prompt(prompt)) if prompt.kind.multi_line())
+}
+
+/// The rows of the message row at `width`: 1, or the wrapped rows of a draft.
+pub(super) fn message_rows(app: &App, width: u16) -> u16 {
+    let hint = hint(app);
+    frame::omnibox_rows(&message_view(app, &hint), width.saturating_sub(1))
 }
 
 /// The message row goes through the shared omnibox. It shows the typed filter, the error in
@@ -83,11 +126,25 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
         area.height,
     );
     let hint = hint(app);
-    let view = if app.filtering() {
+    frame::draw_omnibox(frame, inset, &message_view(app, &hint));
+}
+
+/// What the message row shows, in this order: the filter, a draft or a prompt, a question, an
+/// error, a notice, else `hint`.
+fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
+    if app.filtering() {
         OmniboxView::Typed {
             prompt: Span::raw("/"),
             field: app.filter(),
             right: None,
+            cursor: true,
+        }
+    } else if let Some(Overlay::Prompt(prompt)) = &app.overlay
+        && prompt.kind.multi_line()
+    {
+        OmniboxView::Draft {
+            prompt: Span::raw(DRAFT_PROMPT),
+            field: &prompt.field,
             cursor: true,
         }
     } else if let Some(Overlay::Prompt(prompt)) = &app.overlay {
@@ -113,12 +170,11 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
         }
     } else {
         OmniboxView::Status {
-            text: &hint,
+            text: hint,
             tone: Tone::Note,
             keep_end: false,
         }
-    };
-    frame::draw_omnibox(frame, inset, &view);
+    }
 }
 
 /// The main keys of the pane with the focus and its view. `?` shows every key.

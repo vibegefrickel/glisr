@@ -1,7 +1,7 @@
 //! The edits of a whole list: `a` `R` `e` `s` `i` `x` in the left pane and in the lists table,
 //! and `i` in the list view.
 
-use crossterm::event::KeyCode;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{Fixture, list_named};
 use crate::{
@@ -111,6 +111,37 @@ fn e_sets_the_description_and_an_empty_description_is_valid() {
     fixture.press(KeyCode::Enter);
     assert_eq!(fixture.list("Winter overnighter").description, "");
     assert_eq!(fixture.error(), None);
+}
+
+#[test]
+fn alt_enter_and_shift_enter_break_the_line_of_the_description() {
+    let mut fixture = on_entry("Winter overnighter");
+    fixture.press(KeyCode::Char('e'));
+    for modifier in [KeyModifiers::ALT, KeyModifiers::SHIFT] {
+        fixture.key(KeyEvent::new(KeyCode::Enter, modifier));
+        assert!(!fixture.closed(), "{modifier:?} keeps the draft open");
+    }
+    fixture.keys("Day 2");
+    // Up goes to the empty middle line, and the text goes there.
+    fixture.press(KeyCode::Up);
+    fixture.keys("Day 1");
+    fixture.press(KeyCode::Enter);
+    assert!(fixture.closed());
+    assert_eq!(
+        fixture.list("Winter overnighter").description,
+        "Snow camp\nDay 1\nDay 2"
+    );
+}
+
+#[test]
+fn alt_enter_in_a_name_writes_the_name() {
+    let mut fixture = on_entry("Winter overnighter");
+    fixture.press(KeyCode::Char('R'));
+    fixture.control('u');
+    fixture.keys("Snow camp");
+    fixture.key(KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT));
+    assert!(fixture.closed());
+    assert_eq!(fixture.app().selected_list().unwrap().name, "Snow camp");
 }
 
 #[test]
