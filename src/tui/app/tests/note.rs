@@ -1,13 +1,23 @@
-//! The note of a list: the content lines above the categories. The cursor steps over them, and
-//! they scroll with the rows.
+//! The note of a list: the content lines above the links in the details. The cursor steps over
+//! them, and they scroll with the links. The rows view shows no note.
 
 use super::*;
+use crate::model::{Link, LinkId};
 
-/// The list `Bavarian Forest` with `note` in a pane of 20 rows, the cursor in the right pane
-/// on its first line.
+/// The details of the list `Bavarian Forest` with `note` and two links in a pane of 20 rows, the
+/// cursor in the right pane on its first line.
 fn ridge_with_note(note: &str) -> App {
     let mut app = app_on(Selection::List(ListId(1)));
     app.library.lists[0].description = note.to_owned();
+    app.library.lists[0].links = (1..=2)
+        .map(|id| Link {
+            id: LinkId(id),
+            label: format!("Map {id}"),
+            url: format!("https://example.org/{id}"),
+            position: u32::try_from(id).unwrap(),
+        })
+        .collect();
+    app.list_view = ListView::Details;
     app.pane = Pane::Content;
     app.content_rows = 20;
     app.content_from_top();
@@ -23,7 +33,7 @@ fn note_lines(app: &App) -> usize {
 }
 
 #[test]
-fn the_note_comes_first_then_an_empty_line_then_the_categories() {
+fn the_note_comes_first_then_an_empty_line_then_the_links() {
     let app = ridge_with_note("Day 1\n\nDay 3");
     assert_eq!(
         app.content_lines()[..5],
@@ -32,13 +42,10 @@ fn the_note_comes_first_then_an_empty_line_then_the_categories() {
             ContentLine::Note(1),
             ContentLine::Note(2),
             ContentLine::Blank,
-            ContentLine::Category(CategoryId(11)),
+            ContentLine::Links,
         ]
     );
-    assert_eq!(
-        app.content_line(),
-        Some(ContentLine::Category(CategoryId(11)))
-    );
+    assert_eq!(app.content_line(), Some(ContentLine::Links));
     assert_eq!(app.content_scroll, 0);
 }
 
@@ -52,12 +59,9 @@ fn the_note_wraps_at_the_width_of_the_last_draw() {
 
 #[test]
 fn a_list_without_a_note_has_no_note_lines() {
-    let app = app_on(Selection::List(ListId(2)));
+    let app = ridge_with_note("");
     assert_eq!(note_lines(&app), 0);
-    assert_eq!(
-        app.content_lines()[0],
-        ContentLine::Category(CategoryId(21))
-    );
+    assert_eq!(app.content_lines()[0], ContentLine::Links);
     assert_eq!(app.content_cursor, 0);
 }
 
@@ -149,27 +153,14 @@ fn a_note_taller_than_the_pane_shows_its_top_and_j_and_k_scroll_it() {
 }
 
 #[test]
-fn the_filter_hides_the_note() {
-    let mut app = ridge_with_note("Day 1");
-    type_filter(&mut app, "tarp");
+fn the_rows_view_shows_no_note() {
+    let mut app = ridge_with_note("Day 1\nDay 2");
+    app.list_view = ListView::Rows;
+    app.content_from_top();
     assert_eq!(note_lines(&app), 0);
     assert_eq!(
         app.content_line(),
         Some(ContentLine::Category(CategoryId(11)))
     );
-}
-
-#[test]
-fn a_list_with_only_a_note_has_no_line_under_the_cursor() {
-    let mut app = ridge_with_note("Day 1\nDay 2");
-    app.library.lists[0].categories.clear();
-    app.content_from_top();
-    assert_eq!(app.content_lines().len(), 2);
-    assert_eq!(app.content_line(), None);
-    for action in [Action::Down, Action::Up, Action::Last, Action::First] {
-        app.apply(action);
-        assert_eq!(app.content_line(), None, "{action:?}");
-        assert_eq!(app.content_scroll, 0, "{action:?}");
-    }
-    assert_eq!(app.selected_category(), None);
+    assert_eq!(app.content_cursor, 0);
 }

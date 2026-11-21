@@ -1,25 +1,24 @@
-//! The colours of the categories of a list and the block style of the headings. The slots are the
-//! twelve chromatic ANSI colours in the order of agendr. agendr gives red and green last, because
-//! red marks today and green the enabled calendars, so glisr keeps that order.
+//! The colours of the categories of a list and the block style of the headings. The ANSI
+//! palette of a terminal theme gives two or three blue tones that look alike in a chart. For this
+//! reason, the categories take ten fixed colours with distinct hues, light enough for black text.
 
 use ratatui::style::{Color, Modifier, Style};
 
 use crate::model::ListKind;
 
-/// The colour slots of the categories, in the order that a list uses them.
-const SLOTS: [Color; 12] = [
-    Color::Blue,
-    Color::Magenta,
-    Color::Cyan,
-    Color::Yellow,
-    Color::LightBlue,
-    Color::LightMagenta,
-    Color::LightCyan,
-    Color::LightYellow,
-    Color::Green,
-    Color::LightGreen,
-    Color::Red,
-    Color::LightRed,
+/// The colour slots of the categories, in the order that a list uses them. Two neighbours never
+/// share a hue family: blue, orange, green, pink, yellow, teal, red, violet, lime, tan.
+const SLOTS: [Color; 10] = [
+    Color::Rgb(0x5d, 0xa5, 0xf0),
+    Color::Rgb(0xf2, 0x9e, 0x4c),
+    Color::Rgb(0x6c, 0xc4, 0x6c),
+    Color::Rgb(0xe8, 0x80, 0xc0),
+    Color::Rgb(0xee, 0xd8, 0x5a),
+    Color::Rgb(0x4c, 0xc9, 0xc0),
+    Color::Rgb(0xea, 0x6a, 0x6a),
+    Color::Rgb(0xa9, 0x8b, 0xf0),
+    Color::Rgb(0xb5, 0xd9, 0x5a),
+    Color::Rgb(0xd4, 0xa8, 0x7a),
 ];
 
 /// The colour of the category at `position` in its list. A list with more categories than slots
@@ -28,31 +27,30 @@ pub(crate) const fn category_color(position: usize) -> Color {
     SLOTS[position % SLOTS.len()]
 }
 
-/// The ground of the icons of the fixed entries `Closet` and `Lists`. Grey is no slot of a kind,
-/// so a fixed entry never looks like a list.
+/// The ground of the icons of the fixed entries `Closet` and `Lists`. Grey is no colour of a
+/// kind, so a fixed entry never looks like a list.
 pub(crate) const FIXED_ENTRY: Color = Color::Gray;
 
-/// The colour of the icon of a list kind: a fixed slot per kind. The seasons take the colour of
-/// their season, and two kinds next to each other in the picker never share a colour.
+/// The colour of the icon of a list kind: a fixed ANSI colour per kind. The seasons take the
+/// colour of their season, and two kinds next to each other in the picker never share a colour.
 pub(crate) const fn kind_color(kind: ListKind) -> Color {
-    let slot = match kind {
-        ListKind::Spring => 8,
-        ListKind::Summer => 3,
-        ListKind::Autumn => 10,
-        ListKind::Winter => 2,
-        ListKind::Gear => 0,
-        ListKind::Kitchen => 7,
-        ListKind::Repair => 1,
-        ListKind::FirstAid => 11,
-        ListKind::Clothing => 5,
-        ListKind::Bike => 6,
-        ListKind::Hike => 9,
-    };
-    SLOTS[slot]
+    match kind {
+        ListKind::Spring => Color::Green,
+        ListKind::Summer => Color::Yellow,
+        ListKind::Autumn => Color::Red,
+        ListKind::Winter => Color::Cyan,
+        ListKind::Gear => Color::Blue,
+        ListKind::Kitchen => Color::LightYellow,
+        ListKind::Repair => Color::Magenta,
+        ListKind::FirstAid => Color::LightRed,
+        ListKind::Clothing => Color::LightMagenta,
+        ListKind::Bike => Color::LightCyan,
+        ListKind::Hike => Color::LightGreen,
+    }
 }
 
 /// The heading of a category of a list: the colour of the category as the ground, the black of
-/// the palette (slot 0) as the text.
+/// the terminal palette as the text.
 pub(crate) const fn category_heading(color: Color) -> Style {
     Style::new()
         .fg(Color::Black)
@@ -73,28 +71,24 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_categories_take_the_slots_in_the_order_of_agendr() {
-        let colors: Vec<Color> = (0..12).map(category_color).collect();
+    fn the_categories_take_the_slots_in_order() {
+        let colors: Vec<Color> = (0..10).map(category_color).collect();
         assert_eq!(colors, SLOTS);
-        assert_eq!(category_color(0), Color::Blue);
-        assert_eq!(category_color(9), Color::LightGreen);
-        assert_eq!(category_color(11), Color::LightRed);
+        assert_eq!(category_color(0), Color::Rgb(0x5d, 0xa5, 0xf0));
     }
 
     #[test]
     fn a_long_list_starts_again_at_the_first_slot() {
-        assert_eq!(category_color(12), Color::Blue);
-        assert_eq!(category_color(13), Color::Magenta);
-        assert_eq!(category_color(25), Color::Magenta);
+        assert_eq!(category_color(10), category_color(0));
+        assert_eq!(category_color(23), category_color(3));
     }
 
     #[test]
-    fn red_and_green_come_last() {
-        let last: Vec<Color> = (8..12).map(category_color).collect();
-        assert_eq!(
-            last,
-            [Color::Green, Color::LightGreen, Color::Red, Color::LightRed]
-        );
+    fn the_slots_are_distinct() {
+        let mut colors: Vec<String> = SLOTS.iter().map(ToString::to_string).collect();
+        colors.sort();
+        colors.dedup();
+        assert_eq!(colors.len(), SLOTS.len());
     }
 
     #[test]

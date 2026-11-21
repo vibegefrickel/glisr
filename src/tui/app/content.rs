@@ -22,11 +22,11 @@ pub(crate) enum ContentLine {
     List(ListId),
     /// The heading of a category in a list.
     Category(CategoryId),
-    /// A row of a list, with its category, so the chart knows the category of the cursor.
+    /// A row of a list, with its category, so an edit knows the category of the cursor.
     Row(CategoryId, RowId),
     /// The empty line before each heading but the first. The cursor never stands on it.
     Blank,
-    /// The line at this index of the wrapped note of a list, above the categories or the links.
+    /// The line at this index of the wrapped note of a list, above the links in the details.
     /// The cursor never stands on it, and the note scrolls with the lines below it.
     Note(usize),
     /// The heading of the links in the details of a list. `a` adds a link there.
@@ -64,7 +64,7 @@ impl App {
         self.content_lines().get(self.content_cursor).copied()
     }
 
-    /// The category of the cursor in a list, for the accent of its bar in the chart.
+    /// The category of the cursor in a list, for the edits of its rows.
     pub(crate) fn selected_category(&self) -> Option<CategoryId> {
         match self.content_line()? {
             ContentLine::Category(category) | ContentLine::Row(category, _) => Some(category),
@@ -144,15 +144,11 @@ impl App {
             .collect()
     }
 
-    /// The note of `list`, then its categories with their rows in the order of `o`. A row
-    /// matches through its item. The filter hides the note.
+    /// The categories of `list` with their rows in the order of `o`. A row matches through its
+    /// item. The details show the note.
     fn row_lines(&self, list: &List) -> Vec<ContentLine> {
         let filtering = !self.content_filter.is_empty();
         let mut lines = Vec::new();
-        if !filtering {
-            let note = format::wrap(&list.description, self.content_width);
-            lines.extend((0..note.len()).map(ContentLine::Note));
-        }
         for category in &list.categories {
             let mut rows: Vec<&Row> = category
                 .rows

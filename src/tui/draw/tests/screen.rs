@@ -7,15 +7,18 @@ use super::*;
 use crate::{model::ListId, tui::frame::HEADER_ROWS};
 
 #[test]
-fn the_maximal_layout_titles_both_boxes() {
-    let mut app = content_app(Selection::List(ListId(2)));
-    let terminal = drawn(&mut app, 80, 26);
-    let top = row_of(&terminal, 0);
-    assert!(top.starts_with("╭─ glisr ─"), "{top}");
-    assert!(top.contains("╭─ Elbe by bike ─"), "{top}");
-    let mut app = content_app(Selection::Lists);
-    let terminal = drawn(&mut app, 80, 26);
-    assert!(row_of(&terminal, 0).contains("─ Lists ─"));
+fn the_maximal_layout_gives_both_boxes_a_fixed_title() {
+    for selection in [
+        Selection::List(ListId(2)),
+        Selection::Lists,
+        Selection::Closet,
+    ] {
+        let mut app = content_app(selection);
+        let terminal = drawn(&mut app, 80, 26);
+        let top = row_of(&terminal, 0);
+        assert!(top.starts_with("╭─ Lists ─"), "{selection:?}: {top}");
+        assert!(top.contains("╭─ Details ─"), "{selection:?}: {top}");
+    }
 }
 
 #[test]
@@ -65,7 +68,7 @@ fn the_message_row_shows_the_hint_of_the_view() {
         row_of(&terminal, 25).trim(),
         format!("{flags} · t: total · ? help")
     );
-    assert!(row_of(&terminal, 24).contains("chart total"));
+    assert!(!row_of(&terminal, 24).contains("chart"));
     app.apply(Action::NextMeasure);
     let terminal = drawn(&mut app, 80, 26);
     assert_eq!(

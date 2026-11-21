@@ -86,8 +86,7 @@ pub(crate) fn draw(
         Constraint::Length(1),
     ])
     .areas(frame.area());
-    let title = content_title(app);
-    let panes = draw_panes(frame.buffer_mut(), app.panes, app.pane, main, &title);
+    let panes = draw_panes(frame.buffer_mut(), app.panes, app.pane, main);
     app.mouse.layout = ScreenLayout {
         screen: frame.area(),
         lists: panes.lists,
@@ -178,20 +177,9 @@ fn draw_content(
         Selection::List(_) if app.list_view == ListView::Details => {
             rules.extend(details::draw_details(frame, app, below));
         }
-        Selection::List(_) => rules.extend(list::draw_list(frame, app, below)),
+        Selection::List(_) => list::draw_list(frame, app, below),
     }
     rules
-}
-
-/// The title of the box of the right pane: the name of the selected entry.
-fn content_title(app: &App) -> String {
-    match app.selection() {
-        Selection::Closet => "Closet".to_owned(),
-        Selection::Lists => "Lists".to_owned(),
-        Selection::List(_) => app
-            .selected_list()
-            .map_or_else(String::new, |list| list.name.clone()),
-    }
 }
 
 /// A dim line across `pane` on each row of `rows`.
@@ -209,15 +197,9 @@ fn draw_rules(buffer: &mut Buffer, pane: Rect, rows: &[u16]) {
 }
 
 /// Splits `area` into the two panes and draws their frame: the line of the minimal layout or
-/// the titled boxes of the maximal layout. The box of the pane with the focus takes the accent.
+/// the boxes of the maximal layout with the fixed titles `Lists` and `Details`. The box of the pane with the focus takes the accent.
 /// A hidden left pane has no area.
-fn draw_panes(
-    buffer: &mut Buffer,
-    frame_panes: frame::Panes,
-    focus: Pane,
-    area: Rect,
-    content_title: &str,
-) -> Panes {
+fn draw_panes(buffer: &mut Buffer, frame_panes: frame::Panes, focus: Pane, area: Rect) -> Panes {
     let list_shown = frame_panes.list_shown();
     if frame_panes.layout() == frame::Layout::Minimal {
         let (lists, split, content) = frame::split(area, list_shown);
@@ -230,8 +212,8 @@ fn draw_panes(
     }
     let (lists_box, content_box) = frame::split_boxed(area, list_shown);
     let lists_active = focus == Pane::Lists;
-    let content = frame::pane_box(buffer, content_box, content_title, !lists_active);
-    let lists = frame::pane_box(buffer, lists_box, "glisr", lists_active);
+    let content = frame::pane_box(buffer, content_box, "Details", !lists_active);
+    let lists = frame::pane_box(buffer, lists_box, "Lists", lists_active);
     Panes {
         lists,
         content,

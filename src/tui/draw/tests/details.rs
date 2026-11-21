@@ -1,10 +1,17 @@
-//! The details of a list: the header stays, the pie with its legend, the note and the links.
+//! The details of a list: the header stays, the bar chart with the total, the note and the
+//! links.
 
-use ratatui::style::Color;
+use ratatui::style::{Color, Modifier};
+use tuilibr::cells;
 
 use super::*;
-use crate::model::{Link, LinkId, ListId};
-
+use crate::{
+    model::{Flags, Link, LinkId, ListId, Measure},
+    tui::{
+        app::tests::{category, library, list, row},
+        colors::category_color,
+    },
+};
 /// `Bavarian Forest` in the details, with the focus in the right pane and the links of
 /// `links`, as (label, URL).
 fn details(links: &[(&str, &str)]) -> App {
@@ -24,70 +31,149 @@ fn details(links: &[(&str, &str)]) -> App {
     app
 }
 
-/// The cells of the right pane that hold a Braille character, with their colours.
-fn braille(terminal: &Terminal<TestBackend>, app: &App) -> Vec<Color> {
+/// The top left cell of the right pane, outside the padding.
+fn content_origin(app: &App) -> (u16, u16) {
     let content = app.mouse.layout.content;
-    (content.y..content.bottom())
-        .flat_map(|y| (content.x..content.right()).map(move |x| (x, y)))
-        .map(|(x, y)| cell(terminal, x, y))
-        .filter(|cell| {
-            cell.symbol()
-                .chars()
-                .next()
-                .is_some_and(|symbol| ('\u{2801}'..='\u{28ff}').contains(&symbol))
-        })
-        .map(|cell| cell.fg)
-        .collect()
+    (content.x, content.y)
+}
+
+/// The colour of the first bar cell on row `y`.
+fn bar_color(terminal: &Terminal<TestBackend>, y: u16) -> Color {
+    let width = terminal.backend().buffer().area.width;
+    (0..width)
+        .map(|x| cell(terminal, x, y))
+        .find(|cell| !cell.symbol().is_empty() && "█▏▎▍▌▋▊▉".contains(cell.symbol()))
+        .map_or_else(
+            || panic!("no bar on row {y}{}", shown(terminal)),
+            |cell| cell.fg,
+        )
 }
 
 #[test]
-fn the_header_stays_and_the_pie_shows_each_category_in_its_colour() {
+fn the_header_stays_and_the_chart_shows_each_category_in_its_colour() {
     let mut app = details(&[]);
     let terminal = drawn(&mut app, 120, 30);
-    let content = app.mouse.layout.content;
+    let (_, top) = content_origin(&app);
     assert_eq!(
-        content_row(&terminal, &app, content.y).trim(),
+        content_row(&terminal, &app, top).trim(),
         "Bavarian Forest ★",
         "{}",
         shown(&terminal)
     );
-    let colors = braille(&terminal, &app);
-    for color in [Color::Blue, Color::Magenta, Color::Cyan] {
-        assert!(colors.contains(&color), "{color:?}{}", shown(&terminal));
+    assert!(row_of(&terminal, top + 4).contains("├────"));
+    for index in 0..3 {
+        assert_eq!(
+            bar_color(&terminal, top + 5 + cells::to_u16(index)),
+            category_color(index),
+            "{}",
+            shown(&terminal)
+        );
     }
-    assert!(!screen(&terminal).contains('█') || screen(&terminal).contains("██ "));
+    assert!(row_of(&terminal, top + 9).contains("├────"));
 }
 
 #[test]
-fn the_legend_shows_the_weight_and_the_share_of_each_category_and_the_total() {
+fn the_chart_has_one_bar_per_category_and_the_longest_fills_the_width() {
     let mut app = details(&[]);
-    let terminal = drawn(&mut app, 120, 30);
-    let (_, shelter_y) = find(&terminal, "██ Shelter");
-    let shelter = row_of(&terminal, shelter_y);
+    let terminal = drawn(&mut app, 80, 26);
+    let (_, top) = content_origin(&app);
+    let shelter = row_of(&terminal, top + 5);
+    let kitchen = row_of(&terminal, top + 6);
+    let clothing = row_of(&terminal, top + 7);
     assert!(
-        shelter.contains("378 g") && shelter.contains("14 %"),
-        "{}",
+        shelter.contains("Shelter") && shelter.contains("378 g"),
+        "{shelter}"
+    );
+    assert!(
+        kitchen.contains("Kitchen") && kitchen.contains("2028 g"),
+        "{kitchen}"
+    );
+    assert!(
+        clothing.contains("Clothing") && clothing.contains(" 280 g"),
+        "{clothing}"
+    );
+    let full = |line: &str| line.chars().filter(|&character| character == '█').count();
+    assert!(full(&kitchen) > 2 * full(&shelter), "{}", shown(&terminal));
+    assert!(full(&shelter) > full(&clothing), "{}", shown(&terminal));
+}
+
+#[test]
+fn the_last_row_of_the_chart_shows_the_total_of_the_measure_in_bold() {
+    let mut app = details(&[]);
+    let terminal = drawn(&mut app, 80, 26);
+    let (_, top) = content_origin(&app);
+    let total = content_row(&terminal, &app, top + 8);
+    assert!(
+        total.trim_start().starts_with("TOTAL 2686 g") && !total.contains('█'),
+        "the name of the measure sits just left of the total{}",
         shown(&terminal)
     );
-    let (swatch_x, _) = find(&terminal, "██ Shelter");
-    assert_eq!(cell(&terminal, swatch_x, shelter_y).fg, Color::Blue);
-    let total = row_of(&terminal, shelter_y + 3);
+    let (label_x, label_y) = find(&terminal, "TOTAL");
+    assert_eq!(label_y, top + 8);
     assert!(
-        total.contains("total") && total.contains("2686 g"),
-        "{}",
+        cell(&terminal, label_x, label_y)
+            .modifier
+            .contains(Modifier::BOLD)
+    );
+    let width = |y: u16| content_row(&terminal, &app, y).trim_end().chars().count();
+    assert_eq!(
+        width(top + 8),
+        width(top + 6),
+        "the total aligns with the weights at the right{}",
         shown(&terminal)
     );
+}
+
+#[test]
+fn t_shows_the_next_measure_in_the_chart() {
+    let mut app = details(&[]);
     app.apply(Action::NextMeasure);
-    let terminal = drawn(&mut app, 120, 30);
+    app.apply(Action::NextMeasure);
+    assert_eq!(app.measure, Measure::Worn);
+    let terminal = drawn(&mut app, 80, 26);
+    let (_, top) = content_origin(&app);
+    let shelter = row_of(&terminal, top + 5);
     assert!(
-        row_of(&terminal, shelter_y + 3).contains("base"),
+        shelter.contains(" 0 g") && !shelter.contains('█'),
+        "{shelter}"
+    );
+    assert!(row_of(&terminal, top + 7).contains("220 g"));
+    let total = row_of(&terminal, top + 8);
+    assert!(total.contains("WORN 220 g"), "{total}");
+    assert!(
+        row_of(&terminal, 24).contains("chart worn"),
         "{}",
         shown(&terminal)
     );
 }
 
 #[test]
-fn the_note_and_the_links_come_below_the_rule_of_the_pie() {
+fn the_chart_shows_at_most_twelve_categories_and_the_total_of_all() {
+    let mut library = library();
+    let categories = (0..15)
+        .map(|index| {
+            category(
+                100 + index,
+                &format!("Bag {index}"),
+                vec![row(100 + index, 1, 1, Flags::default())],
+            )
+        })
+        .collect();
+    library.lists.push(list(9, "Many bags", false, categories));
+    let mut app = App::new(library, FrameLayout::Maximal);
+    app.select(Selection::List(ListId(9)));
+    app.list_view = ListView::Details;
+    let terminal = drawn(&mut app, 80, 40);
+    let bars = (0..40)
+        .filter(|&y| row_of(&terminal, y).contains('█'))
+        .count();
+    assert_eq!(bars, 12, "{}", shown(&terminal));
+    // 15 categories with the tarp of 312 g each.
+    assert!(screen(&terminal).contains("4680 g"), "{}", shown(&terminal));
+}
+
+#[test]
+fn the_note_and_the_links_come_below_the_rule_of_the_chart() {
     let mut app = details(&[
         ("Route", "https://example.org/route"),
         ("", "https://www.routeplanner.example/map"),
@@ -141,31 +227,82 @@ fn a_list_without_links_shows_the_hint_of_a() {
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, 28).contains("pie total"),
+        row_of(&terminal, 28).contains("chart total"),
         "{}",
         shown(&terminal)
     );
 }
 
 #[test]
-fn a_narrow_pane_shows_the_legend_without_the_pie() {
-    let mut app = details(&[]);
-    let terminal = drawn(&mut app, 60, 30);
-    assert!(braille(&terminal, &app).is_empty(), "{}", shown(&terminal));
-    assert!(
-        screen(&terminal).contains("██ Shelter"),
-        "{}",
-        shown(&terminal)
-    );
-}
-
-#[test]
-fn a_short_pane_drops_the_pie_and_keeps_the_note_and_the_links() {
+fn a_short_pane_drops_the_chart_and_keeps_the_note_and_the_links() {
     let mut app = details(&[("Route", "https://example.org/route")]);
     let terminal = drawn(&mut app, 120, 14);
-    assert!(braille(&terminal, &app).is_empty(), "{}", shown(&terminal));
-    assert!(!screen(&terminal).contains("██ Shelter"));
     let text = screen(&terminal);
+    assert!(!text.contains('█'), "{}", shown(&terminal));
     assert!(text.contains("Three days on the ridge."), "{text}");
     assert!(text.contains("Links"), "{text}");
+}
+
+#[test]
+fn a_long_note_wraps_and_keeps_its_line_breaks_and_is_never_cut() {
+    let mut app = details(&[]);
+    app.library.lists[0].description = "Three days on the ridge with two huts and one bivouac. \
+        The second day climbs to the col above the lake.\nWater at the second hut only."
+        .to_owned();
+    let terminal = drawn(&mut app, 120, 30);
+    let (_, top) = content_origin(&app);
+    let rows: Vec<String> = (top + 10..top + 14).map(|y| row_of(&terminal, y)).collect();
+    assert!(rows[0].contains("│ Three days on the ridge "), "{rows:?}");
+    assert!(rows[1].contains("the lake. "), "{rows:?}");
+    assert!(
+        rows[2].contains("│ Water at the second hut only. "),
+        "{rows:?}"
+    );
+    assert!(
+        content_row(&terminal, &app, top + 13).trim().is_empty(),
+        "{rows:?}"
+    );
+    assert!(!screen(&terminal).contains('…'), "{}", shown(&terminal));
+}
+
+#[test]
+fn a_note_taller_than_a_short_pane_scrolls_and_the_header_and_the_chart_stay() {
+    let mut app = details(&[("Route", "https://example.org/route")]);
+    app.library.lists[0].description = (1..=12)
+        .map(|day| format!("Day {day}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    app.content_from_top();
+    let terminal = drawn(&mut app, 80, 26);
+    let (_, top) = content_origin(&app);
+    assert!(
+        row_of(&terminal, top + 10).contains("Day 1 "),
+        "{}",
+        shown(&terminal)
+    );
+    assert!(
+        !screen(&terminal).contains("1 link"),
+        "{}",
+        shown(&terminal)
+    );
+    app.apply(Action::Last);
+    let terminal = drawn(&mut app, 80, 26);
+    let text = screen(&terminal);
+    assert!(
+        text.contains("Day 12 ") && text.contains("1 link"),
+        "{text}"
+    );
+    assert!(!text.contains("Day 1 "), "{text}");
+    assert!(
+        row_of(&terminal, top + 1).contains("total 2686 g"),
+        "{text}"
+    );
+    assert!(row_of(&terminal, top + 5).contains("Shelter"), "{text}");
+    app.apply(Action::First);
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(
+        row_of(&terminal, top + 10).contains("Day 1 "),
+        "{}",
+        shown(&terminal)
+    );
 }

@@ -1,5 +1,5 @@
-//! The view of one list below its header: the chart, then the note and the categories with
-//! their rows. The chart stays. The note and the categories scroll together.
+//! The view of one list below its header: the categories with their rows. The details view
+//! shows the chart and the note.
 
 use ratatui::{
     Frame,
@@ -13,64 +13,24 @@ use crate::{
     tui::{
         app::{App, ContentLine},
         colors,
-        draw::{
-            body::{draw_body, fit, heading_block, right, widest},
-            chart::{self, MAX_ROWS},
-        },
+        draw::body::{draw_body, fit, heading_block, right, widest},
         format::{self, FLAG_COLUMNS},
         frame::{self, spread},
     },
 };
 
-/// The categories keep this many rows below the chart, so a short pane drops the chart first.
-const BODY_MIN_ROWS: u16 = 3;
-
-/// Draws the list into `area`, the room below the header. Returns the row of the rule under the
-/// chart.
-pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec<u16> {
+/// Draws the list into `area`, the room below the header. The view has no rule.
+pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
     app.content_width = usize::from(area.width);
-    let (lines, body, rules) = {
-        let Some(list) = app.selected_list() else {
-            draw_body(frame, app, area, Vec::new());
-            return Vec::new();
-        };
-        let mut rules = Vec::new();
-        let mut top = area.y;
-        let chart_rows = chart_rows(list.categories.len(), area.height);
-        if chart_rows > 0 {
-            let chart_area = Rect {
-                y: top,
-                height: chart_rows,
-                ..area
-            };
-            chart::draw_chart(frame, app, &list.categories, chart_area);
-            rules.push(chart_area.bottom());
-            top = chart_area.bottom() + 1;
-        }
-        let body = Rect {
-            y: top.min(area.bottom()),
-            height: area.bottom().saturating_sub(top),
-            ..area
-        };
-        (body_lines(app, list, usize::from(area.width)), body, rules)
-    };
-    draw_body(frame, app, body, lines);
-    rules
+    let lines = app
+        .selected_list()
+        .map_or_default(|list| body_lines(app, list, usize::from(area.width)));
+    draw_body(frame, app, area, lines);
 }
 
-/// The rows of the chart in `room` rows below the header rule: one per category, at most
-/// `MAX_ROWS`. The categories keep at least `BODY_MIN_ROWS` rows, so a short pane has no chart.
-fn chart_rows(categories: usize, room: u16) -> u16 {
-    let free = room.saturating_sub(1 + BODY_MIN_ROWS);
-    u16::try_from(categories.min(MAX_ROWS))
-        .unwrap_or(u16::MAX)
-        .min(free)
-}
-
-/// One line per note line, per heading and per row of the view.
+/// One line per heading and per row of the view.
 fn body_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
     let content = app.content_lines();
-    let note = format::wrap(&list.description, width);
     let rows: Vec<(&Row, &Item)> = content
         .iter()
         .filter_map(|line| match line {
@@ -90,10 +50,6 @@ fn body_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
             ContentLine::Row(category, row) => row_with_item(app, list, *category, *row)
                 .map(|(row, item)| columns.row_line(row, item)),
             ContentLine::Blank => Some(Line::default()),
-            ContentLine::Note(index) => Some(Line::from(Span::styled(
-                note.get(*index).cloned().unwrap_or_default(),
-                frame::note(),
-            ))),
             _ => None,
         })
         .collect()
@@ -163,9 +119,9 @@ impl Columns {
         }
     }
 
-    /// The flags, the `qty`, the name and the description at the left, the weight × `qty` at
-    /// the right. The description gives way first, the flags stay. A row that counts 0 g is
-    /// dim.
+    /// The `qty`, the name and the description at the left, the flags and the weight × `qty`
+    /// at the right. The empty cell of the last flag slot separates the flags from the weight.
+    /// The description gives way first, the flags stay. A row that counts 0 g is dim.
     fn row_line(&self, row: &Row, item: &Item) -> Line<'static> {
         let counts = row.qty > 0 && !row.flags.partner;
         let (text, note) = if counts {
@@ -174,7 +130,6 @@ impl Columns {
             (frame::dim(), frame::dim())
         };
         let mut left = vec![
-            Span::styled(format::flag_column(row.flags), text),
             Span::styled(right(&row.qty.to_string(), self.qty), text),
             Span::raw("  "),
             Span::styled(fit(&item.name, self.name), text),
@@ -183,11 +138,11 @@ impl Columns {
             left.push(Span::raw("  "));
             left.push(Span::styled(item.description.clone(), note));
         }
-        let weight = vec![Span::styled(
-            right(&line_weight(row, item), self.weight),
-            text,
-        )];
-        spread(left, weight, self.width)
+        let flags_and_weight = vec![
+            Span::styled(format::flag_column(row.flags), text),
+            Span::styled(right(&line_weight(row, item), self.weight), text),
+        ];
+        spread(left, flags_and_weight, self.width)
     }
 }
 

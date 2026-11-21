@@ -73,8 +73,8 @@ fn the_cursor_of_a_list_moves_over_the_headings_and_the_rows() {
     app.content_drawn(20, 15);
     assert_eq!(
         app.content_lines().len(),
-        15,
-        "the note and an empty line come first"
+        13,
+        "the first heading comes first, without the note"
     );
     assert_eq!(
         app.content_line(),
@@ -106,16 +106,16 @@ fn the_cursor_of_a_list_moves_over_the_headings_and_the_rows() {
         "the cursor steps over the empty line"
     );
     app.apply(Action::Last);
-    assert_eq!(app.content_cursor, 14);
+    assert_eq!(app.content_cursor, 12);
     app.apply(Action::Down);
-    assert_eq!(app.content_cursor, 14, "the cursor stops at the last row");
+    assert_eq!(app.content_cursor, 12, "the cursor stops at the last row");
     app.apply(Action::First);
-    assert_eq!(
-        app.content_cursor, 2,
-        "gg goes to the first heading below the note"
-    );
+    assert_eq!(app.content_cursor, 0, "gg goes to the first heading");
     app.apply(Action::Up);
-    assert_eq!(app.content_cursor, 2, "k never goes onto the note");
+    assert_eq!(
+        app.content_cursor, 0,
+        "the cursor stops at the first heading"
+    );
 }
 
 #[test]
@@ -163,8 +163,8 @@ fn the_scroll_keeps_the_cursor_of_the_right_pane_in_view() {
     );
     assert_eq!(
         (app.content_cursor, app.content_scroll),
-        (8, 5),
-        "the scroll counts the note and the empty lines"
+        (6, 3),
+        "the scroll counts the empty lines"
     );
     app.apply(Action::First);
     assert_eq!(app.content_scroll, 0);
@@ -214,8 +214,8 @@ fn enter_on_a_row_of_the_lists_table_opens_the_list() {
     assert_eq!(app.selection(), Selection::List(ListId(3)));
     assert_eq!(app.pane, Pane::Content);
     assert_eq!(
-        app.content_cursor, 2,
-        "the cursor starts on the heading below the note"
+        app.content_cursor, 0,
+        "the cursor starts on the first heading"
     );
     app.apply(Action::Enter);
     assert_eq!(

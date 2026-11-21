@@ -109,11 +109,11 @@ fn content_row(terminal: &Terminal<TestBackend>, app: &App, y: u16) -> String {
 fn ctrl_b_gives_the_right_pane_the_whole_width_without_a_box() {
     let mut app = app();
     let boxed = drawn(&mut app, 100, 30);
-    assert!(row_of(&boxed, 0).contains("glisr"), "{}", shown(&boxed));
+    assert!(row_of(&boxed, 0).contains("Lists"), "{}", shown(&boxed));
     app.apply(Action::ToggleList);
     let terminal = drawn(&mut app, 100, 30);
     assert!(
-        !row_of(&terminal, 0).contains("glisr"),
+        !row_of(&terminal, 0).contains("Lists"),
         "{}",
         shown(&terminal)
     );

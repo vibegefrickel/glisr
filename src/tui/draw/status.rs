@@ -58,20 +58,17 @@ fn left_group(app: &App) -> Vec<Span<'static>> {
         })
 }
 
-/// The measure of the chart and the order of the rows, while a list shows. The stored order
-/// shows nothing. The details show the measure of the pie.
+/// The measure of the chart in the details and the order of the rows, while a list shows. The
+/// stored order shows nothing.
 fn right_groups(app: &App) -> Vec<String> {
     match app.selection() {
         Selection::List(_) if app.shows_details() => {
-            vec![format!("pie {}", format::measure_name(app.measure))]
+            vec![format!("chart {}", format::measure_name(app.measure))]
         }
-        Selection::List(_) => {
-            let mut groups = vec![format!("chart {}", format::measure_name(app.measure))];
-            if let Some(order) = app.order.name() {
-                groups.push(format!("sort {order}"));
-            }
-            groups
-        }
+        Selection::List(_) => app
+            .order
+            .name()
+            .map_or_default(|order| vec![format!("sort {order}")]),
         Selection::Closet | Selection::Lists => Vec::new(),
     }
 }

@@ -57,10 +57,10 @@ pub(crate) enum Command {
 /// What the right pane shows of a list. `Tab` in the right pane toggles it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum ListView {
-    /// The chart, the note and the categories with their rows.
+    /// The categories with their rows.
     #[default]
     Rows,
-    /// The pie with its legend, the full note and the links.
+    /// The bar chart with the total, the full note and the links.
     Details,
 }
 

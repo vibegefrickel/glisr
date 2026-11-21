@@ -110,15 +110,14 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
                    and `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config.rs      config.toml: Config with a frame::Layout, the defaults for a missing file
-src/chart/         bars.rs: the horizontal bars as strings, pie.rs: the pie as Braille cells,
-                   both pure and without ratatui
+src/chart/         bars.rs: the horizontal bars as strings, pure and without ratatui
 src/tui/           mod.rs (the terminal setup, the reader thread), session/ (the loop over
                    the mpsc channel, edit.rs writes an Edit through the store), app/ (the
                    state: the entries, the content lines, the navigation, the filter, the
                    status, dialog.rs, picker.rs, form.rs, order.rs (the `o` order of the rows), edit/
                    with the Edit type and the edit keys per view, links.rs for the details),
-                   draw/ (entries, closet, lists, list, details (the pie, the note and the
-                   links), chart, body, form, picker, status, pictures), colors (the category
+                   draw/ (entries, closet, lists, list, details (the chart, the note and
+                   the links), chart, body, form, picker, status, pictures), colors (the category
                    colours), mouse/, keys, format, help
 docs/PLAN.md       the design, the milestones and the decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
@@ -149,9 +148,9 @@ module adds its line here.
 - `frame::accent()` is the one colour of everything active. A highlight of the active state goes
   through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or
   `accent()`, never through an own colour literal. The category colours are the one exception:
-  `tui::colors` gives each category of a list a slot of the agendr palette (blue, magenta, cyan,
-  yellow, the light ones, then green and red). The heading block and the chart bar of a category
-  take that colour. The closet and lists table headings take `DarkGray` with `White`.
+  `tui::colors` gives each category of a list one of ten RGB colours with distinct hues. The
+  ANSI palette has too many blue tones for a chart. The heading block and the chart bar of a
+  category take that colour. The list kinds keep ANSI colours. The closet and lists table headings take `DarkGray` with `White`.
 - Each Nerd Font glyph takes a slot of 2 cells, because `unicode-width` gives 1 for the Private
   Use Area and many terminals draw the glyph wider. No text starts in the cell after a glyph.
 

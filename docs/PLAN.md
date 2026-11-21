@@ -53,6 +53,13 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   with a legend, the full note and the links. Schema v5 adds `list_links`. `a` `e` `x` `J` `K`
   edit the links, and Enter opens a web URL with `open`. 427 tests. The real database migrates
   to v5 at the next start.
+- Done (uncommitted, 2026-11-21): the bar chart moves from the rows view to the details and
+  replaces the pie. The chart ends with the total of the measure in bold, with the name of the
+  measure in capitals (`TOTAL`) just left of the value. The rows view shows no note and no
+  chart. The categories take ten RGB colours with distinct hues, because the ANSI palette gives
+  too many blue tones. The left box has the title `Lists`, the right box the title
+  `Details`. A row shows `qty`, the name, the description, the flags and the weight. 416 tests.
+- Open (user): a flag glyph of a row directly left of the border of a picker has no free slot.
 - Done: the 154 items of the lighterpack gear library that no list uses are in the closet
   category `Unsorted` (from `lists/dump.html`, 2026-11-21). 15 of them weigh 0 g.
 - Open (user): sort or remove the items in `Unsorted`.
@@ -305,7 +312,7 @@ Category { id, name, position, rows: Vec<Row> }
 Row { id, item, position, qty, flags }
 Flags { worn, consumable, partner, undecided, reweigh, luxury, review }
 Totals { total, pack, base, worn, consumable, rows, items }
-Measure { Total, Base, Worn, Consumable }             the chart and pie toggle
+Measure { Total, Base, Worn, Consumable }             the chart toggle
 ```
 
 `src/store/` loads the whole database into a `Library { closet_categories, items, lists }` at
@@ -407,17 +414,17 @@ The minimal layout, the list `Kelten, April 2026` selected, the row `Tarp` under
   description. `a` adds a list, `R` renames it, `e` edits the description, `s` stars it, `x`
   removes it after `y`, Enter opens it.
 - **Right pane, a list.** The header of 4 rows beside the icon of the kind: the name with the
-  star, the totals row, the counts and the flag counts. Then the chart, one row per category, at
-  most 12 rows. Then the note and the categories with their rows. A heading shows the name, the
-  row count and the subtotal. A row shows the flag column, `qty`, the name, the description and
-  the weight × qty. The cursor moves over the headings and the rows.
+  star, the totals row, the counts and the flag counts. Then the categories with their rows. The
+  details show the chart and the note. A heading shows the name, the row count and the
+  subtotal. A row shows `qty`, the name and the description at the left, the flag column and the
+  weight × qty at the right. The cursor moves over the headings and the rows.
 - **Right pane, the details of a list.** With the focus on a list in the right pane, `Tab`
-  toggles the rows and the details. The header stays. The details show a Braille pie of the
-  categories in their colours and a legend beside it: the swatch, the name, the weight and the
-  share of each category, then the total of the measure. `t` changes the measure. Below the pie
-  come the full note and the links. The cursor moves over the heading `Links` and the links.
-  The view stays when the left pane selects another list. A narrow pane makes the pie smaller,
-  then shows the legend only. A short pane drops the pie.
+  toggles the rows and the details. The header stays. The details show the chart: one row per
+  category with the name, the bar in the colour of the category and the weight, at most 12
+  rows, then the total of the measure in bold, with `TOTAL`, `BASE`, `WORN` or `CONSUMABLE`
+  just left of the value. `t` changes the measure. Below the chart come the
+  full note and the links. The cursor moves over the heading `Links` and the links. The view
+  stays when the left pane selects another list. A short pane drops the chart.
 - **Flag column.** One slot of 2 cells per flag, in this order: worn, consumable, partner,
   undecided, reweigh, luxury. The glyphs are in the section "Icons". The sketch above shows one
   letter in place of the glyph, because the pane is narrow in the sketch. The real column is 12
@@ -547,8 +554,7 @@ src/store/            mod.rs (Store, Library, load), schema.rs (version, migrati
                       tests/ with a tempdir database
 src/import/           mod.rs (`glisr import`), csv.rs (the parse, the units), export.rs
                       (`glisr export`), fixtures/example.csv
-src/chart/            bars.rs: the horizontal bars as strings, pie.rs: the pie as Braille
-                      cells, both pure and without ratatui
+src/chart/            bars.rs: the horizontal bars as strings, pure and without ratatui
 src/tui/              mod.rs (terminal setup, the reader thread), session/ (the loop), app/
                       (state, content, lists, navigation, filter, status; milestones 5 and 6
                       add the edits, the picker, the form and the buffer, edit/links.rs the

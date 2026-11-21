@@ -68,8 +68,8 @@ fn a_row_of_an_unknown_item_and_an_unknown_list_show_nothing() {
     app.select(Selection::List(ListId(3)));
     assert_eq!(
         app.content_lines().len(),
-        5,
-        "the note, the empty line, the heading and two rows: the row of item 77 is left out"
+        3,
+        "the heading and two rows: the row of item 77 is left out"
     );
     app.library.lists.retain(|list| list.id != ListId(3));
     assert!(app.content_lines().is_empty());
@@ -143,7 +143,7 @@ fn the_weight_order_breaks_a_tie_by_the_name_without_case() {
     let mut app = App::new(library, Layout::Maximal);
     app.select(Selection::List(ListId(1)));
     app.order = RowOrder::Weight;
-    let shelter: Vec<ContentLine> = app.content_lines()[3..6].to_vec();
+    let shelter: Vec<ContentLine> = app.content_lines()[1..4].to_vec();
     assert_eq!(
         shelter,
         [1103, 1102, 1101].map(|row| ContentLine::Row(CategoryId(11), RowId(row)))

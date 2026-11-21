@@ -83,6 +83,8 @@ fn the_selected_row_keeps_its_glyph_slots() {
 #[test]
 fn the_kind_picker_keeps_the_glyph_slots() {
     let mut app = content_app(Selection::List(ListId(1)));
+    // The details have no flag glyph of a row next to the left border of the picker.
+    app.list_view = ListView::Details;
     app.apply(Action::Kind);
     let terminal = drawn(&mut app, 80, 26);
     assert!(assert_free_slots(&terminal) >= 10, "{}", shown(&terminal));
