@@ -1,0 +1,494 @@
+# glisr hub plan
+
+This plan turns glisr into an outdoor planning hub. glisr gets four tabs: Weather, Routes,
+Transport and Gear. The Weather tab is wettr, folded into glisr. The Routes tab lists the
+adventures of the maintainer, each with a planned track and a tracked track. The Transport tab
+holds the trips by train and tram to the start and back. The Gear tab is the glisr of
+`PLAN.md`. The four tabs link to each other.
+
+`PLAN.md` stays the plan of the Gear tab. Its milestones 0 to 7 are done. This file adds the
+milestones H0 to H8.
+
+## Handoff
+
+- Date: 2026-11-21
+- Done: the plan. The maintainer made the decisions on 2026-11-21. No code yet.
+- Open (user): read the keys of the Routes tab and the Transport tab. The agent picked them.
+- Next: H0.
+
+## The workflow of the maintainer
+
+1. The maintainer plans a route in brouter-web or on Outdooractive.
+2. The maintainer looks at the protected areas on the BfN map. A night in a protected area is
+   not allowed.
+3. The maintainer looks for food, water and stations along the route, today in Google Maps.
+4. The maintainer saves the route on Outdooractive and uses it on the phone outdoors.
+5. The maintainer plans the trip to the start and back on bahn.de and l.de.
+6. The maintainer records a track while outdoors, often one recording per day.
+7. Both tracks go into glisr as GPX files: the planned track and the tracked track.
+8. After the trip, the maintainer writes post-trip notes into the adventure.
+
+The planned track and the tracked track differ. glisr keeps both and shows both on one map.
+glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the websites.
+
+## Facts that the plan rests on
+
+- The Outdooractive Data API needs a project key and an API key. The project managers of
+  Outdooractive issue them. The API terms address businesses. The API returns only the
+  published objects of a project, not the own tours of a user. glisr does not use the API.
+- Outdooractive and BRouter export standard GPX 1.1. The maintainer exports both the planned
+  tracks and the tracked tracks from these two services. glisr needs no FIT parser.
+- BRouter has an HTTP API: `brouter.de/brouter?lonlats=<lon,lat|lon,lat>&profile=<p>&format=gpx`.
+  Its GPX output has the elevation of each point. brouter.de is a hobby server.
+- brouter-web takes the map position, the waypoints and the profile from the URL fragment. H5
+  makes sure that the exact format is correct before the code uses it.
+- The Open-Meteo Elevation API returns the elevation for a list of coordinates. It needs no key.
+  H1 makes sure that the limit of coordinates per request is correct.
+- Open-Meteo forecasts reach 16 days ahead. wettr uses `forecast_days` from 1 to 16.
+- The OpenTopoMap tiles have the licence CC-BY-SA. CyclOSM runs on the tile servers of
+  OpenStreetMap France. Both servers ask for a User-Agent, a cache and no bulk download. H3
+  starts with a read of both tile policies.
+- The BfN serves the protected areas of Germany as OGC services:
+  - WMS 1.3.0: `geodienste.bfn.de/ogc/wms/schutzgebiet`, with EPSG:3857.
+  - WFS 2.0.0: `geodienste.bfn.de/ogc/wfs/schutzgebiet`, with EPSG:25832 by default.
+  - The layers are Naturschutzgebiete, Nationalparke, Nationale Naturmonumente,
+    Biosphaerenreservate with their zones, FFH-Gebiete, Vogelschutzgebiete,
+    Landschaftsschutzgebiete and Naturparke.
+  - The licence is the GeoNutzV. The attribution is "© Bundesamt für Naturschutz (BfN) <year>".
+  - The BfN says that the data is not suitable for planning purposes. The legal borders are in
+    the portals of the states.
+- OSM marks protected areas with `boundary=protected_area` and `leisure=nature_reserve`. The
+  Overpass API returns them and the POIs. An `around:<m>` filter with a list of coordinates
+  selects a corridor along a line. H7 reads the usage policy of `overpass-api.de`.
+- Transitous runs the MOTIS 2 API at `api.transitous.org/api/v1/plan`. It needs no key.
+  - The conditions: an open source project, not commercial, light use.
+  - Every request needs a User-Agent with the app, the version and a contact. Transitous
+    rejects generic User-Agents.
+  - The app must show a link to `transitous.org/sources/`.
+  - Other clients cite more than 720 route requests a day as heavy use.
+- Transitous imports the DELFI GTFS feed of Germany. The LVB (l.de, Leipzig) publishes its
+  timetable as GTFS on `opendata.leipzig.de`. One Transitous search covers the DB trip and the
+  tram in Leipzig. H8 makes sure that the trams of Leipzig show in the results.
+- wettr has the tokio loop with `Msg`, `reqwest` with rustls, the Open-Meteo client
+  (`src/meteo/`), the Nominatim client (`src/geo/`) and the braille chart
+  (`src/chart/braille.rs`). wettr uses tuilibr with the feature `pictures`.
+- schnattr shows its network tabs as the first group of the status bar through
+  `frame::draw_bar` with `current`. `H` and `L` change the tab. A tab that does not fit scrolls
+  out, and the current tab always shows. Each tab remembers its selection. The TUI does not save
+  the tab state.
+- `tuilibr::terminal` reads the RGB values of the terminal palette at the start.
+- Of the sibling apps, only wettr and glisr have keys to star and to move an entry. wettr uses
+  `f`, `gj` and `gk`. glisr uses `s`, `J` and `K`. agendr uses `J` and `K` for the length of an
+  event.
+
+## Decisions
+
+The maintainer made these decisions on 2026-11-21. They replace two decisions of `PLAN.md`:
+"No tokio, no `Msg`" and "No pictures".
+
+- **One app.** wettr folds into glisr. glisr gets the tokio loop with `Msg`, `reqwest` and the
+  feature `pictures` of tuilibr from wettr. The wettr repository becomes an archive with a note
+  in its README. The SQLite writes stay synchronous in the loop, before the next draw.
+- **Tabs.** The tabs are Weather, Routes, Transport and Gear, in this order. They are the first
+  group of the status bar, as in schnattr. `H` and `L` change the tab. A click on a tab selects
+  it. Each tab has its own two panes and remembers its selection. glisr starts on the Weather
+  tab.
+- **Words.** An "adventure" is one entry of the Routes tab. A "track" is the GPX line of an
+  adventure. An adventure has at most one "planned track" and at most one "tracked track". A
+  "place" is one entry of the Weather tab, as in wettr. A "trip" is a journey by public
+  transport. An "area" is a protected area. A "POI" is a point of interest along a track. The
+  code uses `Adventure`, `Track`, `TrackKind`, `Place`, `Trip`, `Area` and `Poi`.
+- **Status.** An adventure is `planned` or `done`. The import of a tracked track sets `done`.
+  The user can also set `done` by hand, for a trip without a recording.
+- **The places move into SQLite.** H0 adds the table `places` and imports
+  `~/.config/wettr/places.toml` one time. A place keeps its `PlaceId` from the coordinates. With
+  one store, the CLI and the TUI no longer lose a place, and H4 can add a place in a transaction.
+- **Weather keys.** The Weather tab takes the keys of glisr: `s` stars a place, `J` and `K` move
+  it. The keys `f`, `gj` and `gk` of wettr go away.
+- **The tracks live in SQLite.** The GPX file of a track goes into a BLOB column. The SQLite
+  file stays the only copy of the data. `glisr route export` writes the GPX file again. The TUI
+  loads the BLOB only for the selected adventure.
+- **GPX only.** The import reads GPX 1.1 through the crate `gpx`. No FIT.
+- **Several days, one track.** If an adventure has a tracked track, the import of a second
+  tracked GPX file asks `y` to append it. The append adds the tracks of the file as new segments
+  and sorts the segments by their first timestamp. The stats cover all segments. The header
+  shows one day per segment. Without `y`, the import replaces nothing.
+- **Suggest a planned adventure.** The import of a tracked track without `--to` looks for a
+  planned adventure. The match needs a planned start point within 5 km and a start date within
+  3 days of the first timestamp. One match asks `y` to attach the track. No match or no `y`
+  creates a new adventure.
+- **Stats at the import.** The import calculates the stats of a track one time and stores them.
+  The stats are the distance, the ascent, the descent, the lowest point and the highest point.
+  The bounding box, the start point and the end point are also stats. A tracked track with
+  timestamps also gets the total time and the moving time. The ascent uses a threshold of a few
+  metres against GPS noise. H1 sets the value with the real tracks of the maintainer.
+- **Missing elevation.** If a GPX file has no `ele`, the import asks the Open-Meteo Elevation
+  API. The import writes the elevations into the stored GPX file and logs this.
+- **The name of the start.** The import asks Nominatim one time for the closest name of the
+  start point, as wettr does for a place. The adventure stores it as `region`.
+- **The packing list link.** An adventure has an optional packing list (`adventures.list_id`).
+  The link works in both directions from this one column. A list shows every adventure that
+  links to it, because one packing list can serve several trips.
+- **The Outdooractive link.** An adventure has an optional Outdooractive URL. It is the archive
+  of the planned tour on the phone. glisr does not read data from it.
+- **Map layers.** Two tile layers: OpenTopoMap for hiking, CyclOSM for bikepacking. `gm` cycles
+  the layer. The adventure stores its layer, so a bikepacking trip opens with CyclOSM.
+- **Map colours.** The planned track and the tracked track have two colours from the terminal
+  palette, blue and red by default. The view of the right pane draws the selected track on top
+  and the other track dim.
+- **Tile cache.** The cache has a cap of 500 MiB. Above the cap, glisr erases the tiles with the
+  oldest access time. The config key `map.cache_mib` changes the cap.
+- **Protected areas in Routes.** In Germany, the BfN is the source. The WMS gives the overlay of
+  the map. The WFS gives the polygons for the sections of a track inside an area. Outside
+  Germany, OSM through Overpass gives the polygons, and glisr draws them over the map itself.
+  glisr shows the class of each area. The maintainer decides where a night is allowed.
+- **The "no night" mark.** Four classes get the mark: Naturschutzgebiet, Nationalpark,
+  Nationales Naturmonument and the core zone of a Biosphaerenreservat. The map draws them in a
+  strong colour, and the list shows a mark. The other classes show without a mark. The mark is
+  no legal advice.
+- **POIs in Routes.** Overpass gives the POIs in a corridor along the track, sorted by the km of
+  the track. The default categories are supermarket, bakery, drinking water, water tap,
+  cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
+  the list. The candidate crate `opening-hours` gives the opening state of a shop on the day of the trip.
+- **Offline data.** The areas, the POIs and the trips of an adventure go into SQLite. Outdoors,
+  glisr shows them without a network. `r` fetches them again.
+- **Transport.** glisr searches trips with Transitous and stores the picked trips in the
+  adventure. A key opens bahn.de to book a ticket. Another key opens l.de.
+- **Two trips per adventure.** An adventure has at most one outbound trip and one return trip.
+  The outbound trip goes from home to the start point of the track. The return trip goes from
+  the end point of the track to home.
+- **Home.** Home is the first starred place of the Weather tab. If no place has a star, the
+  search asks for a place.
+- **Open keys.** `o` and a second letter open an external website: `ob` brouter-web, `oa`
+  Outdooractive, `og` Google Maps, `od` bahn.de, `ol` l.de.
+
+## Data model
+
+Schema version 6 adds `places`. Schema version 7 adds `adventures`, `tracks` and
+`adventure_links`. Schema version 8 adds `areas` and `pois`. Schema version 9 adds `trips`.
+Every id is an `INTEGER PRIMARY KEY`.
+
+```sql
+CREATE TABLE places (                      -- schema v6
+    id INTEGER PRIMARY KEY,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    name TEXT,
+    country TEXT,
+    starred INTEGER NOT NULL DEFAULT 0,
+    position INTEGER NOT NULL,
+    UNIQUE (latitude, longitude)           -- rounded to 4 decimals, the PlaceId of wettr
+);
+CREATE TABLE adventures (                  -- schema v7
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('planned', 'done')),
+    start_date TEXT,                       -- ISO date, optional
+    end_date TEXT,                         -- ISO date, optional
+    region TEXT,                           -- the closest name of the start, from Nominatim
+    notes TEXT NOT NULL DEFAULT '',        -- before the trip
+    post_notes TEXT NOT NULL DEFAULT '',   -- after the trip
+    outdooractive_url TEXT,
+    map_layer TEXT NOT NULL DEFAULT 'opentopomap',
+    list_id INTEGER REFERENCES lists(id) ON DELETE SET NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE TABLE tracks (
+    id INTEGER PRIMARY KEY,
+    adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN ('planned', 'tracked')),
+    source TEXT NOT NULL,                  -- brouter, outdooractive, other
+    file_names TEXT NOT NULL,              -- the names of the imported files, one per line
+    gpx BLOB NOT NULL,
+    distance_m INTEGER NOT NULL,
+    ascent_m INTEGER NOT NULL,
+    descent_m INTEGER NOT NULL,
+    min_ele_m INTEGER,
+    max_ele_m INTEGER,
+    total_s INTEGER,                       -- tracked tracks with timestamps only
+    moving_s INTEGER,
+    start_lat REAL NOT NULL, start_lon REAL NOT NULL,
+    end_lat REAL NOT NULL, end_lon REAL NOT NULL,
+    min_lat REAL NOT NULL, min_lon REAL NOT NULL,
+    max_lat REAL NOT NULL, max_lon REAL NOT NULL,
+    imported_at TEXT NOT NULL,
+    UNIQUE (adventure_id, kind)
+);
+CREATE TABLE adventure_links (             -- as list_links
+    id INTEGER PRIMARY KEY,
+    adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    url TEXT NOT NULL,
+    position INTEGER NOT NULL
+);
+CREATE TABLE areas (                       -- schema v8, one row per section of a track
+    id INTEGER PRIMARY KEY,
+    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK (source IN ('bfn', 'osm')),
+    class TEXT NOT NULL,                   -- naturschutzgebiet, nationalpark, ...
+    name TEXT NOT NULL,
+    from_m INTEGER NOT NULL,               -- the section, in metres from the start
+    to_m INTEGER NOT NULL,
+    fetched_at TEXT NOT NULL
+);
+CREATE TABLE pois (
+    id INTEGER PRIMARY KEY,
+    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    osm_id TEXT NOT NULL,                  -- node/123, way/456
+    category TEXT NOT NULL,
+    name TEXT,
+    latitude REAL NOT NULL,
+    longitude REAL NOT NULL,
+    at_m INTEGER NOT NULL,                 -- the closest point of the track, from the start
+    off_m INTEGER NOT NULL,                -- the distance from the track
+    opening_hours TEXT,                    -- the OSM tag, as received
+    fetched_at TEXT NOT NULL
+);
+CREATE TABLE trips (                       -- schema v9
+    id INTEGER PRIMARY KEY,
+    adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+    direction TEXT NOT NULL CHECK (direction IN ('outbound', 'return')),
+    origin TEXT NOT NULL,
+    destination TEXT NOT NULL,
+    departure TEXT NOT NULL,               -- RFC 3339
+    arrival TEXT NOT NULL,
+    transfers INTEGER NOT NULL,
+    itinerary TEXT NOT NULL,               -- the itinerary of Transitous, as received JSON
+    fetched_at TEXT NOT NULL,
+    UNIQUE (adventure_id, direction)
+);
+```
+
+## Files
+
+```
+~/.config/glisr/config.toml          layout, forecast_days, pictures, map, pois
+~/.local/share/glisr/glisr.sqlite3   the closet, the lists, the places, the adventures
+~/.cache/glisr/forecast/             the last forecast of each place, <id>.json
+~/.cache/glisr/tiles/<layer>/        the map tiles and the BfN overlay, <z>/<x>/<y>.png
+~/.local/state/glisr/glisr.log       the log, capped at 10 MiB
+```
+
+H0 moves `~/.cache/wettr/forecast/` to `~/.cache/glisr/forecast/` one time. The keys
+`forecast_days` and `pictures` of `~/.config/wettr/config.toml` go into the glisr config.
+
+## The screen of the Routes tab
+
+The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks.
+
+```
+ Planned                      2 ⎸ Rennsteig, May 2026                                 done
+   Frankenweg · 14 Jun          ⎸ 18–20 May 2026 · Hörschel · gear: Rennsteig light 5310 g
+   Kelten II · no date          ⎸ planned 169.3 km ↑3420 m ↓3180 m · 2 areas, 6.1 km
+────────────────────────────────⎸ tracked 174.8 km ↑3611 m ↓3390 m · 41:20 h, moving 33:05 h
+ Done                        11 ⎸ train out 06:12 Leipzig Hbf · back 16:48 Blankenstein
+ ▸ Rennsteig, May 2026          ⎸ ━ planned  ━ tracked  ▒ protected        Tab: both ▸
+   174.8 km · ↑3611 m · 3 days  ⎸┌──────────────────────────────────────────────────────────┐
+   Kelten, April 2026           ⎸│                                                          │
+   62.1 km · ↑980 m · 3 days    ⎸│      the map with both tracks and the BfN overlay        │
+                                ⎸│                                                          │
+                                ⎸└──────────────────────────────────────────────────────────┘
+                                ⎸ © OpenStreetMap contributors · © OpenTopoMap · © BfN 2025
+                                ⎸ ⣀⣠⣤⣶⣿⣷⣦⣤⣀⣀⣠⣤⣴⣶⣿⣿⣷⣦⣄⣀  the elevation profile, braille
+                                ⎸ Protected areas
+                                ⎸   km  41.2– 44.0  NSG  Schwarzatal
+                                ⎸   km 102.7–106.0  NP   Hainich
+                                ⎸ Along the track
+                                ⎸   km  12.4  water tap   Friedhof Ruhla           80 m off
+                                ⎸   km  38.9  supermarket Rewe Brotterode   open  400 m off
+                                ⎸ Notes · Post-trip notes · Links
+ glisr                           Weather  Routes  Transport  Gear                    20:14
+ ob brouter-web · oa outdooractive · gm layer · gw weather · gt transport · ? help
+```
+
+- **Left pane.** Two groups with a heading each. `Planned` comes first, sorted by the start
+  date, the earliest first, then the adventures without a date. `Done` follows under a rule,
+  sorted by the start date, the latest first. Row 1 shows the name. Row 2 shows the distance,
+  the ascent and the days of a done adventure, or the date of a planned one. The pill shows the
+  number of adventures in a group. `/` filters both groups.
+- **Header.** Row 1: the name and the status. Row 2: the dates, the region and the packing
+  list with its base weight. Then one row of stats per track, with the protected sections of
+  the track. Then the departures of the two trips. Then the legend and the view of `Tab`.
+- **`Tab`.** It cycles the view: both, planned, tracked, then both again. The view selects the
+  track that the map draws on top. The elevation profile, the areas and the POIs also use the
+  track of the view. If a tracked track exists, the view "both" uses it. A view without its
+  track shows a note.
+- **Map.** The box below the header. Its height is about half of the pane. A short pane drops
+  the map before it drops the header. `ga` toggles the overlay of the protected areas.
+- **Below the map.** The attribution, the elevation profile, the protected areas, the POIs, the
+  notes, the post-trip notes and the links. When the right pane has the focus, `j` and `k` move
+  the cursor in this part. The header and the map stay. On a POI, `Enter` centres the map on
+  the POI, and `og` opens it in Google Maps.
+
+## The screen of the Transport tab
+
+- **Left pane.** The same two groups as in Routes. Row 2 shows the departure of the outbound
+  trip, or `no trip`.
+- **Right pane.** Two boxes: the outbound trip and the return trip. Each box shows the
+  departure, the arrival, the transfers and one row per leg: the time, the line, the stop of
+  the start, the stop of the end and the platform. A walk shows its minutes.
+- **Search.** `f` searches the trip of the box under the cursor. The prompt asks for the time:
+  `d 7:00` departs at 7:00, `a 10:00` arrives by 10:00. The date is the start date of the
+  adventure for the outbound trip and the end date for the return trip. The results open in
+  the picker of `PLAN.md`. Enter stores the trip and replaces the old trip of that direction.
+- **Attribution.** The bar of the tab shows `transitous.org/sources`.
+
+## Keys
+
+The keys of `PLAN.md` stay where they make sense. `g` holds the views and the jumps to the
+other tabs. `o` holds the external websites.
+
+| Key | Where | What |
+|---|---|---|
+| `H` `L` | all tabs | the previous or the next tab |
+| `s` `J` `K` | Weather | stars a place, moves it one step |
+| `Tab` | Routes, the right pane | the next view: both, planned, tracked |
+| `Tab` | Transport, the right pane | the other box: outbound, return |
+| `j` `k` | Routes, the right pane | the cursor in the part below the map |
+| `gm` | Routes | the next tile layer |
+| `ga` | Routes | toggles the overlay of the protected areas |
+| `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
+| `gw` | Routes | opens the start point of the adventure in the Weather tab |
+| `gt` | Routes | opens the adventure in the Transport tab |
+| `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, a picker |
+| `p` | Routes | the list picker for the packing list of the adventure |
+| `a` | Routes | a name prompt for a new adventure |
+| `R` | Routes | renames the adventure |
+| `d` | Routes | a prompt for the dates: `18.5.2026` or `18.5.2026-20.5.2026` |
+| `e` | Routes | the draft of the notes. In the view "tracked", the draft of the post-trip notes |
+| `D` | Routes | toggles `planned` and `done` |
+| `i` | Routes | a path prompt for a GPX file. The view selects the kind. The view "both" asks for it |
+| `r` | Routes | fetches the areas and the POIs of the track again |
+| `f` | Transport | searches the trip of the box under the cursor |
+| `x` | Routes | removes the adventure after `y`. In the view "planned" or "tracked", removes only that track after `y` |
+| `x` | Transport | removes the trip of the box under the cursor after `y` |
+| `ob` | Routes | opens brouter-web |
+| `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
+| `og` | Routes, a POI | opens the POI in Google Maps |
+| `od` | Transport | opens bahn.de with the trip under the cursor |
+| `ol` | Transport | opens the trip planner of l.de |
+
+## Milestones
+
+Each milestone ends with `just check` green and a coverage report of the changed files. A pure
+module reaches 90 % line coverage. The milestone that needs a crate adds it to `Cargo.toml`.
+
+### H0: the tabs and the Weather tab
+
+- Move the tokio loop with `Msg` from wettr into glisr. The SQLite writes stay synchronous.
+- Turn on the feature `pictures` of tuilibr. `NoPictures` goes away.
+- Move `src/meteo/`, `src/geo/`, `src/chart/braille.rs` and the weather drawing of wettr into
+  glisr, with their tests.
+- Add the four tabs to the status bar as in schnattr. glisr starts on the Weather tab. The
+  Weather tab shows the TUI of wettr. The Gear tab shows the TUI of `PLAN.md`. Routes and
+  Transport show an empty pane.
+- Add the schema version 6 with `places`. Import `~/.config/wettr/places.toml` one time. Move
+  the forecast cache one time. Merge the wettr config keys.
+- Change the weather keys to `s`, `J` and `K`.
+- Move `wettr add` and the other CLI commands of wettr under `glisr weather`.
+- Add a note to the wettr README. Remove wettr from `apps` and `lints-allow.toml` in tuilibr,
+  as a request to tuilibr.
+
+### H1: the adventures and the GPX import
+
+- Add the schema version 7 with `adventures`, `tracks` and `adventure_links`.
+- Add the crates `gpx` and `geo`.
+- Add `glisr route import <file.gpx> --planned|--tracked [--to <adventure>] [--name NAME]`.
+  - Without `--to`, a planned track creates an adventure.
+  - Without `--to`, a tracked track looks for a planned adventure first.
+  - The name is `--name`, else the GPX name, else the file stem.
+  - A second tracked file asks `y` to append its segments.
+  - The report on stdout names the adventure and the stats.
+- Add `glisr route export <adventure> --planned|--tracked [--out FILE]` and `glisr route list`.
+- Calculate the stats in a pure module (`src/tracks/stats.rs`). Test it with invented GPX
+  fixtures: with and without `ele`, with and without timestamps, with several segments.
+- Fill a missing `ele` from the Open-Meteo Elevation API. Ask Nominatim for the region.
+- A test imports a fixture, exports it and compares the points.
+
+### H2: the Routes tab, read only, no tiles
+
+- Add the left pane with the two groups.
+- Add the right pane with the header, the views of `Tab` and the part below the map.
+- Draw the tracks as braille in the map box, with the two colours. This is also the fallback of
+  H3 for a terminal without Kitty graphics and for a missing network.
+- Draw the elevation profile with `chart/braille.rs`.
+- Show the notes, the post-trip notes and the links.
+
+### H3: the tile map
+
+- Read the tile policies of OpenTopoMap and CyclOSM. Write the facts into this file.
+- Calculate the pixel size of the map box from the cell size of the terminal.
+- Fit the bounding box of both tracks into the box, with a margin, in Web Mercator. Pick the
+  highest zoom level that fits, at most 17.
+- Fetch the missing tiles as a tokio task, with a User-Agent that names glisr. Keep each tile in
+  `~/.cache/glisr/tiles/`. A tile from the cache needs no request.
+- When the cache grows above the cap, erase the tiles with the oldest access time.
+- Stitch the tiles with `image`. Draw the two tracks with anti-aliasing, the selected track on
+  top. Mark the start and the end. `tiny-skia` is the candidate crate for the lines.
+- Show the image through the Kitty layer of tuilibr. Until the tiles arrive, show the braille
+  map of H2.
+- Add `gm` and the config key `map` with the two layers, the two colours and the cap.
+- Show the attribution line below the map.
+
+### H4: the links between the tabs
+
+- `p` links a packing list to the adventure through the picker of `PLAN.md`.
+- The header shows the packing list with its base weight. `gp` opens it in the Gear tab.
+- The details of a list in the Gear tab get a section `Routes` with the linked adventures.
+  `gr` opens one in the Routes tab.
+- `gw` looks for a place with the `PlaceId` of the start point. If no place exists, `gw` adds
+  one with the region of the adventure as its name. Then glisr changes to the Weather tab and
+  selects the place.
+- If the forecast includes the start date of a planned adventure, scroll the Weather tab to
+  that date.
+
+### H5: the edits and the planning links
+
+- Add the prompts and the drafts of the keys table: `a`, `R`, `d`, `e`, `D`, `x`.
+- Add `i`, the GPX import in the TUI. It uses the code of H1 and reloads the adventure.
+- Add `oa` and the prompt for the Outdooractive URL.
+- Add `ob`. It opens brouter-web with the start point and the end point of the planned track.
+  Without a planned track, it opens brouter-web at a place that the user picks. The profile
+  comes from the config, `hiking-mountain` by default. Make sure that the URL format of
+  brouter-web is correct first.
+- Add the links of an adventure with the keys of the list links in `PLAN.md`.
+
+### H6: the protected areas
+
+- Add the schema version 8 with `areas` and `pois`.
+- Ask the BfN WFS for the areas in the bounding box of the track. Ask for EPSG:4326 and for
+  GeoJSON. If the server refuses one of them, write the fact into this file and pick a crate.
+- Calculate the sections of the track inside each area in a pure module
+  (`src/areas/sections.rs`). Store them in `areas`.
+- Outside Germany, ask Overpass for `boundary=protected_area` and `leisure=nature_reserve`.
+- Fetch the WMS overlay for the box of the map in EPSG:3857 as a transparent PNG. Lay it over
+  the tiles. Keep it in the tile cache.
+- Add the section `Protected areas` below the map, the stats row of the header and `ga`.
+- Show the attribution of the BfN with the year of the data.
+
+### H7: the POIs along the track
+
+- Simplify the track with `geo` until the Overpass query stays short.
+- Ask Overpass for the categories of `pois.categories` with `around:<m>` along the track. The
+  corridor is 1 km by default.
+- Calculate the km and the distance from the track of each POI. Store them in `pois`.
+- Add the section `Along the track` below the map. Show `open` or `closed` on the start date
+  from the tag `opening_hours`.
+- Add `Enter` and `og` on a POI.
+
+### H8: the Transport tab
+
+- Add the schema version 9 with `trips`.
+- Add the Transitous client with the User-Agent of glisr and a contact.
+- Make sure that the results include the trams and the buses of the LVB in Leipzig.
+- Add the left pane, the two boxes, `Tab`, `f`, the picker of the results and `x`.
+- Add the departures of the two trips to the header of the Routes tab. Add `gt` and `gr`.
+- Add `od` and `ol`. Make sure that the URL formats of bahn.de and l.de are correct first. If
+  a site has no format for a prefilled trip, the key opens its start page.
+- Show the link to `transitous.org/sources` in the bar of the tab.
+
+## Open questions
+
+None. H1 and H7 test the values of the match and of the corridor with the real tracks of the
+maintainer.
