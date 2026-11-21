@@ -42,7 +42,9 @@ impl App {
             | ContentLine::Item(_)
             | ContentLine::List(_)
             | ContentLine::Blank
-            | ContentLine::Note(_) => {
+            | ContentLine::Note(_)
+            | ContentLine::Links
+            | ContentLine::Link(_) => {
                 return None;
             }
         };
@@ -76,7 +78,9 @@ impl App {
             | ContentLine::Category(_)
             | ContentLine::Row(..)
             | ContentLine::Blank
-            | ContentLine::Note(_) => return None,
+            | ContentLine::Note(_)
+            | ContentLine::Links
+            | ContentLine::Link(_) => return None,
         };
         Some(Command::Edit(edit))
     }

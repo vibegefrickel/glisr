@@ -266,9 +266,27 @@ fn t_does_nothing_in_the_closet_and_the_lists_table() {
 fn b_toggles_the_layout() {
     let mut app = app();
     app.apply(Action::ToggleLayout);
-    assert_eq!(app.layout, Layout::Minimal);
+    assert_eq!(app.panes.layout(), Layout::Minimal);
     app.apply(Action::ToggleLayout);
-    assert_eq!(app.layout, Layout::Maximal);
+    assert_eq!(app.panes.layout(), Layout::Maximal);
+}
+
+#[test]
+fn ctrl_b_hides_the_left_pane_in_minimal_and_a_move_to_it_shows_it_again() {
+    let mut app = app();
+    app.apply(Action::ToggleList);
+    assert!(!app.panes.list_shown());
+    assert_eq!(app.panes.layout(), Layout::Minimal);
+    assert_eq!(app.pane, Pane::Content, "the right pane takes the focus");
+    app.apply(Action::ToggleList);
+    assert!(app.panes.list_shown());
+    assert_eq!(app.panes.layout(), Layout::Maximal);
+
+    app.apply(Action::ToggleList);
+    app.apply(Action::Left);
+    assert_eq!(app.pane, Pane::Lists);
+    assert!(app.panes.list_shown(), "h shows the left pane again");
+    assert_eq!(app.panes.layout(), Layout::Maximal);
 }
 
 #[test]

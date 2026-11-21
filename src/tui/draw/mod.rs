@@ -4,6 +4,7 @@
 mod body;
 mod chart;
 mod closet;
+mod details;
 mod entries;
 mod form;
 mod header;
@@ -23,7 +24,7 @@ use ratatui::{
 };
 
 use crate::tui::{
-    app::{App, Mode, Overlay, Pane, Selection},
+    app::{App, ListView, Mode, Overlay, Pane, Selection},
     draw::header::Header,
     frame::{self, lines::rule},
     help,
@@ -86,7 +87,7 @@ pub(crate) fn draw(
     ])
     .areas(frame.area());
     let title = content_title(app);
-    let panes = draw_panes(frame.buffer_mut(), app.layout, app.pane, main, &title);
+    let panes = draw_panes(frame.buffer_mut(), app.panes, app.pane, main, &title);
     app.mouse.layout = ScreenLayout {
         screen: frame.area(),
         lists: panes.lists,
@@ -174,6 +175,9 @@ fn draw_content(
     match app.selection() {
         Selection::Closet => closet::draw_closet(frame, app, below),
         Selection::Lists => lists::draw_lists(frame, app, below),
+        Selection::List(_) if app.list_view == ListView::Details => {
+            rules.extend(details::draw_details(frame, app, below));
+        }
         Selection::List(_) => rules.extend(list::draw_list(frame, app, below)),
     }
     rules
@@ -206,15 +210,17 @@ fn draw_rules(buffer: &mut Buffer, pane: Rect, rows: &[u16]) {
 
 /// Splits `area` into the two panes and draws their frame: the line of the minimal layout or
 /// the titled boxes of the maximal layout. The box of the pane with the focus takes the accent.
+/// A hidden left pane has no area.
 fn draw_panes(
     buffer: &mut Buffer,
-    layout: frame::Layout,
+    frame_panes: frame::Panes,
     focus: Pane,
     area: Rect,
     content_title: &str,
 ) -> Panes {
-    if layout == frame::Layout::Minimal {
-        let (lists, split, content) = frame::split(area, true);
+    let list_shown = frame_panes.list_shown();
+    if frame_panes.layout() == frame::Layout::Minimal {
+        let (lists, split, content) = frame::split(area, list_shown);
         frame::divider(buffer, split);
         return Panes {
             lists,
@@ -222,7 +228,7 @@ fn draw_panes(
             border: Border::Line,
         };
     }
-    let (lists_box, content_box) = frame::split_boxed(area, true);
+    let (lists_box, content_box) = frame::split_boxed(area, list_shown);
     let lists_active = focus == Pane::Lists;
     let content = frame::pane_box(buffer, content_box, content_title, !lists_active);
     let lists = frame::pane_box(buffer, lists_box, "glisr", lists_active);

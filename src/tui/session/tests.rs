@@ -180,3 +180,71 @@ fn a_draw_follows_a_change_or_a_new_minute() {
     assert!(!needs_draw(false, &clock, start));
     assert!(needs_draw(false, &clock, start + Duration::from_secs(61)));
 }
+
+thread_local! {
+    /// The URLs that `record_open` got, in place of a browser.
+    static OPENED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Records the URL and opens nothing.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the opener of the session returns a result"
+)]
+fn record_open(url: &str) -> io::Result<()> {
+    OPENED.with(|opened| opened.borrow_mut().push(url.to_owned()));
+    Ok(())
+}
+
+/// Fails as `open` fails without a browser.
+fn fail_open(_url: &str) -> io::Result<()> {
+    Err(io::Error::other("no browser"))
+}
+
+/// The session on the details of the first list, with one link under the cursor.
+fn on_link(url: &str) -> (tempfile::TempDir, Session) {
+    use crate::{
+        model::{Link, LinkId},
+        tui::app::{ContentLine, ListView, Selection},
+    };
+    let (dir, mut session) = session();
+    let list = session.app.library.lists[0].id;
+    session.app.library.lists[0].links.push(Link {
+        id: LinkId(1),
+        label: "Route".to_owned(),
+        url: url.to_owned(),
+        position: 0,
+    });
+    session.app.select(Selection::List(list));
+    session.app.pane = Pane::Content;
+    session.app.list_view = ListView::Details;
+    session.app.select_line_of(ContentLine::Link(LinkId(1)));
+    (dir, session)
+}
+
+#[test]
+fn enter_on_a_link_opens_its_url() {
+    let (_dir, mut session) = on_link("https://example.org/route");
+    session.open_url = record_open;
+    assert_eq!(
+        session.on_input(&key(KeyCode::Enter)),
+        ControlFlow::Continue(true)
+    );
+    OPENED.with(|opened| assert_eq!(*opened.borrow(), ["https://example.org/route"]));
+    assert_eq!(session.app.status.text, "opened https://example.org/route");
+}
+
+#[test]
+fn a_failed_open_and_a_url_without_a_web_scheme_show_an_error() {
+    let (_dir, mut session) = on_link("https://example.org/route");
+    session.open_url = fail_open;
+    assert!(session.on_input(&key(KeyCode::Enter)).is_continue());
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("no browser"), "{error}");
+    let (_dir, mut session) = on_link("file:///etc/passwd");
+    session.open_url = record_open;
+    assert!(session.on_input(&key(KeyCode::Enter)).is_continue());
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("https://"), "{error}");
+    OPENED.with(|opened| assert!(opened.borrow().is_empty()));
+}

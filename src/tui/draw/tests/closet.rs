@@ -88,7 +88,7 @@ fn the_cursor_line_takes_the_selection_of_the_pane() {
 #[test]
 fn a_narrow_pane_cuts_the_description_first() {
     let mut app = content_app(Selection::Closet);
-    app.layout = FrameLayout::Minimal;
+    app.panes = frame::Panes::new(FrameLayout::Minimal, true);
     let terminal = drawn(&mut app, 60, 26);
     let (_, y) = find(&terminal, "Tarp");
     let line = row_of(&terminal, y);

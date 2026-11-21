@@ -18,12 +18,16 @@ use tuilibr::text_field::TextField;
 
 use crate::{
     model::{Library, ListId, Measure},
-    tui::{frame::Layout, keys::Action, mouse::MouseState},
+    tui::{
+        frame::{Layout, Panes},
+        keys::Action,
+        mouse::MouseState,
+    },
 };
 
 pub(crate) use content::ContentLine;
 pub(crate) use dialog::remove_question;
-pub(crate) use edit::{Buffer, ClosetPlace, Edit, ItemDraft, RowPlace, Target};
+pub(crate) use edit::{Buffer, ClosetPlace, Edit, ItemDraft, RowPlace, Target, is_web_url};
 pub(crate) use form::{FormField, ItemForm};
 pub(crate) use order::RowOrder;
 pub(crate) use picker::{PICKER_ROWS, Picker, PickerChoice};
@@ -46,6 +50,28 @@ pub(crate) enum Command {
     Quit,
     /// A write of the store. The session loads the library again and calls `App::edited`.
     Edit(Edit),
+    /// Opens the web URL of a link in the browser.
+    Open(String),
+}
+
+/// What the right pane shows of a list. `Tab` in the right pane toggles it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum ListView {
+    /// The chart, the note and the categories with their rows.
+    #[default]
+    Rows,
+    /// The pie with its legend, the full note and the links.
+    Details,
+}
+
+impl ListView {
+    /// The other view, for `Tab`.
+    const fn toggled(self) -> Self {
+        match self {
+            Self::Rows => Self::Details,
+            Self::Details => Self::Rows,
+        }
+    }
 }
 
 /// An entry of the left pane. The right pane shows its content.
@@ -95,6 +121,8 @@ pub(crate) struct App {
     pub(crate) content_rows: usize,
     /// The cells of a line of the right pane in the last draw, for the wrap of the list note.
     pub(crate) content_width: usize,
+    /// What the right pane shows of a list. It stays when the left pane selects another list.
+    pub(crate) list_view: ListView,
     /// What the chart of a list shows. `t` cycles it.
     pub(crate) measure: Measure,
     /// The order of the rows inside each category of a list. `o` cycles it.
@@ -107,8 +135,9 @@ pub(crate) struct App {
     /// The `/` filter of the right pane. It matches the item names and descriptions.
     pub(crate) content_filter: TextField,
     pub(crate) mouse: MouseState,
-    /// The layout of this run: the config value at the start, then `B`.
-    pub(crate) layout: Layout,
+    /// The layout of this run and the left pane: the config value at the start, then `B` and
+    /// `Ctrl-B`.
+    pub(crate) panes: Panes,
     /// The row of `dd` and `yy`. It ends with the run.
     pub(crate) buffer: Option<Buffer>,
 }
@@ -129,6 +158,7 @@ impl App {
             content_scroll: 0,
             content_rows: 1,
             content_width: 80,
+            list_view: ListView::default(),
             measure: Measure::default(),
             order: RowOrder::default(),
             status: Status::default(),
@@ -136,7 +166,7 @@ impl App {
             entry_filter: TextField::default(),
             content_filter: TextField::default(),
             mouse: MouseState::default(),
-            layout,
+            panes: Panes::new(layout, true),
             buffer: None,
         };
         app.refresh_entries();
@@ -145,7 +175,23 @@ impl App {
 
     /// `B` switches between the two layouts. The config file keeps its own value.
     const fn toggle_layout(&mut self) {
-        self.layout = self.layout.toggled();
+        self.panes.toggle_layout();
+    }
+
+    /// `Ctrl-B` hides the left pane and gives the focus to the right pane, or shows the left pane.
+    const fn toggle_list(&mut self) {
+        self.panes.toggle_list();
+        if !self.panes.list_shown() {
+            self.pane = Pane::Content;
+        }
+    }
+
+    /// The focus goes to `pane`. A hidden left pane shows again when it takes the focus.
+    pub(crate) const fn focus(&mut self, pane: Pane) {
+        self.pane = pane;
+        if matches!(pane, Pane::Lists) {
+            self.panes.show_list();
+        }
     }
 
     /// Gives the action its meaning in the current pane.
@@ -158,10 +204,11 @@ impl App {
         match action {
             Action::Help => self.overlay = Some(Overlay::Help),
             Action::ToggleLayout => self.toggle_layout(),
+            Action::ToggleList => self.toggle_list(),
             Action::Filter => self.start_filter(),
             Action::NextMeasure => self.next_measure(),
             Action::NextOrder => self.next_order(),
-            Action::OtherPane => self.pane = self.other_pane(),
+            Action::OtherPane => self.tab(),
             Action::Quit => return Some(Command::Quit),
             action if action.edits() => return self.apply_edit(action),
             _ => {
@@ -180,6 +227,23 @@ impl App {
         if matches!(self.selection(), Selection::List(_)) {
             self.measure = self.measure.next();
         }
+    }
+
+    /// `Tab` on a list in the right pane toggles the rows and the details. Everywhere else, it
+    /// moves the focus to the other pane. `h` and `l` always move the focus.
+    fn tab(&mut self) {
+        if self.pane == Pane::Content && matches!(self.selection(), Selection::List(_)) {
+            self.list_view = self.list_view.toggled();
+            self.content_filter = TextField::default();
+            self.content_from_top();
+        } else {
+            self.focus(self.other_pane());
+        }
+    }
+
+    /// `true` while the right pane shows the details of a list.
+    pub(crate) fn shows_details(&self) -> bool {
+        self.list_view == ListView::Details && matches!(self.selection(), Selection::List(_))
     }
 
     /// The pane without the focus, for `Tab`.

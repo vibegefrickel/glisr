@@ -136,6 +136,7 @@ mod tests {
             description: String::new(),
             starred: false,
             kind: ListKind::Gear,
+            links: Vec::new(),
             position: 0,
             categories,
         }

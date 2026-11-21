@@ -8,6 +8,7 @@ mod tests;
 use std::{
     io,
     ops::ControlFlow,
+    process::{self, Stdio},
     sync::mpsc::{Receiver, RecvTimeoutError},
     time::{Duration, Instant, SystemTime},
 };
@@ -31,7 +32,7 @@ use crate::{
     model::Library,
     store::Store,
     tui::{
-        app::{App, Command},
+        app::{App, Command, is_web_url},
         draw::{self, Clock},
         frame,
         keys::KeyMap,
@@ -72,6 +73,8 @@ pub(crate) struct Session {
     store: Store,
     pictures: PictureCache,
     answer_keys: LateAnswerFilter,
+    /// Opens the URL of a link. The tests put a function here that opens no browser.
+    open_url: fn(&str) -> io::Result<()>,
 }
 
 impl Session {
@@ -84,6 +87,7 @@ impl Session {
             store,
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
+            open_url: open_in_browser,
         }
     }
 
@@ -226,8 +230,46 @@ impl Session {
                 self.app.edited(result);
                 false
             }
+            Some(Command::Open(url)) => {
+                self.open(&url);
+                false
+            }
             None => false,
         }
+    }
+
+    /// Opens the web URL of a link. A failure shows in the message row.
+    fn open(&mut self, url: &str) {
+        let result = if is_web_url(url) {
+            (self.open_url)(url)
+        } else {
+            Err(io::Error::other(
+                "only a URL with https:// or http:// opens",
+            ))
+        };
+        match result {
+            Ok(()) => format!("opened {url}").clone_into(&mut self.app.status.text),
+            Err(error) => {
+                tracing::warn!("open {url} failed: {error}");
+                self.app.status.error = Some(format!("cannot open {url}: {error}"));
+            }
+        }
+    }
+}
+
+/// Opens `url` with the macOS command `open`, so the default browser shows it. The TUI owns the
+/// terminal, so `open` gets no standard streams.
+fn open_in_browser(url: &str) -> io::Result<()> {
+    let status = process::Command::new("open")
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!("open ended with {status}")))
     }
 }
 

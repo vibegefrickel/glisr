@@ -35,6 +35,12 @@ pub(super) const CATEGORIES: Siblings = Siblings {
     parent_column: Some("list_id"),
 };
 
+/// The links of one list.
+pub(super) const LINKS: Siblings = Siblings {
+    table: "list_links",
+    parent_column: Some("list_id"),
+};
+
 /// The rows of one category.
 pub(super) const ROWS: Siblings = Siblings {
     table: "rows",

@@ -91,6 +91,7 @@ fn the_row_rule_matches_the_closet_name_without_regard_to_case() {
         description: String::new(),
         starred: false,
         kind: ListKind::Gear,
+        links: Vec::new(),
         position: 0,
         categories: vec![crate::tui::app::tests::category(7, "SHELTER", Vec::new())],
     };

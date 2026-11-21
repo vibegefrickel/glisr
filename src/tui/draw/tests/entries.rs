@@ -76,7 +76,7 @@ fn the_fixed_entries_and_the_starred_lists_have_a_rule_under_them() {
         assert!(line.contains("─┤"), "{line}");
     }
     let mut minimal = app_on(Selection::Closet);
-    minimal.layout = FrameLayout::Minimal;
+    minimal.panes = frame::Panes::new(FrameLayout::Minimal, true);
     let terminal = drawn(&mut minimal, 80, 26);
     assert!(
         row_of(&terminal, 4).starts_with("──────"),

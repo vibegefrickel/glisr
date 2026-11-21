@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use super::Store;
 use crate::model::{
     Category, CategoryId, ClosetCategory, ClosetCategoryId, Flags, Grams, Item, ItemId, Library,
-    List, ListId, ListKind, Row, RowId,
+    Link, LinkId, List, ListId, ListKind, Row, RowId,
 };
 
 impl Store {
@@ -110,9 +110,28 @@ fn read_categories(connection: &Connection) -> Result<HashMap<i64, Vec<Category>
     Ok(grouped)
 }
 
-/// Reads the lists in their order with all their categories and rows.
+/// Reads the links of every list, grouped by the id of their list.
+fn read_links(connection: &Connection) -> Result<HashMap<i64, Vec<Link>>> {
+    let mut statement = connection.prepare(
+        "SELECT list_id, id, label, url, position FROM list_links ORDER BY position, id",
+    )?;
+    let mut grouped: HashMap<i64, Vec<Link>> = HashMap::new();
+    let mut cursor = statement.query([])?;
+    while let Some(row) = cursor.next()? {
+        grouped.entry(row.get(0)?).or_default().push(Link {
+            id: LinkId(row.get(1)?),
+            label: row.get(2)?,
+            url: row.get(3)?,
+            position: row.get(4)?,
+        });
+    }
+    Ok(grouped)
+}
+
+/// Reads the lists in their order with all their categories, rows and links.
 fn read_lists(connection: &Connection) -> Result<Vec<List>> {
     let mut categories = read_categories(connection)?;
+    let mut links = read_links(connection)?;
     let mut statement = connection.prepare(
         "SELECT id, name, description, starred, position, kind FROM lists ORDER BY position, id",
     )?;
@@ -128,6 +147,7 @@ fn read_lists(connection: &Connection) -> Result<Vec<List>> {
             kind: kind(id, &row.get::<_, String>(5)?),
             position: row.get(4)?,
             categories: categories.remove(&id).unwrap_or_default(),
+            links: links.remove(&id).unwrap_or_default(),
         });
     }
     Ok(lists)

@@ -19,6 +19,7 @@ mod buffer;
 mod build;
 mod closet;
 mod dialogs;
+mod links;
 mod list;
 mod lists;
 mod moves;
@@ -176,6 +177,7 @@ impl Fixture {
             ("lists", None),
             ("categories", Some("list_id")),
             ("rows", Some("category_id")),
+            ("list_links", Some("list_id")),
         ] {
             let sibling = parent.map_or_else(
                 || "1 = 1".to_owned(),
@@ -271,6 +273,9 @@ fn seed(store: &Store, library: &Library) {
                 store.set_qty(row_id, row.qty).unwrap();
                 store.set_flags(row_id, row.flags).unwrap();
             }
+        }
+        for link in &list.links {
+            store.add_link(id, &link.label, &link.url).unwrap();
         }
     }
 }

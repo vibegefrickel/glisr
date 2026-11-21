@@ -513,7 +513,7 @@ fn a_row_with_qty_zero_or_partner_is_dim() {
 #[test]
 fn a_narrow_pane_cuts_the_description_and_keeps_the_flags_and_the_weight() {
     let mut app = ridge();
-    app.layout = FrameLayout::Minimal;
+    app.panes = frame::Panes::new(FrameLayout::Minimal, true);
     let terminal = drawn(&mut app, 64, 30);
     let (x, _) = content_origin(&app);
     let (_, y) = find(&terminal, "Rain");

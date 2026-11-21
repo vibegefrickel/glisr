@@ -48,7 +48,10 @@ impl KindIcon {
 
 #[cfg(test)]
 mod tests {
-    use tuilibr::{frame::Glyph, terminal::start::Start};
+    use tuilibr::{
+        frame::Glyph,
+        terminal::{Palette, start::Start},
+    };
 
     use super::*;
     use crate::tui::frame::{CellSize, Pictures, Shade};
@@ -74,6 +77,7 @@ mod tests {
                 look: Look::badge(kind_color(kind)),
                 size: (32, 32),
                 dimmed: false,
+                palette: Palette::default(),
             };
             assert_eq!(
                 pictures.placed(),

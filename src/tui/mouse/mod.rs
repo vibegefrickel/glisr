@@ -64,13 +64,13 @@ impl App {
             return None;
         }
         if let Some(index) = self.mouse.layout.entry(position) {
-            self.pane = Pane::Lists;
+            self.focus(Pane::Lists);
             self.select_entry(index);
         } else if let Some(index) = self.mouse.layout.line(position) {
             self.pane = Pane::Content;
             self.select_line(index);
         } else if let Some(pane) = self.mouse.layout.pane(position) {
-            self.pane = pane;
+            self.focus(pane);
         }
         None
     }

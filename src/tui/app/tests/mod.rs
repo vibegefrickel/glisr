@@ -89,6 +89,7 @@ pub(crate) fn list(id: i64, name: &str, starred: bool, categories: Vec<Category>
         description: String::new(),
         starred,
         kind: ListKind::Gear,
+        links: Vec::new(),
         position: 0,
         categories,
     }

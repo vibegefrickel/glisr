@@ -15,6 +15,10 @@ fn edit_text(field: &mut TextField, key: &KeyEvent) -> bool {
 impl App {
     /// `/` filters the pane with the focus.
     pub(super) fn start_filter(&mut self) {
+        if self.pane == Pane::Content && self.shows_details() {
+            "the details have no filter, tab shows the rows".clone_into(&mut self.status.text);
+            return;
+        }
         self.overlay = Some(Overlay::Filter);
     }
 

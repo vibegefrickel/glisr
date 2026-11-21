@@ -167,6 +167,7 @@ fn a_version_1_file_gets_dense_item_positions_in_id_order() {
             "ALTER TABLE items DROP COLUMN position;
              ALTER TABLE rows DROP COLUMN review;
              ALTER TABLE lists DROP COLUMN kind;
+             DROP TABLE list_links;
              PRAGMA user_version=1;",
         )
         .unwrap();
@@ -192,6 +193,7 @@ fn a_version_2_file_keeps_every_row_and_gets_review_off() {
         .execute_batch(
             "ALTER TABLE rows DROP COLUMN review;
              ALTER TABLE lists DROP COLUMN kind;
+             DROP TABLE list_links;
              PRAGMA user_version=2;",
         )
         .unwrap();
@@ -214,7 +216,9 @@ fn a_version_3_file_keeps_every_list_and_makes_each_list_gear() {
     let mut before = bench.library();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("ALTER TABLE lists DROP COLUMN kind; PRAGMA user_version=3;")
+        .execute_batch(
+            "ALTER TABLE lists DROP COLUMN kind; DROP TABLE list_links; PRAGMA user_version=3;",
+        )
         .unwrap();
     Store::open(&bench.path).unwrap();
     let library = bench.library();
@@ -228,7 +232,26 @@ fn a_version_3_file_keeps_every_list_and_makes_each_list_gear() {
         .unwrap()
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 4);
+    assert_eq!(version, SCHEMA_VERSION);
+}
+
+#[test]
+fn a_version_4_file_keeps_every_list_and_gives_each_list_no_links() {
+    let bench = Bench::new();
+    let (list, _category, _rows) = bench.filled_category("Weekend", 2);
+    bench.store.set_list_kind(list, ListKind::Bike).unwrap();
+    let before = bench.library();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch("DROP TABLE list_links; PRAGMA user_version=4;")
+        .unwrap();
+    Store::open(&bench.path).unwrap();
+    assert_eq!(bench.library(), before);
+    let link = bench
+        .store
+        .add_link(list, "", "https://example.org")
+        .unwrap();
+    assert_eq!(bench.library().list(list).unwrap().links[0].id, link);
 }
 
 #[test]

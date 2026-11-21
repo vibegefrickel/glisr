@@ -45,13 +45,14 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 - Done (`0a1d71f`): step 6 of the icon plan. Each list kind shows its Phosphor icon on a square
   in its colour, in the entry and in the header. The Nerd Font glyph shows without Kitty or with
   `pictures = false`. glisr builds the picture feature of tuilibr (`a0c0062`).
-- Done (uncommitted, 2026-11-21): `Closet` and `Lists` show the tuilibr icons `CoatHanger` and
+- Done (`7b8d2d9`): `Closet` and `Lists` show the tuilibr icons `CoatHanger` and
   `ListChecks` on a grey square. The header has no kind name. The header takes the bare right
   pane, as in wettr, so the icon has no extra row and column of padding.
-- Open (agent): the list details view. With the focus on a list in the right pane, `Tab`
-  toggles the rows and the details view. The header stays. The details view shows a Braille pie
-  with a legend, the full note and the links. Schema v5 adds `list_links` (list, position,
-  label, URL). Enter on a link opens the URL with `open`.
+- Done (uncommitted, 2026-11-21): the list details view. With the focus on a list in the right
+  pane, `Tab` toggles the rows and the details. The header stays. The details show a Braille pie
+  with a legend, the full note and the links. Schema v5 adds `list_links`. `a` `e` `x` `J` `K`
+  edit the links, and Enter opens a web URL with `open`. 427 tests. The real database migrates
+  to v5 at the next start.
 - Done: the 154 items of the lighterpack gear library that no list uses are in the closet
   category `Unsorted` (from `lists/dump.html`, 2026-11-21). 15 of them weigh 0 g.
 - Open (user): sort or remove the items in `Unsorted`.
@@ -211,8 +212,9 @@ The maintainer made these decisions on 2026-11-20.
 
 ## Data model
 
-The schema version 2. Version 2 adds `items.position`, dense per closet category. Every id is an
-`INTEGER PRIMARY KEY`. Every `position` is the order inside its parent, from 0.
+The schema version 5. Version 2 adds `items.position`, dense per closet category. Version 3 adds
+`rows.review`, version 4 adds `lists.kind`, and version 5 adds the table `list_links`. Every id is
+an `INTEGER PRIMARY KEY`. Every `position` is the order inside its parent, from 0.
 
 ```sql
 CREATE TABLE closet_categories (
@@ -237,8 +239,17 @@ CREATE TABLE lists (
     starred INTEGER NOT NULL DEFAULT 0,
     position INTEGER NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    kind TEXT NOT NULL DEFAULT 'gear'  -- schema v4, the key of the kind
 );
+CREATE TABLE list_links (           -- schema v5
+    id INTEGER PRIMARY KEY,
+    list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
+    url TEXT NOT NULL
+);
+CREATE INDEX list_links_list_idx ON list_links(list_id);
 CREATE TABLE categories (
     id INTEGER PRIMARY KEY,
     list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
@@ -256,7 +267,8 @@ CREATE TABLE rows (
     partner INTEGER NOT NULL DEFAULT 0,
     undecided INTEGER NOT NULL DEFAULT 0,
     reweigh INTEGER NOT NULL DEFAULT 0,
-    luxury INTEGER NOT NULL DEFAULT 0
+    luxury INTEGER NOT NULL DEFAULT 0,
+    review INTEGER NOT NULL DEFAULT 0  -- schema v3
 );
 CREATE INDEX rows_item_idx ON rows(item_id);
 CREATE INDEX rows_category_idx ON rows(category_id);
@@ -274,20 +286,26 @@ Rules of the model:
 - A closet category without an item can go away. A closet category with items asks `y`, then
   the items move to the category `Miscellaneous`.
 - The times are RFC 3339 texts from `jiff::Timestamp`. The TUI shows none of them today.
+- A link holds a web URL with `https://` or `http://` and a free label. An empty label shows
+  the host of the URL without `www.`. The CSV of lighterpack has no links, so the import and
+  the export ignore them.
 
 The in-memory types in `src/model.rs`:
 
 ```
-ItemId, ListId, CategoryId, RowId, ClosetCategoryId   newtypes over i64
+ItemId, ListId, CategoryId, RowId, ClosetCategoryId,
+LinkId                                                newtypes over i64
 Grams(u32)                                            Display `{n} g`
 Item { id, name, description, weight, closet_category }
 ClosetCategory { id, name, position }
-List { id, name, description, starred, position, categories: Vec<Category> }
+List { id, name, description, starred, kind, position, categories: Vec<Category>,
+       links: Vec<Link> }
+Link { id, label, url, position }                     shown_label: the label or the host
 Category { id, name, position, rows: Vec<Row> }
 Row { id, item, position, qty, flags }
-Flags { worn, consumable, partner, undecided, reweigh, luxury }
+Flags { worn, consumable, partner, undecided, reweigh, luxury, review }
 Totals { total, pack, base, worn, consumable, rows, items }
-Measure { Total, Base, Worn, Consumable }             the chart toggle
+Measure { Total, Base, Worn, Consumable }             the chart and pie toggle
 ```
 
 `src/store/` loads the whole database into a `Library { closet_categories, items, lists }` at
@@ -388,11 +406,18 @@ The minimal layout, the list `Kelten, April 2026` selected, the row `Tarp` under
 - **Right pane, `Lists`.** One row per list: star, name, rows, total, base, worn, consumable,
   description. `a` adds a list, `R` renames it, `e` edits the description, `s` stars it, `x`
   removes it after `y`, Enter opens it.
-- **Right pane, a list.** Three header rows: the name with the star and the total, the
-  description, the totals row. Then the chart, one row per category, at most 12 rows. Then the
-  categories with their rows. A heading shows the name, the row count and the subtotal. A row
-  shows the flag column, `qty`, the name, the description and the weight × qty. The cursor moves
-  over the headings and the rows.
+- **Right pane, a list.** The header of 4 rows beside the icon of the kind: the name with the
+  star, the totals row, the counts and the flag counts. Then the chart, one row per category, at
+  most 12 rows. Then the note and the categories with their rows. A heading shows the name, the
+  row count and the subtotal. A row shows the flag column, `qty`, the name, the description and
+  the weight × qty. The cursor moves over the headings and the rows.
+- **Right pane, the details of a list.** With the focus on a list in the right pane, `Tab`
+  toggles the rows and the details. The header stays. The details show a Braille pie of the
+  categories in their colours and a legend beside it: the swatch, the name, the weight and the
+  share of each category, then the total of the measure. `t` changes the measure. Below the pie
+  come the full note and the links. The cursor moves over the heading `Links` and the links.
+  The view stays when the left pane selects another list. A narrow pane makes the pie smaller,
+  then shows the legend only. A short pane drops the pie.
 - **Flag column.** One slot of 2 cells per flag, in this order: worn, consumable, partner,
   undecided, reweigh, luxury. The glyphs are in the section "Icons". The sketch above shows one
   letter in place of the glyph, because the pane is narrow in the sketch. The real column is 12
@@ -408,10 +433,13 @@ The keys of wettr stay. The new keys follow vim.
 |---|---|---|
 | `j` `k` `↓` `↑` | all | the next or the previous entry |
 | `gg` `G` `Home` `End` | all | the first or the last entry |
-| `h` `l` `←` `→` `Tab` | all | the other pane |
+| `h` `l` `←` `→` | all | the other pane |
+| `Tab` | a list, the right pane | toggles the rows and the details |
+| `Tab` | the left pane, the closet, `Lists` | the other pane |
 | `Enter` | left pane | opens the entry in the right pane |
 | `/` | all | the filter of the pane, as in wettr |
 | `?` `B` `q` `Esc` | all | help, layout, quit, back |
+| `Ctrl-B` | all | hides the left pane and sets the minimal layout, or shows the left pane again |
 | `J` `K` | left pane | moves the list one step in its group |
 | `J` `K` | a list | moves the row one step, also over the border of a category. On a heading, moves the category |
 | `dd` | a list | cuts the row into the buffer and removes it from the list |
@@ -433,6 +461,11 @@ The keys of wettr stay. The new keys follow vim.
 | `s` | the left pane, `Lists` | stars the list |
 | `t` | a list | the next measure of the chart |
 | `y` | all | the answer to a question in the message row |
+| `a` | the details | the prompt `link (label url): ` for a new link. The word with `https://` or `http://` is the URL, the other words are the label |
+| `e` | the details | the prompt of the link under the cursor |
+| `x` | the details | removes the link after `y` |
+| `J` `K` | the details | moves the link one step |
+| `Enter` | the details | opens the URL of the link with `open` |
 
 `yy` on an item in the closet and `p` in a list adds the item as a new row. The buffer holds one
 row: the item id, `qty` and the flags. The buffer lives in the app state and ends with the run.
@@ -506,18 +539,21 @@ src/main.rs           clap: `glisr`, `glisr import`, `glisr export`, `glisr list
                       `glisr paths`, logging
 src/paths.rs          the file names on the XDG directories of `tuilibr::dirs::AppDirs`
 src/config.rs         config.toml (Config with a frame::Layout)
-src/model.rs          the ids, Grams, Item, ClosetCategory, List, Category, Row, Flags, Measure
+src/model.rs          the ids, Grams, Item, ClosetCategory, List, Link, Category, Row, Flags,
+                      Measure
 src/totals.rs         Totals of a list and of a category, pure
 src/store/            mod.rs (Store, Library, load), schema.rs (version, migrations),
-                      items.rs, lists.rs, rows.rs (the edits, one transaction each),
+                      items.rs, lists.rs, links.rs, rows.rs (the edits, one transaction each),
                       tests/ with a tempdir database
 src/import/           mod.rs (`glisr import`), csv.rs (the parse, the units), export.rs
                       (`glisr export`), fixtures/example.csv
-src/chart/            bars.rs: the horizontal bars as strings, pure and without ratatui
+src/chart/            bars.rs: the horizontal bars as strings, pie.rs: the pie as Braille
+                      cells, both pure and without ratatui
 src/tui/              mod.rs (terminal setup, the reader thread), session/ (the loop), app/
                       (state, content, lists, navigation, filter, status; milestones 5 and 6
-                      add the edits, the picker, the form and the buffer), draw/ (entries,
-                      closet, lists, list, chart, body, status, pictures), mouse/, keys,
+                      add the edits, the picker, the form and the buffer, edit/links.rs the
+                      links), draw/ (entries, closet, lists, list, details, chart, body,
+                      status, pictures), mouse/, keys,
                       format, help
 ../tuilibr/           the shared screen frame, a sibling crate (path dependency)
 docs/PLAN.md          this file

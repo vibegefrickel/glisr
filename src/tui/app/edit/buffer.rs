@@ -45,7 +45,9 @@ impl App {
             | ContentLine::Category(_)
             | ContentLine::List(_)
             | ContentLine::Blank
-            | ContentLine::Note(_) => {
+            | ContentLine::Note(_)
+            | ContentLine::Links
+            | ContentLine::Link(_) => {
                 return None;
             }
         };

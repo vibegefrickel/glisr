@@ -3,6 +3,7 @@
 
 mod closet;
 mod items;
+mod links;
 mod lists;
 mod migration;
 mod round_trip;

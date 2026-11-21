@@ -12,6 +12,7 @@ use crate::tui::{
 };
 
 mod closet;
+mod details;
 mod dialogs;
 mod entries;
 mod glyphs;
@@ -102,4 +103,24 @@ fn content_row(terminal: &Terminal<TestBackend>, app: &App, y: u16) -> String {
     (content.x..content.right())
         .map(|x| cell(terminal, x, y).symbol().to_owned())
         .collect()
+}
+
+#[test]
+fn ctrl_b_gives_the_right_pane_the_whole_width_without_a_box() {
+    let mut app = app();
+    let boxed = drawn(&mut app, 100, 30);
+    assert!(row_of(&boxed, 0).contains("glisr"), "{}", shown(&boxed));
+    app.apply(Action::ToggleList);
+    let terminal = drawn(&mut app, 100, 30);
+    assert!(
+        !row_of(&terminal, 0).contains("glisr"),
+        "{}",
+        shown(&terminal)
+    );
+    assert!(
+        !screen(&terminal).contains('╭'),
+        "the minimal layout has no box"
+    );
+    assert_eq!(app.mouse.layout.lists, Rect::default());
+    assert_eq!(app.mouse.layout.content.x, 0);
 }

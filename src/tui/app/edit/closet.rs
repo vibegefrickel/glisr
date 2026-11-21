@@ -59,7 +59,9 @@ impl App {
             | ContentLine::Category(_)
             | ContentLine::Row(..)
             | ContentLine::Blank
-            | ContentLine::Note(_) => {}
+            | ContentLine::Note(_)
+            | ContentLine::Links
+            | ContentLine::Link(_) => {}
         }
         Some(())
     }

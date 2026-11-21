@@ -79,6 +79,7 @@ impl App {
         self.order != RowOrder::Stored
             && self.pane == Pane::Content
             && matches!(self.selection(), Selection::List(_))
+            && !self.shows_details()
             && (put || matches!(self.content_line(), Some(ContentLine::Row(..))))
     }
 }

@@ -13,9 +13,9 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             &[
                 ("j k", "next / previous"),
                 ("g g  G", "first / last"),
-                ("h l tab", "left / right pane"),
-                ("enter", "open the entry or list"),
-                ("esc", "back to the left pane"),
+                ("h l esc", "left / right pane"),
+                ("tab", "pane / list details"),
+                ("enter", "open the entry or link"),
                 ("/ esc", "filter the pane / clear"),
                 ("t o", "next measure / row order"),
                 ("J K", "move the entry down / up"),
@@ -52,7 +52,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
         (
             "glisr",
             &[
-                ("B", "maximal (default)/minimal"),
+                ("B ^b", "boxes / hide the lists"),
                 ("q ^c", "quit"),
                 ("wheel", "scroll under the pointer"),
                 ("click", "select an entry, focus"),

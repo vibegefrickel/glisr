@@ -43,7 +43,7 @@ fn no_text_starts_in_the_cell_after_a_glyph() {
             let mut app = content_app(Selection::List(ListId(1)));
             // Without the note, every row with a glyph fits the smallest size.
             app.library.lists[0].description.clear();
-            app.layout = layout;
+            app.panes = frame::Panes::new(layout, true);
             let terminal = drawn(&mut app, width, height);
             let glyphs = assert_free_slots(&terminal);
             // The 5 icons of the entries, the icon of the header, at least one flag in the flags

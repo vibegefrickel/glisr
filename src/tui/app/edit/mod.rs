@@ -3,19 +3,22 @@
 
 mod buffer;
 mod closet;
+mod links;
 mod list;
 mod lists;
 mod moves;
 
 use tuilibr::text_field::TextField;
 
+pub(crate) use links::{LinkDraft, is_web_url};
+
 use crate::{
     model::{
-        CategoryId, ClosetCategory, ClosetCategoryId, Flags, Grams, ItemId, Library, List, ListId,
-        ListKind, RowId,
+        CategoryId, ClosetCategory, ClosetCategoryId, Flags, Grams, ItemId, Library, LinkId, List,
+        ListId, ListKind, RowId,
     },
     tui::{
-        app::{App, Command, ContentLine, Pane, Selection},
+        app::{App, Command, ContentLine, ListView, Pane, Selection},
         keys::Action,
     },
 };
@@ -64,6 +67,12 @@ pub(crate) enum Edit {
     ReorderItem(ItemId, u32),
     /// A new row of the buffer at the position of the category.
     PutRow(RowPlace, u32, Buffer),
+    /// A new link at the end of the links of the list.
+    AddLink(ListId, LinkDraft),
+    UpdateLink(LinkId, LinkDraft),
+    /// The link goes to the position among the links of its list.
+    ReorderLink(LinkId, u32),
+    RemoveLink(LinkId),
 }
 
 /// The row of `dd` and `yy`: the item, the quantity and the flags. `p` and `P` add it as a new
@@ -129,7 +138,10 @@ impl App {
             (Pane::Lists, Selection::Closet) => None,
             (Pane::Lists, _) | (Pane::Content, Selection::Lists) => self.lists_edit(action),
             (Pane::Content, Selection::Closet) => self.closet_edit(action),
-            (Pane::Content, Selection::List(list)) => self.list_edit(list, action),
+            (Pane::Content, Selection::List(list)) => match self.list_view {
+                ListView::Rows => self.list_edit(list, action),
+                ListView::Details => self.details_edit(list, action),
+            },
         }
     }
 
@@ -186,7 +198,7 @@ impl App {
 
     /// Puts the cursor of the right pane on `line`. A line that the filter hides keeps the
     /// cursor where it is.
-    pub(super) fn select_line_of(&mut self, line: ContentLine) {
+    pub(crate) fn select_line_of(&mut self, line: ContentLine) {
         match self.content_lines().iter().position(|other| *other == line) {
             Some(index) => self.select_line(index),
             None => self.clamp_content_cursor(),

@@ -55,16 +55,13 @@ impl App {
                 return None;
             }
             Action::Last => last,
-            Action::Enter => {
-                self.open_line();
-                return None;
-            }
+            Action::Enter => return self.open_line(),
             Action::Back if !self.content_filter.is_empty() => {
                 self.set_filter("");
                 return None;
             }
             Action::Left | Action::Back => {
-                self.pane = Pane::Lists;
+                self.focus(Pane::Lists);
                 return None;
             }
             _ => return None,
@@ -73,12 +70,18 @@ impl App {
         None
     }
 
-    /// `Enter` on a row of the lists table opens that list. On the other lines, it does nothing
-    /// in this milestone.
-    fn open_line(&mut self) {
-        if let Some(ContentLine::List(id)) = self.content_line() {
-            self.select(Selection::List(id));
+    /// `Enter` on a row of the lists table opens that list, and on a link it opens the URL. On
+    /// the other lines, it does nothing.
+    fn open_line(&mut self) -> Option<Command> {
+        match self.content_line()? {
+            ContentLine::List(id) => self.select(Selection::List(id)),
+            ContentLine::Link(_) => {
+                let url = self.cursor_link()?.url.clone();
+                return Some(Command::Open(url));
+            }
+            _ => {}
         }
+        None
     }
 
     /// Moves the cursor of the right pane, for the keys and the click. The cursor never stands

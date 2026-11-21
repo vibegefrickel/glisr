@@ -255,7 +255,7 @@ fn every_dialog_draws_on_every_size_and_layout_and_on_a_tiny_screen() {
         for layout in LAYOUTS {
             for (width, height) in SIZES.into_iter().chain([(12, 6), (3, 3)]) {
                 let mut app = open();
-                app.layout = layout;
+                app.panes = frame::Panes::new(layout, true);
                 drawn(&mut app, width, height);
             }
         }

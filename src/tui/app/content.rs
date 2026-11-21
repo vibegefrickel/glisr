@@ -4,9 +4,9 @@
 use std::collections::HashMap;
 
 use crate::{
-    model::{CategoryId, ClosetCategoryId, Item, ItemId, List, ListId, Row, RowId},
+    model::{CategoryId, ClosetCategoryId, Item, ItemId, LinkId, List, ListId, Row, RowId},
     tui::{
-        app::{App, Selection},
+        app::{App, ListView, Selection},
         format,
     },
 };
@@ -26,9 +26,13 @@ pub(crate) enum ContentLine {
     Row(CategoryId, RowId),
     /// The empty line before each heading but the first. The cursor never stands on it.
     Blank,
-    /// The line at this index of the wrapped note of a list, above the categories. The cursor
-    /// never stands on it, and the note scrolls with the rows.
+    /// The line at this index of the wrapped note of a list, above the categories or the links.
+    /// The cursor never stands on it, and the note scrolls with the lines below it.
     Note(usize),
+    /// The heading of the links in the details of a list. `a` adds a link there.
+    Links,
+    /// A link in the details of a list. Enter opens its URL.
+    Link(LinkId),
 }
 
 impl ContentLine {
@@ -45,9 +49,13 @@ impl App {
         match self.selection() {
             Selection::Closet => self.closet_lines(),
             Selection::Lists => self.list_lines(),
-            Selection::List(_) => self
-                .selected_list()
-                .map_or_else(Vec::new, |list| self.row_lines(list)),
+            Selection::List(_) => {
+                self.selected_list()
+                    .map_or_else(Vec::new, |list| match self.list_view {
+                        ListView::Rows => self.row_lines(list),
+                        ListView::Details => self.detail_lines(list),
+                    })
+            }
         }
     }
 
@@ -64,7 +72,9 @@ impl App {
             | ContentLine::Item(_)
             | ContentLine::List(_)
             | ContentLine::Blank
-            | ContentLine::Note(_) => None,
+            | ContentLine::Note(_)
+            | ContentLine::Links
+            | ContentLine::Link(_) => None,
         }
     }
 
@@ -160,6 +170,18 @@ impl App {
             push_heading(&mut lines, ContentLine::Category(category.id));
             lines.extend(rows.iter().map(|row| ContentLine::Row(category.id, row.id)));
         }
+        lines
+    }
+}
+
+impl App {
+    /// The full note of `list`, then the heading of the links and one line per link. The details
+    /// have no filter.
+    fn detail_lines(&self, list: &List) -> Vec<ContentLine> {
+        let note = format::wrap(&list.description, self.content_width);
+        let mut lines: Vec<ContentLine> = (0..note.len()).map(ContentLine::Note).collect();
+        push_heading(&mut lines, ContentLine::Links);
+        lines.extend(list.links.iter().map(|link| ContentLine::Link(link.id)));
         lines
     }
 }

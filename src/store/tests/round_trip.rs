@@ -102,6 +102,7 @@ fn a_library_with_two_lists_round_trips() {
                 description: "Two nights, rain likely".to_owned(),
                 starred: true,
                 kind: ListKind::Hike,
+                links: Vec::new(),
                 position: 0,
                 categories: vec![
                     Category {
@@ -127,6 +128,7 @@ fn a_library_with_two_lists_round_trips() {
                 description: String::new(),
                 starred: false,
                 kind: ListKind::Gear,
+                links: Vec::new(),
                 position: 1,
                 categories: vec![
                     Category {

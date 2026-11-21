@@ -3,6 +3,7 @@
 
 use ratatui::style::Color;
 use tuilibr::icons::{Icon, IconKey, Look};
+use tuilibr::terminal::Palette;
 
 use super::*;
 use crate::{
@@ -50,6 +51,7 @@ fn key(kind: ListKind, size: (u32, u32), dimmed: bool) -> IconKey {
         look: Look::badge(kind_color(kind)),
         size,
         dimmed,
+        palette: Palette::default(),
     }
 }
 
@@ -168,6 +170,7 @@ fn the_fixed_entries_and_their_headers_take_their_icons_on_grey() {
             look: Look::badge(FIXED_ENTRY),
             size,
             dimmed,
+            palette: Palette::default(),
         };
         let placed = pictures.placed();
         assert!(

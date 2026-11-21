@@ -158,7 +158,7 @@ fn every_view_fits_every_size_and_layout() {
         for layout in LAYOUTS {
             for (width, height) in SIZES.into_iter().chain([(20, 6), (1, 1)]) {
                 let mut app = content_app(selection);
-                app.layout = layout;
+                app.panes = frame::Panes::new(layout, true);
                 drawn(&mut app, width, height);
                 assert_eq!(app.mouse.layout.screen.width, width);
             }
@@ -195,7 +195,7 @@ fn the_bar_shows_the_item_of_the_buffer_as_a_pill() {
 fn the_right_pane_has_padding_in_both_layouts() {
     for layout in LAYOUTS {
         let mut app = content_app(Selection::Closet);
-        app.layout = layout;
+        app.panes = frame::Panes::new(layout, true);
         let terminal = drawn(&mut app, 80, 26);
         let content = app.mouse.layout.content;
         let blank = |x: u16, y: u16| cell(&terminal, x, y).symbol() == " ";

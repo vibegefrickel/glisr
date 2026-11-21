@@ -61,7 +61,7 @@ fn a_narrow_pane_drops_the_description_then_the_last_numbers() {
 #[test]
 fn a_very_narrow_pane_cuts_the_names() {
     let mut app = content_app(Selection::Lists);
-    app.layout = FrameLayout::Minimal;
+    app.panes = frame::Panes::new(FrameLayout::Minimal, true);
     let terminal = drawn(&mut app, 60, 26);
     let text = screen(&terminal);
     assert!(text.contains("★ Bavaria"), "{}", shown(&terminal));

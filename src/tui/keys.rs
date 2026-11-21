@@ -4,6 +4,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::model::Flag;
+use crate::tui::frame;
 
 /// What a key asks for, before the pane gives it a meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +24,8 @@ pub(crate) enum Action {
     Help,
     /// `B`: the other layout for this run. The config file keeps its value.
     ToggleLayout,
+    /// `Ctrl-B`: hides the left pane in the minimal layout, or shows it again.
+    ToggleList,
     /// `t`: the next measure of the chart.
     NextMeasure,
     /// `o`: the next order of the rows of a list.
@@ -115,6 +118,9 @@ impl KeyMap {
             return None;
         }
         let pending = self.pending.take();
+        if frame::is_list_key(&key) {
+            return Some(Action::ToggleList);
+        }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return control_action(key.code);
         }
@@ -314,6 +320,7 @@ mod tests {
     fn control_c_quits_and_other_control_keys_do_nothing() {
         let mut keys = KeyMap::default();
         assert_eq!(keys.action(control('c')), Some(Action::Quit));
+        assert_eq!(keys.action(control('b')), Some(Action::ToggleList));
         assert_eq!(keys.action(control('d')), None);
     }
 

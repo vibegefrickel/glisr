@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 4;
+pub(super) const SCHEMA_VERSION: u32 = 5;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -40,6 +40,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 4 {
         migrate_to_v4(connection)?;
+    }
+    if current < 5 {
+        migrate_to_v5(connection)?;
     }
     Ok(())
 }
@@ -133,6 +136,24 @@ fn migrate_to_v4(connection: &mut Connection) -> Result<()> {
     transaction.execute_batch(
         "ALTER TABLE lists ADD COLUMN kind TEXT NOT NULL DEFAULT 'gear';
          PRAGMA user_version=4;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the links of a list to the pages of other services. Every old list starts without links.
+fn migrate_to_v5(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE list_links (
+             id INTEGER PRIMARY KEY,
+             list_id INTEGER NOT NULL REFERENCES lists(id) ON DELETE CASCADE,
+             position INTEGER NOT NULL,
+             label TEXT NOT NULL DEFAULT '',
+             url TEXT NOT NULL
+         );
+         CREATE INDEX list_links_list_idx ON list_links(list_id);
+         PRAGMA user_version=5;",
     )?;
     transaction.commit()?;
     Ok(())

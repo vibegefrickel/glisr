@@ -101,23 +101,25 @@ config, data and state directories below one root.
 src/main.rs        clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
                    `glisr paths`, logging
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
-src/model.rs       the ids, Grams, Library, Item, ClosetCategory, List, Category, Row, Flags,
-                   Measure, Totals
+src/model.rs       the ids, Grams, Library, Item, ClosetCategory, List, Link, Category, Row,
+                   Flags, Measure, Totals
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
-                   Library (load.rs), the edits (items.rs, lists.rs, rows.rs), the dense
+                   Library (load.rs), the edits (items.rs, lists.rs, links.rs, rows.rs), the dense
                    positions (positions.rs), the import transaction (import.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
                    and `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config.rs      config.toml: Config with a frame::Layout, the defaults for a missing file
-src/chart/         bars.rs: the horizontal bars as strings, pure and without ratatui
+src/chart/         bars.rs: the horizontal bars as strings, pie.rs: the pie as Braille cells,
+                   both pure and without ratatui
 src/tui/           mod.rs (the terminal setup, the reader thread), session/ (the loop over
                    the mpsc channel, edit.rs writes an Edit through the store), app/ (the
                    state: the entries, the content lines, the navigation, the filter, the
                    status, dialog.rs, picker.rs, form.rs, order.rs (the `o` order of the rows), edit/
-                   with the Edit type and the edit keys per view), draw/ (entries, closet, lists, list, chart, body, form,
-                   picker, status, pictures), colors (the category colours), mouse/, keys, format,
-                   help
+                   with the Edit type and the edit keys per view, links.rs for the details),
+                   draw/ (entries, closet, lists, list, details (the pie, the note and the
+                   links), chart, body, form, picker, status, pictures), colors (the category
+                   colours), mouse/, keys, format, help
 docs/PLAN.md       the design, the milestones and the decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)

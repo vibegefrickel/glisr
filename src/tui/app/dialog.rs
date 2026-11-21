@@ -5,9 +5,12 @@ use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
-    model::{CategoryId, ClosetCategoryId, ListId},
+    model::{CategoryId, ClosetCategoryId, LinkId, ListId},
     tui::{
-        app::{App, Command, Overlay, edit::Edit},
+        app::{
+            App, Command, Overlay,
+            edit::{Edit, LinkDraft},
+        },
         frame::{Choice, QuestionView, question_answer},
     },
 };
@@ -22,6 +25,8 @@ pub(crate) enum PromptKind {
     RenameCategory(CategoryId),
     NewClosetCategory,
     RenameClosetCategory(ClosetCategoryId),
+    NewLink(ListId),
+    EditLink(LinkId),
 }
 
 impl PromptKind {
@@ -35,13 +40,19 @@ impl PromptKind {
                 "rename: "
             }
             Self::DescribeList(_) => "description: ",
+            Self::NewLink(_) | Self::EditLink(_) => "link (label url): ",
         }
     }
 
-    /// The edit of the typed text. Every kind except the description needs a name.
-    fn edit(self, text: &str) -> Result<Edit, &'static str> {
-        let text = text.trim().to_owned();
-        if text.is_empty() && !matches!(self, Self::DescribeList(_)) {
+    /// The edit of the typed text. Every kind except the description and the links needs a
+    /// name. A link needs a web URL.
+    fn edit(self, typed: &str) -> Result<Edit, &'static str> {
+        let text = typed.trim().to_owned();
+        let free = matches!(
+            self,
+            Self::DescribeList(_) | Self::NewLink(_) | Self::EditLink(_)
+        );
+        if text.is_empty() && !free {
             return Err("the name is empty");
         }
         Ok(match self {
@@ -52,6 +63,8 @@ impl PromptKind {
             Self::RenameCategory(id) => Edit::RenameCategory(id, text),
             Self::NewClosetCategory => Edit::AddClosetCategory(text),
             Self::RenameClosetCategory(id) => Edit::RenameClosetCategory(id, text),
+            Self::NewLink(list) => Edit::AddLink(list, LinkDraft::parse(typed)?),
+            Self::EditLink(id) => Edit::UpdateLink(id, LinkDraft::parse(typed)?),
         })
     }
 }

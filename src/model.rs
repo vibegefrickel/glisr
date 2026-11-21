@@ -25,6 +25,10 @@ pub(crate) struct RowId(pub(crate) i64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ClosetCategoryId(pub(crate) i64);
 
+/// The id of a link of a list, as SQLite gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct LinkId(pub(crate) i64);
+
 /// A weight in grams. glisr shows grams only, so the type has no other unit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct Grams(u32);
@@ -166,6 +170,36 @@ pub(crate) struct List {
     pub(crate) kind: ListKind,
     pub(crate) position: u32,
     pub(crate) categories: Vec<Category>,
+    /// The pages of other services for the trip, for example a route planner, in their order.
+    pub(crate) links: Vec<Link>,
+}
+
+/// A link of a list to the page of another service. An empty label shows the host of the URL.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Link {
+    pub(crate) id: LinkId,
+    pub(crate) label: String,
+    pub(crate) url: String,
+    pub(crate) position: u32,
+}
+
+impl Link {
+    /// The label, or the host of the URL without `www.` for a link without a label.
+    pub(crate) fn shown_label(&self) -> &str {
+        if self.label.is_empty() {
+            host(&self.url)
+        } else {
+            &self.label
+        }
+    }
+}
+
+/// The host of `url`: the text after `://` up to the first `/`, `?` or `#`, without `www.`. A
+/// text without `://` is its own host.
+pub(crate) fn host(url: &str) -> &str {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    host.strip_prefix("www.").unwrap_or(host)
 }
 
 /// The kind of a list. It gives the list its icon. The store keeps the text key.
@@ -331,6 +365,7 @@ mod tests {
             description: String::new(),
             starred: false,
             kind: ListKind::Gear,
+            links: Vec::new(),
             position: 0,
             categories: Vec::new(),
         }
@@ -485,5 +520,30 @@ mod tests {
         assert_eq!(ListKind::default(), ListKind::Gear);
         assert_eq!(ListKind::FirstAid.name(), "first aid");
         assert_eq!(ListKind::Winter.name(), "winter");
+    }
+
+    #[test]
+    fn a_link_without_a_label_shows_the_host_of_its_url() {
+        let mut link = Link {
+            id: LinkId(1),
+            label: String::new(),
+            url: "https://www.outdooractive.com/en/route/123?share=1".to_owned(),
+            position: 0,
+        };
+        assert_eq!(link.shown_label(), "outdooractive.com");
+        "Route".clone_into(&mut link.label);
+        assert_eq!(link.shown_label(), "Route");
+    }
+
+    #[test]
+    fn the_host_stops_at_the_path_the_query_or_the_fragment() {
+        assert_eq!(
+            host("https://routeplanner.de/planner/#map=9"),
+            "routeplanner.de"
+        );
+        assert_eq!(host("http://example.org?x=1"), "example.org");
+        assert_eq!(host("https://example.org#top"), "example.org");
+        assert_eq!(host("example.org/path"), "example.org");
+        assert_eq!(host(""), "");
     }
 }

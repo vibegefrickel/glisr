@@ -88,6 +88,20 @@ pub(super) fn run(store: &Store, edit: &Edit) -> Result<Target> {
             line(ContentLine::Item(*id))
         }
         Edit::PutRow(place, position, buffer) => put_row(store, place, *position, *buffer),
+        Edit::AddLink(list, draft) => line(ContentLine::Link(store.add_link(
+            *list,
+            &draft.label,
+            &draft.url,
+        )?)),
+        Edit::UpdateLink(id, draft) => {
+            store.update_link(*id, &draft.label, &draft.url)?;
+            line(ContentLine::Link(*id))
+        }
+        Edit::ReorderLink(id, position) => {
+            store.reorder_link(*id, *position)?;
+            line(ContentLine::Link(*id))
+        }
+        Edit::RemoveLink(id) => store.remove_link(*id).map(|()| Target::Stay),
     }
 }
 
