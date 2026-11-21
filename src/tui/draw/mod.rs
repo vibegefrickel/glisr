@@ -28,6 +28,7 @@ use crate::tui::{
     frame::{self, lines::rule},
     help,
     mouse::ScreenLayout,
+    pictures::PictureCache,
 };
 
 /// The room between the right pane and its content: 1 cell at each side, 1 row at the top and
@@ -71,7 +72,12 @@ enum Border {
 
 /// One frame. The scroll and the mouse depend on the terminal size. For this reason, the draw
 /// also stores the visible rows and the screen areas in the app.
-pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock) {
+pub(crate) fn draw(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    clock: &Clock,
+) {
     let [main, bar, message] = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
@@ -86,9 +92,10 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock) {
         content: panes.content,
         ..ScreenLayout::default()
     };
-    let entry_rules = entries::draw_entries(frame, app, panes.lists);
+    let entry_rules = entries::draw_entries(frame, app, pictures, panes.lists);
     draw_rules(frame.buffer_mut(), panes.lists, &entry_rules);
-    let content_rules = draw_content(frame, app, panes.content.inner(PADDING));
+    let focused = app.pane == Pane::Content;
+    let content_rules = draw_content(frame, app, pictures, panes.content.inner(PADDING), focused);
     draw_rules(frame.buffer_mut(), panes.content, &content_rules);
     let buffer = frame.buffer_mut();
     let inactive = match app.pane {
@@ -102,6 +109,10 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock) {
     draw_dialog(frame, app, main, panes.content);
     if app.mode() == Mode::Help {
         help::draw(frame);
+    }
+    if app.overlay.is_some() || app.mode() == Mode::Help {
+        // A terminal draws a picture above the cells, so an overlay hides every picture.
+        pictures.hide();
     }
 }
 
@@ -121,7 +132,13 @@ fn draw_dialog(frame: &mut Frame<'_>, app: &App, main: Rect, content: Rect) {
 }
 
 /// The header and the view of the selected entry. Returns the rows of its rules.
-fn draw_content(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec<u16> {
+fn draw_content(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    area: Rect,
+    focused: bool,
+) -> Vec<u16> {
     let header = match app.selection() {
         Selection::Closet => Some(Header::closet(&app.library)),
         Selection::Lists => Some(Header::lists(&app.library)),
@@ -133,7 +150,7 @@ fn draw_content(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec<u16> {
         body::draw_body(frame, app, area, Vec::new());
         return Vec::new();
     };
-    let below = header::draw_header(frame, &header, area);
+    let below = header::draw_header(frame, &header, pictures, area, focused);
     let mut rules: Vec<u16> = below.map(|below| below.y - 1).into_iter().collect();
     let below = below.unwrap_or_else(|| Rect {
         y: area.bottom(),

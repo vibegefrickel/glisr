@@ -1,5 +1,5 @@
 //! The session: the app state, the key map and the store, and the loop over the events of the
-//! terminal. glisr has no background task, so the loop waits on one channel only.
+//! terminal. The icons render on the draw thread, so the loop waits on one channel only.
 
 mod edit;
 #[cfg(test)]
@@ -9,13 +9,22 @@ use std::{
     io,
     ops::ControlFlow,
     sync::mpsc::{Receiver, RecvTimeoutError},
-    time::SystemTime,
+    time::{Duration, Instant, SystemTime},
 };
 
 use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
-use ratatui::{Terminal, backend::Backend};
-use tuilibr::time::MinuteClock;
+use ratatui::{
+    Terminal,
+    backend::{Backend, CrosstermBackend},
+};
+use tuilibr::{
+    terminal::{
+        answers::{Filtered, LateAnswerFilter},
+        start::Start,
+    },
+    time::MinuteClock,
+};
 
 use crate::{
     config::Config,
@@ -26,6 +35,7 @@ use crate::{
         draw::{self, Clock},
         frame,
         keys::KeyMap,
+        pictures::PictureCache,
     },
 };
 
@@ -35,27 +45,56 @@ fn needs_draw(changed: bool, clock: &MinuteClock, now: SystemTime) -> bool {
     changed || clock.is_due(now)
 }
 
+/// A backend that sends the picture placements after the text of the frame.
+pub(super) trait PictureOutput: Backend {
+    /// Sends the placements of `pictures` to this backend.
+    fn flush_pictures(&mut self, pictures: &mut PictureCache) -> io::Result<()>;
+}
+
+impl<W: io::Write> PictureOutput for CrosstermBackend<W> {
+    fn flush_pictures(&mut self, pictures: &mut PictureCache) -> io::Result<()> {
+        pictures.flush(self)
+    }
+}
+
+#[cfg(test)]
+impl PictureOutput for ratatui::backend::TestBackend {
+    fn flush_pictures(&mut self, pictures: &mut PictureCache) -> io::Result<()> {
+        pictures.flush(&mut Vec::new())
+    }
+}
+
 /// The app state plus what the loop needs.
 #[derive(Debug)]
 pub(crate) struct Session {
     pub(crate) app: App,
     keys: KeyMap,
     store: Store,
+    pictures: PictureCache,
+    answer_keys: LateAnswerFilter,
 }
 
 impl Session {
-    /// The app starts with the library of the store and the layout of the config.
-    pub(crate) fn new(config: &Config, library: Library, store: Store) -> Self {
+    /// The app starts with the library of the store, the layout of the config and the answers of
+    /// the terminal.
+    pub(crate) fn new(config: &Config, library: Library, store: Store, terminal: Start) -> Self {
         Self {
             app: App::new(library, config.layout),
             keys: KeyMap::default(),
             store,
+            pictures: PictureCache::new(terminal, config.pictures),
+            answer_keys: LateAnswerFilter::new(terminal.owed),
         }
     }
 
+    /// Deletes the pictures before the terminal returns to its old state.
+    pub(super) fn delete_pictures(&mut self, out: &mut impl io::Write) -> io::Result<()> {
+        self.pictures.delete_all(out)
+    }
+
     /// Runs until the user quits or the reader thread ends. The loop draws after each event that
-    /// can change the screen, and at each full minute for the clock of the status bar.
-    pub(crate) fn event_loop<B: Backend>(
+    /// can change the screen, at each full minute, and while picture placements wait for a flush.
+    pub(crate) fn event_loop<B: PictureOutput>(
         &mut self,
         terminal: &mut Terminal<B>,
         events: &Receiver<io::Result<Event>>,
@@ -68,22 +107,67 @@ impl Session {
         loop {
             // One reading before the draw: a draw that crosses a minute then draws again.
             let now = SystemTime::now();
-            if needs_draw(changed, &clock, now) {
-                terminal
-                    .draw(|frame| draw::draw(frame, &mut self.app, &Clock::system()))
-                    .context("draw the screen")?;
+            let pictures_changed = self.pictures.has_waiting() || self.pictures.has_lost();
+            if needs_draw(changed || pictures_changed, &clock, now) {
+                self.draw_frame(terminal)?;
                 clock = MinuteClock::drawn_at(now);
             }
-            changed = match events.recv_timeout(frame::until_next_minute(SystemTime::now())) {
-                Ok(Ok(event)) => match self.on_input(&event) {
-                    ControlFlow::Continue(draw) => draw,
-                    ControlFlow::Break(()) => return Ok(()),
-                },
+            let next_minute = frame::until_next_minute(SystemTime::now());
+            let answer_wait = self.answer_keys.wait(Instant::now());
+            let wait = answer_wait.map_or(next_minute, |wait| wait.min(next_minute));
+            let wait = if self.pictures.has_waiting() {
+                Duration::ZERO
+            } else {
+                wait
+            };
+            let read = match events.recv_timeout(wait) {
+                Ok(Ok(event)) => self.answer_keys.read(event, Instant::now()),
                 Ok(Err(error)) => return Err(error).context("read the terminal"),
-                Err(RecvTimeoutError::Timeout) => false,
+                Err(RecvTimeoutError::Timeout) => self.answer_keys.release_stale(Instant::now()),
                 Err(RecvTimeoutError::Disconnected) => return Ok(()),
             };
+            match self.on_filtered(read) {
+                ControlFlow::Continue(draw) => changed = draw,
+                ControlFlow::Break(()) => return Ok(()),
+            }
         }
+    }
+
+    /// Draws the text first, then places the pictures on their cells.
+    fn draw_frame<B: PictureOutput>(&mut self, terminal: &mut Terminal<B>) -> anyhow::Result<()>
+    where
+        B::Error: Send + Sync + 'static,
+    {
+        terminal
+            .draw(|frame| {
+                draw::draw(frame, &mut self.app, &mut self.pictures, &Clock::system());
+            })
+            .context("draw the screen")?;
+        terminal
+            .backend_mut()
+            .flush_pictures(&mut self.pictures)
+            .context("send the pictures")
+    }
+
+    /// Handles terminal answers before the events of the same read. A resize and a focus gain
+    /// invalidate the terminal screen. A lost picture needs a draw so its pixels go out again.
+    fn on_filtered(&mut self, read: Filtered) -> ControlFlow<(), bool> {
+        for answer in &read.answers {
+            self.pictures.answer(answer);
+        }
+        let mut changed = self.pictures.has_lost();
+        for event in read.events {
+            match event {
+                Event::Resize(columns, rows) => self.pictures.resized(columns, rows),
+                Event::FocusGained => self.pictures.focus_gained(),
+                _ => {}
+            }
+            match self.on_input(&event) {
+                ControlFlow::Continue(draw) => changed |= draw,
+                ControlFlow::Break(()) => return ControlFlow::Break(()),
+            }
+        }
+        ControlFlow::Continue(changed)
     }
 
     /// Hands one event to the app. `Break` quits. Else the flag tells whether the screen needs

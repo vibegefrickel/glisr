@@ -18,6 +18,12 @@ allow = [
   "MIT",
   "Apache-2.0",
   "Apache-2.0 WITH LLVM-exception",
+  # arrayref, kamadak-exif and mutate_once use BSD-2-Clause through resvg and the picture store.
+  "BSD-2-Clause",
+  # exr, lebe, tiny-skia and tiny-skia-path use BSD-3-Clause through resvg and the picture store.
+  "BSD-3-Clause",
+  # The dependency policy for the resvg stack of tuilibr also allows 0BSD.
+  "0BSD",
   "Zlib",
   "BSL-1.0",
   "Unlicense",
@@ -39,6 +45,9 @@ highlight = "all"
 # the crate that holds the old one, so a dependency update that drops it shows up as an unused
 # skip. The list keeps `just check` and the pre-commit hook free of warnings.
 skip = [
+  { crate = "lru@0.18.5", reason = "ratatui-core uses lru 0.18, tuilibr uses lru 0.19" },
+  { crate = "miniz_oxide@0.8.9", reason = "png and exr use miniz_oxide 0.8, their newer compression dependency uses 0.9" },
+  { crate = "moxcms@0.8.1", reason = "image uses moxcms 0.8, tuilibr uses 0.9 for the ICC curves" },
   { crate = "syn@2.0.119", reason = "derive_more, strum_macros and tracing-attributes still derive with syn 2. clap_derive and thiserror use syn 3" },
 ]
 

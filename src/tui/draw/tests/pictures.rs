@@ -1,0 +1,190 @@
+//! The Phosphor pictures on a Kitty terminal: their cells and pixel sizes, the tint of each kind,
+//! the glyph fallback and the config switch.
+
+use ratatui::style::Color;
+use tuilibr::icons::{Icon, IconKey, Look};
+
+use super::*;
+use crate::{
+    model::{ListId, ListKind},
+    tui::{
+        colors::kind_color,
+        format::{CLOSET, LISTS, kind_icon},
+        frame::CellSize,
+    },
+};
+
+/// A cell of 8 x 16 pixels: an entry picture is 4 x 2 cells and a header picture is 8 x 4 cells.
+const CELL: CellSize = CellSize {
+    width: 8,
+    height: 16,
+};
+
+/// Selects the first list and gives it `kind`.
+fn app_with_kind(kind: ListKind) -> App {
+    let mut app = app_on(Selection::List(ListId(1)));
+    app.library.lists[0].kind = kind;
+    app
+}
+
+/// The area of the entry that shows the first list.
+fn list_entry_area(app: &App) -> Rect {
+    let index = app
+        .entries
+        .iter()
+        .position(|entry| *entry == Selection::List(ListId(1)))
+        .unwrap();
+    app.mouse
+        .layout
+        .entries
+        .iter()
+        .find(|(entry, _)| *entry == index)
+        .map(|(_, area)| *area)
+        .unwrap()
+}
+
+/// The expected rendered copy of a list kind.
+fn key(kind: ListKind, size: (u32, u32), dimmed: bool) -> IconKey {
+    IconKey {
+        icon: kind_icon(kind),
+        look: Look::badge(kind_color(kind)),
+        size,
+        dimmed,
+    }
+}
+
+#[test]
+fn kitty_places_the_kind_picture_in_an_entry_and_in_the_header() {
+    let mut app = app_with_kind(ListKind::Gear);
+    let (terminal, pictures) = drawn_with_start(&mut app, 120, 30, Start::for_kitty(CELL), true);
+    let entry = list_entry_area(&app);
+    let content = app.mouse.layout.content;
+    let placed = pictures.placed();
+    let entry_picture = Rect { width: 4, ..entry };
+    assert!(
+        placed.contains(&(key(ListKind::Gear, (32, 32), false), entry_picture)),
+        "{placed:?}"
+    );
+    let header = Rect::new(content.x + 2, content.y + 1, 8, 4);
+    assert!(
+        placed.contains(&(key(ListKind::Gear, (64, 64), true), header)),
+        "the content pane has no focus: {placed:?}"
+    );
+    assert_eq!(cell(&terminal, entry.x, entry.y).symbol(), " ", "no glyph");
+    assert_eq!(cell(&terminal, entry.x + 5, entry.y).symbol(), "★");
+    assert_eq!(
+        find(&terminal, "Bavarian Forest ★"),
+        (content.x + 11, content.y + 1),
+        "the header text follows the picture box"
+    );
+}
+
+#[test]
+fn the_content_with_the_focus_gets_the_bright_header_picture() {
+    let mut app = app_with_kind(ListKind::Gear);
+    app.pane = Pane::Content;
+    let (_, pictures) = drawn_with_start(&mut app, 120, 30, Start::for_kitty(CELL), true);
+    let entry = list_entry_area(&app);
+    let content = app.mouse.layout.content;
+    let placed = pictures.placed();
+    assert!(placed.contains(&(
+        key(ListKind::Gear, (64, 64), false),
+        Rect::new(content.x + 2, content.y + 1, 8, 4),
+    )));
+    assert!(
+        placed.contains(&(
+            key(ListKind::Gear, (32, 32), true),
+            Rect { width: 4, ..entry },
+        )),
+        "the left pane has no focus: {placed:?}"
+    );
+}
+
+#[test]
+fn every_kind_takes_its_icon_and_tint_in_the_entry_and_the_header() {
+    for kind in ListKind::ALL {
+        let mut app = app_with_kind(kind);
+        let (_, pictures) = drawn_with_start(&mut app, 100, 30, Start::for_kitty(CELL), true);
+        let entry = list_entry_area(&app);
+        let content = app.mouse.layout.content;
+        let placed = pictures.placed();
+        assert!(
+            placed.contains(&(key(kind, (32, 32), false), Rect { width: 4, ..entry },)),
+            "{kind:?} entry: {placed:?}"
+        );
+        assert!(
+            placed.contains(&(
+                key(kind, (64, 64), true),
+                Rect::new(content.x + 2, content.y + 1, 8, 4),
+            )),
+            "{kind:?} header: {placed:?}"
+        );
+    }
+}
+
+#[test]
+fn without_kitty_or_with_the_config_off_the_glyphs_show() {
+    for (start, enabled) in [
+        (Start::without_kitty(), true),
+        (Start::for_kitty(CELL), false),
+    ] {
+        let mut app = app_with_kind(ListKind::Gear);
+        let (terminal, pictures) = drawn_with_start(&mut app, 100, 30, start, enabled);
+        let entry = list_entry_area(&app);
+        let content = app.mouse.layout.content;
+        let glyph = Icon::Backpack.glyph();
+        assert_eq!(
+            cell(&terminal, entry.x, entry.y).symbol(),
+            glyph.to_string()
+        );
+        assert_eq!(cell(&terminal, entry.x, entry.y).fg, Color::Blue);
+        assert_eq!(cell(&terminal, entry.x + 3, entry.y).symbol(), "★");
+        let header_glyph = cell(&terminal, content.x + 2, content.y + 2);
+        assert_eq!(header_glyph.symbol(), glyph.to_string());
+        assert_eq!(header_glyph.fg, frame::dim_color());
+        assert_eq!(
+            find(&terminal, "Bavarian Forest ★"),
+            (content.x + 5, content.y + 1),
+            "the header glyph takes 2 columns"
+        );
+        assert!(pictures.placed().is_empty());
+    }
+}
+
+#[test]
+fn the_fixed_entries_and_their_headers_keep_their_glyphs_with_kitty() {
+    for (selection, glyph) in [(Selection::Closet, CLOSET), (Selection::Lists, LISTS)] {
+        let mut app = app_on(selection);
+        let (terminal, pictures) =
+            drawn_with_start(&mut app, 100, 30, Start::for_kitty(CELL), true);
+        let fixed = match selection {
+            Selection::Closet => 0,
+            _ => 1,
+        };
+        let entry = app.mouse.layout.entries[fixed].1;
+        assert_eq!(
+            cell(&terminal, entry.x, entry.y).symbol(),
+            glyph.to_string()
+        );
+        let content = app.mouse.layout.content;
+        assert_eq!(
+            cell(&terminal, content.x + 2, content.y + 2).symbol(),
+            glyph.to_string()
+        );
+        assert!(
+            pictures.placed().iter().all(|(_, area)| *area != entry),
+            "the fixed entry has no Phosphor picture"
+        );
+    }
+}
+
+#[test]
+fn an_overlay_hides_the_pictures() {
+    let mut app = app();
+    let (mut terminal, mut pictures) =
+        drawn_with_start(&mut app, 100, 30, Start::for_kitty(CELL), true);
+    assert!(!pictures.placed().is_empty());
+    app.apply(Action::Help);
+    redraw(&mut terminal, &mut app, &mut pictures);
+    assert!(pictures.placed().is_empty());
+}

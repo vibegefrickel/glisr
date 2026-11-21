@@ -2,6 +2,7 @@
 //! own file.
 
 use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
+use tuilibr::terminal::start::Start;
 
 use super::*;
 use crate::tui::{
@@ -16,6 +17,7 @@ mod entries;
 mod glyphs;
 mod list;
 mod lists;
+mod pictures;
 mod screen;
 
 /// The sizes of the draw tests: the default terminal, a large one, and a narrow one.
@@ -31,9 +33,29 @@ fn clock() -> Clock {
 }
 
 fn drawn(app: &mut App, width: u16, height: u16) -> Terminal<TestBackend> {
+    drawn_with_start(app, width, height, Start::without_kitty(), true).0
+}
+
+/// A draw on `start` with the config switch `pictures_on`. The cache keeps the placements.
+fn drawn_with_start(
+    app: &mut App,
+    width: u16,
+    height: u16,
+    start: Start,
+    pictures_on: bool,
+) -> (Terminal<TestBackend>, PictureCache) {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
-    terminal.draw(|frame| draw(frame, app, &clock())).unwrap();
+    let mut pictures = PictureCache::new(start, pictures_on);
+    redraw(&mut terminal, app, &mut pictures);
+    (terminal, pictures)
+}
+
+/// Starts the next picture frame, draws the text and then records the placements.
+fn redraw(terminal: &mut Terminal<TestBackend>, app: &mut App, pictures: &mut PictureCache) {
+    pictures.flush(&mut Vec::new()).unwrap();
     terminal
+        .draw(|frame| draw(frame, app, pictures, &clock()))
+        .unwrap();
 }
 
 fn screen(terminal: &Terminal<TestBackend>) -> String {

@@ -12,12 +12,18 @@ use crate::{
         draw::icon::KindIcon,
         format::{self, STAR},
         frame::{self, ENTRY_ROWS, EntryView},
+        pictures::PictureCache,
     },
 };
 
 /// Draws the entries and stores the rows of each entry for the mouse. Returns the rows of the
 /// rules under the pinned groups. A compact list has no rule.
-pub(super) fn draw_entries(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec<u16> {
+pub(super) fn draw_entries(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    area: Rect,
+) -> Vec<u16> {
     let pinned = pinned_rows(app.starred);
     let list = if area.height < pinned.saturating_add(ENTRY_ROWS) {
         EntryList::Compact
@@ -35,7 +41,7 @@ pub(super) fn draw_entries(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> 
     }
     .max(1);
     app.keep_entry_visible();
-    app.mouse.layout.entries = draw_slots(frame, app, area);
+    app.mouse.layout.entries = draw_slots(frame, app, pictures, area);
     if list == EntryList::Compact || area.is_empty() {
         return Vec::new();
     }
@@ -87,7 +93,12 @@ fn slots(app: &App) -> Vec<(usize, u16)> {
 }
 
 /// Returns the entry index and the rows of each drawn entry, for the mouse.
-fn draw_slots(frame: &mut Frame<'_>, app: &App, inner: Rect) -> Vec<(usize, Rect)> {
+fn draw_slots(
+    frame: &mut Frame<'_>,
+    app: &App,
+    pictures: &mut PictureCache,
+    inner: Rect,
+) -> Vec<(usize, Rect)> {
     let mut entries = Vec::new();
     for (index, offset) in slots(app) {
         let rect = Rect {
@@ -99,20 +110,26 @@ fn draw_slots(frame: &mut Frame<'_>, app: &App, inner: Rect) -> Vec<(usize, Rect
         if rect.is_empty() {
             continue;
         }
-        draw_entry(frame, app, index, rect);
+        draw_entry(frame, app, pictures, index, rect);
         entries.push((index, rect));
     }
     entries
 }
 
 /// Two rows beside the icon: the name with the pill, and the weights or the counts below.
-fn draw_entry(frame: &mut Frame<'_>, app: &App, index: usize, area: Rect) {
+fn draw_entry(
+    frame: &mut Frame<'_>,
+    app: &App,
+    pictures: &mut PictureCache,
+    index: usize,
+    area: Rect,
+) {
     let Some(&entry) = app.entries.get(index) else {
         return;
     };
     let selected = index == app.entry_cursor;
     let focused = app.pane == Pane::Lists;
-    let (mut icon, (name, count, second_row)) = match entry {
+    let (icon, (name, count, second_row)) = match entry {
         Selection::Closet => (KindIcon::closet(), closet_entry(app)),
         Selection::Lists => (KindIcon::lists(), lists_entry(app)),
         Selection::List(_) => {
@@ -136,8 +153,8 @@ fn draw_entry(frame: &mut Frame<'_>, app: &App, index: usize, area: Rect) {
         selected,
         focused,
     };
+    let mut icon = icon.picture(pictures);
     frame::draw_entry(frame, &mut icon, view, area);
-    icon.write(frame.buffer_mut());
 }
 
 /// `Closet` with the item count, and the categories and the weight of all items below.

@@ -164,12 +164,14 @@ serde = { version = "1", features = ["derive"] }
 toml = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-# The shared screen frame and the app plumbing of the sibling checkout `../tuilibr`. glisr shows
-# no pictures, so it builds the crate without the default feature `pictures`.
-tuilibr = { path = "../tuilibr", default-features = false }
+# The shared screen frame and the app plumbing of the sibling checkout `../tuilibr`. The default
+# feature `pictures` renders the Phosphor icons of the list kinds.
+tuilibr = { path = "../tuilibr" }
 
 [dev-dependencies]
 tempfile = "3.27"
+# The terminal answers and the picture placements for tests without a terminal.
+tuilibr = { path = "../tuilibr", features = ["test-support"] }
 
 [profile.release]
 debug = 1

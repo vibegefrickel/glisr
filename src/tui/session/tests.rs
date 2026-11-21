@@ -1,9 +1,10 @@
 //! The session on plain events and the loop on a `TestBackend`. No test touches the terminal.
 
-use std::{sync::mpsc, time::Duration};
+use std::sync::mpsc;
 
 use crossterm::event::{KeyEvent, MouseEvent};
 use ratatui::backend::TestBackend;
+use tuilibr::pictures::kitty::answers::Answer;
 
 use super::*;
 use crate::tui::app::{Mode, Pane, tests::library};
@@ -11,7 +12,10 @@ use crate::tui::app::{Mode, Pane, tests::library};
 fn session() -> (tempfile::TempDir, Session) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
-    (dir, Session::new(&Config::default(), library(), store))
+    (
+        dir,
+        Session::new(&Config::default(), library(), store, Start::without_kitty()),
+    )
 }
 
 fn key(code: KeyCode) -> Event {
@@ -121,6 +125,34 @@ fn the_loop_draws_and_ends_with_q() {
     assert_eq!(session.app.pane, Pane::Content);
     let screen = frame::buffer::text(terminal.backend().buffer());
     assert!(screen.contains("Bavarian Forest"), "{screen}");
+}
+
+#[test]
+fn terminal_answers_resize_and_focus_update_the_picture_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
+    let start = Start::for_kitty(frame::CellSize {
+        width: 8,
+        height: 16,
+    });
+    let mut session = Session::new(&Config::default(), library(), store, start);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    session.draw_frame(&mut terminal).unwrap();
+    let answer = Answer {
+        id: 1,
+        placement: Some(1),
+        error: "ENOENT: image not found".to_owned(),
+    };
+    let read = Filtered {
+        events: vec![Event::Resize(90, 28), Event::FocusGained],
+        answers: vec![answer],
+    };
+    assert_eq!(session.on_filtered(read), ControlFlow::Continue(true));
+    assert!(session.pictures.has_lost());
+    session.draw_frame(&mut terminal).unwrap();
+    let mut out = Vec::new();
+    session.delete_pictures(&mut out).unwrap();
+    assert!(!out.is_empty());
 }
 
 #[test]

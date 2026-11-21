@@ -79,11 +79,11 @@ fn the_header_has_four_rows_beside_the_icon_and_the_note_comes_below_the_chart()
         !flags.contains('…'),
         "a narrow row drops whole parts: {flags}"
     );
-    // The glyph of the kind sits in the middle row of the picture box, in the colour of the kind.
-    let icon = cell(&terminal, x + 3, top + 2);
+    // The glyph of the kind sits on the second row of the header, in the colour of the kind.
+    let icon = cell(&terminal, x + 2, top + 2);
     assert_eq!(icon.symbol(), "\u{f0e10}", "{}", shown(&terminal));
     assert_eq!(icon.fg, Color::Blue);
-    assert_eq!(cell(&terminal, x + 4, top + 2).symbol(), " ");
+    assert_eq!(cell(&terminal, x + 3, top + 2).symbol(), " ");
     for y in [top + 5, top + 9] {
         let line = row_of(&terminal, y);
         assert!(line.contains("├────") && line.contains("─┤"), "{line}");
@@ -140,7 +140,7 @@ fn a_kind_changes_the_glyph_the_colour_and_the_name_in_the_header() {
     app.library.lists[0].kind = ListKind::Winter;
     let terminal = drawn(&mut app, 120, 26);
     let (x, top) = content_origin(&app);
-    let icon = cell(&terminal, x + 3, top + 2);
+    let icon = cell(&terminal, x + 2, top + 2);
     assert_eq!(icon.symbol(), "\u{f0717}", "{}", shown(&terminal));
     assert_eq!(icon.fg, Color::Cyan);
     assert!(

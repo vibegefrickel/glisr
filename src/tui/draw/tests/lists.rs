@@ -96,7 +96,7 @@ fn the_header_shows_the_lists_icon_and_the_list_count() {
     );
     assert_eq!(
         content_row(&terminal, &app, top + 2).trim(),
-        "\u{f0279}   3 lists"
+        "\u{f0279}  3 lists"
     );
     let (_, titles) = find(&terminal, "name");
     assert_eq!(titles, top + 6, "the table starts below the rule");

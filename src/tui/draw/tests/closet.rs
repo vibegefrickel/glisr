@@ -135,13 +135,13 @@ fn the_header_shows_the_closet_icon_the_counts_and_the_weight() {
     let top = content.y;
     let title = content_row(&terminal, &app, top + 1);
     assert_eq!(title.trim(), "Closet", "{}", shown(&terminal));
-    // The text starts after the padding, the picture box of 4 columns and 2 columns around it.
-    let name = cell(&terminal, content.x + 7, top + 1);
+    // The text starts in column 4, after the padding and the glyph box of 2 columns.
+    let name = cell(&terminal, content.x + 5, top + 1);
     assert_eq!(name.symbol(), "C", "{}", shown(&terminal));
     assert!(name.modifier.contains(Modifier::BOLD), "{name:?}");
     assert_eq!(
         content_row(&terminal, &app, top + 2).trim(),
-        "\u{f0f90}   8 items · 3 categories · 2400 g"
+        "\u{f0f90}  8 items · 3 categories · 2400 g"
     );
     assert!(
         row_of(&terminal, top + 5).contains("├────"),

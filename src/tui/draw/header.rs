@@ -16,6 +16,7 @@ use crate::{
         draw::icon::KindIcon,
         format::{self, CONSUMABLE, LUXURY, PARTNER, REVIEW, REWEIGH, STAR, UNDECIDED, WORN},
         frame::{self, HEADER_ROWS, display_width, lines::rule, spread},
+        pictures::PictureCache,
     },
 };
 
@@ -147,13 +148,23 @@ impl Header {
 
 /// Draws the header and its rule into `area`. Returns the area below the rule, or `None` when
 /// the pane has no room for the rule.
-pub(super) fn draw_header(frame: &mut Frame<'_>, header: &Header, area: Rect) -> Option<Rect> {
+pub(super) fn draw_header(
+    frame: &mut Frame<'_>,
+    header: &Header,
+    pictures: &mut PictureCache,
+    area: Rect,
+    focused: bool,
+) -> Option<Rect> {
     if has_full_room(area) {
-        let mut icon = header.icon;
-        if let Some(areas) = frame::draw_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT)
+        let mut icon = header.icon.picture(pictures);
+        let areas = if focused {
+            frame::draw_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT)
+        } else {
+            frame::draw_dimmed_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT)
+        };
+        if let Some(areas) = areas
             && !areas.single_row
         {
-            icon.write(frame.buffer_mut());
             let lines = header.full_lines(usize::from(areas.text.width));
             frame.render_widget(Paragraph::new(lines), areas.text);
             return Some(areas.below);

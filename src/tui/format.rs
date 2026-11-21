@@ -1,6 +1,8 @@
 //! The texts of the screen: the flag column, the counts, the measure names and the wrap of a
 //! long text.
 
+use tuilibr::icons::Icon;
+
 use crate::{
     model::{Flags, ListKind, Measure},
     tui::frame::display_width,
@@ -53,22 +55,26 @@ pub(crate) fn flag_column(flags: Flags) -> String {
     .collect()
 }
 
-/// The Nerd Font glyph of a list kind, from the icon list of the icon plan of tuilibr. Step 6 of
-/// that plan puts the Phosphor picture in its place.
-pub(crate) const fn kind_glyph(kind: ListKind) -> char {
+/// The Phosphor icon of a list kind, from the icon list of the icon plan of tuilibr.
+pub(crate) const fn kind_icon(kind: ListKind) -> Icon {
     match kind {
-        ListKind::Spring => '\u{f09f1}',   // md-flower_tulip
-        ListKind::Summer => '\u{f0599}',   // md-weather_sunny
-        ListKind::Autumn => '\u{f032a}',   // md-leaf
-        ListKind::Winter => '\u{f0717}',   // md-snowflake
-        ListKind::Gear => '\u{f0e10}',     // md-bag_personal
-        ListKind::Kitchen => '\u{f065a}',  // md-pot_steam
-        ListKind::Repair => '\u{f05b7}',   // md-wrench
-        ListKind::FirstAid => '\u{f06ef}', // md-medical_bag
-        ListKind::Clothing => '\u{f0a7b}', // md-tshirt_crew
-        ListKind::Bike => '\u{f109c}',     // md-bicycle
-        ListKind::Hike => '\u{f0d7f}',     // md-hiking
+        ListKind::Spring => Icon::FlowerTulip,
+        ListKind::Summer => Icon::Sun,
+        ListKind::Autumn => Icon::Leaf,
+        ListKind::Winter => Icon::Snowflake,
+        ListKind::Gear => Icon::Backpack,
+        ListKind::Kitchen => Icon::CookingPot,
+        ListKind::Repair => Icon::Wrench,
+        ListKind::FirstAid => Icon::FirstAidKit,
+        ListKind::Clothing => Icon::TShirt,
+        ListKind::Bike => Icon::Bicycle,
+        ListKind::Hike => Icon::PersonSimpleHike,
     }
+}
+
+/// The Nerd Font glyph of a list kind, for the picker and for a terminal without pictures.
+pub(crate) const fn kind_glyph(kind: ListKind) -> char {
+    kind_icon(kind).glyph()
 }
 
 /// A count with its noun, in the singular for 1: `1 row`, `9 rows`.

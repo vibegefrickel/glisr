@@ -2,6 +2,7 @@
 //! Each test reads the app and the store. The helpers sit here, each view has its own file.
 
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
+use tuilibr::terminal::start::Start;
 
 use super::library;
 use crate::{
@@ -41,7 +42,12 @@ impl Fixture {
     pub(crate) fn empty() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
-        let session = Session::new(&Config::default(), store.load().unwrap(), store.clone());
+        let session = Session::new(
+            &Config::default(),
+            store.load().unwrap(),
+            store.clone(),
+            Start::without_kitty(),
+        );
         Self {
             dir,
             store,
@@ -55,6 +61,7 @@ impl Fixture {
             &Config::default(),
             self.store.load().unwrap(),
             self.store.clone(),
+            Start::without_kitty(),
         );
         Self { session, ..self }
     }

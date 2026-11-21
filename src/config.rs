@@ -8,12 +8,24 @@ use tuilibr::frame::Layout;
 
 use crate::paths::Paths;
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct Config {
     /// How the TUI frames its two panes. `B` switches it for one run.
     #[serde(deserialize_with = "layout_from_text")]
     pub(crate) layout: Layout,
+    /// Whether the TUI shows the Phosphor icons in a terminal with the Kitty graphics protocol.
+    /// With `false`, the glyphs show. They also show in a terminal without Kitty support.
+    pub(crate) pictures: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            layout: Layout::default(),
+            pictures: true,
+        }
+    }
 }
 
 /// Reads the layout through `FromStr`, so an unknown value stays an error.
@@ -65,11 +77,20 @@ mod tests {
         let (_dir, paths) = paths_with(None);
         let config = Config::load(&paths).unwrap();
         assert_eq!(config.layout, Layout::Maximal);
+        assert!(config.pictures);
     }
 
     #[test]
     fn an_empty_config_is_default() {
-        assert_eq!(load_config("").unwrap().layout, Layout::Maximal);
+        let config = load_config("").unwrap();
+        assert_eq!(config.layout, Layout::Maximal);
+        assert!(config.pictures);
+    }
+
+    #[test]
+    fn config_reads_the_pictures_switch() {
+        assert!(!load_config("pictures = false\n").unwrap().pictures);
+        assert!(load_config("pictures = true\n").unwrap().pictures);
     }
 
     #[test]
