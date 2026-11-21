@@ -9,6 +9,9 @@ tuilibr = "tuilibr"
 herdr = "herdr"
 ratatui = "ratatui"
 lighterpack = "lighterpack"
+# The router of the hub plan and the German class "Nationales Naturmonument" of the BfN.
+brouter = "brouter"
+nationales = "nationales"
 
 [files]
 extend-exclude = ["Cargo.lock", "target/**", "src/**/fixtures/**", "lists/**"]
