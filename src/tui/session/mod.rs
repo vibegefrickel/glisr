@@ -26,7 +26,7 @@ use tuilibr::{
         answers::{Filtered, LateAnswerFilter},
         start::Start,
     },
-    text_field::editor::edit_text,
+    text_field::editor::{Edited, edit_text},
     time::MinuteClock,
 };
 
@@ -42,8 +42,6 @@ use crate::{
         pictures::PictureCache,
     },
 };
-
-pub(crate) use editor::Edited;
 
 /// The wait of the loop runs on `Instant`, which stops while the Mac sleeps. The wall clock
 /// decides whether the minute of the bar changed, also after a wake or a step back.

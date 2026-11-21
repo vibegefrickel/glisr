@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-21
-- Commit: 968cbeb
+- Commit: 04d7bf5
 - Done: milestones 0 to 7, the real data (18 lists, 1041 rows, 321 items, schema v5), list kinds
   with Phosphor icons, the details view with the links.
 - Done: the bar chart with a `TOTAL` row replaces the pie in the details. The rows view shows
@@ -18,11 +18,11 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   `Details`. The bar shows the selected list with its kind.
 - Done: the description is the multi-line draft of schnattr. Ctrl-G opens `$EDITOR` in every
   text field.
-- Done (uncommitted): a new category or closet category goes into the transaction of its row
-  or item (`src/store/drafts.rs`). The form hint writes `^s`. The import caches `Unsorted` only.
-- Open (agent): when the maintainer approves `/tmp/tuilibr-request-editor.md`, a tuilibr
-  session adds `editor::edit_field` and `PictureStore::cleared`. Then glisr moves to them.
-- Open (user): commit the work of this session (one transaction, `^s` hint, import cache).
+- Done (`04d7bf5`): a new category or closet category goes into the transaction of its row or
+  item (`src/store/drafts.rs`). The form hint writes `^s`. The import caches `Unsorted` only.
+- Done (uncommitted): glisr uses `editor::edit_field` and `PictureStore::cleared` of tuilibr
+  `951ebf3`.
+- Open (user): commit the move to `edit_field`.
 - Open (user): try Ctrl-G with the real editor in Ghostty.
 - Open (user): a flag glyph left of the picker border has no free slot. The name in header row 1
   stays or goes. The grey closet heading in the unfocused pane is hard to see.
@@ -447,9 +447,10 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
   `nvim`) with the text of the field, as in schnattr: the `/` filter, a prompt, the draft of a
   description, the filter of a picker and the text fields of the item form. The description
   keeps its line breaks. In a field of one line, the lines of the result join with one space.
-  The weight keeps its digits only. The session lends the terminal through
-  `tuilibr::terminal::Session::lend_keeping`, and the pausable reader of tuilibr holds still
-  meanwhile. A failed editor keeps the text and shows the error in the message row.
+  The weight keeps its digits only. `tuilibr::text_field::editor::edit_field` lends the terminal
+  through `tuilibr::terminal::Session::lend_keeping`, and the pausable reader of tuilibr holds
+  still meanwhile. A failed editor keeps the text and shows the error in the message row. After
+  the editor, `PictureStore::cleared` sends and places every picture again.
 - **Picker.** A `frame::dialog_box` over the right pane: the filter line through
   `frame::draw_omnibox`, a rule, then up to 10 choices. Every letter goes into the filter, as in
   fzf. `↓` `↑`, `Ctrl-j` `Ctrl-k` and `Ctrl-n` `Ctrl-p` move the cursor. Enter takes, Esc

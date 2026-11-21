@@ -59,6 +59,12 @@ impl PictureCache {
         self.store.resized(columns, rows);
     }
 
+    /// The editor of Ctrl-G drew over the screen. The next flush sends and places every picture
+    /// again.
+    pub(crate) fn cleared(&mut self) {
+        self.store.cleared();
+    }
+
     /// A focus gain sends the pixels again because another app can drop the stored pictures.
     pub(crate) fn focus_gained(&mut self) {
         self.store.focus_gained();
