@@ -136,7 +136,7 @@ fn hint(app: &App) -> String {
             "a add · R rename · e describe · s star · x remove · ? help".to_owned()
         }
         (Pane::Content, Selection::List(_)) => format!(
-            "a add · e edit · + - qty · w C % u ! $ flags · t: {} · ? help",
+            "a add · e edit · + - qty · w C % u ! $ v flags · t: {} · ? help",
             format::measure_name(app.measure)
         ),
     }

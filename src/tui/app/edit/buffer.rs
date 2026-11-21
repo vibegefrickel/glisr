@@ -44,7 +44,8 @@ impl App {
             ContentLine::ClosetCategory(_)
             | ContentLine::Category(_)
             | ContentLine::List(_)
-            | ContentLine::Blank => {
+            | ContentLine::Blank
+            | ContentLine::Note(_) => {
                 return None;
             }
         };

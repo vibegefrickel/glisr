@@ -22,12 +22,13 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             ],
         ),
         (
-            "glisr",
+            "Dialogs",
             &[
-                ("B", "maximal (default)/minimal"),
-                ("q ^c", "quit"),
-                ("wheel", "scroll under the pointer"),
-                ("click", "select an entry, focus"),
+                ("y esc", "answer / cancel"),
+                ("↑↓ ^j ^k", "picker: next / previous"),
+                ("enter", "take / next field"),
+                ("tab ⇧tab", "form: next / previous"),
+                ("^s", "form: save"),
             ],
         ),
     ],
@@ -43,18 +44,18 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("+ -", "quantity up / down"),
                 ("w C %", "worn consumable partner"),
                 ("u ! $", "undecided reweigh luxury"),
+                ("v", "review: look at it again"),
                 ("dd yy", "cut / copy to the buffer"),
                 ("p P", "put after / before"),
             ],
         ),
         (
-            "Dialogs",
+            "glisr",
             &[
-                ("y esc", "answer / cancel"),
-                ("↑↓ ^j ^k", "picker: next / previous"),
-                ("enter", "take / next field"),
-                ("tab ⇧tab", "form: next / previous"),
-                ("^s", "form: save"),
+                ("B", "maximal (default)/minimal"),
+                ("q ^c", "quit"),
+                ("wheel", "scroll under the pointer"),
+                ("click", "select an entry, focus"),
             ],
         ),
     ],
@@ -116,7 +117,7 @@ mod tests {
 
     #[test]
     fn a_narrow_screen_gets_one_column() {
-        let text = rows(50, 40).join("\n");
+        let text = rows(50, 41).join("\n");
         for line in [
             "left / right pane",
             "next measure / row order",

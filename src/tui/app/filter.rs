@@ -46,14 +46,10 @@ impl App {
                 let matches = !self.entry_filter.is_empty() && self.entries.len() > FIXED_ENTRIES;
                 self.entry_cursor = if matches { FIXED_ENTRIES } else { 0 };
                 self.entry_scroll = 0;
-                self.content_cursor = 0;
-                self.content_scroll = 0;
                 self.content_filter = TextField::default();
+                self.content_from_top();
             }
-            Pane::Content => {
-                self.content_cursor = 0;
-                self.content_scroll = 0;
-            }
+            Pane::Content => self.content_from_top(),
         }
     }
 

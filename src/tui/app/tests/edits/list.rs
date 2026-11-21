@@ -203,7 +203,7 @@ fn plus_and_minus_change_the_quantity_and_minus_stops_at_0() {
 #[test]
 fn the_flag_keys_toggle_one_flag_each() {
     let mut fixture = on_row("Kitchen", "Stove");
-    fixture.keys("wC%u!$");
+    fixture.keys("wC%u!$v");
     let all = Flags {
         worn: true,
         consumable: true,
@@ -211,6 +211,7 @@ fn the_flag_keys_toggle_one_flag_each() {
         undecided: true,
         reweigh: true,
         luxury: true,
+        review: true,
     };
     assert_eq!(fixture.row(FOREST, "Kitchen", "Stove").flags, all);
     fixture.press(KeyCode::Char('w'));

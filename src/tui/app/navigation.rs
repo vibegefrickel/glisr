@@ -35,20 +35,25 @@ impl App {
     pub(crate) fn select_entry(&mut self, target: usize) {
         if target != self.entry_cursor {
             self.entry_cursor = target;
-            self.content_cursor = 0;
-            self.content_scroll = 0;
             self.content_filter = TextField::default();
+            self.content_from_top();
         }
         self.keep_entry_visible();
     }
 
     pub(super) fn apply_content(&mut self, action: Action) -> Option<Command> {
         let lines = self.content_lines();
+        if self.scroll_note(&lines, action) {
+            return None;
+        }
         let last = lines.len().saturating_sub(1);
         let target = match action {
             Action::Down => step_down(&lines, self.content_cursor).min(last),
-            Action::Up => step_up(&lines, self.content_cursor),
-            Action::First => 0,
+            Action::Up => self.step_up_to(&lines),
+            Action::First => {
+                self.content_from_top();
+                return None;
+            }
             Action::Last => last,
             Action::Enter => {
                 self.open_line();
@@ -77,22 +82,29 @@ impl App {
     }
 
     /// Moves the cursor of the right pane, for the keys and the click. The cursor never stands
-    /// on an empty line, so it goes on to the heading after it.
+    /// on an empty line or a note line, so it goes on to the next line that takes it.
     pub(crate) fn select_line(&mut self, target: usize) {
-        let blank = self.content_lines().get(target) == Some(&ContentLine::Blank);
-        self.content_cursor = if blank { target + 1 } else { target };
-        self.keep_content_visible();
+        let lines = self.content_lines();
+        self.content_cursor = settled(&lines, target);
+        self.show_cursor(&lines);
+    }
+
+    /// Puts the cursor on the first line of the right pane and shows the view from the top, for
+    /// a new entry or a new filter.
+    pub(crate) fn content_from_top(&mut self) {
+        self.content_scroll = 0;
+        self.select_line(0);
     }
 
     /// The draw tells the rows and the lines of the right pane. A cursor past the end then moves
-    /// back to the last line, and a taller pane scrolls back so that it shows no empty rows.
+    /// back to the last line, a cursor on a note line moves to the first heading, and a taller
+    /// pane scrolls back so that it shows no empty rows.
     pub(crate) fn content_drawn(&mut self, rows: usize, lines: usize) {
         self.content_rows = rows.max(1);
-        self.content_cursor = self.content_cursor.min(lines.saturating_sub(1));
         self.content_scroll = self
             .content_scroll
             .min(lines.saturating_sub(self.content_rows));
-        self.keep_content_visible();
+        self.select_line(self.content_cursor.min(lines.saturating_sub(1)));
     }
 
     /// The fixed entries and the starred lists stay on top, so the scroll counts the lists below
@@ -107,28 +119,78 @@ impl App {
         self.entry_scroll = scroll_to_show(self.entry_scroll, line, self.entry_rows);
     }
 
-    pub(crate) const fn keep_content_visible(&mut self) {
-        self.content_scroll =
-            scroll_to_show(self.content_scroll, self.content_cursor, self.content_rows);
+    /// At the first line that takes the cursor, `k` and `j` scroll the note above it one line at
+    /// a time, until the view shows the top of the note or the line of the cursor. A note taller
+    /// than the pane can so show every line. Returns `true` when the key scrolled.
+    fn scroll_note(&mut self, lines: &[ContentLine], action: Action) -> bool {
+        if first_line(lines) != Some(self.content_cursor) {
+            return false;
+        }
+        match action {
+            Action::Up if self.content_scroll > 0 => self.content_scroll -= 1,
+            Action::Down if self.content_cursor >= self.content_scroll + self.content_rows => {
+                self.content_scroll += 1;
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The target of `k`. When `k` comes up to the first line that takes the cursor, the view
+    /// starts at the top of the note, or as near to it as the line of the cursor permits.
+    fn step_up_to(&mut self, lines: &[ContentLine]) -> usize {
+        let target = step_up(lines, self.content_cursor);
+        if target != self.content_cursor && first_line(lines) == Some(target) {
+            self.content_scroll = scroll_to_show(0, target, self.content_rows);
+        }
+        target
+    }
+
+    /// Keeps the cursor of the right pane in view. At the first line that takes the cursor, the
+    /// scroll of the note stays, so the view can show the top of a note taller than the pane. A
+    /// view without such a line shows its top.
+    fn show_cursor(&mut self, lines: &[ContentLine]) {
+        self.content_scroll = match first_line(lines) {
+            None => 0,
+            Some(first) if self.content_cursor == first => self.content_scroll.min(first),
+            Some(_) => scroll_to_show(self.content_scroll, self.content_cursor, self.content_rows),
+        };
     }
 }
 
-/// The line after `cursor`. It steps over an empty line, because a heading always follows it.
+/// The first line that takes the cursor. The note and an empty line come before it.
+fn first_line(lines: &[ContentLine]) -> Option<usize> {
+    lines.iter().position(|line| line.takes_cursor())
+}
+
+/// The line at `target`, or the next line after it that takes the cursor, or else the last such
+/// line before it. A view without such a line puts the cursor after its last line, so no line
+/// is under the cursor.
+fn settled(lines: &[ContentLine], target: usize) -> usize {
+    let takes_cursor = |index: &usize| lines[*index].takes_cursor();
+    (target.min(lines.len())..lines.len())
+        .find(takes_cursor)
+        .or_else(|| (0..target.min(lines.len())).rev().find(takes_cursor))
+        .unwrap_or(lines.len())
+}
+
+/// The next line after `cursor` that takes the cursor. It steps over the empty lines. At the
+/// last such line, the cursor stays.
 fn step_down(lines: &[ContentLine], cursor: usize) -> usize {
-    let next = cursor + 1;
-    if lines.get(next) == Some(&ContentLine::Blank) {
-        next + 1
-    } else {
-        next
-    }
+    lines
+        .iter()
+        .enumerate()
+        .skip(cursor + 1)
+        .find(|(_, line)| line.takes_cursor())
+        .map_or(cursor, |(index, _)| index)
 }
 
-/// The line before `cursor`. It steps over an empty line, because a line always comes before it.
+/// The last line before `cursor` that takes the cursor. It steps over the empty lines and the
+/// note. At the first such line, the cursor stays.
 fn step_up(lines: &[ContentLine], cursor: usize) -> usize {
-    let previous = cursor.saturating_sub(1);
-    if lines.get(previous) == Some(&ContentLine::Blank) {
-        previous.saturating_sub(1)
-    } else {
-        previous
-    }
+    lines
+        .iter()
+        .take(cursor)
+        .rposition(|line| line.takes_cursor())
+        .unwrap_or(cursor)
 }

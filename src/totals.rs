@@ -68,6 +68,7 @@ mod tests {
         undecided: false,
         reweigh: false,
         luxury: false,
+        review: false,
     };
     const CONSUMABLE: Flags = Flags {
         worn: false,
@@ -76,6 +77,7 @@ mod tests {
         undecided: false,
         reweigh: false,
         luxury: false,
+        review: false,
     };
     const PARTNER: Flags = Flags {
         worn: false,
@@ -84,6 +86,7 @@ mod tests {
         undecided: false,
         reweigh: false,
         luxury: false,
+        review: false,
     };
 
     fn library(weights: &[u32]) -> Library {
@@ -290,6 +293,22 @@ mod tests {
         let totals = of_rows(vec![row(2, 1, flags)]);
         assert_eq!(totals.total, Grams::new(754));
         assert_eq!(totals.base, Grams::new(754));
+    }
+
+    #[test]
+    fn review_changes_no_total() {
+        let marked = |flags: Flags| Flags {
+            review: true,
+            ..flags
+        };
+        for flags in [Flags::default(), WORN, CONSUMABLE, PARTNER] {
+            let plain = of_rows(vec![row(1, 2, flags), row(2, 1, Flags::default())]);
+            let reviewed = of_rows(vec![
+                row(1, 2, marked(flags)),
+                row(2, 1, marked(Flags::default())),
+            ]);
+            assert_eq!(plain, reviewed, "{flags:?}");
+        }
     }
 
     #[test]

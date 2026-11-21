@@ -11,6 +11,7 @@ mod content;
 pub(crate) mod edits;
 mod filter;
 mod navigation;
+mod note;
 
 /// The closet: 8 items in 3 closet categories, as (id, name, description, grams, category).
 const ITEMS: [(i64, &str, &str, u32, i64); 8] = [
@@ -32,6 +33,7 @@ pub(crate) const WORN: Flags = Flags {
     undecided: false,
     reweigh: false,
     luxury: false,
+    review: false,
 };
 
 pub(crate) fn library() -> Library {
@@ -106,6 +108,7 @@ fn ridge() -> List {
         undecided: true,
         reweigh: true,
         luxury: true,
+        review: true,
         ..Flags::default()
     };
     List {

@@ -36,7 +36,7 @@ fn bar_color(terminal: &Terminal<TestBackend>, y: u16) -> Color {
 }
 
 #[test]
-fn the_header_shows_the_description_and_the_totals_with_the_total_last() {
+fn the_header_shows_only_the_totals_and_the_note_comes_below_the_chart() {
     let mut app = ridge();
     let terminal = drawn(&mut app, 120, 26);
     let (x, top) = content_origin(&app);
@@ -45,11 +45,7 @@ fn the_header_shows_the_description_and_the_totals_with_the_total_last() {
         "the title of the pane names the list{}",
         shown(&terminal)
     );
-    assert_eq!(
-        find(&terminal, "Three days on the ridge."),
-        (x + 1, top + 1)
-    );
-    let totals = row_of(&terminal, top + 2);
+    let totals = row_of(&terminal, top + 1);
     assert!(
         totals.contains("pack 2466 g · base 466 g · worn 220 g · consumable 2000 g · total 2686 g"),
         "{}",
@@ -57,43 +53,51 @@ fn the_header_shows_the_description_and_the_totals_with_the_total_last() {
     );
     let (total_x, _) = find(&terminal, "total 2686 g");
     assert!(
-        cell(&terminal, total_x, top + 2)
+        cell(&terminal, total_x, top + 1)
             .modifier
             .contains(Modifier::BOLD)
     );
-    for y in [top + 3, top + 7] {
+    for y in [top + 2, top + 6] {
         let line = row_of(&terminal, y);
         assert!(line.contains("├────") && line.contains("─┤"), "{line}");
     }
+    let (note_x, note_y) = find(&terminal, "Three days on the ridge.");
+    assert_eq!((note_x, note_y), (x + 1, top + 7));
+    assert_eq!(
+        cell(&terminal, note_x, note_y).fg,
+        frame::note().fg.unwrap_or_default()
+    );
 }
 
 #[test]
-fn a_long_description_wraps_and_keeps_its_line_breaks() {
+fn a_long_note_wraps_and_keeps_its_line_breaks_and_is_never_cut() {
     let mut app = ridge();
     app.library.lists[0].description = "Three days on the ridge with two huts and one bivouac. \
         The second day climbs to the col above the lake.\nWater at the second hut only."
         .to_owned();
     let terminal = drawn(&mut app, 120, 30);
     let (_, top) = content_origin(&app);
-    let rows: Vec<String> = (top + 1..top + 5).map(|y| row_of(&terminal, y)).collect();
+    assert!(
+        row_of(&terminal, top + 1).contains("│ pack 2466 g"),
+        "{}",
+        shown(&terminal)
+    );
+    let rows: Vec<String> = (top + 7..top + 11).map(|y| row_of(&terminal, y)).collect();
     assert!(rows[0].contains("│ Three days on the ridge "), "{rows:?}");
     assert!(rows[1].contains("the lake. "), "{rows:?}");
     assert!(
         rows[2].contains("│ Water at the second hut only. "),
         "{rows:?}"
     );
-    assert!(rows[3].contains("│ pack 2466 g"), "{rows:?}");
     assert!(
-        rows[3]
-            .trim_end_matches([' ', '│'])
-            .ends_with("· total 2686 g"),
+        content_row(&terminal, &app, top + 10).trim().is_empty(),
         "{rows:?}"
     );
     assert!(!screen(&terminal).contains('…'), "{}", shown(&terminal));
 }
 
 #[test]
-fn a_list_without_a_description_shows_only_the_totals_row() {
+fn a_list_without_a_note_shows_the_totals_row_and_no_note_lines() {
     let mut app = content_app(Selection::List(ListId(2)));
     let terminal = drawn(&mut app, 120, 26);
     let (_, top) = content_origin(&app);
@@ -107,41 +111,63 @@ fn a_list_without_a_description_shows_only_the_totals_row() {
         "{}",
         shown(&terminal)
     );
+    assert!(
+        row_of(&terminal, top + 5).contains("├────"),
+        "{}",
+        shown(&terminal)
+    );
+    assert!(
+        row_of(&terminal, top + 6).contains("Sleep"),
+        "the first heading comes directly below the chart{}",
+        shown(&terminal)
+    );
 }
 
 #[test]
-fn a_description_too_long_for_the_pane_takes_half_and_ends_with_an_ellipsis() {
+fn a_long_note_scrolls_away_with_the_rows_and_the_header_and_the_chart_stay() {
     let mut app = ridge();
-    app.library.lists[0].description = (1..=20)
+    app.library.lists[0].description = (1..=6)
         .map(|day| format!("Day {day}"))
         .collect::<Vec<_>>()
         .join("\n");
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
-    let pane = app.mouse.layout.content.height - 2;
-    let header = pane / 2;
     assert!(
-        row_of(&terminal, top + 1).contains("Day 1"),
-        "{}",
-        shown(&terminal)
-    );
-    let last = row_of(&terminal, top + header - 1);
-    assert!(
-        last.contains(&format!("Day {}…", header - 1)),
+        row_of(&terminal, top + 7).contains("Day 1"),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + header).contains("pack 2466"),
+        row_of(&terminal, top + 12).contains("Day 6"),
+        "{}",
+        shown(&terminal)
+    );
+    app.pane = Pane::Content;
+    app.apply(Action::Last);
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(!screen(&terminal).contains("Day "), "{}", shown(&terminal));
+    assert!(
+        row_of(&terminal, top + 1).contains("pack 2466"),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + header + 1).contains("├────"),
+        row_of(&terminal, top + 3).contains("Shelter"),
         "{}",
         shown(&terminal)
     );
-    assert!(app.content_rows >= 3, "{}", shown(&terminal));
+    assert!(
+        screen(&terminal).contains("Wool socks"),
+        "{}",
+        shown(&terminal)
+    );
+    app.apply(Action::First);
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(
+        row_of(&terminal, top + 7).contains("Day 1"),
+        "{}",
+        shown(&terminal)
+    );
 }
 
 #[test]
@@ -149,7 +175,7 @@ fn a_narrow_header_drops_the_unit_of_the_totals() {
     let mut app = ridge();
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
-    let totals = row_of(&terminal, top + 2);
+    let totals = row_of(&terminal, top + 1);
     assert!(
         totals.contains("pack 2466 · base 466 · worn 220 · cons"),
         "{totals}"
@@ -161,9 +187,9 @@ fn the_chart_has_one_bar_per_category_and_the_longest_fills_the_width() {
     let mut app = ridge();
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
-    let shelter = row_of(&terminal, top + 4);
-    let kitchen = row_of(&terminal, top + 5);
-    let clothing = row_of(&terminal, top + 6);
+    let shelter = row_of(&terminal, top + 3);
+    let kitchen = row_of(&terminal, top + 4);
+    let clothing = row_of(&terminal, top + 5);
     assert!(
         shelter.contains("Shelter") && shelter.contains("378 g"),
         "{shelter}"
@@ -189,7 +215,7 @@ fn each_category_takes_its_colour_in_the_heading_and_in_the_chart() {
     let colors = [Color::Blue, Color::Magenta, Color::Cyan];
     for (index, name) in ["Shelter", "Kitchen", "Clothing"].into_iter().enumerate() {
         assert_eq!(
-            bar_color(&terminal, top + 4 + cells::to_u16(index)),
+            bar_color(&terminal, top + 3 + cells::to_u16(index)),
             colors[index]
         );
         let y = (top + 8..40)
@@ -229,13 +255,13 @@ fn the_category_of_the_cursor_is_bold_in_the_chart() {
     let (x, top) = content_origin(&app);
     let name_cell = |terminal: &Terminal<TestBackend>, y: u16| cell(terminal, x + 1, y);
     assert!(
-        name_cell(&terminal, top + 4)
+        name_cell(&terminal, top + 3)
             .modifier
             .contains(Modifier::BOLD)
     );
-    assert_eq!(name_cell(&terminal, top + 4).fg, Color::Blue);
+    assert_eq!(name_cell(&terminal, top + 3).fg, Color::Blue);
     assert!(
-        !name_cell(&terminal, top + 5)
+        !name_cell(&terminal, top + 4)
             .modifier
             .contains(Modifier::BOLD)
     );
@@ -244,16 +270,16 @@ fn the_category_of_the_cursor_is_bold_in_the_chart() {
     }
     let terminal = drawn(&mut app, 80, 26);
     assert!(
-        !name_cell(&terminal, top + 4)
+        !name_cell(&terminal, top + 3)
             .modifier
             .contains(Modifier::BOLD)
     );
     assert!(
-        name_cell(&terminal, top + 5)
+        name_cell(&terminal, top + 4)
             .modifier
             .contains(Modifier::BOLD)
     );
-    assert_eq!(bar_color(&terminal, top + 5), Color::Magenta);
+    assert_eq!(bar_color(&terminal, top + 4), Color::Magenta);
 }
 
 #[test]
@@ -262,12 +288,22 @@ fn an_empty_line_comes_before_each_heading_but_the_first() {
     let terminal = drawn(&mut app, 80, 40);
     let (_, top) = content_origin(&app);
     assert!(
-        row_of(&terminal, top + 8).contains("Shelter"),
+        row_of(&terminal, top + 7).contains("Three days on the ridge."),
+        "the note comes first{}",
+        shown(&terminal)
+    );
+    assert!(
+        content_row(&terminal, &app, top + 8).trim().is_empty(),
+        "an empty line after the note{}",
+        shown(&terminal)
+    );
+    assert!(
+        row_of(&terminal, top + 9).contains("Shelter"),
         "{}",
         shown(&terminal)
     );
     for name in ["Kitchen", "Clothing"] {
-        let y = (top + 9..40)
+        let y = (top + 10..40)
             .find(|&y| row_of(&terminal, y).contains(&format!("{name} ")))
             .unwrap_or_else(|| panic!("no heading {name}{}", shown(&terminal)));
         assert!(
@@ -286,12 +322,12 @@ fn t_shows_the_next_measure_in_the_chart() {
     assert_eq!(app.measure, Measure::Worn);
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
-    let shelter = row_of(&terminal, top + 4);
+    let shelter = row_of(&terminal, top + 3);
     assert!(
         shelter.contains(" 0 g") && !shelter.contains('█'),
         "{shelter}"
     );
-    assert!(row_of(&terminal, top + 6).contains("220 g"));
+    assert!(row_of(&terminal, top + 5).contains("220 g"));
     assert!(
         row_of(&terminal, 24).contains("chart worn"),
         "{}",
@@ -304,7 +340,7 @@ fn a_heading_shows_the_row_count_and_the_subtotal() {
     let mut app = ridge();
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
-    let shelter = row_of(&terminal, top + 8);
+    let shelter = row_of(&terminal, top + 9);
     assert!(
         shelter.contains("Shelter") && shelter.contains("3 rows  378 g"),
         "{shelter}"
@@ -363,7 +399,7 @@ fn a_row_with_qty_zero_or_partner_is_dim() {
 fn a_narrow_pane_cuts_the_description_and_keeps_the_flags_and_the_weight() {
     let mut app = ridge();
     app.layout = FrameLayout::Minimal;
-    let terminal = drawn(&mut app, 60, 30);
+    let terminal = drawn(&mut app, 64, 30);
     let (x, _) = content_origin(&app);
     let (_, y) = find(&terminal, "Rain");
     let line = row_of(&terminal, y);
@@ -386,11 +422,16 @@ fn a_short_pane_drops_the_chart_and_keeps_the_rows() {
     let (_, top) = content_origin(&app);
     assert!(!screen(&terminal).contains('█'), "{}", shown(&terminal));
     assert!(
-        row_of(&terminal, top + 4).contains("Shelter"),
+        row_of(&terminal, top + 3).contains("Three days on the ridge."),
         "{}",
         shown(&terminal)
     );
-    assert_eq!(app.content_rows, 3);
+    assert!(
+        row_of(&terminal, top + 5).contains("Shelter"),
+        "{}",
+        shown(&terminal)
+    );
+    assert_eq!(app.content_rows, 4);
 }
 
 #[test]
@@ -477,6 +518,44 @@ fn o_sorts_the_rows_and_shows_the_order_in_the_bar() {
     order(&terminal, ["Tarp", "Stakes", "Quilt"]);
     assert!(
         !row_of(&terminal, 38).contains("sort"),
+        "{}",
+        shown(&terminal)
+    );
+}
+
+#[test]
+fn a_note_taller_than_a_short_pane_shows_its_top_first_and_j_scrolls_to_its_end() {
+    let mut app = ridge();
+    app.library.lists[0].description = (1..=12)
+        .map(|day| format!("Day {day}"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    app.pane = Pane::Content;
+    let terminal = drawn(&mut app, 80, 20);
+    assert!(screen(&terminal).contains("Day 1 "), "{}", shown(&terminal));
+    assert!(
+        !screen(&terminal).contains("3 rows  378 g"),
+        "{}",
+        shown(&terminal)
+    );
+    // The body has 8 rows: 6 scrolls bring the heading below the 12 note lines into view.
+    for _ in 0..6 {
+        app.apply(Action::Down);
+        drawn(&mut app, 80, 20);
+    }
+    let terminal = drawn(&mut app, 80, 20);
+    assert!(
+        screen(&terminal).contains("Day 12 "),
+        "{}",
+        shown(&terminal)
+    );
+    assert!(
+        screen(&terminal).contains("3 rows  378 g"),
+        "{}",
+        shown(&terminal)
+    );
+    assert!(
+        !screen(&terminal).contains("Day 1 "),
         "{}",
         shown(&terminal)
     );

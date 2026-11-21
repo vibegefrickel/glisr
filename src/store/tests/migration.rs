@@ -3,7 +3,7 @@
 use rusqlite::Connection;
 
 use super::Bench;
-use crate::model::Library;
+use crate::model::{Flags, Library};
 use crate::store::Store;
 use crate::store::schema::SCHEMA_VERSION;
 
@@ -163,9 +163,38 @@ fn a_version_1_file_gets_dense_item_positions_in_id_order() {
     bench.store.reorder_item(pegs, 0).unwrap();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("ALTER TABLE items DROP COLUMN position; PRAGMA user_version=1;")
+        .execute_batch(
+            "ALTER TABLE items DROP COLUMN position;
+             ALTER TABLE rows DROP COLUMN review;
+             PRAGMA user_version=1;",
+        )
         .unwrap();
     Store::open(&bench.path).unwrap();
     assert_eq!(bench.item_order(shelter), [tarp, pegs]);
     assert_eq!(bench.item_order(kitchen), [pot]);
+}
+
+#[test]
+fn a_version_2_file_keeps_every_row_and_gets_review_off() {
+    let bench = Bench::new();
+    let (list, _category, rows) = bench.filled_category("Weekend", 3);
+    let flags = Flags {
+        worn: true,
+        reweigh: true,
+        ..Flags::default()
+    };
+    bench.store.set_flags(rows[1], flags).unwrap();
+    bench.store.set_qty(rows[2], 4).unwrap();
+    let before = bench.library();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch("ALTER TABLE rows DROP COLUMN review; PRAGMA user_version=2;")
+        .unwrap();
+    Store::open(&bench.path).unwrap();
+    assert_eq!(bench.library(), before);
+    let library = bench.library();
+    let stored = &library.list(list).unwrap().categories[0].rows;
+    assert_eq!(stored.len(), 3);
+    assert!(stored.iter().all(|row| !row.flags.review));
+    assert_eq!(stored[1].flags, flags);
 }

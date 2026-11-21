@@ -176,9 +176,8 @@ impl App {
             }
             Target::Line(line) => self.select_line_of(line),
             Target::Stay if self.selection() != before => {
-                self.content_cursor = 0;
-                self.content_scroll = 0;
                 self.content_filter = TextField::default();
+                self.content_from_top();
             }
             Target::Stay => self.clamp_content_cursor(),
         }

@@ -1,5 +1,5 @@
-//! The view of one list: the description and the totals row, the chart, then the categories
-//! with their rows. The header and the chart stay, and only the categories scroll.
+//! The view of one list: the totals row, the chart, then the note and the categories with their
+//! rows. The header and the chart stay. The note and the categories scroll together.
 
 use ratatui::{
     Frame,
@@ -20,23 +20,24 @@ use crate::{
             chart::{self, MAX_ROWS},
         },
         format::{self, FLAG_COLUMNS},
-        frame::{self, spread, truncate_width},
+        frame::{self, spread},
     },
 };
 
-/// The categories keep this many rows below the header, so a long description gives way first.
+/// The categories keep this many rows below the header, so a short pane drops the chart first.
 const BODY_MIN_ROWS: u16 = 3;
 
 /// Draws the list into `area`. Returns the rows of the rule under the header and of the rule
 /// under the chart.
 pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec<u16> {
+    app.content_width = usize::from(area.width);
     let (lines, body, rules) = {
         let Some(list) = app.selected_list() else {
             draw_body(frame, app, area, Vec::new());
             return Vec::new();
         };
         let width = usize::from(area.width);
-        let header_lines = header_lines(app, list, width, usize::from(area.height));
+        let header_lines = header_lines(app, list, width);
         let header = Rect {
             height: cells::to_u16(header_lines.len()).min(area.height),
             ..area
@@ -79,34 +80,11 @@ fn chart_rows(categories: usize, room: u16) -> u16 {
         .min(free)
 }
 
-/// The whole description, wrapped, then the totals row. The list name is in the title of the
-/// pane already.
-fn header_lines(app: &App, list: &List, width: usize, height: usize) -> Vec<Line<'static>> {
+/// The fixed header: the totals row. The list name is in the title of the pane already, and the
+/// note scrolls with the rows.
+fn header_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
     let totals = Totals::of_list(list, &app.library);
-    let mut description = format::wrap(&list.description, width);
-    let room = description_room(description.len(), height);
-    if description.len() > room {
-        description.truncate(room);
-        if let Some(last) = description.last_mut() {
-            *last = truncate_width(&format!("{last}…"), width);
-        }
-    }
-    let mut lines: Vec<Line<'static>> = description
-        .into_iter()
-        .map(|text| Line::from(Span::styled(text, frame::note())))
-        .collect();
-    lines.push(totals_line(&totals, width));
-    lines
-}
-
-/// The rows of a description of `rows` rows in a pane of `height` rows. The whole description
-/// shows while the totals row, the rule and `BODY_MIN_ROWS` rows stay. Else the header takes at
-/// most half of the pane, and the last row of the description ends with `…`.
-fn description_room(rows: usize, height: usize) -> usize {
-    if rows + 2 + usize::from(BODY_MIN_ROWS) <= height {
-        return rows;
-    }
-    (height / 2).saturating_sub(1).min(rows)
+    vec![totals_line(&totals, width)]
 }
 
 /// The totals row: pack, base, worn, consumable and the total in bold at the end. A narrow pane
@@ -134,9 +112,10 @@ fn totals_line(totals: &Totals, width: usize) -> Line<'static> {
     ])
 }
 
-/// One line per heading and per row of the view.
+/// One line per note line, per heading and per row of the view.
 fn body_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
     let content = app.content_lines();
+    let note = format::wrap(&list.description, width);
     let rows: Vec<(&Row, &Item)> = content
         .iter()
         .filter_map(|line| match line {
@@ -156,6 +135,10 @@ fn body_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
             ContentLine::Row(category, row) => row_with_item(app, list, *category, *row)
                 .map(|(row, item)| columns.row_line(row, item)),
             ContentLine::Blank => Some(Line::default()),
+            ContentLine::Note(index) => Some(Line::from(Span::styled(
+                note.get(*index).cloned().unwrap_or_default(),
+                frame::note(),
+            ))),
             _ => None,
         })
         .collect()
@@ -205,7 +188,7 @@ struct Columns {
 }
 
 impl Columns {
-    /// The flag column keeps its 12 cells. The name column takes the longest name, but leaves
+    /// The flag column keeps its 14 cells. The name column takes the longest name, but leaves
     /// the flags, the `qty` and the weight their room.
     fn new(rows: &[(&Row, &Item)], width: usize) -> Self {
         let quantities: Vec<String> = rows.iter().map(|(row, _)| row.qty.to_string()).collect();

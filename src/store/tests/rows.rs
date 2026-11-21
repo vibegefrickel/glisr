@@ -57,7 +57,7 @@ fn set_qty_accepts_zero() {
 }
 
 #[test]
-fn set_flags_stores_each_of_the_six_flags() {
+fn set_flags_stores_each_of_the_seven_flags() {
     let bench = Bench::new();
     let (list, _category, rows) = bench.filled_category("Weekend", 1);
     let flags = Flags {
@@ -67,6 +67,7 @@ fn set_flags_stores_each_of_the_six_flags() {
         undecided: false,
         reweigh: true,
         luxury: false,
+        review: true,
     };
     bench.store.set_flags(rows[0], flags).unwrap();
     assert_eq!(
@@ -80,6 +81,7 @@ fn set_flags_stores_each_of_the_six_flags() {
         undecided: true,
         reweigh: false,
         luxury: true,
+        review: false,
     };
     bench.store.set_flags(rows[0], other).unwrap();
     assert_eq!(
@@ -180,6 +182,7 @@ fn put_row_places_the_row_with_its_qty_and_flags() {
     let flags = Flags {
         worn: true,
         luxury: true,
+        review: true,
         ..Flags::default()
     };
     let first = bench.store.put_row(category, item, 3, flags, 0).unwrap();

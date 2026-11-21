@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 2;
+pub(super) const SCHEMA_VERSION: u32 = 3;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -34,6 +34,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 2 {
         migrate_to_v2(connection)?;
+    }
+    if current < 3 {
+        migrate_to_v3(connection)?;
     }
     Ok(())
 }
@@ -104,6 +107,18 @@ fn migrate_to_v2(connection: &mut Connection) -> Result<()> {
                AND earlier.id < items.id
          );
          PRAGMA user_version=2;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the flag `review`, so the user can mark a row to look at again. Every old row starts
+/// without the mark.
+fn migrate_to_v3(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE rows ADD COLUMN review INTEGER NOT NULL DEFAULT 0;
+         PRAGMA user_version=3;",
     )?;
     transaction.commit()?;
     Ok(())

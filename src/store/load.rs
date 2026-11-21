@@ -66,7 +66,7 @@ fn read_items(connection: &Connection) -> Result<Vec<Item>> {
 fn read_rows(connection: &Connection) -> Result<HashMap<i64, Vec<Row>>> {
     let mut statement = connection.prepare(
         "SELECT category_id, id, item_id, position, qty, worn, consumable, partner, undecided,
-                reweigh, luxury
+                reweigh, luxury, review
          FROM rows ORDER BY position, id",
     )?;
     let mut grouped: HashMap<i64, Vec<Row>> = HashMap::new();
@@ -84,6 +84,7 @@ fn read_rows(connection: &Connection) -> Result<HashMap<i64, Vec<Row>>> {
                 undecided: row.get(8)?,
                 reweigh: row.get(9)?,
                 luxury: row.get(10)?,
+                review: row.get(11)?,
             },
         });
     }

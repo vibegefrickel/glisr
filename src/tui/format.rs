@@ -18,10 +18,12 @@ pub(crate) const UNDECIDED: char = '\u{f0625}';
 pub(crate) const REWEIGH: char = '\u{f05d1}';
 /// `md-diamond_stone`, the flag `luxury`.
 pub(crate) const LUXURY: char = '\u{f01c8}';
+/// `md-flag_outline`, the flag `review`.
+pub(crate) const REVIEW: char = '\u{f023d}';
 /// The star of a starred list, the plain character as the favorite of wettr.
 pub(crate) const STAR: char = '★';
-/// The cells of the flag column: six slots of 2 cells.
-pub(crate) const FLAG_COLUMNS: usize = 12;
+/// The cells of the flag column: seven slots of 2 cells.
+pub(crate) const FLAG_COLUMNS: usize = 14;
 
 /// The flag column of a row: one slot of 2 cells per flag, the glyph and one empty cell. Many
 /// terminals draw a Nerd Font glyph wider than the 1 cell of `unicode-width`, so no text starts
@@ -34,6 +36,7 @@ pub(crate) fn flag_column(flags: Flags) -> String {
         (flags.undecided, UNDECIDED),
         (flags.reweigh, REWEIGH),
         (flags.luxury, LUXURY),
+        (flags.review, REVIEW),
     ]
     .into_iter()
     .map(|(set, glyph)| {
@@ -128,7 +131,7 @@ mod tests {
     }
 
     #[test]
-    fn the_flag_column_has_six_slots_of_two_cells() {
+    fn the_flag_column_has_seven_slots_of_two_cells() {
         let none = flag_column(Flags::default());
         assert_eq!(none, " ".repeat(FLAG_COLUMNS));
         let all = Flags {
@@ -138,6 +141,7 @@ mod tests {
             undecided: true,
             reweigh: true,
             luxury: true,
+            review: true,
         };
         let column = flag_column(all);
         assert_eq!(column.chars().count(), FLAG_COLUMNS);
@@ -145,7 +149,9 @@ mod tests {
         let glyphs: Vec<char> = column.chars().step_by(2).collect();
         assert_eq!(
             glyphs,
-            [WORN, CONSUMABLE, PARTNER, UNDECIDED, REWEIGH, LUXURY]
+            [
+                WORN, CONSUMABLE, PARTNER, UNDECIDED, REWEIGH, LUXURY, REVIEW
+            ]
         );
     }
 
@@ -156,7 +162,12 @@ mod tests {
             luxury: true,
             ..Flags::default()
         });
-        assert_eq!(column, format!("  {CONSUMABLE}       {LUXURY} "));
+        assert_eq!(column, format!("  {CONSUMABLE}       {LUXURY}   "));
+        let review = flag_column(Flags {
+            review: true,
+            ..Flags::default()
+        });
+        assert_eq!(review, format!("{}{REVIEW} ", " ".repeat(12)));
     }
 
     #[test]

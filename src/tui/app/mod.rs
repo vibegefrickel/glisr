@@ -93,6 +93,8 @@ pub(crate) struct App {
     pub(crate) content_scroll: usize,
     /// The lines of the right pane that the last draw had room for.
     pub(crate) content_rows: usize,
+    /// The cells of a line of the right pane in the last draw, for the wrap of the list note.
+    pub(crate) content_width: usize,
     /// What the chart of a list shows. `t` cycles it.
     pub(crate) measure: Measure,
     /// The order of the rows inside each category of a list. `o` cycles it.
@@ -126,6 +128,7 @@ impl App {
             content_cursor: 0,
             content_scroll: 0,
             content_rows: 1,
+            content_width: 80,
             measure: Measure::default(),
             order: RowOrder::default(),
             status: Status::default(),

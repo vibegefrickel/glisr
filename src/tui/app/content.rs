@@ -5,10 +5,13 @@ use std::collections::HashMap;
 
 use crate::{
     model::{CategoryId, ClosetCategoryId, Item, ItemId, List, ListId, Row, RowId},
-    tui::app::{App, Selection},
+    tui::{
+        app::{App, Selection},
+        format,
+    },
 };
 
-/// One line of the right pane that the cursor can stand on.
+/// One line of the right pane. The cursor stands on every line but an empty line and a note line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ContentLine {
     /// The heading of a closet category in the closet view.
@@ -23,6 +26,17 @@ pub(crate) enum ContentLine {
     Row(CategoryId, RowId),
     /// The empty line before each heading but the first. The cursor never stands on it.
     Blank,
+    /// The line at this index of the wrapped note of a list, above the categories. The cursor
+    /// never stands on it, and the note scrolls with the rows.
+    Note(usize),
+}
+
+impl ContentLine {
+    /// `true` for a line that the cursor can stand on: every line but an empty line and a note
+    /// line.
+    pub(crate) const fn takes_cursor(self) -> bool {
+        !matches!(self, Self::Blank | Self::Note(_))
+    }
 }
 
 impl App {
@@ -49,7 +63,8 @@ impl App {
             ContentLine::ClosetCategory(_)
             | ContentLine::Item(_)
             | ContentLine::List(_)
-            | ContentLine::Blank => None,
+            | ContentLine::Blank
+            | ContentLine::Note(_) => None,
         }
     }
 
@@ -119,11 +134,15 @@ impl App {
             .collect()
     }
 
-    /// The categories of `list` with their rows in the order of `o`. A row matches through its
-    /// item.
+    /// The note of `list`, then its categories with their rows in the order of `o`. A row
+    /// matches through its item. The filter hides the note.
     fn row_lines(&self, list: &List) -> Vec<ContentLine> {
         let filtering = !self.content_filter.is_empty();
         let mut lines = Vec::new();
+        if !filtering {
+            let note = format::wrap(&list.description, self.content_width);
+            lines.extend((0..note.len()).map(ContentLine::Note));
+        }
         for category in &list.categories {
             let mut rows: Vec<&Row> = category
                 .rows

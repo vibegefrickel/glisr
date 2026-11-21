@@ -40,10 +40,12 @@ fn no_text_starts_in_the_cell_after_a_glyph() {
     for layout in LAYOUTS {
         for (width, height) in SIZES {
             let mut app = content_app(Selection::List(ListId(1)));
+            // Without the note, every row with a glyph fits the smallest size.
+            app.library.lists[0].description.clear();
             app.layout = layout;
             let terminal = drawn(&mut app, width, height);
             let glyphs = assert_free_slots(&terminal);
-            assert_eq!(glyphs, 6, "{width}x{height} {layout:?}{}", shown(&terminal));
+            assert_eq!(glyphs, 7, "{width}x{height} {layout:?}{}", shown(&terminal));
         }
     }
 }
@@ -53,5 +55,5 @@ fn the_selected_row_keeps_its_glyph_slots() {
     let mut app = content_app(Selection::List(ListId(1)));
     app.apply(Action::Last);
     let terminal = drawn(&mut app, 80, 26);
-    assert_eq!(assert_free_slots(&terminal), 6);
+    assert_eq!(assert_free_slots(&terminal), 7);
 }

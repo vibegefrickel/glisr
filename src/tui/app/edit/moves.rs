@@ -41,7 +41,8 @@ impl App {
             ContentLine::ClosetCategory(_)
             | ContentLine::Item(_)
             | ContentLine::List(_)
-            | ContentLine::Blank => {
+            | ContentLine::Blank
+            | ContentLine::Note(_) => {
                 return None;
             }
         };
@@ -74,7 +75,8 @@ impl App {
             ContentLine::List(_)
             | ContentLine::Category(_)
             | ContentLine::Row(..)
-            | ContentLine::Blank => return None,
+            | ContentLine::Blank
+            | ContentLine::Note(_) => return None,
         };
         Some(Command::Edit(edit))
     }

@@ -92,11 +92,11 @@ pub(crate) struct Item {
     pub(crate) closet_category: ClosetCategoryId,
 }
 
-/// The six flags of a row. Only `worn`, `consumable` and `partner` change the totals.
+/// The seven flags of a row. Only `worn`, `consumable` and `partner` change the totals.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "the six flags mirror the six columns of a row"
+    reason = "the seven flags mirror the seven columns of a row"
 )]
 pub(crate) struct Flags {
     pub(crate) worn: bool,
@@ -105,9 +105,10 @@ pub(crate) struct Flags {
     pub(crate) undecided: bool,
     pub(crate) reweigh: bool,
     pub(crate) luxury: bool,
+    pub(crate) review: bool,
 }
 
-/// One of the six flags of a row, for the key that toggles it.
+/// One of the seven flags of a row, for the key that toggles it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Flag {
     Worn,
@@ -116,10 +117,11 @@ pub(crate) enum Flag {
     Undecided,
     Reweigh,
     Luxury,
+    Review,
 }
 
 impl Flags {
-    /// Gives the flags with `flag` turned over and the other five as they are.
+    /// Gives the flags with `flag` turned over and the other six as they are.
     pub(crate) const fn toggled(self, flag: Flag) -> Self {
         let mut flags = self;
         match flag {
@@ -129,6 +131,7 @@ impl Flags {
             Flag::Undecided => flags.undecided = !flags.undecided,
             Flag::Reweigh => flags.reweigh = !flags.reweigh,
             Flag::Luxury => flags.luxury = !flags.luxury,
+            Flag::Review => flags.review = !flags.review,
         }
         flags
     }
@@ -304,6 +307,7 @@ mod tests {
             Flag::Undecided,
             Flag::Reweigh,
             Flag::Luxury,
+            Flag::Review,
         ] {
             let toggled = flags.toggled(flag);
             assert_ne!(toggled, flags, "{flag:?}");
@@ -374,6 +378,7 @@ mod tests {
                 undecided: false,
                 reweigh: false,
                 luxury: false,
+                review: false,
             }
         );
     }

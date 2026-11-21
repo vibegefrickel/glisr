@@ -70,7 +70,12 @@ fn the_focus_moves_with_l_enter_h_tab_and_esc() {
 fn the_cursor_of_a_list_moves_over_the_headings_and_the_rows() {
     let mut app = app_on(Selection::List(ListId(1)));
     app.pane = Pane::Content;
-    assert_eq!(app.content_lines().len(), 13);
+    app.content_drawn(20, 15);
+    assert_eq!(
+        app.content_lines().len(),
+        15,
+        "the note and an empty line come first"
+    );
     assert_eq!(
         app.content_line(),
         Some(ContentLine::Category(CategoryId(11)))
@@ -101,13 +106,16 @@ fn the_cursor_of_a_list_moves_over_the_headings_and_the_rows() {
         "the cursor steps over the empty line"
     );
     app.apply(Action::Last);
-    assert_eq!(app.content_cursor, 12);
+    assert_eq!(app.content_cursor, 14);
     app.apply(Action::Down);
-    assert_eq!(app.content_cursor, 12, "the cursor stops at the last row");
+    assert_eq!(app.content_cursor, 14, "the cursor stops at the last row");
     app.apply(Action::First);
-    assert_eq!(app.content_cursor, 0);
+    assert_eq!(
+        app.content_cursor, 2,
+        "gg goes to the first heading below the note"
+    );
     app.apply(Action::Up);
-    assert_eq!(app.content_cursor, 0);
+    assert_eq!(app.content_cursor, 2, "k never goes onto the note");
 }
 
 #[test]
@@ -145,7 +153,7 @@ fn a_new_entry_shows_its_content_from_the_top() {
 fn the_scroll_keeps_the_cursor_of_the_right_pane_in_view() {
     let mut app = app_on(Selection::List(ListId(1)));
     app.pane = Pane::Content;
-    app.content_drawn(4, 13);
+    app.content_drawn(4, 15);
     for _ in 0..5 {
         app.apply(Action::Down);
     }
@@ -155,8 +163,8 @@ fn the_scroll_keeps_the_cursor_of_the_right_pane_in_view() {
     );
     assert_eq!(
         (app.content_cursor, app.content_scroll),
-        (6, 3),
-        "the scroll counts the empty line"
+        (8, 5),
+        "the scroll counts the note and the empty lines"
     );
     app.apply(Action::First);
     assert_eq!(app.content_scroll, 0);
@@ -205,7 +213,10 @@ fn enter_on_a_row_of_the_lists_table_opens_the_list() {
     app.apply(Action::Enter);
     assert_eq!(app.selection(), Selection::List(ListId(3)));
     assert_eq!(app.pane, Pane::Content);
-    assert_eq!(app.content_cursor, 0);
+    assert_eq!(
+        app.content_cursor, 2,
+        "the cursor starts on the heading below the note"
+    );
     app.apply(Action::Enter);
     assert_eq!(
         app.selection(),
