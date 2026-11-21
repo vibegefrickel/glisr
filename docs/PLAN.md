@@ -9,77 +9,28 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-21
-- Commit: 0a1d71f
-- Done: milestones 0 to 7 of this plan, merged through herdr worktree workers with an automatic
-  review round each. 327 tests. The chart of milestone 7 came with milestone 4.
-- Done: the 18 lighterpack exports are in the real database: 18 lists, 1041 rows, 321 items.
-  Schema version 2.
-- Done: the closet holds 16 generic closet categories. A list category never becomes a closet
-  category. The import puts a new item into `Unsorted` (`607494b`).
-- Done: the two list names with lost umlauts are fixed in the database.
-- Open (agent): one transaction for an edit that adds a category together with its row or
-  item. Today it takes two.
-- Open (agent): the hint of the item form writes `ctrl+s`, the help box writes `^s`.
-- Open (agent): the import keeps a map of all closet categories, but only looks up `Unsorted`.
-- Done: every list has the real name and the note from its lighterpack share page
-  (2026-11-21). The wording cleanup ran: 258 changes to names, notes and categories.
-- Done: the coloured item stars of the share pages became flags where a list note explains them
-  (42 rows in 5 lists). Star 1 is yellow, 2 red, 3 green. "Maybe" or "sometimes" stars became
-  `undecided`, luxury stars `luxury`, and the yellow shared-weight stars on rows with qty 0
-  became `partner` with qty 1. Stars without an explanation stay unmapped.
-- Done (`230655f`): no `glisr` text in the bar, the sort key `o` (stored, weight, name, for the
-  run only, `J` `K` `p` `P` wait for the stored order), a colour per category from the agendr
-  palette for the heading block and the chart bar, 1 cell of padding, an empty line before each
-  heading, the totals row with total last. The list name shows in the pane title only.
-- Done (`5edbc2d`): the flag `review` (schema v3, key `v`, glyph `md-flag_outline`). The full
-  note sits below the chart and scrolls away with the rows. On the first heading, `j` and `k`
-  scroll a note taller than the pane. The 22 rows with an unexplained lighterpack star carry
-  `review`. The real database is on schema v3.
-- Done (`44c4771`): each list has a kind (11 kinds, schema v4, key `i`) with a Nerd Font glyph
-  and a fixed colour in its entry. The list view, the closet and the lists table have the header
-  of 4 rows beside the picture box, as wettr. `KindIcon` (`src/tui/draw/icon.rs`) is the adapter
-  that step 6 of the icon plan turns into the Phosphor picture. The 18 lists carry their kinds:
-  5 spring, 1 summer, 2 autumn, 2 winter, 4 bike, 1 gear, 1 kitchen, 1 repair, 1 first aid.
-- Open (user): keep the list name in row 1 of the header, or remove it. The star sits after
-  the name.
-- Done (`0a1d71f`): step 6 of the icon plan. Each list kind shows its Phosphor icon on a square
-  in its colour, in the entry and in the header. The Nerd Font glyph shows without Kitty or with
-  `pictures = false`. glisr builds the picture feature of tuilibr (`a0c0062`).
-- Done (`7b8d2d9`): `Closet` and `Lists` show the tuilibr icons `CoatHanger` and
-  `ListChecks` on a grey square. The header has no kind name. The header takes the bare right
-  pane, as in wettr, so the icon has no extra row and column of padding.
-- Done (uncommitted, 2026-11-21): the list details view. With the focus on a list in the right
-  pane, `Tab` toggles the rows and the details. The header stays. The details show a Braille pie
-  with a legend, the full note and the links. Schema v5 adds `list_links`. `a` `e` `x` `J` `K`
-  edit the links, and Enter opens a web URL with `open`. 427 tests. The real database migrates
-  to v5 at the next start.
-- Done (uncommitted, 2026-11-21): the bar chart moves from the rows view to the details and
-  replaces the pie. The chart ends with the total of the measure in bold, with the name of the
-  measure in capitals (`TOTAL`) just left of the value. The rows view shows no note and no
-  chart. The categories take ten RGB colours with distinct hues, because the ANSI palette gives
-  too many blue tones. The left box has the title `Lists`, the right box the title
-  `Details`. A row shows `qty`, the name, the description, the flags and the weight. 416 tests.
-- Open (user): a flag glyph of a row directly left of the border of a picker has no free slot.
-- Done (uncommitted, 2026-11-21): the description is the multi-line draft of schnattr in the
-  message row. The status bar shows the selected list with its kind. 421 tests.
-- Done (uncommitted, 2026-11-21): Ctrl-G opens the editor of the user in every text field.
-  430 tests.
-- Done: the 154 items of the lighterpack gear library that no list uses are in the closet
-  category `Unsorted` (from `lists/dump.html`, 2026-11-21). 15 of them weigh 0 g.
-- Open (user): sort or remove the items in `Unsorted`.
-- Open (user): the cursor on a grey closet heading in the unfocused pane is hard to see. The
-  worker suggests `Color::Gray` with black text.
-- Open (user): item 58 "Sea" (Ortlieb PS10 Valve) needs its real name.
-- Wording rules (decision of the maintainer, 2026-11-21): item names and categories in sentence
-  case, brand names keep their case. Compound gear words as two words: water bottle, stuff sack,
-  rain jacket. A note starts with a capital letter. "Cold-soaking" keeps its hyphen.
-- Open (user): compare the chart of `Kelten, April 2026` with the lighterpack pie.
-- Open (user): sort single items in the closet with `c`. Merge duplicate items with `M`. Rename
-  the lists whose names lost punctuation in the export file name, for example
-  `Kelten, April 2026`.
-- Open (user): delete the backups `/tmp/glisr-backup-before-v2.sqlite3` and
+- Commit: 993592b
+- Done: milestones 0 to 7, the real data (18 lists, 1041 rows, 321 items, schema v5), list kinds
+  with Phosphor icons, the details view with the links.
+- Done: the bar chart with a `TOTAL` row replaces the pie in the details. The rows view shows
+  no note and no chart, and a row shows qty, name, description, flags, weight.
+- Done: ten RGB category colours with distinct hues. The boxes have the titles `Lists` and
+  `Details`. The bar shows the selected list with its kind.
+- Done: the description is the multi-line draft of schnattr. Ctrl-G opens `$EDITOR` in every
+  text field.
+- Open (agent): one transaction for an edit that adds a category with its row or item.
+- Open (agent): the item form hint writes `ctrl+s`, the help box `^s`.
+- Open (agent): the import keeps a map of all closet categories but looks up `Unsorted` only.
+- Open (agent): a tuilibr request for `editor::edit_field` (the Ctrl-G glue of schnattr and
+  glisr) and for `PictureStore::cleared` after a lend. Ask the maintainer first.
+- Open (user): commit the hint fix of `/consolidate` (`t` shows in the details).
+- Open (user): try Ctrl-G with the real editor in Ghostty.
+- Open (user): a flag glyph left of the picker border has no free slot. The name in header row 1
+  stays or goes. The grey closet heading in the unfocused pane is hard to see.
+- Open (user): item 58 "Sea" needs its real name. Sort `Unsorted`, merge duplicates with `M`.
+- Open (user): delete `/tmp/glisr-backup-before-v2.sqlite3` and
   `/tmp/glisr-backup-before-closet.sqlite3` when the data looks right.
-- Health: `just check` is green on `0a1d71f` (the merge check). No worker is live.
+- Health: `just check` is green with 430 tests. No worker is live.
 
 ## Facts that the plan rests on
 
@@ -146,6 +97,9 @@ exports of the maintainer in `lists/` and the sibling projects.
 
 The maintainer made these decisions on 2026-11-20.
 
+- **Wording** (2026-11-21). Item names and categories in sentence case, brand names keep their
+  case. Compound gear words as two words: water bottle, stuff sack, rain jacket. A note starts
+  with a capital letter. "Cold-soaking" keeps its hyphen.
 - **Storage.** One SQLite file through `rusqlite` with the feature `bundled`, as agendr. The
   file is `~/.local/share/glisr/glisr.sqlite3`, the XDG data directory of
   `tuilibr::dirs::AppDirs`. It is the only copy of the data, not a cache. WAL mode, foreign keys

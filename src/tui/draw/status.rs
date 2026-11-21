@@ -191,13 +191,13 @@ fn hint(app: &App) -> String {
         (Pane::Content, Selection::Lists) => {
             "a add · R rename · e describe · s star · x remove · ? help".to_owned()
         }
-        (Pane::Content, Selection::List(_)) if app.shows_details() => {
-            "a add link · e edit · J K move · enter open · x remove · tab rows · ? help".to_owned()
-        }
-        (Pane::Content, Selection::List(_)) => format!(
-            "a add · e edit · + - qty · w C % u ! $ v flags · t: {} · ? help",
+        (Pane::Content, Selection::List(_)) if app.shows_details() => format!(
+            "a add link · e edit · J K move · enter open · t: {} · tab rows · ? help",
             format::measure_name(app.measure)
         ),
+        (Pane::Content, Selection::List(_)) => {
+            "a add · e edit · + - qty · w C % u ! $ v flags · tab details · ? help".to_owned()
+        }
     }
 }
 

@@ -63,17 +63,24 @@ fn the_message_row_shows_the_hint_of_the_view() {
     assert_eq!(row_of(&terminal, 25).trim(), "enter open · ? help");
     let mut app = content_app(Selection::List(ListId(1)));
     let terminal = drawn(&mut app, 80, 26);
-    let flags = "a add · e edit · + - qty · w C % u ! $ v flags";
     assert_eq!(
         row_of(&terminal, 25).trim(),
-        format!("{flags} · t: total · ? help")
+        "a add · e edit · + - qty · w C % u ! $ v flags · tab details · ? help"
     );
     assert!(!row_of(&terminal, 24).contains("chart"));
+    // The measure of `t` belongs to the chart, so the details name it.
+    app.list_view = ListView::Details;
+    let details = "a add link · e edit · J K move · enter open";
+    let terminal = drawn(&mut app, 80, 26);
+    assert_eq!(
+        row_of(&terminal, 25).trim(),
+        format!("{details} · t: total · tab rows · ? help")
+    );
     app.apply(Action::NextMeasure);
     let terminal = drawn(&mut app, 80, 26);
     assert_eq!(
         row_of(&terminal, 25).trim(),
-        format!("{flags} · t: base · ? help")
+        format!("{details} · t: base · tab rows · ? help")
     );
 }
 
