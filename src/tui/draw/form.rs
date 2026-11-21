@@ -8,8 +8,9 @@ use ratatui::{
     widgets::Paragraph,
 };
 
+use crate::model::ClosetPlace;
 use crate::tui::{
-    app::{App, ClosetPlace, FormField, ItemForm},
+    app::{App, FormField, ItemForm},
     frame::{self, DIALOG_FRAME_ROWS, Rows, TextFieldView},
 };
 
@@ -17,7 +18,7 @@ use crate::tui::{
 const FORM_WIDTH: u16 = 60;
 /// The label column: the longest label and two cells of space.
 const LABEL_WIDTH: usize = 13;
-const HINT: &str = "tab next · ctrl+s save · esc cancel";
+const HINT: &str = "tab next · ^s save · ^g editor · esc cancel";
 
 /// Draws `form` in the middle of `area`. The label of the field with the focus takes the accent.
 pub(super) fn draw_form(frame: &mut Frame<'_>, app: &App, form: &ItemForm, area: Rect) {

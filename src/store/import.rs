@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use super::Store;
 use super::items::{insert_closet_category, insert_item};
@@ -29,7 +29,8 @@ impl Store {
 /// The lookup tables of one import. The keys of the categories ignore the case.
 struct Importer<'a> {
     connection: &'a Connection,
-    closet_categories: HashMap<String, ClosetCategoryId>,
+    /// The closet category `Unsorted`, once the import finds or creates it.
+    unsorted: Option<ClosetCategoryId>,
     items: HashMap<(String, u32), ItemId>,
     categories: HashMap<String, CategoryId>,
     report: ImportReport,
@@ -38,17 +39,6 @@ struct Importer<'a> {
 impl<'a> Importer<'a> {
     /// Reads the closet once, so each row of the file needs no query to find its match.
     fn new(connection: &'a Connection) -> Result<Self> {
-        let mut closet_categories = HashMap::new();
-        let mut statement =
-            connection.prepare("SELECT id, name FROM closet_categories ORDER BY position, id")?;
-        for entry in statement.query_map([], |row| {
-            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
-        })? {
-            let (id, name) = entry?;
-            closet_categories
-                .entry(name.to_lowercase())
-                .or_insert(ClosetCategoryId(id));
-        }
         let mut items = HashMap::new();
         let mut statement =
             connection.prepare("SELECT id, name, weight_g FROM items ORDER BY id")?;
@@ -67,7 +57,7 @@ impl<'a> Importer<'a> {
         }
         Ok(Self {
             connection,
-            closet_categories,
+            unsorted: None,
             items,
             categories: HashMap::new(),
             report: ImportReport {
@@ -118,12 +108,24 @@ impl<'a> Importer<'a> {
     /// place or a function in one list, not a kind of gear, so a new item waits there until the
     /// user sorts it.
     fn unsorted(&mut self) -> Result<ClosetCategoryId> {
-        let key = UNSORTED_CATEGORY.to_lowercase();
-        if let Some(&id) = self.closet_categories.get(&key) {
+        if let Some(id) = self.unsorted {
             return Ok(id);
         }
-        let id = insert_closet_category(self.connection, UNSORTED_CATEGORY)?;
-        self.closet_categories.insert(key, id);
+        let found = self
+            .connection
+            .query_row(
+                "SELECT id FROM closet_categories WHERE name = ?1 COLLATE NOCASE
+                 ORDER BY position, id LIMIT 1",
+                [UNSORTED_CATEGORY],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?
+            .map(ClosetCategoryId);
+        let id = match found {
+            Some(id) => id,
+            None => insert_closet_category(self.connection, UNSORTED_CATEGORY)?,
+        };
+        self.unsorted = Some(id);
         Ok(id)
     }
 

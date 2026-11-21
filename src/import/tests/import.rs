@@ -138,3 +138,27 @@ fn an_error_leaves_the_database_as_it_was() {
     let missing = bench.directory.path().join("missing.csv");
     crate::import::import(&bench.store, &missing, None, &mut out).unwrap_err();
 }
+
+#[test]
+fn a_new_item_goes_into_the_unsorted_category_that_exists_in_any_case() {
+    let bench = Bench::new();
+    bench.store.add_closet_category("Gear").unwrap();
+    let unsorted = bench.store.add_closet_category("unsorted").unwrap();
+    let file = bench.write(
+        "trip.csv",
+        "Item Name,Category,desc,qty,weight\nTarp,Gear,,1,217\nStakes,Gear,,1,66\n",
+    );
+    bench.import_file(&file, None);
+    let library = bench.library();
+    assert_eq!(
+        library.closet_categories.len(),
+        2,
+        "no second unsorted category"
+    );
+    assert!(
+        library
+            .items
+            .iter()
+            .all(|item| item.closet_category == unsorted)
+    );
+}

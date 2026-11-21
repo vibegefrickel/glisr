@@ -1,12 +1,12 @@
 //! The edits in the closet: the items and the closet categories.
 
 use crate::{
-    model::{ClosetCategoryId, ItemId},
+    model::{ClosetCategoryId, ClosetPlace, ItemId},
     tui::{
         app::{
             App, Command, ContentLine,
             dialog::PromptKind,
-            edit::{ClosetPlace, Edit, FALLBACK_CATEGORY},
+            edit::{Edit, FALLBACK_CATEGORY},
             picker::{Pick, PickerKind},
         },
         format,

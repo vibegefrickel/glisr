@@ -4,8 +4,8 @@ use crossterm::event::KeyCode;
 
 use super::{Fixture, category_named, item_named, list_named};
 use crate::{
-    model::{CategoryId, Flags, List, ListId, ListKind},
-    tui::app::{ContentLine, Mode, Overlay, RowPlace, Selection, edit::row_place},
+    model::{CategoryId, Flags, List, ListId, ListKind, RowPlace},
+    tui::app::{ContentLine, Mode, Overlay, Selection, edit::row_place},
 };
 
 const FOREST: &str = "Bavarian Forest";

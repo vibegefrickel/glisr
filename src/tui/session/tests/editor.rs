@@ -212,3 +212,32 @@ fn the_loop_lends_the_terminal_after_ctrl_g() {
     assert_eq!(lent, 1);
     assert_eq!(prompt_text(&session), "Three days on the ridge.\nDay 2");
 }
+
+#[test]
+fn a_failed_release_starts_no_editor_and_shows_the_error() {
+    let (_dir, mut session) = on_list();
+    press(&mut session, KeyCode::Char('e'));
+    session.edit_text = add_line;
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    session.run_editor(&mut terminal, &mut |_terminal, _work| {
+        Err(LendError {
+            error: io::Error::other("raw mode"),
+            value: None,
+        })
+    });
+    assert_eq!(prompt_text(&session), "Three days on the ridge.");
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("raw mode"), "{error}");
+}
+
+#[test]
+fn the_editor_needs_a_text_field_also_when_the_loop_asks() {
+    let (_dir, mut session) = on_list();
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let mut lent = false;
+    session.run_editor(&mut terminal, &mut |terminal, work| {
+        lent = true;
+        lend_in_place(terminal, work)
+    });
+    assert!(!lent);
+}

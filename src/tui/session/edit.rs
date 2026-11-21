@@ -3,16 +3,16 @@
 use anyhow::Result;
 
 use crate::{
-    model::{CategoryId, ClosetCategoryId, Item, ItemId},
+    model::{ItemDraft, ItemId, RowPlace},
     store::Store,
-    tui::app::{Buffer, ClosetPlace, ContentLine, Edit, ItemDraft, RowPlace, Target},
+    tui::app::{Buffer, ContentLine, Edit, Target},
 };
 
 /// The row goes to the end of its new category.
 const END: u32 = u32::MAX;
 
-/// Runs `edit`. Each store method is one transaction, so a failed method changes nothing. An
-/// edit that adds a category or a closet category first runs two or three methods.
+/// Runs `edit`. Each edit is one store method and one transaction, so a failed edit changes
+/// nothing. A new category or closet category goes in with its row or item.
 pub(super) fn run(store: &Store, edit: &Edit) -> Result<Target> {
     let line = |line: ContentLine| Ok(Target::Line(line));
     match edit {
@@ -107,60 +107,30 @@ pub(super) fn run(store: &Store, edit: &Edit) -> Result<Target> {
 
 /// Adds the row, and first its category when the list has none with the name.
 fn add_row(store: &Store, place: &RowPlace, item: ItemId) -> Result<Target> {
-    let category = row_category(store, place)?;
-    let row = store.add_row(category, item)?;
+    let (category, row) = store.add_row_in(place, item)?;
     Ok(Target::Line(ContentLine::Row(category, row)))
 }
 
 /// Puts the row of the buffer at `position`, and first its category when the list has none
 /// with the name.
 fn put_row(store: &Store, place: &RowPlace, position: u32, buffer: Buffer) -> Result<Target> {
-    let category = row_category(store, place)?;
-    let row = store.put_row(category, buffer.item, buffer.qty, buffer.flags, position)?;
+    let (category, row) =
+        store.put_row_in(place, buffer.item, buffer.qty, buffer.flags, position)?;
     Ok(Target::Line(ContentLine::Row(category, row)))
 }
 
-/// The id of the category of a new row. A new category goes to the store first.
-fn row_category(store: &Store, place: &RowPlace) -> Result<CategoryId> {
-    match place {
-        RowPlace::Category(id) => Ok(*id),
-        RowPlace::NewCategory(list, name) => store.add_category(*list, name),
-    }
-}
-
-/// Adds the item, first its closet category when it is new, then its row when a list asked
-/// for one. The cursor goes to the row in a list and to the item in the closet.
+/// Adds the item with its new closet category and its row. The cursor goes to the row in a list
+/// and to the item in the closet.
 fn add_item(store: &Store, draft: &ItemDraft, place: Option<&RowPlace>) -> Result<Target> {
-    let closet_category = closet_category(store, &draft.closet_category)?;
-    let item = store.add_item(
-        &draft.name,
-        &draft.description,
-        draft.weight,
-        closet_category,
-    )?;
-    match place {
-        Some(place) => add_row(store, place, item),
-        None => Ok(Target::Line(ContentLine::Item(item))),
-    }
+    let line = match store.add_item_from(draft, place)? {
+        (_, Some((category, row))) => ContentLine::Row(category, row),
+        (item, None) => ContentLine::Item(item),
+    };
+    Ok(Target::Line(line))
 }
 
 /// Writes every field of the form into the item.
 fn update_item(store: &Store, id: ItemId, draft: &ItemDraft) -> Result<Target> {
-    let closet_category = closet_category(store, &draft.closet_category)?;
-    store.update_item(&Item {
-        id,
-        name: draft.name.clone(),
-        description: draft.description.clone(),
-        weight: draft.weight,
-        closet_category,
-    })?;
+    store.update_item_from(id, draft)?;
     Ok(Target::Line(ContentLine::Item(id)))
-}
-
-/// The id of the closet category of the form. A new one goes to the store first.
-fn closet_category(store: &Store, place: &ClosetPlace) -> Result<ClosetCategoryId> {
-    match place {
-        ClosetPlace::Existing(id) => Ok(*id),
-        ClosetPlace::New(name) => store.add_closet_category(name),
-    }
 }

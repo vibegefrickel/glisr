@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-21
-- Commit: 993592b
+- Commit: 968cbeb
 - Done: milestones 0 to 7, the real data (18 lists, 1041 rows, 321 items, schema v5), list kinds
   with Phosphor icons, the details view with the links.
 - Done: the bar chart with a `TOTAL` row replaces the pie in the details. The rows view shows
@@ -18,19 +18,18 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   `Details`. The bar shows the selected list with its kind.
 - Done: the description is the multi-line draft of schnattr. Ctrl-G opens `$EDITOR` in every
   text field.
-- Open (agent): one transaction for an edit that adds a category with its row or item.
-- Open (agent): the item form hint writes `ctrl+s`, the help box `^s`.
-- Open (agent): the import keeps a map of all closet categories but looks up `Unsorted` only.
-- Open (agent): a tuilibr request for `editor::edit_field` (the Ctrl-G glue of schnattr and
-  glisr) and for `PictureStore::cleared` after a lend. Ask the maintainer first.
-- Open (user): commit the hint fix of `/consolidate` (`t` shows in the details).
+- Done (uncommitted): a new category or closet category goes into the transaction of its row
+  or item (`src/store/drafts.rs`). The form hint writes `^s`. The import caches `Unsorted` only.
+- Open (agent): when the maintainer approves `/tmp/tuilibr-request-editor.md`, a tuilibr
+  session adds `editor::edit_field` and `PictureStore::cleared`. Then glisr moves to them.
+- Open (user): commit the work of this session (one transaction, `^s` hint, import cache).
 - Open (user): try Ctrl-G with the real editor in Ghostty.
 - Open (user): a flag glyph left of the picker border has no free slot. The name in header row 1
   stays or goes. The grey closet heading in the unfocused pane is hard to see.
 - Open (user): item 58 "Sea" needs its real name. Sort `Unsorted`, merge duplicates with `M`.
 - Open (user): delete `/tmp/glisr-backup-before-v2.sqlite3` and
   `/tmp/glisr-backup-before-closet.sqlite3` when the data looks right.
-- Health: `just check` is green with 430 tests. No worker is live.
+- Health: `just check` is green with 443 tests. No worker is live.
 
 ## Facts that the plan rests on
 

@@ -157,7 +157,7 @@ fn the_form_shows_four_fields_and_the_label_of_the_focus_in_the_accent() {
         "description",
         "weight (g)",
         "category     Shelter",
-        "tab next · ctrl+s save · esc cancel",
+        "tab next · ^s save · ^g editor · esc cancel",
     ] {
         assert!(text.contains(part), "{part} is missing{}", shown(&terminal));
     }

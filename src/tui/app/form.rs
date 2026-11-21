@@ -6,10 +6,10 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tuilibr::text_field::{Edit as TextEdit, TextField, line_edit_for_key};
 
 use crate::{
-    model::{CategoryId, Grams, Item, ItemId, ListId},
+    model::{CategoryId, ClosetPlace, Grams, Item, ItemDraft, ItemId, ListId},
     tui::app::{
         App, Command, Overlay,
-        edit::{ClosetPlace, Edit, FALLBACK_CATEGORY, ItemDraft, row_place},
+        edit::{Edit, FALLBACK_CATEGORY, row_place},
         picker::{Pick, Picker, PickerKind, PickerStep},
     },
 };

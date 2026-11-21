@@ -79,24 +79,7 @@ impl Store {
     /// Writes every field of an item, because the edit dialog saves all fields at once. An item
     /// in a new closet category goes to its end.
     pub(crate) fn update_item(&self, item: &Item) -> Result<()> {
-        self.edit(|connection| {
-            relocate_item(connection, item.id, item.closet_category)?;
-            let changed = connection.execute(
-                "UPDATE items
-                 SET name = ?1, description = ?2, weight_g = ?3, closet_category_id = ?4,
-                     updated_at = ?5
-                 WHERE id = ?6",
-                (
-                    &item.name,
-                    &item.description,
-                    item.weight.value(),
-                    item.closet_category.0,
-                    now(),
-                    item.id.0,
-                ),
-            )?;
-            expect_changed(changed, &format!("item {}", item.id.0))
-        })
+        self.edit(|connection| write_item(connection, item))
     }
 
     /// Removes an item and all its rows, so no row points to a missing item.
@@ -188,6 +171,26 @@ pub(super) fn insert_item(
         ),
     )?;
     Ok(ItemId(connection.last_insert_rowid()))
+}
+
+/// `update_item` on the connection of a transaction.
+pub(super) fn write_item(connection: &Connection, item: &Item) -> Result<()> {
+    relocate_item(connection, item.id, item.closet_category)?;
+    let changed = connection.execute(
+        "UPDATE items
+         SET name = ?1, description = ?2, weight_g = ?3, closet_category_id = ?4,
+             updated_at = ?5
+         WHERE id = ?6",
+        (
+            &item.name,
+            &item.description,
+            item.weight.value(),
+            item.closet_category.0,
+            now(),
+            item.id.0,
+        ),
+    )?;
+    expect_changed(changed, &format!("item {}", item.id.0))
 }
 
 /// Inserts a closet category at the end and gives back its id.

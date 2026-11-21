@@ -3,9 +3,8 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{Fixture, closet_category_named, item_named};
-use crate::tui::app::{
-    ClosetPlace, ContentLine, FormField, Mode, Overlay, Selection, edit::FALLBACK_CATEGORY,
-};
+use crate::model::ClosetPlace;
+use crate::tui::app::{ContentLine, FormField, Mode, Overlay, Selection, edit::FALLBACK_CATEGORY};
 
 /// The fixture with the closet open and the cursor on the item with `name`.
 fn on_item(name: &str) -> Fixture {

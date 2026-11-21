@@ -28,7 +28,7 @@ use crate::{
 
 pub(crate) use content::ContentLine;
 pub(crate) use dialog::remove_question;
-pub(crate) use edit::{Buffer, ClosetPlace, Edit, ItemDraft, RowPlace, Target, is_web_url};
+pub(crate) use edit::{Buffer, Edit, Target, is_web_url};
 pub(crate) use form::{FormField, ItemForm};
 pub(crate) use order::RowOrder;
 pub(crate) use picker::{PICKER_ROWS, Picker, PickerChoice};

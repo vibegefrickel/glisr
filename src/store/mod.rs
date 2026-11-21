@@ -16,6 +16,7 @@
     )
 )]
 
+mod drafts;
 mod import;
 mod items;
 mod links;

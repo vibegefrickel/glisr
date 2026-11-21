@@ -10,11 +10,7 @@ use crate::model::{CategoryId, Flags, ItemId, RowId};
 impl Store {
     /// Adds a row at the end of a category, with quantity 1 and no flag.
     pub(crate) fn add_row(&self, category: CategoryId, item: ItemId) -> Result<RowId> {
-        self.edit(|connection| {
-            ensure_exists(connection, "categories", category.0, "category")?;
-            ensure_exists(connection, "items", item.0, "item")?;
-            insert_row(connection, category, item, 1, Flags::default())
-        })
+        self.edit(|connection| add_row_on(connection, category, item))
     }
 
     /// Puts a row at `position` of a category with its quantity and flags, for `p` and `P` of
@@ -27,13 +23,7 @@ impl Store {
         flags: Flags,
         position: u32,
     ) -> Result<RowId> {
-        self.edit(|connection| {
-            ensure_exists(connection, "categories", category.0, "category")?;
-            ensure_exists(connection, "items", item.0, "item")?;
-            let id = insert_row(connection, category, item, qty, flags)?;
-            ROWS.place(connection, Some(category.0), id.0, position)?;
-            Ok(id)
-        })
+        self.edit(|connection| put_row_on(connection, category, item, qty, flags, position))
     }
 
     /// Sets the quantity of a row. Quantity 0 is valid and counts 0 g.
@@ -108,6 +98,33 @@ impl Store {
 
 /// Inserts a row at the end of a category and gives back its id. The import calls it too,
 /// inside its own transaction.
+/// `add_row` on the connection of a transaction.
+pub(super) fn add_row_on(
+    connection: &Connection,
+    category: CategoryId,
+    item: ItemId,
+) -> Result<RowId> {
+    ensure_exists(connection, "categories", category.0, "category")?;
+    ensure_exists(connection, "items", item.0, "item")?;
+    insert_row(connection, category, item, 1, Flags::default())
+}
+
+/// `put_row` on the connection of a transaction.
+pub(super) fn put_row_on(
+    connection: &Connection,
+    category: CategoryId,
+    item: ItemId,
+    qty: u32,
+    flags: Flags,
+    position: u32,
+) -> Result<RowId> {
+    ensure_exists(connection, "categories", category.0, "category")?;
+    ensure_exists(connection, "items", item.0, "item")?;
+    let id = insert_row(connection, category, item, qty, flags)?;
+    ROWS.place(connection, Some(category.0), id.0, position)?;
+    Ok(id)
+}
+
 pub(super) fn insert_row(
     connection: &Connection,
     category: CategoryId,

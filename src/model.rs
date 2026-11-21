@@ -280,6 +280,32 @@ pub(crate) struct Totals {
     pub(crate) items: u64,
 }
 
+/// The category that takes a new row. The store adds a new category in the transaction of the
+/// row.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum RowPlace {
+    Category(CategoryId),
+    /// The list has no category with the name, so the store adds it at the end.
+    NewCategory(ListId, String),
+}
+
+/// The closet category of the item form.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum ClosetPlace {
+    Existing(ClosetCategoryId),
+    /// The store adds the closet category in the transaction of the item.
+    New(String),
+}
+
+/// The fields of the item form after the check.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ItemDraft {
+    pub(crate) name: String,
+    pub(crate) description: String,
+    pub(crate) weight: Grams,
+    pub(crate) closet_category: ClosetPlace,
+}
+
 /// The weight that the chart shows. The key `t` cycles through the four values.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Measure {

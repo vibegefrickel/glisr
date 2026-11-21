@@ -1,11 +1,11 @@
 //! The buffer of `dd`, `yy`, `p` and `P`. It holds one row and ends with the run.
 
 use crate::{
-    model::{CategoryId, Flags, List, Row},
+    model::{CategoryId, ClosetPlace, Flags, List, Row, RowPlace},
     tui::app::{
-        App, ClosetPlace, Command, ContentLine,
+        App, Command, ContentLine,
         edit::{
-            Buffer, Edit, RowPlace,
+            Buffer, Edit,
             moves::{END, position},
             row_place,
         },

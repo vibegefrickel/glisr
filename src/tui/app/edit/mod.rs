@@ -14,8 +14,8 @@ pub(crate) use links::{LinkDraft, is_web_url};
 
 use crate::{
     model::{
-        CategoryId, ClosetCategory, ClosetCategoryId, Flags, Grams, ItemId, Library, LinkId, List,
-        ListId, ListKind, RowId,
+        CategoryId, ClosetCategory, ClosetCategoryId, ClosetPlace, Flags, ItemDraft, ItemId,
+        Library, LinkId, List, ListId, ListKind, RowId, RowPlace,
     },
     tui::{
         app::{App, Command, ContentLine, ListView, Pane, Selection},
@@ -82,31 +82,6 @@ pub(crate) struct Buffer {
     pub(crate) item: ItemId,
     pub(crate) qty: u32,
     pub(crate) flags: Flags,
-}
-
-/// The category that takes a new row.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum RowPlace {
-    Category(CategoryId),
-    /// The list has no category with the name, so the store adds it at the end.
-    NewCategory(ListId, String),
-}
-
-/// The closet category of the item form.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum ClosetPlace {
-    Existing(ClosetCategoryId),
-    /// The store adds the closet category before the item.
-    New(String),
-}
-
-/// The fields of the item form after the check.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ItemDraft {
-    pub(crate) name: String,
-    pub(crate) description: String,
-    pub(crate) weight: Grams,
-    pub(crate) closet_category: ClosetPlace,
 }
 
 /// Where the cursor goes after an edit.

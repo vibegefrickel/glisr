@@ -2,6 +2,7 @@
 //! gear is invented.
 
 mod closet;
+mod drafts;
 mod items;
 mod links;
 mod lists;

@@ -6,11 +6,11 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
-    model::{CategoryId, ClosetCategoryId, ItemId, ListId, ListKind, RowId},
+    model::{CategoryId, ClosetCategoryId, ClosetPlace, ItemId, ListId, ListKind, RowId},
     tui::{
         app::{
             App, Command, Overlay,
-            edit::{ClosetPlace, Edit, row_place},
+            edit::{Edit, row_place},
             form::{FormPurpose, ItemForm},
         },
         format::kind_glyph,
