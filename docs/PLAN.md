@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-21
-- Commit: 04d7bf5
+- Commit: ad47de5
 - Done: milestones 0 to 7, the real data (18 lists, 1041 rows, 321 items, schema v5), list kinds
   with Phosphor icons, the details view with the links.
 - Done: the bar chart with a `TOTAL` row replaces the pie in the details. The rows view shows
@@ -17,13 +17,14 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 - Done: ten RGB category colours with distinct hues. The boxes have the titles `Lists` and
   `Details`. The bar shows the selected list with its kind.
 - Done: the description is the multi-line draft of schnattr. Ctrl-G opens `$EDITOR` in every
-  text field.
-- Done (`04d7bf5`): a new category or closet category goes into the transaction of its row or
-  item (`src/store/drafts.rs`). The form hint writes `^s`. The import caches `Unsorted` only.
-- Done (uncommitted): glisr uses `editor::edit_field` and `PictureStore::cleared` of tuilibr
-  `951ebf3`.
-- Open (user): commit the move to `edit_field`.
-- Open (user): try Ctrl-G with the real editor in Ghostty.
+  text field through `editor::edit_field` of tuilibr `951ebf3`.
+- Done: a new category or closet category goes into the transaction of its row or item
+  (`src/store/drafts.rs`). The import caches `Unsorted` only. The form hint writes `^s`.
+- Done (uncommitted): the store has no blanket `expect(dead_code)`. The five store methods
+  that only the tests call are `#[cfg(test)]`.
+- Open (agent): nothing from this session. The schnattr move to `edit_field` belongs to
+  schnattr.
+- Open (user): commit the store cleanup. Try Ctrl-G with the real editor in Ghostty.
 - Open (user): a flag glyph left of the picker border has no free slot. The name in header row 1
   stays or goes. The grey closet heading in the unfocused pane is hard to see.
 - Open (user): item 58 "Sea" needs its real name. Sort `Unsorted`, merge duplicates with `M`.

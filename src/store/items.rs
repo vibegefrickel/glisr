@@ -65,7 +65,9 @@ impl Store {
         })
     }
 
-    /// Adds an item to the closet, so a list can use it.
+    /// Adds an item to the closet, so a list can use it. The TUI uses `add_item_from`. The tests
+    /// build their closet with this method.
+    #[cfg(test)]
     pub(crate) fn add_item(
         &self,
         name: &str,
@@ -77,7 +79,8 @@ impl Store {
     }
 
     /// Writes every field of an item, because the edit dialog saves all fields at once. An item
-    /// in a new closet category goes to its end.
+    /// in a new closet category goes to its end. The TUI uses `update_item_from`.
+    #[cfg(test)]
     pub(crate) fn update_item(&self, item: &Item) -> Result<()> {
         self.edit(|connection| write_item(connection, item))
     }

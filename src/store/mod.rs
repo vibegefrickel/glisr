@@ -8,14 +8,6 @@
 //! Each edit is one method and one transaction. The store does not keep a `Library`. `load`
 //! reads the whole database, and the caller calls it again after an edit.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "milestone 6 adds the moves that call the reorder methods"
-    )
-)]
-
 mod drafts;
 mod import;
 mod items;

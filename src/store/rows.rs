@@ -8,13 +8,16 @@ use super::{Store, ensure_exists, expect_changed, lookup};
 use crate::model::{CategoryId, Flags, ItemId, RowId};
 
 impl Store {
-    /// Adds a row at the end of a category, with quantity 1 and no flag.
+    /// Adds a row at the end of a category, with quantity 1 and no flag. The TUI uses
+    /// `add_row_in`. The tests build their lists with this method.
+    #[cfg(test)]
     pub(crate) fn add_row(&self, category: CategoryId, item: ItemId) -> Result<RowId> {
         self.edit(|connection| add_row_on(connection, category, item))
     }
 
     /// Puts a row at `position` of a category with its quantity and flags, for `p` and `P` of
-    /// the buffer. A position past the end means the end.
+    /// the buffer. A position past the end means the end. The TUI uses `put_row_in`.
+    #[cfg(test)]
     pub(crate) fn put_row(
         &self,
         category: CategoryId,
@@ -59,7 +62,9 @@ impl Store {
         })
     }
 
-    /// Moves a row to a new position inside its category and renumbers the others.
+    /// Moves a row to a new position inside its category and renumbers the others. The TUI uses
+    /// `move_row_to_category` with the category of the row.
+    #[cfg(test)]
     pub(crate) fn move_row(&self, id: RowId, position: u32) -> Result<()> {
         self.edit(|connection| {
             let category = row_category(connection, id)?;
