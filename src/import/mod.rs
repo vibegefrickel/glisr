@@ -1,11 +1,13 @@
 //! The commands `glisr import`, `glisr export` and `glisr list`. They read and write the
 //! lighterpack CSV format and run without the TUI. Each command writes its report to a writer,
-//! so a test reads the report and the TUI code never sees stdout.
+//! so a test reads the report and the TUI code never sees stdout. `wettr` holds the one-time move
+//! of the files of wettr.
 
 mod csv;
 mod export;
 #[cfg(test)]
 mod tests;
+pub(crate) mod wettr;
 
 use std::io::Write;
 use std::path::Path;

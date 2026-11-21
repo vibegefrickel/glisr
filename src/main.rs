@@ -1,16 +1,22 @@
-//! glisr: a gear closet and packing lists in the terminal, as lighterpack. It shows the items of
-//! a list by category with the weight totals, on the shared screen frame of tuilibr.
+//! glisr: an outdoor planning hub in the terminal, on the shared screen frame of tuilibr. The
+//! Weather tab shows the Open-Meteo forecast of your places. The Gear tab holds a gear closet and
+//! packing lists, as lighterpack, with the weight totals by category.
 
 mod chart;
 mod config;
+mod geo;
+mod http;
 mod import;
+mod meteo;
 mod model;
+mod msg;
 mod paths;
+mod sky;
 mod store;
 mod totals;
 mod tui;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, time::Duration};
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
@@ -54,12 +60,36 @@ enum Command {
     },
     /// Show the lists with their rows and weights.
     List,
+    /// The places of the Weather tab.
+    Weather {
+        #[command(subcommand)]
+        command: WeatherCommand,
+    },
 }
 
+#[derive(Debug, Subcommand)]
+enum WeatherCommand {
+    /// List the places, the starred places first.
+    List,
+    /// Add a place by its name or by its coordinates, for example `51.3396, 12.3713`.
+    Add {
+        /// The name to search, or two numbers with a comma.
+        #[arg(required = true)]
+        query: Vec<String>,
+    },
+}
+
+/// A temp file older than this belongs to a write that a crash stopped.
+const STALE_TEMP_AGE: Duration = Duration::from_secs(3600);
+
 fn main() -> anyhow::Result<()> {
+    // The temp files and the thread names of the picture module carry the app name. The probe
+    // of the terminal query writes a temp file, so the name comes first.
+    tuilibr::pictures::names::set_app_name(env!("CARGO_PKG_NAME"));
     let cli = Cli::parse();
     let paths = Paths::from_env()?;
     init_logging(&paths)?;
+    install_tls_provider();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "glisr starts");
     let Some(command) = &cli.command else {
         return start_tui(&paths);
@@ -67,13 +97,34 @@ fn main() -> anyhow::Result<()> {
     run(command, &paths)
 }
 
-/// Opens the store, loads the library and reads the config before the terminal changes, so an
-/// error shows on a normal screen.
+/// Opens the store, loads the library and the places and reads the config before the terminal
+/// changes, so an error shows on a normal screen. The tokio runtime carries the TUI loop and the
+/// fetches. The commands without network need none.
 fn start_tui(paths: &Paths) -> anyhow::Result<()> {
-    let config = Config::load(paths)?;
     let store = open_store(paths)?;
-    let library = store.load()?;
-    tui::run(&config, library, store, paths)
+    let config = Config::load(paths)?;
+    meteo::cache::remove_stale_temps(paths, STALE_TEMP_AGE);
+    let data = (store.load()?, store.places()?);
+    runtime()?.block_on(tui::run(&config, paths.clone(), store, data))
+}
+
+/// The tokio runtime of the TUI and of the commands that ask the network.
+fn runtime() -> anyhow::Result<tokio::runtime::Runtime> {
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("start the tokio runtime")
+}
+
+/// reqwest with `rustls-no-provider` needs a process-level TLS provider. ring is the one that
+/// `Cargo.toml` enables. A second install returns an error, and the first provider stays.
+pub(crate) fn install_tls_provider() {
+    if rustls::crypto::ring::default_provider()
+        .install_default()
+        .is_err()
+    {
+        tracing::debug!("a TLS provider is installed already");
+    }
 }
 
 /// Logs go to a file in the state directory, because the TUI owns the terminal. `GLISR_LOG`
@@ -113,12 +164,41 @@ fn run(command: &Command, paths: &Paths) -> anyhow::Result<()> {
             &mut out,
         ),
         Command::List => import::list(&open_store(paths)?, &mut out),
+        Command::Weather {
+            command: WeatherCommand::List,
+        } => geo::list::list(&open_store(paths)?, &mut out),
+        Command::Weather {
+            command: WeatherCommand::Add { query },
+        } => run_add(query, &open_store(paths)?),
     }
 }
 
-/// Opens the database of the maintainer, and creates it when it is missing.
+/// `glisr weather add`: the question and the answer use the terminal on purpose.
+fn run_add(query: &[String], store: &Store) -> anyhow::Result<()> {
+    let client = http::http_client(Duration::from_secs(10))?;
+    let bases = geo::add::Bases {
+        search: geo::search::BASE_URL,
+        reverse: geo::reverse::BASE_URL,
+    };
+    runtime()?.block_on(geo::add::add(
+        &client,
+        &bases,
+        store,
+        &query.join(" "),
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+    ))?;
+    Ok(())
+}
+
+/// Opens the database of the maintainer, and creates it when it is missing. The open that
+/// creates the places imports the places of wettr, then moves its other files one time.
 fn open_store(paths: &Paths) -> anyhow::Result<Store> {
-    Store::open(paths.database_file())
+    let store = Store::open_with_places(paths.database_file(), || import::wettr::places(paths))?;
+    if store.created_places() {
+        import::wettr::move_files(paths);
+    }
+    Ok(store)
 }
 
 #[cfg(test)]
@@ -190,5 +270,68 @@ mod tests {
         };
         run(&export, &paths).unwrap();
         assert!(dir.path().join("example.csv").exists());
+    }
+
+    #[test]
+    fn the_weather_commands_parse() {
+        assert!(matches!(
+            cli(&["weather", "list"]).unwrap().command,
+            Some(Command::Weather {
+                command: WeatherCommand::List
+            })
+        ));
+        let Some(Command::Weather {
+            command: WeatherCommand::Add { query },
+        }) = cli(&["weather", "add", "Bad", "Ems"]).unwrap().command
+        else {
+            panic!("weather add does not parse");
+        };
+        assert_eq!(query, ["Bad", "Ems"]);
+        cli(&["weather", "add"]).unwrap_err();
+        cli(&["weather"]).unwrap_err();
+    }
+
+    #[test]
+    fn the_first_open_imports_the_places_of_wettr_and_moves_the_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        std::fs::create_dir_all(&paths.wettr_config_dir).unwrap();
+        std::fs::write(
+            paths.wettr_places_file(),
+            "[[place]]\nlatitude = 51.33962\nlongitude = 12.37129\nfavorite = true\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(paths.wettr_forecast_dir()).unwrap();
+        std::fs::write(
+            paths.wettr_forecast_dir().join("51.3396_12.3713.json"),
+            "{}",
+        )
+        .unwrap();
+        let store = open_store(&paths).unwrap();
+        let places = store.places().unwrap();
+        assert_eq!(places.len(), 1);
+        assert!(places[0].starred);
+        assert!(paths.forecast_dir().join("51.3396_12.3713.json").exists());
+        store.save_places(&[]).unwrap();
+        // A second open keeps the store as it is.
+        assert!(open_store(&paths).unwrap().places().unwrap().is_empty());
+        run(
+            &Command::Weather {
+                command: WeatherCommand::List,
+            },
+            &paths,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn a_broken_places_file_of_wettr_stops_the_open_until_it_is_fixed() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        std::fs::create_dir_all(&paths.wettr_config_dir).unwrap();
+        std::fs::write(paths.wettr_places_file(), "[[place]]\nlatitude = 91.0\n").unwrap();
+        open_store(&paths).unwrap_err();
+        std::fs::write(paths.wettr_places_file(), "").unwrap();
+        assert!(open_store(&paths).unwrap().places().unwrap().is_empty());
     }
 }

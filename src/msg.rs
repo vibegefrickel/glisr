@@ -1,0 +1,56 @@
+//! `Msg`: what the background tasks send to the TUI loop over one `mpsc::UnboundedSender`. A
+//! task never touches the app state.
+
+use crate::{
+    geo::{reverse::ClosestName, search::Hit},
+    model::{Forecast, PlaceId},
+};
+
+/// The error is the text of the error chain (`{error:#}`), so a message can be cloned and shown.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Msg {
+    /// A fetch of all places ended: the forecasts in the order of the places, or the error.
+    ForecastsFetched(Result<Vec<(PlaceId, Forecast)>, String>),
+    /// The fetch of all places ended, after its `ForecastsFetched`. The next fetch can start.
+    FetchEnded,
+    /// A search ended. `query` is the text that the user typed, so the loop can drop an old answer.
+    SearchFinished {
+        query: String,
+        result: Result<Vec<Hit>, String>,
+    },
+    /// A reverse lookup ended: the closest name of the place `id`, or the error.
+    NameFound {
+        id: PlaceId,
+        result: Result<ClosestName, String>,
+    },
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Place;
+
+    #[test]
+    fn a_message_can_be_cloned_and_compared() {
+        let place = Place {
+            latitude: 48.771,
+            longitude: 9.882,
+            name: None,
+            country: None,
+            starred: false,
+        };
+        let failed = Msg::ForecastsFetched(Err("no network".to_owned()));
+        assert_eq!(failed.clone(), failed);
+        let search = Msg::SearchFinished {
+            query: "Leipzig".to_owned(),
+            result: Ok(Vec::new()),
+        };
+        assert_ne!(search, failed);
+        let name = Msg::NameFound {
+            id: place.id(),
+            result: Err("no town".to_owned()),
+        };
+        assert_ne!(name, search);
+        assert_ne!(Msg::FetchEnded, name);
+    }
+}

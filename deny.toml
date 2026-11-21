@@ -12,7 +12,7 @@ ignore = []
 
 [licenses]
 # glisr is MIT, so dependencies must be permissive. glisr links the bundled SQLite of rusqlite
-# (public domain, no license text) from milestone 2 on.
+# (public domain, no license text). ISC covers ring, rustls-webpki and untrusted of the TLS stack.
 # Add a license here only when a new dependency needs it: unused entries are warnings.
 allow = [
   "MIT",
@@ -24,6 +24,7 @@ allow = [
   "BSD-3-Clause",
   # The dependency policy for the resvg stack of tuilibr also allows 0BSD.
   "0BSD",
+  "ISC",
   "Zlib",
   "BSL-1.0",
   "Unlicense",
@@ -45,6 +46,7 @@ highlight = "all"
 # the crate that holds the old one, so a dependency update that drops it shows up as an unused
 # skip. The list keeps `just check` and the pre-commit hook free of warnings.
 skip = [
+  { crate = "getrandom@0.2.17", reason = "ring uses getrandom 0.2, tempfile 0.4" },
   { crate = "lru@0.18.5", reason = "ratatui-core uses lru 0.18, tuilibr uses lru 0.19" },
   { crate = "miniz_oxide@0.8.9", reason = "png and exr use miniz_oxide 0.8, their newer compression dependency uses 0.9" },
   { crate = "moxcms@0.8.1", reason = "image uses moxcms 0.8, tuilibr uses 0.9 for the ICC curves" },

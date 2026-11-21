@@ -156,11 +156,13 @@ The maintainer made these decisions on 2026-11-20.
 - **CLI.** `glisr` starts the TUI. `glisr import <file.csv> [--name NAME]`, `glisr export
   <list> [--out FILE]`, `glisr export --all <dir>`, `glisr list` and `glisr paths` run without
   the TUI. No import in the TUI.
-- **No tokio, no `Msg`.** glisr has no network and no background task. The event loop is a plain
+- **No tokio, no `Msg`.** Replaced on 2026-11-21 by the decision "One app" of `HUB-PLAN.md`:
+  glisr now has the tokio loop with `Msg` of wettr. The text below is the old decision. glisr has no network and no background task. The event loop is a plain
   loop over a `std::sync::mpsc` channel that the reader thread of tuilibr fills. `recv_timeout`
   wakes the loop for the minute clock of the bar. Every write goes to SQLite before the next
   draw. This is a deliberate difference from wettr and youtr.
-- **No pictures.** `tuilibr = { path = "../tuilibr", default-features = false }`, as agendr.
+- **No pictures.** Replaced before the hub: glisr uses the feature `pictures` for the icons of
+  the list kinds. The text below is the old decision. `tuilibr = { path = "../tuilibr", default-features = false }`, as agendr.
   `src/tui/draw/pictures.rs` holds `NoPictures`, an implementation of `frame::Pictures` with
   `shows_pictures() == false`. If a second app needs it, it moves to tuilibr.
 - **Base.** glisr copies the structure of wettr: the XDG paths, the justfile, the lints,

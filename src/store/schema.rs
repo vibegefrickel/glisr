@@ -4,9 +4,14 @@
 use anyhow::Result;
 use rusqlite::Connection;
 
+use crate::model::Place;
+
+/// The first places of the table `places`. The migration to version 6 asks for them once.
+pub(super) type Seed<'a> = &'a mut dyn FnMut() -> Result<Vec<Place>>;
+
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 5;
+pub(super) const SCHEMA_VERSION: u32 = 6;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -20,9 +25,10 @@ pub(super) fn version(connection: &Connection) -> Result<u32> {
     Ok(connection.query_row("PRAGMA user_version", [], |row| row.get(0))?)
 }
 
-/// Brings the schema to `SCHEMA_VERSION`. The migration refuses a file from a newer release and
-/// leaves it untouched.
-pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
+/// Brings the schema to `SCHEMA_VERSION` and returns the version of the file before. The
+/// migration refuses a file from a newer release and leaves it untouched. `seed` gives the first
+/// places of version 6.
+pub(super) fn migrate(connection: &mut Connection, seed: Seed<'_>) -> Result<u32> {
     let current = version(connection)?;
     anyhow::ensure!(
         current <= SCHEMA_VERSION,
@@ -44,7 +50,10 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     if current < 5 {
         migrate_to_v5(connection)?;
     }
-    Ok(())
+    if current < 6 {
+        migrate_to_v6(connection, seed)?;
+    }
+    Ok(current)
 }
 
 /// Creates the closet, the lists, their categories and their rows.
@@ -155,6 +164,31 @@ fn migrate_to_v5(connection: &mut Connection) -> Result<()> {
          CREATE INDEX list_links_list_idx ON list_links(list_id);
          PRAGMA user_version=5;",
     )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the places of the Weather tab with the places of `seed`. The coordinates are rounded to
+/// 4 decimals, so they are the id of a place, as in wettr. If `seed` fails, the file stays at
+/// version 5.
+fn migrate_to_v6(connection: &mut Connection, seed: Seed<'_>) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE places (
+             id INTEGER PRIMARY KEY,
+             latitude REAL NOT NULL,
+             longitude REAL NOT NULL,
+             name TEXT,
+             country TEXT,
+             starred INTEGER NOT NULL DEFAULT 0,
+             position INTEGER NOT NULL,
+             UNIQUE (latitude, longitude)
+         );
+         PRAGMA user_version=6;",
+    )?;
+    for (position, place) in seed()?.iter().enumerate() {
+        super::places::insert(&transaction, place, u32::try_from(position)?)?;
+    }
     transaction.commit()?;
     Ok(())
 }

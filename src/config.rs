@@ -2,11 +2,14 @@
 
 use std::path::Path;
 
-use anyhow::Context;
+use anyhow::{Context, bail};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tuilibr::frame::Layout;
 
 use crate::paths::Paths;
+
+/// The limit of Open-Meteo for the length of the forecast.
+const FORECAST_DAYS: std::ops::RangeInclusive<i64> = 1..=16;
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -17,6 +20,8 @@ pub(crate) struct Config {
     /// Whether the TUI shows the Phosphor icons in a terminal with the Kitty graphics protocol.
     /// With `false`, the glyphs show. They also show in a terminal without Kitty support.
     pub(crate) pictures: bool,
+    /// The length of the forecast of the Weather tab in days, from 1 to 16.
+    pub(crate) forecast_days: i64,
 }
 
 impl Default for Config {
@@ -24,6 +29,7 @@ impl Default for Config {
         Self {
             layout: Layout::default(),
             pictures: true,
+            forecast_days: 12,
         }
     }
 }
@@ -39,7 +45,25 @@ impl Config {
     /// If `config.toml` does not exist, glisr uses the defaults. A file with an error stops the
     /// start, because a silent fallback hides a typo.
     pub(crate) fn load(paths: &Paths) -> anyhow::Result<Self> {
-        read_toml(&paths.config_file())
+        let path = paths.config_file();
+        let config: Self = read_toml(&path)?;
+        config
+            .validate()
+            .with_context(|| format!("check {}", path.display()))?;
+        Ok(config)
+    }
+
+    /// An error names the key and the allowed range.
+    fn validate(&self) -> anyhow::Result<()> {
+        if FORECAST_DAYS.contains(&self.forecast_days) {
+            return Ok(());
+        }
+        bail!(
+            "forecast_days must be from {} to {}, but it is {}",
+            FORECAST_DAYS.start(),
+            FORECAST_DAYS.end(),
+            self.forecast_days
+        )
     }
 }
 
@@ -123,6 +147,28 @@ mod tests {
     #[test]
     fn a_layout_that_is_not_a_text_is_an_error() {
         load_config("layout = 3\n").unwrap_err();
+    }
+
+    #[test]
+    fn config_reads_the_forecast_days() {
+        assert_eq!(load_config("").unwrap().forecast_days, 12);
+        assert_eq!(
+            load_config("forecast_days = 16\n").unwrap().forecast_days,
+            16
+        );
+        load_config("forecast_days = 2.5\n").unwrap_err();
+    }
+
+    #[test]
+    fn a_bad_forecast_days_names_the_key_and_the_range() {
+        for value in ["0", "17", "-1"] {
+            let error = load_config(&format!("forecast_days = {value}\n")).unwrap_err();
+            let text = format!("{error:#}");
+            assert!(
+                text.contains("forecast_days must be from 1 to 16"),
+                "{text}"
+            );
+        }
     }
 
     #[test]

@@ -1,0 +1,632 @@
+//! One request to Open-Meteo for the forecast of a list of places, and the parse of its answer.
+
+use anyhow::{Context, bail};
+use jiff::{
+    Timestamp,
+    civil::{Date, DateTime},
+};
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::{
+    http,
+    model::{Current, Day, Forecast, Hour, Place, PlaceId},
+};
+
+/// The base URL of the forecast API. The tests use the test server instead.
+pub(crate) const BASE_URL: &str = "https://api.open-meteo.com";
+
+const CURRENT: &str = "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,\
+                       is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,cloud_cover,\
+                       snow_depth,freezing_level_height,precipitation";
+const HOURLY: &str = "temperature_2m,precipitation,precipitation_probability,weather_code,\
+                      is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,snowfall";
+const DAILY: &str = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,\
+                     precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,\
+                     wind_gusts_10m_max,snowfall_sum,uv_index_max,sunshine_duration,sunrise,sunset";
+
+/// One request fetches all places. The answers come in the order of `places`. A failure of the
+/// request or of the parse is one error for all places.
+pub(crate) async fn fetch(
+    client: &reqwest::Client,
+    base: &str,
+    places: &[Place],
+    forecast_days: i64,
+) -> anyhow::Result<Vec<(PlaceId, Forecast)>> {
+    if places.is_empty() {
+        return Ok(Vec::new());
+    }
+    let latitudes = join(places, |place| place.latitude);
+    let longitudes = join(places, |place| place.longitude);
+    let days = forecast_days.to_string();
+    let url = http::url(
+        base,
+        "/v1/forecast",
+        &[
+            ("latitude", &latitudes),
+            ("longitude", &longitudes),
+            ("current", CURRENT),
+            ("hourly", HOURLY),
+            ("daily", DAILY),
+            ("timezone", "auto"),
+            ("forecast_days", &days),
+        ],
+    )?;
+    let value: Value = http::get_json(client, url).await?;
+    let forecasts = Answer::from_value(value)?.into_forecasts(Timestamp::now())?;
+    if forecasts.len() != places.len() {
+        bail!(
+            "Open-Meteo answered {} forecasts for {} places",
+            forecasts.len(),
+            places.len()
+        );
+    }
+    Ok(places.iter().map(Place::id).zip(forecasts).collect())
+}
+
+/// The coordinates of all places as one comma separated list.
+fn join(places: &[Place], degrees: impl Fn(&Place) -> f64) -> String {
+    let list: Vec<String> = places
+        .iter()
+        .map(|place| degrees(place).to_string())
+        .collect();
+    list.join(",")
+}
+
+/// The answer for one place is an object, and for several places an array of objects.
+#[derive(Debug)]
+enum Answer {
+    Many(Vec<RawForecast>),
+    One(Box<RawForecast>),
+}
+
+impl Answer {
+    /// Reads from a `Value`, not through an untagged enum, so that the error names the field
+    /// that is missing or wrong.
+    fn from_value(value: Value) -> anyhow::Result<Self> {
+        if value.is_array() {
+            Ok(Self::Many(Vec::<RawForecast>::deserialize(value)?))
+        } else {
+            Ok(Self::One(Box::new(RawForecast::deserialize(value)?)))
+        }
+    }
+
+    fn into_forecasts(self, fetched_at: Timestamp) -> anyhow::Result<Vec<Forecast>> {
+        let raw = match self {
+            Self::Many(many) => many,
+            Self::One(one) => vec![*one],
+        };
+        raw.into_iter()
+            .enumerate()
+            .map(|(index, forecast)| {
+                forecast
+                    .into_forecast(fetched_at)
+                    .with_context(|| format!("forecast {} of the answer", index + 1))
+            })
+            .collect()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct RawForecast {
+    utc_offset_seconds: i32,
+    timezone: String,
+    elevation: f64,
+    current: RawCurrent,
+    hourly: RawHourly,
+    daily: RawDaily,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawCurrent {
+    time: DateTime,
+    temperature_2m: f64,
+    apparent_temperature: f64,
+    relative_humidity_2m: u8,
+    weather_code: u8,
+    is_day: u8,
+    wind_speed_10m: f64,
+    wind_direction_10m: u16,
+    wind_gusts_10m: Option<f64>,
+    cloud_cover: Option<u8>,
+    /// In metres.
+    snow_depth: Option<f64>,
+    freezing_level_height: Option<f64>,
+    precipitation: f64,
+}
+
+/// Each column has one row for each hour. Open-Meteo can send `null` for a value. A column
+/// with `serde(default)` is optional, so its absence never fails the fetch.
+#[derive(Debug, Deserialize)]
+struct RawHourly {
+    time: Vec<DateTime>,
+    temperature_2m: Vec<Option<f64>>,
+    precipitation: Vec<Option<f64>>,
+    precipitation_probability: Vec<Option<u8>>,
+    weather_code: Vec<Option<u8>>,
+    is_day: Vec<Option<u8>>,
+    wind_speed_10m: Vec<Option<f64>>,
+    wind_direction_10m: Vec<Option<u16>>,
+    #[serde(default)]
+    wind_gusts_10m: Vec<Option<f64>>,
+    #[serde(default)]
+    snowfall: Vec<Option<f64>>,
+}
+
+/// `sunrise` and `sunset` stay text, because Open-Meteo has no value in the polar night.
+#[derive(Debug, Deserialize)]
+struct RawDaily {
+    time: Vec<Date>,
+    weather_code: Vec<Option<u8>>,
+    temperature_2m_max: Vec<Option<f64>>,
+    temperature_2m_min: Vec<Option<f64>>,
+    precipitation_sum: Vec<Option<f64>>,
+    precipitation_probability_max: Vec<Option<u8>>,
+    wind_speed_10m_max: Vec<Option<f64>>,
+    wind_direction_10m_dominant: Vec<Option<u16>>,
+    #[serde(default)]
+    wind_gusts_10m_max: Vec<Option<f64>>,
+    #[serde(default)]
+    snowfall_sum: Vec<Option<f64>>,
+    #[serde(default)]
+    uv_index_max: Vec<Option<f64>>,
+    #[serde(default)]
+    sunshine_duration: Vec<Option<f64>>,
+    sunrise: Vec<Option<String>>,
+    sunset: Vec<Option<String>>,
+}
+
+/// The value of a column at a row. A missing value is an error that names the column.
+fn required<T: Copy>(column: &[Option<T>], row: usize, name: &str) -> anyhow::Result<T> {
+    column
+        .get(row)
+        .copied()
+        .flatten()
+        .with_context(|| format!("{name} has no value in row {row}"))
+}
+
+/// The value of a column at a row, or `None` where Open-Meteo has no value.
+fn optional<T: Copy>(column: &[Option<T>], row: usize) -> Option<T> {
+    column.get(row).copied().flatten()
+}
+
+/// A sunrise or a sunset. No text or an empty text means that the sun does not rise or set.
+fn sun_time(column: &[Option<String>], row: usize, name: &str) -> anyhow::Result<Option<DateTime>> {
+    match column.get(row).and_then(Option::as_deref) {
+        None | Some("") => Ok(None),
+        Some(text) => text
+            .parse()
+            .map(Some)
+            .with_context(|| format!("{name} in row {row} is not a time: {text}")),
+    }
+}
+
+impl RawForecast {
+    fn into_forecast(self, fetched_at: Timestamp) -> anyhow::Result<Forecast> {
+        let current = Current {
+            time: self.current.time,
+            temperature: self.current.temperature_2m,
+            felt_temperature: self.current.apparent_temperature,
+            humidity: self.current.relative_humidity_2m,
+            weather_code: self.current.weather_code,
+            is_day: self.current.is_day != 0,
+            wind_speed: self.current.wind_speed_10m,
+            wind_direction: self.current.wind_direction_10m,
+            wind_gusts: self.current.wind_gusts_10m,
+            cloud_cover: self.current.cloud_cover,
+            snow_depth: self.current.snow_depth.map(|metres| metres * 100.0),
+            freezing_level: self.current.freezing_level_height,
+            precipitation: self.current.precipitation,
+        };
+        Ok(Forecast {
+            timezone: self.timezone,
+            utc_offset_seconds: self.utc_offset_seconds,
+            elevation: self.elevation,
+            fetched_at,
+            current,
+            days: days(&self.hourly, &self.daily)?,
+        })
+    }
+}
+
+/// Each day takes the hours with its date. The hours come in order, so one pass is enough.
+fn days(hourly: &RawHourly, daily: &RawDaily) -> anyhow::Result<Vec<Day>> {
+    let mut hours = (0..hourly.time.len())
+        .map(|row| hour(hourly, row))
+        .collect::<anyhow::Result<Vec<_>>>()?
+        .into_iter()
+        .peekable();
+    let mut days = Vec::with_capacity(daily.time.len());
+    for (row, &date) in daily.time.iter().enumerate() {
+        let day_hours: Vec<Hour> =
+            std::iter::from_fn(|| hours.next_if(|hour| hour.time.date() == date)).collect();
+        if day_hours.is_empty() {
+            bail!("the day {date} has no hours");
+        }
+        days.push(day(daily, row, date, day_hours)?);
+    }
+    Ok(days)
+}
+
+fn hour(hourly: &RawHourly, row: usize) -> anyhow::Result<Hour> {
+    Ok(Hour {
+        time: hourly.time[row],
+        temperature: required(&hourly.temperature_2m, row, "hourly temperature_2m")?,
+        precipitation: required(&hourly.precipitation, row, "hourly precipitation")?,
+        precipitation_probability: optional(&hourly.precipitation_probability, row),
+        weather_code: required(&hourly.weather_code, row, "hourly weather_code")?,
+        is_day: required(&hourly.is_day, row, "hourly is_day")? != 0,
+        wind_speed: required(&hourly.wind_speed_10m, row, "hourly wind_speed_10m")?,
+        wind_direction: required(&hourly.wind_direction_10m, row, "hourly wind_direction_10m")?,
+        wind_gusts: optional(&hourly.wind_gusts_10m, row),
+        snowfall: optional(&hourly.snowfall, row),
+    })
+}
+
+fn day(daily: &RawDaily, row: usize, date: Date, hours: Vec<Hour>) -> anyhow::Result<Day> {
+    Ok(Day {
+        date,
+        hours,
+        weather_code: required(&daily.weather_code, row, "daily weather_code")?,
+        temperature_max: required(&daily.temperature_2m_max, row, "daily temperature_2m_max")?,
+        temperature_min: required(&daily.temperature_2m_min, row, "daily temperature_2m_min")?,
+        precipitation_sum: required(&daily.precipitation_sum, row, "daily precipitation_sum")?,
+        precipitation_probability_max: optional(&daily.precipitation_probability_max, row),
+        wind_speed_max: required(&daily.wind_speed_10m_max, row, "daily wind_speed_10m_max")?,
+        wind_direction_dominant: required(
+            &daily.wind_direction_10m_dominant,
+            row,
+            "daily wind_direction_10m_dominant",
+        )?,
+        wind_gusts_max: optional(&daily.wind_gusts_10m_max, row),
+        snowfall_sum: optional(&daily.snowfall_sum, row),
+        uv_index_max: optional(&daily.uv_index_max, row),
+        sunshine_duration: optional(&daily.sunshine_duration, row),
+        sunrise: sun_time(&daily.sunrise, row, "daily sunrise")?,
+        sunset: sun_time(&daily.sunset, row, "daily sunset")?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::http::server::{Reply, Server};
+
+    const LEIPZIG: &str = include_str!("fixtures/leipzig.json");
+    const LEIPZIG_LISBOA: &str = include_str!("fixtures/leipzig_lisboa.json");
+
+    fn fetched_at() -> Timestamp {
+        "2026-11-19T14:50:00Z".parse().unwrap()
+    }
+
+    fn parse(text: &str) -> anyhow::Result<Vec<Forecast>> {
+        Answer::from_value(serde_json::from_str(text)?)?.into_forecasts(fetched_at())
+    }
+
+    fn place(latitude: f64, longitude: f64) -> Place {
+        toml::from_str(&format!(
+            "latitude = {latitude:?}\nlongitude = {longitude:?}"
+        ))
+        .unwrap()
+    }
+
+    fn leipzig_and_lisboa() -> Vec<Place> {
+        vec![place(51.34, 12.37), place(38.72, -9.14)]
+    }
+
+    /// The one-place fixture with a change, parsed.
+    fn changed(change: impl FnOnce(&mut Value)) -> anyhow::Result<Vec<Forecast>> {
+        let mut value: Value = serde_json::from_str(LEIPZIG)?;
+        change(&mut value);
+        parse(&value.to_string())
+    }
+
+    fn assert_twelve_full_days(forecast: &Forecast) {
+        assert_eq!(forecast.days.len(), 12);
+        for day in &forecast.days {
+            assert_eq!(day.hours.len(), 24, "{}", day.date);
+            assert!(day.hours.iter().all(|hour| hour.time.date() == day.date));
+            assert_eq!(day.hours[0].time.hour(), 0);
+            assert_eq!(day.hours[23].time.hour(), 23);
+        }
+    }
+
+    #[test]
+    fn the_base_url_is_the_forecast_api() {
+        assert_eq!(BASE_URL, "https://api.open-meteo.com");
+    }
+
+    #[test]
+    fn the_fixture_of_one_place_is_an_object_and_parses() {
+        assert!(LEIPZIG.starts_with('{'));
+        let forecasts = parse(LEIPZIG).unwrap();
+        assert_eq!(forecasts.len(), 1);
+        let forecast = &forecasts[0];
+        assert_eq!(forecast.timezone, "Europe/Berlin");
+        assert_eq!(forecast.utc_offset_seconds, 3600);
+        assert!((forecast.elevation - 111.0).abs() < 1e-9);
+        assert_eq!(forecast.fetched_at, fetched_at());
+        assert_twelve_full_days(forecast);
+    }
+
+    #[test]
+    fn the_current_block_has_the_gusts_the_clouds_and_the_freezing_level() {
+        let forecast = &parse(LEIPZIG).unwrap()[0];
+        let current = &forecast.current;
+        assert_eq!(current.time.to_string(), "2026-11-19T22:45:00");
+        assert!((current.temperature - 10.5).abs() < 1e-9);
+        assert!((current.felt_temperature - 7.1).abs() < 1e-9);
+        assert_eq!(current.humidity, 73);
+        assert_eq!(current.weather_code, 3);
+        assert!(!current.is_day);
+        assert!((current.wind_speed - 16.4).abs() < 1e-9);
+        assert_eq!(current.wind_direction, 237);
+        assert_eq!(current.wind_gusts, Some(39.6));
+        assert_eq!(current.cloud_cover, Some(100));
+        assert_eq!(current.snow_depth, Some(0.0));
+        assert_eq!(current.freezing_level, Some(1600.0));
+        assert!(current.precipitation.abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_snow_depth_turns_from_metres_into_centimetres() {
+        let forecasts = changed(|value| value["current"]["snow_depth"] = json!(0.12)).unwrap();
+        let depth = forecasts[0].current.snow_depth.unwrap();
+        assert!((depth - 12.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_missing_or_null_new_current_value_is_no_value() {
+        let forecasts = changed(|value| {
+            let current = value["current"].as_object_mut().unwrap();
+            current.remove("wind_gusts_10m");
+            current.remove("cloud_cover");
+            current.insert("snow_depth".into(), Value::Null);
+            current.insert("freezing_level_height".into(), Value::Null);
+        })
+        .unwrap();
+        let current = &forecasts[0].current;
+        assert_eq!(current.wind_gusts, None);
+        assert_eq!(current.cloud_cover, None);
+        assert_eq!(current.snow_depth, None);
+        assert_eq!(current.freezing_level, None);
+    }
+
+    #[test]
+    fn a_missing_or_null_new_column_is_no_value() {
+        let forecasts = changed(|value| {
+            let hourly = value["hourly"].as_object_mut().unwrap();
+            hourly.remove("wind_gusts_10m");
+            hourly["snowfall"][0] = Value::Null;
+            let daily = value["daily"].as_object_mut().unwrap();
+            daily.remove("uv_index_max");
+            daily.remove("sunshine_duration");
+            daily["wind_gusts_10m_max"][0] = Value::Null;
+            daily["snowfall_sum"] = json!([]);
+        })
+        .unwrap();
+        let day = &forecasts[0].days[0];
+        assert_eq!(day.hours[0].wind_gusts, None);
+        assert_eq!(day.hours[0].snowfall, None);
+        assert_eq!(day.hours[1].snowfall, Some(0.0));
+        assert_eq!(day.wind_gusts_max, None);
+        assert_eq!(day.snowfall_sum, None);
+        assert_eq!(day.uv_index_max, None);
+        assert_eq!(day.sunshine_duration, None);
+        assert_eq!(forecasts[0].days[1].wind_gusts_max, Some(41.0));
+    }
+
+    #[test]
+    fn the_fixture_has_snow_in_the_hours_and_in_the_sum() {
+        let forecast = &parse(LEIPZIG).unwrap()[0];
+        let day = &forecast.days[7];
+        assert_eq!(day.snowfall_sum, Some(2.63));
+        assert_eq!(day.hours[20].snowfall, Some(0.63));
+        assert_eq!(day.hours[0].snowfall, Some(0.0));
+        assert_eq!(forecast.days[2].sunshine_duration, Some(26218.91));
+        assert_eq!(forecast.days[2].uv_index_max, Some(1.4));
+    }
+
+    #[test]
+    fn the_first_day_has_its_hours_and_its_daily_values() {
+        let day = &parse(LEIPZIG).unwrap()[0].days[0];
+        assert_eq!(day.date.to_string(), "2026-11-19");
+        assert_eq!(day.weather_code, 80);
+        assert!((day.temperature_max - 10.7).abs() < 1e-9);
+        assert!((day.temperature_min - 8.4).abs() < 1e-9);
+        assert!((day.precipitation_sum - 3.4).abs() < 1e-9);
+        assert_eq!(day.precipitation_probability_max, Some(100));
+        assert!((day.wind_speed_max - 16.8).abs() < 1e-9);
+        assert_eq!(day.wind_direction_dominant, 219);
+        assert_eq!(day.wind_gusts_max, Some(39.6));
+        assert_eq!(day.snowfall_sum, Some(0.0));
+        assert_eq!(day.uv_index_max, Some(0.6));
+        assert_eq!(day.sunshine_duration, Some(0.0));
+        assert_eq!(day.hours[0].wind_gusts, Some(34.9));
+        assert_eq!(day.sunrise.unwrap().to_string(), "2026-11-19T07:34:00");
+        assert_eq!(day.sunset.unwrap().to_string(), "2026-11-19T16:16:00");
+        let night = &day.hours[0];
+        assert_eq!(night.time.to_string(), "2026-11-19T00:00:00");
+        assert!(!night.is_day);
+        assert!(day.hours[12].is_day);
+    }
+
+    #[test]
+    fn the_fixture_of_two_places_is_an_array_and_parses() {
+        assert!(LEIPZIG_LISBOA.starts_with('['));
+        let forecasts = parse(LEIPZIG_LISBOA).unwrap();
+        assert_eq!(forecasts.len(), 2);
+        assert_eq!(forecasts[0].timezone, "Europe/Berlin");
+        assert_eq!(forecasts[1].timezone, "Europe/Lisbon");
+        assert_eq!(forecasts[1].utc_offset_seconds, 0);
+        for forecast in &forecasts {
+            assert_twelve_full_days(forecast);
+            assert!(forecast.current.wind_gusts.is_some());
+            assert!(forecast.current.freezing_level.is_some());
+        }
+    }
+
+    #[test]
+    fn a_null_probability_is_no_value() {
+        let forecasts = changed(|value| {
+            value["hourly"]["precipitation_probability"][3] = Value::Null;
+            value["daily"]["precipitation_probability_max"][0] = Value::Null;
+            // The end of a long forecast: the last day has no probability at all.
+            for hour in 264..288 {
+                value["hourly"]["precipitation_probability"][hour] = Value::Null;
+            }
+            value["daily"]["precipitation_probability_max"][11] = Value::Null;
+        })
+        .unwrap();
+        let last = &forecasts[0].days[11];
+        assert_eq!(last.precipitation_probability_max, None);
+        assert!(
+            last.hours
+                .iter()
+                .all(|hour| hour.precipitation_probability.is_none())
+        );
+        assert_eq!(
+            forecasts[0].days[0].hours[3].precipitation_probability,
+            None
+        );
+        assert_eq!(forecasts[0].days[0].precipitation_probability_max, None);
+    }
+
+    #[test]
+    fn a_missing_sun_time_is_no_value() {
+        let forecasts = changed(|value| {
+            value["daily"]["sunrise"][0] = json!("");
+            value["daily"]["sunset"][0] = Value::Null;
+        })
+        .unwrap();
+        assert_eq!(forecasts[0].days[0].sunrise, None);
+        assert_eq!(forecasts[0].days[0].sunset, None);
+        assert!(forecasts[0].days[1].sunrise.is_some());
+    }
+
+    #[test]
+    fn a_bad_sun_time_is_an_error() {
+        let error = changed(|value| value["daily"]["sunrise"][0] = json!("dawn")).unwrap_err();
+        let text = format!("{error:#}");
+        assert!(text.contains("daily sunrise in row 0"), "{text}");
+    }
+
+    #[test]
+    fn a_null_temperature_names_the_column_and_the_row() {
+        let error =
+            changed(|value| value["hourly"]["temperature_2m"][5] = Value::Null).unwrap_err();
+        let text = format!("{error:#}");
+        assert!(
+            text.contains("hourly temperature_2m has no value in row 5"),
+            "{text}"
+        );
+        assert!(text.contains("forecast 1"), "{text}");
+    }
+
+    #[test]
+    fn a_short_column_is_an_error() {
+        let error = changed(|value| {
+            value["daily"]["wind_speed_10m_max"] = json!([]);
+        })
+        .unwrap_err();
+        let text = format!("{error:#}");
+        assert!(text.contains("daily wind_speed_10m_max"), "{text}");
+    }
+
+    #[test]
+    fn a_day_without_hours_is_an_error() {
+        let error = changed(|value| {
+            value["daily"]["time"][11] = json!("2026-12-24");
+        })
+        .unwrap_err();
+        let text = format!("{error:#}");
+        assert!(text.contains("2026-12-24 has no hours"), "{text}");
+    }
+
+    #[test]
+    fn is_day_one_is_the_day() {
+        let forecasts = changed(|value| value["current"]["is_day"] = json!(1)).unwrap();
+        assert!(forecasts[0].current.is_day);
+    }
+
+    #[test]
+    fn an_answer_without_a_forecast_is_an_error() {
+        let error = parse(r#"{"error":true,"reason":"Latitude must be in range of -90 to 90."}"#)
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("missing field"), "{error:#}");
+        assert!(parse("[]").unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn fetch_asks_once_for_all_places_and_names_the_ids() {
+        let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG_LISBOA))]).await;
+        let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
+        let places = leipzig_and_lisboa();
+        let forecasts = fetch(&client, server.base(), &places, 12).await.unwrap();
+        let ids: Vec<_> = forecasts.iter().map(|(id, _)| id.to_string()).collect();
+        assert_eq!(ids, ["51.3400_12.3700", "38.7200_-9.1400"]);
+        assert_eq!(forecasts[1].1.timezone, "Europe/Lisbon");
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1);
+        for part in [
+            "latitude=51.34%2C38.72",
+            "longitude=12.37%2C-9.14",
+            "timezone=auto",
+            "forecast_days=12",
+            "precipitation_probability",
+            "wind_gusts_10m%2Ccloud_cover%2Csnow_depth%2Cfreezing_level_height",
+            "wind_gusts_10m%2Csnowfall",
+            "wind_gusts_10m_max%2Csnowfall_sum%2Cuv_index_max%2Csunshine_duration",
+            "sunrise",
+        ] {
+            assert!(requests[0].contains(part), "{part} in {}", requests[0]);
+        }
+        assert!(!requests[0].contains("pressure"));
+    }
+
+    #[tokio::test]
+    async fn fetch_of_one_place_parses_the_object() {
+        let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG))]).await;
+        let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
+        let forecasts = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
+            .await
+            .unwrap();
+        assert_eq!(forecasts.len(), 1);
+        assert_twelve_full_days(&forecasts[0].1);
+    }
+
+    #[tokio::test]
+    async fn fetch_without_places_sends_no_request() {
+        let server = Server::start(vec![]).await;
+        let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
+        assert!(
+            fetch(&client, server.base(), &[], 12)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+        assert!(server.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn fetch_with_a_wrong_number_of_forecasts_is_an_error() {
+        let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG))]).await;
+        let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
+        let error = fetch(&client, server.base(), &leipzig_and_lisboa(), 12)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("1 forecasts for 2 places"));
+    }
+
+    #[tokio::test]
+    async fn fetch_reports_the_status_of_the_server() {
+        let server = Server::start(vec![("/v1/forecast", Reply::status(429))]).await;
+        let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
+        let error = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("429"));
+    }
+}

@@ -14,6 +14,7 @@ mod items;
 mod links;
 mod lists;
 mod load;
+mod places;
 mod positions;
 mod rows;
 mod schema;
@@ -25,27 +26,52 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension};
 
+use crate::model::Place;
+
 /// The path of the database file. Each method opens its own connection.
 #[derive(Debug, Clone)]
 pub(crate) struct Store {
     path: PathBuf,
+    /// The schema version of the file before the open, so the caller can run a one-time step
+    /// that belongs to a migration.
+    migrated_from: u32,
 }
 
 impl Store {
     /// Opens the database, creates the file when it is missing and migrates it to the current
-    /// schema. A damaged file or a file from a newer release is an error.
+    /// schema. A damaged file or a file from a newer release is an error. The tests open a store
+    /// without places.
+    #[cfg(test)]
     pub(crate) fn open(path: impl AsRef<Path>) -> Result<Self> {
+        Self::open_with_places(path, || Ok(Vec::new()))
+    }
+
+    /// `open`, and the migration that creates the table `places` fills it with the places of
+    /// `seed`. The open runs `seed` at most once in the life of the file. If `seed` fails, the
+    /// open fails, and the next open asks again.
+    pub(crate) fn open_with_places(
+        path: impl AsRef<Path>,
+        mut seed: impl FnMut() -> Result<Vec<Place>>,
+    ) -> Result<Self> {
         let path = path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("cannot create {}", parent.display()))?;
         }
-        let store = Self { path };
+        let mut store = Self {
+            path,
+            migrated_from: schema::SCHEMA_VERSION,
+        };
         let mut connection = store.connect()?;
         // The check comes before the migration, so glisr never writes into a damaged file.
         schema::integrity_check(&connection)?;
-        schema::migrate(&mut connection)?;
+        store.migrated_from = schema::migrate(&mut connection, &mut seed)?;
         Ok(store)
+    }
+
+    /// `true` when this open created the table `places`, so the other files of wettr move in.
+    pub(crate) const fn created_places(&self) -> bool {
+        self.migrated_from < 6
     }
 
     /// Opens a connection with foreign keys on, because SQLite sets this per connection.

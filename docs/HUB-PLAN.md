@@ -12,9 +12,15 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-21
-- Done: the plan. The maintainer made the decisions on 2026-11-21. No code yet.
+- Done: the plan. H0 in code: the tabs, the Weather tab, the places in SQLite, the one-time move
+  of wettr and `glisr weather`. `just check` passes with 862 tests. The work is not committed.
 - Open (user): read the keys of the Routes tab and the Transport tab. The agent picked them.
-- Next: H0.
+- Open (user): send the request to tuilibr: remove `../wettr` from `apps` in its `justfile` and
+  the table `[app.wettr]` from `lints-allow.toml`. Then archive the wettr repository.
+- Open (user): the tab group takes 34 cells of the status bar. Below about 170 columns, the
+  Weather tab drops the place and the day range from the bar, and below about 140 columns the
+  Gear tab drops the list name. Decide if the bar needs shorter tabs or a shorter middle.
+- Next: H1.
 
 ## The workflow of the maintainer
 
@@ -375,6 +381,10 @@ Each milestone ends with `just check` green and a coverage report of the changed
 module reaches 90 % line coverage. The milestone that needs a crate adds it to `Cargo.toml`.
 
 ### H0: the tabs and the Weather tab
+
+Status: done on 2026-11-21, except the request to tuilibr. glisr used the feature `pictures` of
+tuilibr already, and `NoPictures` did not exist anymore. The code of wettr is in `src/tui/weather/`
+and `src/tui/session/weather/`. The place edits save the whole list of places in one transaction.
 
 - Move the tokio loop with `Msg` from wettr into glisr. The SQLite writes stay synchronous.
 - Turn on the feature `pictures` of tuilibr. `NoPictures` goes away.

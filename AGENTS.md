@@ -1,26 +1,30 @@
 # AGENTS.md
 
 This file is the entry point for each person and coding agent that works on glisr. Read it
-first. Then read `docs/PLAN.md` for the design and the open work.
+first. Then read `docs/HUB-PLAN.md` for the hub and its open milestones, and `docs/PLAN.md` for
+the design of the Gear tab.
 
 ## What this is
 
-glisr is lighterpack in the terminal, written in Rust. It holds a gear closet and packing lists
-for hiking and bikepacking. It shows the items of a list by category, the weight totals and a bar
-chart per category.
+glisr is an outdoor planning hub in the terminal, written in Rust. It has four tabs: Weather,
+Routes, Transport and Gear. The Weather tab is wettr, folded into glisr: the Open-Meteo forecast
+of the places of the user. The Gear tab is lighterpack in the terminal: a gear closet and packing
+lists for hiking and bikepacking, with the weight totals and a bar chart per category. Routes and
+Transport show an empty pane until the milestones H2 and H8.
 
 - The data lives in one SQLite file, `~/.local/share/glisr/glisr.sqlite3`. It is the only copy.
 - glisr imports and exports the CSV format of lighterpack.
 - glisr uses grams only and English texts only.
-- glisr needs no network, no API key and no login.
+- The Weather tab asks Open-Meteo and Nominatim. Both need no API key and no login.
 - The target is macOS on Apple Silicon, in Ghostty. The flag glyphs are Nerd Font symbols.
 - The maintainer is the only user today. Write user-facing texts for other people anyway.
 - glisr has no release. A user clones the repository and runs `just install`.
 
 The stack is ratatui 0.30, crossterm 0.29, rusqlite with the bundled SQLite, clap, serde, toml,
-jiff and tracing. The shared screen frame comes from the library crate `tuilibr`, a path
-dependency on the sibling checkout `../tuilibr`, without its default feature `pictures`. glisr
-has no tokio and no background task.
+jiff, tracing, tokio, reqwest with rustls and serde_json. The shared screen frame comes from the
+library crate `tuilibr`, a path dependency on the sibling checkout `../tuilibr`, with its default
+feature `pictures`. The TUI loop runs on tokio. The fetches run as tokio tasks and send a `Msg`
+to the loop. The SQLite writes stay synchronous in the loop, before the next draw.
 
 cargo denies a dependency that no target uses. A change that needs a new crate adds it to
 `Cargo.toml` with a one-line comment.
@@ -99,45 +103,76 @@ config, data and state directories below one root.
 
 ```
 src/main.rs        clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
-                   `glisr paths`, logging
-src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
-src/model.rs       the ids, Grams, Library, Item, ClosetCategory, List, Link, Category, Row,
-                   Flags, Measure, Totals, and the edit targets RowPlace, ClosetPlace, ItemDraft
+                   `glisr weather list`, `glisr weather add`, `glisr paths`, logging, the TLS
+                   provider, the tokio runtime, the open of the store with the move of wettr
+src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`, and the
+                   old directories of wettr
+src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, Link, Category,
+                   Row, Flags, Measure, Totals, and the edit targets RowPlace, ClosetPlace,
+                   ItemDraft. weather.rs: PlaceId, Place, Forecast, Current, Hour, Day
+src/msg.rs         Msg: what the background tasks send to the TUI loop
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
                    Library (load.rs), the edits (items.rs, lists.rs, links.rs, rows.rs), the
                    edits with a new category or closet category in one transaction (drafts.rs),
-                   the dense positions (positions.rs), the import transaction (import.rs), tests/
+                   the places of the Weather tab (places.rs), the dense positions
+                   (positions.rs), the import transaction (import.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
-                   and `glisr export --all` (export.rs), fixtures/example.csv, tests/
-src/config.rs      config.toml: Config with a frame::Layout, the defaults for a missing file
-src/chart/         bars.rs: the horizontal bars as strings, pure and without ratatui
-src/tui/           mod.rs (the terminal setup, the pausable reader thread), session/ (the
-                   loop over the mpsc channel, edit.rs writes an Edit through the store,
-                   editor.rs lends the terminal to the editor of Ctrl-G), app/ (the
-                   state: the entries, the content lines, the navigation, the filter, the
-                   status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
-                   order.rs (the `o` order of the rows), edit/
-                   with the Edit type and the edit keys per view, links.rs for the details),
-                   draw/ (entries, closet, lists, list, details (the chart, the note and
-                   the links), chart, body, form, picker, status, pictures), colors (the category
-                   colours), mouse/, keys, format, help
-docs/PLAN.md       the design, the milestones and the decisions
+                   and `glisr export --all` (export.rs), the one-time move of the places, the
+                   forecast cache and the config keys of wettr (wettr.rs), fixtures/example.csv,
+                   tests/
+src/config.rs      config.toml: Config with a frame::Layout, `pictures` and `forecast_days`, the
+                   defaults for a missing file
+src/http/          the reqwest client, and its test server (server.rs) with JSON fixtures
+src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
+                   (reverse.rs), the coordinates parse (coordinates.rs), `glisr weather add`
+                   (add.rs), `glisr weather list` (list.rs)
+src/meteo/         the forecast request and its parse (forecast.rs), the WMO code table
+                   (codes.rs), the Phosphor icon and tint map (pictures.rs), the fetch with the
+                   cache (update.rs), the forecast cache files (cache.rs)
+src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
+src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
+                   braille curve (braille.rs), the rain bars (rain.rs), the hour axis (axis.rs)
+                   and the 256-color indexes (colors.rs) of the weather bands
+src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the
+                   tab group of the bar), empty.rs (the screen of Routes and Transport),
+                   clock.rs, pictures/ (the shared picture cache), session/ (mod.rs: the tokio
+                   loop over the events and the `Msg`, `H`, `L` and the tab clicks. gear/: the
+                   edits through the store and the editor of Ctrl-G. weather/: the fetch, the
+                   lookups, the commands and the messages), gear/ and weather/ (one tab each)
+src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
+                   the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
+                   order.rs (the `o` order of the rows), edit/ with the Edit type and the edit
+                   keys per view, links.rs for the details), draw/ (entries, closet, lists,
+                   list, details (the chart, the note and the links), chart, body, form, picker,
+                   status, icon), colors (the category colours), mouse/, keys, format, help
+src/tui/weather/   app/ (the state: the places, the navigation, the filter, the add dialog),
+                   draw/ (places, weather, bands/ for the bands of 3 to 5 days, header/ with
+                   the sun row, icon, status), mouse/, keys, format, help
+docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
+docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)
 ```
 
-`docs/PLAN.md`, "Code layout", lists the modules of the later milestones. A milestone that adds a
-module adds its line here.
+`docs/HUB-PLAN.md` lists the modules of the later milestones. A milestone that adds a module adds
+its line here.
 
 ## Gotchas
 
 - cargo denies a dependency that no target uses (`[lints.cargo] unused_dependencies`). It never
   checks `[dev-dependencies]`. `just audit` runs cargo-shear for those and for empty files.
 - The TUI owns stdout. Never print in the TUI code. Use `tracing`. The commands `glisr list`,
-  `glisr import` and `glisr export` write to the `Write` that `run` takes from stdout, so the
-  tests read their output. Only `glisr paths` prints, with
-  `#[expect(clippy::print_stdout, reason = "...")]`.
+  `glisr import`, `glisr export` and `glisr weather list` write to the `Write` that `run` takes
+  from stdout, so the tests read their output. `glisr weather add` asks on stdin and stdout.
+  Only `glisr paths` prints, with `#[expect(clippy::print_stdout, reason = "...")]`.
+- A background task never touches the app state. It sends a `Msg` to the loop. A test of the
+  network points the base URL of the session at the test server of `src/http/server.rs`.
+- The tab group takes 34 cells of the status bar. On a narrow screen, the right groups of the
+  bar drop first. A test of a right group draws a screen of 140 cells or more.
+- The migration to schema version 6 imports `places.toml` of wettr in its transaction. Then
+  `main::open_store` moves the forecast cache and the config keys of wettr one time. With
+  `GLISR_HOME`, the old wettr directories are below `<root>/wettr`.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
 - The frame, the terminal session, the text field, the time texts, the XDG directories, the
   atomic write, the capped log and the casts of a float to an integer (`tuilibr::cells`) are
@@ -159,7 +194,8 @@ module adds its line here.
 
 ## Workflow for agents
 
-- Read `docs/PLAN.md` before a change. When a milestone closes, update `docs/PLAN.md`.
+- Read `docs/HUB-PLAN.md` and `docs/PLAN.md` before a change. When a milestone closes, update
+  its plan.
 - Run `just check` before you report. The shared pre-commit hook of the dotfiles
   (`core.hooksPath`) runs `just check` on every commit. `SKIP_CHECK=1 git commit` or
   `git commit -n` skips it once.

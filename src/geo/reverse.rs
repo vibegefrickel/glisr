@@ -1,0 +1,219 @@
+//! The closest name for coordinates from Nominatim of OpenStreetMap. The usage policy allows
+//! one request a second and requires a User-Agent that names glisr (`http::USER_AGENT`).
+
+use anyhow::bail;
+use serde::Deserialize;
+
+use crate::{
+    http,
+    model::{Place, with_region},
+};
+
+/// The base URL of Nominatim. The tests use the test server instead.
+pub(crate) const BASE_URL: &str = "https://nominatim.openstreetmap.org";
+
+/// Zoom 13 gives the town, the village or the hamlet of a spot. A lower zoom drops the village
+/// of a hiking spot from the address.
+const ZOOM: &str = "13";
+
+/// The name, the region and the country of the closest place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ClosestName {
+    pub(crate) name: String,
+    /// The state.
+    pub(crate) region: Option<String>,
+    pub(crate) country: Option<String>,
+}
+
+impl ClosestName {
+    /// Gives the place the name with the region, and the country.
+    pub(crate) fn name_place(self, place: &mut Place) {
+        place.name = Some(with_region(self.name, self.region.as_deref()));
+        place.country = self.country;
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct Answer {
+    address: Option<Address>,
+    /// Nominatim answers with an `error` text if it finds nothing.
+    error: Option<String>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+struct Address {
+    city: Option<String>,
+    town: Option<String>,
+    village: Option<String>,
+    hamlet: Option<String>,
+    state: Option<String>,
+    country: Option<String>,
+}
+
+impl Answer {
+    /// The city, else the town, else the village, else the hamlet. No such name is an error:
+    /// the place keeps its coordinates as its name.
+    fn into_closest_name(self) -> anyhow::Result<ClosestName> {
+        if let Some(error) = self.error {
+            bail!("Nominatim has no place here: {error}");
+        }
+        let address = self.address.unwrap_or_default();
+        let Some(name) = address
+            .city
+            .or(address.town)
+            .or(address.village)
+            .or(address.hamlet)
+        else {
+            bail!("Nominatim has no town or village here");
+        };
+        Ok(ClosestName {
+            name,
+            region: address.state,
+            country: address.country,
+        })
+    }
+}
+
+/// Asks Nominatim for the closest town or village. The caller asks once for a place and keeps
+/// the result in the store.
+pub(crate) async fn reverse(
+    client: &reqwest::Client,
+    base: &str,
+    latitude: f64,
+    longitude: f64,
+) -> anyhow::Result<ClosestName> {
+    let url = http::url(
+        base,
+        "/reverse",
+        &[
+            ("lat", &latitude.to_string()),
+            ("lon", &longitude.to_string()),
+            ("format", "jsonv2"),
+            ("accept-language", "en"),
+            ("zoom", ZOOM),
+        ],
+    )?;
+    let answer: Answer = http::get_json(client, url).await?;
+    answer.into_closest_name()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::http::server::{Reply, Server};
+
+    const LEIPZIG: &str = include_str!("fixtures/reverse_leipzig.json");
+    const WEISSENBACH: &str = include_str!("fixtures/reverse_weissenbach.json");
+
+    async fn lookup(body: &str) -> anyhow::Result<ClosestName> {
+        let server = Server::start(vec![("/reverse", Reply::ok(body))]).await;
+        let client = http::http_client(Duration::from_secs(5)).unwrap();
+        reverse(&client, server.base(), 51.3396, 12.3713).await
+    }
+
+    #[test]
+    fn the_base_url_is_nominatim() {
+        assert_eq!(BASE_URL, "https://nominatim.openstreetmap.org");
+    }
+
+    #[tokio::test]
+    async fn leipzig_is_a_city_in_saxony() {
+        let closest = lookup(LEIPZIG).await.unwrap();
+        assert_eq!(closest.name, "Leipzig");
+        assert_eq!(closest.region.as_deref(), Some("Saxony"));
+        assert_eq!(closest.country.as_deref(), Some("Germany"));
+    }
+
+    #[tokio::test]
+    async fn weissenbach_is_a_village_in_tyrol() {
+        let closest = lookup(WEISSENBACH).await.unwrap();
+        assert_eq!(closest.name, "Weißenbach am Lech");
+        assert_eq!(closest.region.as_deref(), Some("Tyrol"));
+        assert_eq!(closest.country.as_deref(), Some("Austria"));
+    }
+
+    #[test]
+    fn a_closest_name_fills_the_place() {
+        let mut place = Place {
+            latitude: 47.4,
+            longitude: 10.4467,
+            name: None,
+            country: None,
+            starred: true,
+        };
+        ClosestName {
+            name: "Dorf".to_owned(),
+            region: Some("Region".to_owned()),
+            country: None,
+        }
+        .name_place(&mut place);
+        assert_eq!(place.title(), "Dorf, Region");
+        assert!(place.starred);
+    }
+
+    #[tokio::test]
+    async fn a_village_and_a_hamlet_count_as_a_name() {
+        let village = lookup(r#"{"address":{"village":"Dorf","state":"S"}}"#)
+            .await
+            .unwrap();
+        assert_eq!(village.name, "Dorf");
+        assert_eq!(village.region.as_deref(), Some("S"));
+        assert_eq!(village.country, None);
+        let hamlet = lookup(r#"{"address":{"hamlet":"Weiler"}}"#).await.unwrap();
+        assert_eq!(hamlet.name, "Weiler");
+        assert_eq!(hamlet.region, None);
+    }
+
+    #[tokio::test]
+    async fn the_city_comes_before_the_town_and_the_village() {
+        let body = r#"{"address":{"hamlet":"d","village":"c","town":"b","city":"a"}}"#;
+        assert_eq!(lookup(body).await.unwrap().name, "a");
+        let body = r#"{"address":{"hamlet":"d","village":"c","town":"b"}}"#;
+        assert_eq!(lookup(body).await.unwrap().name, "b");
+    }
+
+    #[tokio::test]
+    async fn an_address_without_a_town_is_an_error() {
+        let body = r#"{"address":{"county":"Kreis","state":"Bayern","country":"Germany"}}"#;
+        let error = lookup(body).await.unwrap_err();
+        assert!(format!("{error}").contains("no town or village"));
+        lookup("{}").await.unwrap_err();
+    }
+
+    #[tokio::test]
+    async fn an_answer_with_an_error_text_is_an_error() {
+        let error = lookup(r#"{"error":"Unable to geocode"}"#)
+            .await
+            .unwrap_err();
+        assert!(format!("{error}").contains("Unable to geocode"));
+    }
+
+    #[tokio::test]
+    async fn the_request_has_the_coordinates_the_format_and_the_language() {
+        let server = Server::start(vec![("/reverse", Reply::ok(LEIPZIG))]).await;
+        let client = http::http_client(Duration::from_secs(5)).unwrap();
+        reverse(&client, server.base(), 48.771, -9.882)
+            .await
+            .unwrap();
+        let requests = server.requests();
+        for part in [
+            "lat=48.771",
+            "lon=-9.882",
+            "format=jsonv2",
+            "accept-language=en",
+            "zoom=13",
+        ] {
+            assert!(requests[0].contains(part), "{part} in {}", requests[0]);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_status_429_is_an_error() {
+        let server = Server::start(vec![("/reverse", Reply::status(429))]).await;
+        let client = http::http_client(Duration::from_secs(5)).unwrap();
+        let error = reverse(&client, server.base(), 1.0, 2.0).await.unwrap_err();
+        assert!(format!("{error:#}").contains("429"));
+    }
+}

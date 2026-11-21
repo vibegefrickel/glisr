@@ -1,16 +1,30 @@
 # glisr
 
-glisr is lighterpack in the terminal: a gear closet and packing lists for hiking and bikepacking.
-It shows the items of a list by category, the weight totals and a bar chart per category. It
-uses the shared screen frame of `tuilibr`. glisr needs no network and no login.
+glisr is an outdoor planning hub in the terminal. It has four tabs: Weather, Routes, Transport
+and Gear. `H` and `L` change the tab, and a click on a tab selects it.
 
-**Status:** glisr is in development and has no release. The TUI, the edits, the vim moves, the
-chart, the import and the export work. `docs/PLAN.md` holds the plan.
+- **Weather** shows the [Open-Meteo](https://open-meteo.com/) forecast of your places, with
+  hourly curves and the sun times. It was the separate app wettr before.
+- **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
+  bikepacking, with the weight totals and a bar chart per category.
+- **Routes** and **Transport** come in a later release.
+
+glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need no API key and no
+login.
+
+**Status:** glisr is in development and has no release. The Weather tab and the Gear tab work.
+`docs/HUB-PLAN.md` holds the plan of the hub, `docs/PLAN.md` the plan of the Gear tab.
 
 ## Data
 
-glisr keeps the closet and the lists in one SQLite file, `~/.local/share/glisr/glisr.sqlite3`.
-The file is the only copy of your data. `glisr export --all <dir>` writes every list as a
+glisr keeps the closet, the lists and the places in one SQLite file,
+`~/.local/share/glisr/glisr.sqlite3`. The file is the only copy of your data. The last forecast
+of each place is a copy in `~/.cache/glisr/forecast/`.
+
+When glisr opens the database for the first time after the update, it imports
+`~/.config/wettr/places.toml` of wettr. It moves `~/.cache/wettr/forecast/` to the cache of
+glisr, and it adds the keys `forecast_days` and `pictures` of the wettr config to the glisr
+config. `glisr export --all <dir>` writes every list as a
 lighterpack CSV for a backup.
 
 glisr imports the CSV export of [lighterpack](https://lighterpack.com/). Weights are grams only.
@@ -41,6 +55,9 @@ install into another prefix. `just uninstall` removes the binary again.
 - `glisr export <list> [--out FILE]` writes a list as a lighterpack CSV.
 - `glisr export --all <dir>` writes every list into a directory.
 - `glisr list` prints the lists with their weights. The starred lists come first.
+- `glisr weather list` prints the places. The starred places come first.
+- `glisr weather add <name or coordinates>` adds a place, for example
+  `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
 - `glisr paths` shows where glisr keeps its files.
 
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its
@@ -53,6 +70,8 @@ glisr reads its configuration from `~/.config/glisr/config.toml`. All keys are o
 
 ```toml
 layout = "maximal"      # maximal (rounded boxes, the default) or minimal (one line)
+pictures = true         # the Phosphor icons in a terminal with the Kitty graphics protocol
+forecast_days = 12      # the length of the forecast, from 1 to 16 days
 ```
 
 A wrong value stops glisr with an error. The error names the key and the allowed values.

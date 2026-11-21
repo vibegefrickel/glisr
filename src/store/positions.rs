@@ -41,6 +41,12 @@ pub(super) const LINKS: Siblings = Siblings {
     parent_column: Some("list_id"),
 };
 
+/// The places of the Weather tab have no parent.
+pub(super) const PLACES: Siblings = Siblings {
+    table: "places",
+    parent_column: None,
+};
+
 /// The rows of one category.
 pub(super) const ROWS: Siblings = Siblings {
     table: "rows",

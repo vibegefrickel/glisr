@@ -1,45 +1,50 @@
-//! The session: the app state, the key map and the store, and the loop over the events of the
-//! terminal. The icons render on the draw thread, so the loop waits on one channel only.
+//! The session: the four tabs, the shared picture cache and the loop over the events of the
+//! terminal and the messages of the background tasks. The key `H`, the key `L` and a click on a
+//! tab change the tab. Every other event goes to the session of the current tab.
 
-mod edit;
-mod editor;
+pub(crate) mod gear;
 #[cfg(test)]
 mod tests;
+pub(crate) mod weather;
 
 use std::{
     io,
     ops::ControlFlow,
-    process::{self, Stdio},
-    sync::mpsc::{Receiver, RecvTimeoutError},
     time::{Duration, Instant, SystemTime},
 };
 
 use anyhow::Context;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers, MouseEventKind};
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+};
 use ratatui::{
     Terminal,
     backend::{Backend, CrosstermBackend},
 };
+use tokio::sync::mpsc;
 use tuilibr::{
     terminal::{
         LendError,
         answers::{Filtered, LateAnswerFilter},
         start::Start,
     },
-    text_field::editor::{Edited, edit_text},
+    text_field::editor::Edited,
     time::MinuteClock,
 };
 
 use crate::{
     config::Config,
-    model::Library,
+    model::{Library, Place},
+    msg::Msg,
+    paths::Paths,
     store::Store,
     tui::{
-        app::{App, Command, is_web_url},
-        draw::{self, Clock},
-        frame,
-        keys::KeyMap,
+        clock::Clock,
+        empty, frame,
+        gear::draw as gear_draw,
         pictures::PictureCache,
+        tabs::{Tab, TabBar},
+        weather::draw as weather_draw,
     },
 };
 
@@ -50,7 +55,7 @@ fn needs_draw(changed: bool, clock: &MinuteClock, now: SystemTime) -> bool {
 }
 
 /// A backend that sends the picture placements after the text of the frame.
-pub(super) trait PictureOutput: Backend {
+pub(crate) trait PictureOutput: Backend {
     /// Sends the placements of `pictures` to this backend.
     fn flush_pictures(&mut self, pictures: &mut PictureCache) -> io::Result<()>;
 }
@@ -68,36 +73,37 @@ impl PictureOutput for ratatui::backend::TestBackend {
     }
 }
 
-/// The app state plus what the loop needs.
-#[derive(Debug)]
+/// The tabs plus what the loop needs.
 pub(crate) struct Session {
-    pub(crate) app: App,
-    keys: KeyMap,
-    store: Store,
+    /// The tab on the screen and the areas of the tabs on the bar of the last draw.
+    bar: TabBar,
+    gear: gear::Session,
+    weather: weather::Session,
     pictures: PictureCache,
     answer_keys: LateAnswerFilter,
-    /// Opens the URL of a link. The tests put a function here that opens no browser.
-    open_url: fn(&str) -> io::Result<()>,
-    /// Ctrl-G in a text field asks for the editor. The loop opens it after the key.
-    editor_pending: bool,
-    /// Edits a text in the editor of the user. The tests put a function here that starts no
-    /// editor.
-    edit_text: fn(&str, bool) -> Edited,
+    /// The layout of the two empty tabs.
+    panes: frame::Panes,
 }
 
 impl Session {
-    /// The app starts with the library of the store, the layout of the config and the answers of
-    /// the terminal.
-    pub(crate) fn new(config: &Config, library: Library, store: Store, terminal: Start) -> Self {
+    /// The tabs start with the library and the places of the store, the layout of the config and
+    /// the answers of the terminal. glisr starts on the Weather tab.
+    pub(crate) fn new(
+        config: &Config,
+        paths: Paths,
+        store: Store,
+        data: (Library, Vec<Place>),
+        terminal: Start,
+        tx: mpsc::UnboundedSender<Msg>,
+    ) -> Self {
+        let (library, places) = data;
         Self {
-            app: App::new(library, config.layout),
-            keys: KeyMap::default(),
-            store,
+            bar: TabBar::new(Tab::Weather),
+            gear: gear::Session::new(config, library, store.clone()),
+            weather: weather::Session::new(config, paths, store, places, tx),
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
-            open_url: open_in_browser,
-            editor_pending: false,
-            edit_text: |text, multi_line| edit_text(text, multi_line),
+            panes: frame::Panes::new(config.layout, true),
         }
     }
 
@@ -107,12 +113,13 @@ impl Session {
     }
 
     /// Runs until the user quits or the reader thread ends. The loop draws after each event that
-    /// can change the screen, at each full minute, and while picture placements wait for a flush.
-    /// `lend` gives the terminal to the editor of Ctrl-G.
-    pub(crate) fn event_loop<B: PictureOutput>(
+    /// can change the screen, at each full minute, after a message of a task, and while picture
+    /// placements wait for a flush. `lend` gives the terminal to the editor of Ctrl-G.
+    pub(crate) async fn event_loop<B: PictureOutput>(
         &mut self,
         terminal: &mut Terminal<B>,
-        events: &Receiver<io::Result<Event>>,
+        events: &mut mpsc::UnboundedReceiver<io::Result<Event>>,
+        messages: &mut mpsc::UnboundedReceiver<Msg>,
         lend: &mut impl FnMut(
             &mut Terminal<B>,
             &mut dyn FnMut() -> Edited,
@@ -121,55 +128,91 @@ impl Session {
     where
         B::Error: Send + Sync + 'static,
     {
+        self.weather.start_fetch();
         let mut changed = true;
         let mut clock = MinuteClock::drawn_at(SystemTime::now());
         loop {
             // One reading before the draw: a draw that crosses a minute then draws again.
             let now = SystemTime::now();
-            let pictures_changed = self.pictures.has_waiting() || self.pictures.has_lost();
-            if needs_draw(changed || pictures_changed, &clock, now) {
+            if needs_draw(changed || self.pictures.has_lost(), &clock, now) {
                 self.draw_frame(terminal)?;
                 clock = MinuteClock::drawn_at(now);
             }
-            let next_minute = frame::until_next_minute(SystemTime::now());
-            let answer_wait = self.answer_keys.wait(Instant::now());
-            let wait = answer_wait.map_or(next_minute, |wait| wait.min(next_minute));
-            let wait = if self.pictures.has_waiting() {
-                Duration::ZERO
-            } else {
-                wait
+            // A frame with more new pixels than one flush carries sends the rest with the next
+            // draws. The events still get their turn between two draws.
+            let waiting = self.pictures.has_waiting();
+            let hold = self.answer_keys.wait(Instant::now());
+            let flow = tokio::select! {
+                event = events.recv() => match event {
+                    Some(Ok(event)) => {
+                        let read = self.answer_keys.read(event, Instant::now());
+                        self.on_filtered(read)
+                    }
+                    Some(Err(error)) => return Err(error).context("read the terminal"),
+                    None => return Ok(()),
+                },
+                () = hold_end(hold) => {
+                    let read = self.answer_keys.release_stale(Instant::now());
+                    self.on_filtered(read)
+                }
+                Some(message) = messages.recv() => {
+                    ControlFlow::Continue(self.drain_messages(message, messages))
+                }
+                () = tokio::time::sleep(frame::until_next_minute(SystemTime::now())) => {
+                    ControlFlow::Continue(true)
+                }
+                () = std::future::ready(()), if waiting => ControlFlow::Continue(true),
             };
-            let read = match events.recv_timeout(wait) {
-                Ok(Ok(event)) => self.answer_keys.read(event, Instant::now()),
-                Ok(Err(error)) => return Err(error).context("read the terminal"),
-                Err(RecvTimeoutError::Timeout) => self.answer_keys.release_stale(Instant::now()),
-                Err(RecvTimeoutError::Disconnected) => return Ok(()),
+            let ControlFlow::Continue(draw) = flow else {
+                return Ok(());
             };
-            match self.on_filtered(read) {
-                ControlFlow::Continue(draw) => changed = draw,
-                ControlFlow::Break(()) => return Ok(()),
-            }
-            if std::mem::take(&mut self.editor_pending) {
-                self.run_editor(terminal, lend);
+            changed = draw;
+            if self.gear.take_editor_pending() {
+                self.gear.run_editor(terminal, lend);
+                // The editor drew over the screen, so every picture goes out again.
+                self.pictures.cleared();
                 changed = true;
             }
         }
     }
 
-    /// Draws the text first, then places the pictures on their cells.
+    /// Draws the text of the current tab first, then places the pictures on their cells.
     fn draw_frame<B: PictureOutput>(&mut self, terminal: &mut Terminal<B>) -> anyhow::Result<()>
     where
         B::Error: Send + Sync + 'static,
     {
+        let clock = Clock::system();
         terminal
             .draw(|frame| {
-                draw::draw(frame, &mut self.app, &mut self.pictures, &Clock::system());
+                let bar = &mut self.bar;
+                match bar.current {
+                    Tab::Weather => weather_draw::draw(
+                        frame,
+                        &mut self.weather.app,
+                        &mut self.pictures,
+                        &clock,
+                        bar,
+                    ),
+                    Tab::Gear => {
+                        gear_draw::draw(frame, &mut self.gear.app, &mut self.pictures, &clock, bar);
+                    }
+                    Tab::Routes | Tab::Transport => empty::draw(frame, self.panes, bar, &clock),
+                }
             })
             .context("draw the screen")?;
         terminal
             .backend_mut()
             .flush_pictures(&mut self.pictures)
             .context("send the pictures")
+    }
+
+    /// A burst of messages costs one draw, not one each.
+    fn drain_messages(&mut self, first: Msg, messages: &mut mpsc::UnboundedReceiver<Msg>) -> bool {
+        let mut changed = self.weather.on_message(first);
+        while let Ok(message) = messages.try_recv() {
+            changed |= self.weather.on_message(message);
+        }
+        changed
     }
 
     /// Handles terminal answers before the events of the same read. A resize and a focus gain
@@ -185,128 +228,92 @@ impl Session {
                 Event::FocusGained => self.pictures.focus_gained(),
                 _ => {}
             }
-            match self.on_input(&event) {
-                ControlFlow::Continue(draw) => changed |= draw,
-                ControlFlow::Break(()) => return ControlFlow::Break(()),
+            if self.on_event(&event) {
+                return ControlFlow::Break(());
             }
+            changed |= changes_screen(&event);
         }
         ControlFlow::Continue(changed)
     }
 
-    /// Hands one event to the app. `Break` quits. Else the flag tells whether the screen needs
-    /// a draw.
-    pub(crate) fn on_input(&mut self, event: &Event) -> ControlFlow<(), bool> {
-        if self.on_event(event) {
-            return ControlFlow::Break(());
-        }
-        ControlFlow::Continue(changes_screen(event))
-    }
-
-    /// When the user quits, the result is `true`.
+    /// Changes the tab, or hands the event to the session of the current tab. When the user
+    /// quits, the result is `true`.
     fn on_event(&mut self, event: &Event) -> bool {
-        let key = match event {
-            Event::Key(key) => key,
-            // A pointer move carries no action and keeps the text on the screen.
-            Event::Mouse(mouse) if mouse_acts(mouse.kind) => {
-                let command = self.app.mouse(*mouse);
-                return self.run(command);
-            }
-            _ => return false,
-        };
-        if key.kind == KeyEventKind::Release {
+        if let Some(tab) = self.tab_for(event) {
+            self.bar.current = tab;
             return false;
         }
-        // `Ctrl-c` quits in every mode, in the filter input too.
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            return true;
-        }
-        self.app.status.clear();
-        // Ctrl-G in a text field opens the editor after this key.
-        if editor::opens_editor(key) && self.app.editor_text().is_some() {
-            self.editor_pending = true;
-            return false;
-        }
-        // The filter input takes the letters, so `q` and `j` go into the text.
-        if self.app.filtering() {
-            self.app.filter_key(*key);
-            return false;
-        }
-        // A dialog takes the plain key, so its letters never reach the key map.
-        if self.app.in_dialog() {
-            let command = self.app.dialog_key(*key);
-            return self.run(command);
-        }
-        let Some(action) = self.keys.action(*key) else {
-            return false;
-        };
-        let command = self.app.apply(action);
-        self.run(command)
-    }
-
-    /// Runs the command of the app. An edit goes to the store, and the app then gets the new
-    /// library before the next draw. The result is `true` when the user quits.
-    fn run(&mut self, command: Option<Command>) -> bool {
-        match command {
-            Some(Command::Quit) => true,
-            Some(Command::Edit(change)) => {
-                let result = edit::run(&self.store, &change)
-                    .and_then(|target| Ok((self.store.load()?, target)));
-                self.app.edited(result);
-                false
-            }
-            Some(Command::Open(url)) => {
-                self.open(&url);
-                false
-            }
-            None => false,
+        match self.bar.current {
+            Tab::Weather => self.weather.on_event(event),
+            Tab::Gear => self.gear.on_event(event),
+            Tab::Routes | Tab::Transport => quits(event),
         }
     }
 
-    /// Opens the web URL of a link. A failure shows in the message row.
-    fn open(&mut self, url: &str) {
-        let result = if is_web_url(url) {
-            (self.open_url)(url)
-        } else {
-            Err(io::Error::other(
-                "only a URL with https:// or http:// opens",
-            ))
+    /// The tab that `event` asks for: `H` and `L` step through the tabs, and a click selects
+    /// the tab under it. A text input, a dialog or the help keeps the keys and the clicks.
+    fn tab_for(&self, event: &Event) -> Option<Tab> {
+        let takes_letters = match self.bar.current {
+            Tab::Weather => self.weather.takes_letters(),
+            Tab::Gear => self.gear.takes_letters(),
+            Tab::Routes | Tab::Transport => false,
         };
-        match result {
-            Ok(()) => format!("opened {url}").clone_into(&mut self.app.status.text),
-            Err(error) => {
-                tracing::warn!("open {url} failed: {error}");
-                self.app.status.error = Some(format!("cannot open {url}: {error}"));
+        if takes_letters {
+            return None;
+        }
+        match event {
+            Event::Key(key) if key.kind != KeyEventKind::Release && is_plain(key) => {
+                match key.code {
+                    KeyCode::Char('H') => Some(self.bar.current.previous()),
+                    KeyCode::Char('L') => Some(self.bar.current.next()),
+                    _ => None,
+                }
             }
+            Event::Mouse(mouse) if mouse.kind == MouseEventKind::Down(MouseButton::Left) => {
+                self.bar.tab_at(mouse.column, mouse.row)
+            }
+            _ => None,
         }
     }
 }
 
-/// Opens `url` with the macOS command `open`, so the default browser shows it. The TUI owns the
-/// terminal, so `open` gets no standard streams.
-fn open_in_browser(url: &str) -> io::Result<()> {
-    let status = process::Command::new("open")
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!("open ended with {status}")))
-    }
+/// `true` for a key without Ctrl and Alt. Shift is part of an upper-case letter.
+fn is_plain(key: &KeyEvent) -> bool {
+    !key.modifiers
+        .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
 }
 
-/// The mouse events that `App::mouse` acts on.
-const fn mouse_acts(kind: MouseEventKind) -> bool {
+/// The keys of an empty tab: `q` and Ctrl-c quit.
+fn quits(event: &Event) -> bool {
+    let Event::Key(key) = event else {
+        return false;
+    };
+    key.kind != KeyEventKind::Release
+        && match key.code {
+            KeyCode::Char('q') => is_plain(key),
+            KeyCode::Char('c') => key.modifiers.contains(KeyModifiers::CONTROL),
+            _ => false,
+        }
+}
+
+/// The mouse events that the apps act on.
+pub(super) const fn mouse_acts(kind: MouseEventKind) -> bool {
     matches!(
         kind,
         MouseEventKind::Down(_) | MouseEventKind::ScrollUp | MouseEventKind::ScrollDown
     )
 }
 
-/// `false` for the events that `on_event` ignores. Mouse capture reports every drag, and a draw
-/// for each one costs time but changes nothing.
+/// Ends after `hold`, the time until held keys come back. Without a hold, it never ends.
+async fn hold_end(hold: Option<Duration>) {
+    match hold {
+        Some(wait) => tokio::time::sleep(wait).await,
+        None => std::future::pending().await,
+    }
+}
+
+/// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,
+/// and a draw for each move costs time but changes nothing.
 fn changes_screen(event: &Event) -> bool {
     match event {
         Event::Key(key) => key.kind != KeyEventKind::Release,

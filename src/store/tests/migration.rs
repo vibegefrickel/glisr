@@ -168,7 +168,7 @@ fn a_version_1_file_gets_dense_item_positions_in_id_order() {
              ALTER TABLE rows DROP COLUMN review;
              ALTER TABLE lists DROP COLUMN kind;
              DROP TABLE list_links;
-             PRAGMA user_version=1;",
+             DROP TABLE places; PRAGMA user_version=1;",
         )
         .unwrap();
     Store::open(&bench.path).unwrap();
@@ -194,7 +194,7 @@ fn a_version_2_file_keeps_every_row_and_gets_review_off() {
             "ALTER TABLE rows DROP COLUMN review;
              ALTER TABLE lists DROP COLUMN kind;
              DROP TABLE list_links;
-             PRAGMA user_version=2;",
+             DROP TABLE places; PRAGMA user_version=2;",
         )
         .unwrap();
     Store::open(&bench.path).unwrap();
@@ -217,7 +217,7 @@ fn a_version_3_file_keeps_every_list_and_makes_each_list_gear() {
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "ALTER TABLE lists DROP COLUMN kind; DROP TABLE list_links; PRAGMA user_version=3;",
+            "ALTER TABLE lists DROP COLUMN kind; DROP TABLE list_links; DROP TABLE places; PRAGMA user_version=3;",
         )
         .unwrap();
     Store::open(&bench.path).unwrap();
@@ -243,7 +243,7 @@ fn a_version_4_file_keeps_every_list_and_gives_each_list_no_links() {
     let before = bench.library();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("DROP TABLE list_links; PRAGMA user_version=4;")
+        .execute_batch("DROP TABLE list_links; DROP TABLE places; PRAGMA user_version=4;")
         .unwrap();
     Store::open(&bench.path).unwrap();
     assert_eq!(bench.library(), before);
