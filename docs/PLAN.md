@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-21
-- Commit: 5edbc2d
+- Commit: 0a1d71f
 - Done: milestones 0 to 7 of this plan, merged through herdr worktree workers with an automatic
   review round each. 327 tests. The chart of milestone 7 came with milestone 4.
 - Done: the 18 lighterpack exports are in the real database: 18 lists, 1041 rows, 321 items.
@@ -35,15 +35,17 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   note sits below the chart and scrolls away with the rows. On the first heading, `j` and `k`
   scroll a note taller than the pane. The 22 rows with an unexplained lighterpack star carry
   `review`. The real database is on schema v3.
-- Open (agent): the icon plan is decided: `tuilibr/docs/icons.md` (2026-11-21). For glisr: 28
-  embedded Phosphor SVGs, rendered with `resvg` at the box size, `fill` in a tinted square with
-  black ink, through `Look::badge(..)`. glisr passes its category colours as palette slots, an
-  OSC 4 query gives their RGB. Without Kitty, a Nerd Font glyph through `Pictures::glyph`.
-  glisr drops `default-features = false` and adds the BSD licences of the `resvg` stack to
-  `deny.toml`. Repair is `wrench`, hike is `person-simple-hike`. glisr comes last, after the
-  crate step and wettr, phewr, schnattr and youtr. tuilibr-82 sends word when the crate step
-  lands. Then: the glisr list icons and the header with an icon and meta data in the height of
-  schnattr and wettr.
+- Done (`44c4771`): each list has a kind (11 kinds, schema v4, key `i`) with a Nerd Font glyph
+  and a fixed colour in its entry. The list view, the closet and the lists table have the header
+  of 4 rows beside the picture box, as wettr. `KindIcon` (`src/tui/draw/icon.rs`) is the adapter
+  that step 6 of the icon plan turns into the Phosphor picture. The 18 lists carry their kinds:
+  5 spring, 1 summer, 2 autumn, 2 winter, 4 bike, 1 gear, 1 kitchen, 1 repair, 1 first aid.
+- Open (user): keep the list name in row 1 of the header, or remove it. The star sits after
+  the name.
+- Done (`0a1d71f`): step 6 of the icon plan. Each list kind shows its Phosphor icon on a square
+  in its colour, in the entry and in the header. The Nerd Font glyph shows without Kitty or with
+  `pictures = false`. `Closet` and `Lists` keep their glyphs, because the shared set has no icon
+  for them. glisr builds the picture feature of tuilibr (`a0c0062`).
 - Done: the 154 items of the lighterpack gear library that no list uses are in the closet
   category `Unsorted` (from `lists/dump.html`, 2026-11-21). 15 of them weigh 0 g.
 - Open (user): sort or remove the items in `Unsorted`.
@@ -59,7 +61,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   `Kelten, April 2026`.
 - Open (user): delete the backups `/tmp/glisr-backup-before-v2.sqlite3` and
   `/tmp/glisr-backup-before-closet.sqlite3` when the data looks right.
-- Health: `just check` is green on `5edbc2d` (the merge check). No worker is live.
+- Health: `just check` is green on `0a1d71f` (the merge check). No worker is live.
 
 ## Facts that the plan rests on
 
