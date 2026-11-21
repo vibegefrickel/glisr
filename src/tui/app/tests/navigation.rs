@@ -70,7 +70,7 @@ fn the_focus_moves_with_l_enter_h_tab_and_esc() {
 fn the_cursor_of_a_list_moves_over_the_headings_and_the_rows() {
     let mut app = app_on(Selection::List(ListId(1)));
     app.pane = Pane::Content;
-    assert_eq!(app.content_lines().len(), 11);
+    assert_eq!(app.content_lines().len(), 13);
     assert_eq!(
         app.content_line(),
         Some(ContentLine::Category(CategoryId(11)))
@@ -89,10 +89,21 @@ fn the_cursor_of_a_list_moves_over_the_headings_and_the_rows() {
         Some(ContentLine::Row(CategoryId(12), RowId(1204)))
     );
     assert_eq!(app.selected_category(), Some(CategoryId(12)));
+    app.apply(Action::Up);
+    assert_eq!(
+        app.content_line(),
+        Some(ContentLine::Category(CategoryId(12)))
+    );
+    app.apply(Action::Up);
+    assert_eq!(
+        app.content_line(),
+        Some(ContentLine::Row(CategoryId(11), RowId(1103))),
+        "the cursor steps over the empty line"
+    );
     app.apply(Action::Last);
-    assert_eq!(app.content_cursor, 10);
+    assert_eq!(app.content_cursor, 12);
     app.apply(Action::Down);
-    assert_eq!(app.content_cursor, 10, "the cursor stops at the last row");
+    assert_eq!(app.content_cursor, 12, "the cursor stops at the last row");
     app.apply(Action::First);
     assert_eq!(app.content_cursor, 0);
     app.apply(Action::Up);
@@ -121,7 +132,7 @@ fn a_new_entry_shows_its_content_from_the_top() {
     app.pane = Pane::Content;
     app.content_rows = 3;
     app.apply(Action::Last);
-    assert_eq!((app.content_cursor, app.content_scroll), (10, 8));
+    assert_eq!((app.content_cursor, app.content_scroll), (12, 10));
     app.pane = Pane::Lists;
     app.apply(Action::Down);
     assert_eq!((app.content_cursor, app.content_scroll), (0, 0));
@@ -134,11 +145,19 @@ fn a_new_entry_shows_its_content_from_the_top() {
 fn the_scroll_keeps_the_cursor_of_the_right_pane_in_view() {
     let mut app = app_on(Selection::List(ListId(1)));
     app.pane = Pane::Content;
-    app.content_drawn(4, 11);
+    app.content_drawn(4, 13);
     for _ in 0..5 {
         app.apply(Action::Down);
     }
-    assert_eq!((app.content_cursor, app.content_scroll), (5, 2));
+    assert_eq!(
+        app.content_line(),
+        Some(ContentLine::Row(CategoryId(12), RowId(1204)))
+    );
+    assert_eq!(
+        (app.content_cursor, app.content_scroll),
+        (6, 3),
+        "the scroll counts the empty line"
+    );
     app.apply(Action::First);
     assert_eq!(app.content_scroll, 0);
 }

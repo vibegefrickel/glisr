@@ -1,10 +1,11 @@
 //! The chart of a list: one row per category with the name, the bar and the weight of the
-//! measure. The bar of the category of the cursor takes the accent, the others are dim.
+//! measure. Each bar takes the colour of its category. The category of the cursor shows its
+//! name in its colour, and its name and its bar in bold.
 
 use ratatui::{
     Frame,
     layout::Rect,
-    style::Style,
+    style::{Modifier, Style},
     text::{Line, Span},
     widgets::Paragraph,
 };
@@ -15,8 +16,8 @@ use crate::{
     model::{Category, Totals},
     tui::{
         app::App,
+        colors,
         draw::body::{fit, right, widest},
-        frame,
     },
 };
 
@@ -58,24 +59,22 @@ fn chart_lines(app: &App, categories: &[Category], width: usize) -> Vec<Line<'st
         .iter()
         .zip(bars)
         .zip(weights)
-        .map(|((category, bar_text), weight_text)| {
-            let style = bar_style(Some(category.id) == selected);
+        .enumerate()
+        .map(|(position, ((category, bar_text), weight_text))| {
+            let color = colors::category_color(position);
+            let (name_style, bar_style) = if Some(category.id) == selected {
+                let bold = Style::new().add_modifier(Modifier::BOLD);
+                (bold.fg(color), bold.fg(color))
+            } else {
+                (Style::new(), Style::new().fg(color))
+            };
             Line::from(vec![
-                Span::raw(fit(&category.name, name)),
+                Span::styled(fit(&category.name, name), name_style),
                 Span::raw(" "),
-                Span::styled(fit(&bar_text, bar), style),
+                Span::styled(fit(&bar_text, bar), bar_style),
                 Span::raw(" "),
                 Span::raw(right(&weight_text, weight)),
             ])
         })
         .collect()
-}
-
-/// The accent for the bar of the category of the cursor, dim for the others.
-const fn bar_style(selected: bool) -> Style {
-    if selected {
-        Style::new().fg(frame::accent())
-    } else {
-        frame::dim()
-    }
 }

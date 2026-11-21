@@ -3,6 +3,7 @@
 //! module sets up the terminal and starts the reader thread. The session runs the loop.
 
 mod app;
+mod colors;
 mod draw;
 mod format;
 pub(crate) use tuilibr::frame;

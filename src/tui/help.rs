@@ -17,7 +17,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("enter", "open the entry or list"),
                 ("esc", "back to the left pane"),
                 ("/ esc", "filter the pane / clear"),
-                ("t", "chart: next measure"),
+                ("t o", "next measure / row order"),
                 ("J K", "move the entry down / up"),
             ],
         ),
@@ -119,7 +119,7 @@ mod tests {
         let text = rows(50, 40).join("\n");
         for line in [
             "left / right pane",
-            "chart: next measure",
+            "next measure / row order",
             "select an entry",
             "merge into another item",
             "form: save",

@@ -277,3 +277,32 @@ fn the_keys_of_a_row_do_nothing_on_a_heading() {
     assert!(fixture.closed());
     assert_eq!(fixture.stored(), before);
 }
+
+#[test]
+fn x_on_the_last_row_of_a_category_steps_over_the_empty_line() {
+    let mut fixture = on_row("Shelter", "Quilt");
+    fixture.press(KeyCode::Char('x'));
+    let kitchen = fixture.category(FOREST, "Kitchen").id;
+    assert_eq!(fixture.line(), Some(ContentLine::Category(kitchen)));
+}
+
+#[test]
+fn an_item_edit_in_a_sorted_list_keeps_the_cursor_on_its_row() {
+    let mut fixture = on_row("Shelter", "Tarp");
+    fixture.press(KeyCode::Char('o'));
+    let line = fixture.line();
+    let index = fixture.app().content_cursor;
+    fixture.press(KeyCode::Char('e'));
+    fixture.keys("\t\t");
+    fixture.control('u');
+    fixture.keys("9999");
+    fixture.control('s');
+    assert!(fixture.closed());
+    assert_eq!(item_named(&fixture.stored(), "Tarp").weight.value(), 9999);
+    assert_eq!(fixture.line(), line, "the cursor follows the row");
+    assert_eq!(
+        fixture.app().content_cursor,
+        index - 1,
+        "the row is now the heaviest"
+    );
+}

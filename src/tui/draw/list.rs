@@ -1,5 +1,5 @@
-//! The view of one list: three header rows, the chart, then the categories with their rows. The
-//! header and the chart stay, and only the categories scroll.
+//! The view of one list: the description and the totals row, the chart, then the categories
+//! with their rows. The header and the chart stay, and only the categories scroll.
 
 use ratatui::{
     Frame,
@@ -8,23 +8,23 @@ use ratatui::{
     text::{Line, Span},
     widgets::Paragraph,
 };
+use tuilibr::cells;
 
 use crate::{
     model::{Category, CategoryId, Item, List, Row, RowId, Totals},
     tui::{
         app::{App, ContentLine},
+        colors,
         draw::{
-            body::{draw_body, fit, right, widest},
+            body::{draw_body, fit, heading_block, right, widest},
             chart::{self, MAX_ROWS},
         },
-        format::{self, FLAG_COLUMNS, STAR},
-        frame::{self, spread},
+        format::{self, FLAG_COLUMNS},
+        frame::{self, spread, truncate_width},
     },
 };
 
-/// The rows of the header: the name, the description and the totals.
-const HEADER_ROWS: u16 = 3;
-/// The chart gives way to the categories in a short pane, so they keep this many rows.
+/// The categories keep this many rows below the header, so a long description gives way first.
 const BODY_MIN_ROWS: u16 = 3;
 
 /// Draws the list into `area`. Returns the rows of the rule under the header and of the rule
@@ -36,11 +36,12 @@ pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec
             return Vec::new();
         };
         let width = usize::from(area.width);
+        let header_lines = header_lines(app, list, width, usize::from(area.height));
         let header = Rect {
-            height: HEADER_ROWS.min(area.height),
+            height: cells::to_u16(header_lines.len()).min(area.height),
             ..area
         };
-        frame.render_widget(Paragraph::new(header_lines(app, list, width)), header);
+        frame.render_widget(Paragraph::new(header_lines), header);
         let mut rules = Vec::new();
         let mut top = header.bottom();
         if area.bottom() > top {
@@ -78,38 +79,59 @@ fn chart_rows(categories: usize, room: u16) -> u16 {
         .min(free)
 }
 
-/// The name with the star and the total, the description, and the totals row.
-fn header_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
+/// The whole description, wrapped, then the totals row. The list name is in the title of the
+/// pane already.
+fn header_lines(app: &App, list: &List, width: usize, height: usize) -> Vec<Line<'static>> {
     let totals = Totals::of_list(list, &app.library);
-    let bold = Style::new().add_modifier(Modifier::BOLD);
-    let mut name = vec![Span::styled(list.name.clone(), bold)];
-    if list.starred {
-        name.push(Span::styled(format!(" {STAR}"), bold));
+    let mut description = format::wrap(&list.description, width);
+    let room = description_room(description.len(), height);
+    if description.len() > room {
+        description.truncate(room);
+        if let Some(last) = description.last_mut() {
+            *last = truncate_width(&format!("{last}…"), width);
+        }
     }
-    let total = vec![Span::styled(format!("total {}", totals.total), bold)];
-    vec![
-        spread(name, total, width),
-        Line::from(Span::styled(list.description.clone(), frame::note())),
-        Line::from(totals_text(&totals, width)),
-    ]
+    let mut lines: Vec<Line<'static>> = description
+        .into_iter()
+        .map(|text| Line::from(Span::styled(text, frame::note())))
+        .collect();
+    lines.push(totals_line(&totals, width));
+    lines
 }
 
-/// The totals row. A narrow pane drops the unit `g`, so the four numbers fit more often.
-fn totals_text(totals: &Totals, width: usize) -> String {
+/// The rows of a description of `rows` rows in a pane of `height` rows. The whole description
+/// shows while the totals row, the rule and `BODY_MIN_ROWS` rows stay. Else the header takes at
+/// most half of the pane, and the last row of the description ends with `…`.
+fn description_room(rows: usize, height: usize) -> usize {
+    if rows + 2 + usize::from(BODY_MIN_ROWS) <= height {
+        return rows;
+    }
+    (height / 2).saturating_sub(1).min(rows)
+}
+
+/// The totals row: pack, base, worn, consumable and the total in bold at the end. A narrow pane
+/// drops the unit `g`, so the five numbers fit more often.
+fn totals_line(totals: &Totals, width: usize) -> Line<'static> {
+    let bold = Style::new().add_modifier(Modifier::BOLD);
     let full = format!(
-        "pack {} · base {} · worn {} · consumable {}",
+        "pack {} · base {} · worn {} · consumable {} · ",
         totals.pack, totals.base, totals.worn, totals.consumable
     );
-    if frame::display_width(&full) <= width {
-        return full;
+    let total = format!("total {}", totals.total);
+    if frame::display_width(&full) + frame::display_width(&total) <= width {
+        return Line::from(vec![Span::raw(full), Span::styled(total, bold)]);
     }
-    format!(
-        "pack {} · base {} · worn {} · consumable {}",
+    let short = format!(
+        "pack {} · base {} · worn {} · consumable {} · ",
         totals.pack.value(),
         totals.base.value(),
         totals.worn.value(),
         totals.consumable.value()
-    )
+    );
+    Line::from(vec![
+        Span::raw(short),
+        Span::styled(format!("total {}", totals.total.value()), bold),
+    ])
 }
 
 /// One line per heading and per row of the view.
@@ -126,11 +148,14 @@ fn body_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
     content
         .iter()
         .filter_map(|line| match line {
-            ContentLine::Category(id) => {
-                category(list, *id).map(|category| heading(app, category, width))
-            }
+            ContentLine::Category(id) => list
+                .categories
+                .iter()
+                .position(|category| category.id == *id)
+                .map(|position| heading(app, list, position, width)),
             ContentLine::Row(category, row) => row_with_item(app, list, *category, *row)
                 .map(|(row, item)| columns.row_line(row, item)),
+            ContentLine::Blank => Some(Line::default()),
             _ => None,
         })
         .collect()
@@ -155,19 +180,20 @@ fn row_with_item<'a>(
     Some((row, app.library.item(row.item)?))
 }
 
-/// The name of a category with the row count and the subtotal at the right edge.
-fn heading(app: &App, category: &Category, width: usize) -> Line<'static> {
+/// The category at `position` of `list` as a block in its colour: the name at the left, the
+/// row count and the subtotal at the right edge.
+fn heading(app: &App, list: &List, position: usize, width: usize) -> Line<'static> {
+    let Some(category) = list.categories.get(position) else {
+        return Line::default();
+    };
     let totals = Totals::of_category(category, &app.library);
     let summary = format!(
         "{}  {}",
         format::count(totals.rows, "row", "rows"),
         totals.total
     );
-    spread(
-        vec![Span::styled(category.name.clone(), frame::heading())],
-        vec![Span::styled(summary, frame::heading())],
-        width,
-    )
+    let style = colors::category_heading(colors::category_color(position));
+    heading_block(category.name.clone(), summary, style, width)
 }
 
 /// The widths of the columns of the rows.

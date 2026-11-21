@@ -1,6 +1,10 @@
-//! The texts of the screen: the flag column, the counts and the measure names.
+//! The texts of the screen: the flag column, the counts, the measure names and the wrap of a
+//! long text.
 
-use crate::model::{Flags, Measure};
+use crate::{
+    model::{Flags, Measure},
+    tui::frame::display_width,
+};
 
 /// `md-tshirt_crew`, the flag `worn`.
 pub(crate) const WORN: char = '\u{f0a7b}';
@@ -61,10 +65,67 @@ pub(crate) const fn measure_name(measure: Measure) -> &'static str {
     }
 }
 
+/// `text` in rows of at most `width` cells. The line breaks of the text stay. A row breaks at a
+/// space, and a word longer than a row breaks at the width. An empty text has no rows.
+pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
+    let width = width.max(1);
+    let mut rows = Vec::new();
+    for line in text.trim_end().lines() {
+        let mut row = String::new();
+        for word in line.split_whitespace() {
+            let gap = usize::from(!row.is_empty());
+            if display_width(&row) + gap + display_width(word) <= width {
+                if gap == 1 {
+                    row.push(' ');
+                }
+                row.push_str(word);
+                continue;
+            }
+            if !row.is_empty() {
+                rows.push(std::mem::take(&mut row));
+            }
+            push_long_word(&mut rows, &mut row, word, width);
+        }
+        rows.push(row);
+    }
+    rows
+}
+
+/// Adds `word` to the empty `row`. A word wider than `width` fills full rows into `rows` first.
+fn push_long_word(rows: &mut Vec<String>, row: &mut String, word: &str, width: usize) {
+    for character in word.chars() {
+        let cells = display_width(character.encode_utf8(&mut [0; 4]));
+        if !row.is_empty() && display_width(row) + cells > width {
+            rows.push(std::mem::take(row));
+        }
+        row.push(character);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tui::frame::display_width;
+
+    #[test]
+    fn wrap_breaks_at_the_spaces_and_keeps_the_line_breaks() {
+        assert_eq!(
+            wrap("Three days on the ridge.\nWater at the hut.", 12),
+            ["Three days", "on the", "ridge.", "Water at the", "hut."]
+        );
+        assert_eq!(wrap("Two\n\nparagraphs\n", 20), ["Two", "", "paragraphs"]);
+    }
+
+    #[test]
+    fn wrap_breaks_a_long_word_at_the_width() {
+        assert_eq!(wrap("a Wanderschuhe", 5), ["a", "Wande", "rschu", "he"]);
+        assert_eq!(wrap("abc", 0), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn an_empty_text_has_no_rows() {
+        assert!(wrap("", 10).is_empty());
+        assert!(wrap(" \n", 10).is_empty());
+    }
 
     #[test]
     fn the_flag_column_has_six_slots_of_two_cells() {

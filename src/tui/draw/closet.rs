@@ -14,7 +14,8 @@ use crate::{
     model::{ClosetCategoryId, Grams, Item, ItemId},
     tui::{
         app::{App, ContentLine},
-        draw::body::{draw_body, fit, right, widest},
+        colors,
+        draw::body::{draw_body, fit, heading_block, right, widest},
         format,
         frame::{self, spread},
     },
@@ -46,6 +47,7 @@ fn closet_lines(app: &App, width: usize) -> Vec<Line<'static>> {
         .iter()
         .filter_map(|line| match line {
             ContentLine::ClosetCategory(id) => Some(heading(app, *id, width)),
+            ContentLine::Blank => Some(Line::default()),
             ContentLine::Item(id) => library
                 .item(*id)
                 .map(|item| columns.item_line(item, uses.get(id).copied().unwrap_or(0))),
@@ -54,7 +56,8 @@ fn closet_lines(app: &App, width: usize) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// The name of a closet category with the item count and the subtotal at the right edge.
+/// The name of a closet category with the item count and the subtotal at the right edge, as a
+/// block in the neutral colour.
 fn heading(app: &App, id: ClosetCategoryId, width: usize) -> Line<'static> {
     let library = &app.library;
     let name = library
@@ -72,11 +75,7 @@ fn heading(app: &App, id: ClosetCategoryId, width: usize) -> Line<'static> {
         "{}  {subtotal}",
         format::count(items.len(), "item", "items")
     );
-    spread(
-        vec![Span::styled(name, frame::heading())],
-        vec![Span::styled(summary, frame::heading())],
-        width,
-    )
+    heading_block(name, summary, colors::neutral_heading(), width)
 }
 
 /// The widths of the columns of the item rows.

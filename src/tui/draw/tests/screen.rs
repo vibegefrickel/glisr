@@ -45,10 +45,12 @@ fn the_status_bar_shows_the_mode_the_counts_and_the_clock() {
     let mut app = app();
     let terminal = drawn(&mut app, 80, 26);
     let bar = row_of(&terminal, 24);
-    for part in [" NORMAL ", "glisr", "3 lists · 8 items", "Thu 19 Nov 15:04"] {
+    for part in [" NORMAL ", "3 lists · 8 items", "Thu 19 Nov 15:04"] {
         assert!(bar.contains(part), "{part} in {bar}");
     }
+    assert!(!bar.contains("glisr"), "the bar has no app name: {bar}");
     assert!(!bar.contains("chart"), "{bar}");
+    assert!(!bar.contains("sort"), "{bar}");
 }
 
 #[test]
@@ -187,4 +189,48 @@ fn the_bar_shows_the_item_of_the_buffer_as_a_pill() {
     let pill = (0..80).find(|x| cell(&terminal, *x, 24).symbol() == "S");
     let x = pill.unwrap();
     assert_eq!(cell(&terminal, x, 24).bg, frame::pill().bg.unwrap());
+}
+
+#[test]
+fn the_right_pane_has_padding_in_both_layouts() {
+    for layout in LAYOUTS {
+        let mut app = content_app(Selection::Closet);
+        app.layout = layout;
+        let terminal = drawn(&mut app, 80, 26);
+        let content = app.mouse.layout.content;
+        let blank = |x: u16, y: u16| cell(&terminal, x, y).symbol() == " ";
+        for x in content.x..content.right() {
+            assert!(
+                blank(x, content.y),
+                "{layout:?}: the top row{}",
+                shown(&terminal)
+            );
+            assert!(
+                blank(x, content.bottom() - 1),
+                "{layout:?}: the bottom row{}",
+                shown(&terminal)
+            );
+        }
+        for y in content.y..content.bottom() {
+            assert!(
+                blank(content.x, y),
+                "{layout:?}: the left side{}",
+                shown(&terminal)
+            );
+            assert!(
+                blank(content.right() - 1, y),
+                "{layout:?}: the right side{}",
+                shown(&terminal)
+            );
+        }
+        assert_eq!(
+            find(&terminal, "Shelter"),
+            (content.x + 1, content.y + 1),
+            "{layout:?}: the heading starts after the padding"
+        );
+        let (_, first) = app.mouse.layout.lines[0];
+        assert_eq!((first.x, first.y), (content.x + 1, content.y + 1));
+        assert_eq!(first.width, content.width - 2);
+        assert_eq!(app.content_rows, usize::from(content.height - 2));
+    }
 }

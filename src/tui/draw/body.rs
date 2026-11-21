@@ -12,11 +12,11 @@ use tuilibr::cells;
 
 use crate::tui::{
     app::{App, Pane},
-    frame::{self, display_width, truncate_width},
+    frame::{self, display_width, spread, truncate_width},
 };
 
 /// Draws the visible part of `lines` in `area` and stores the row of each line for the mouse.
-/// The line of the cursor takes the selection.
+/// The line of the cursor takes the selection. The style of a line fills its whole row.
 pub(super) fn draw_body(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -41,10 +41,12 @@ pub(super) fn draw_body(
             height: 1,
             ..area
         };
+        // The style of a line fills its whole row, so a heading is a block across the pane.
         let (line, style) = if index == app.content_cursor {
             (plain(line), selection(focused))
         } else {
-            (line, Style::default())
+            let style = line.style;
+            (line, style)
         };
         frame.render_widget(Paragraph::new(line).style(style), rect);
         drawn.push((index, rect));
@@ -61,8 +63,8 @@ const fn selection(focused: bool) -> Style {
     }
 }
 
-/// The line without the colours of its spans, so the selection colours the whole line. The
-/// bold of a heading stays.
+/// The line without its colours and the colours of its spans, so the selection colours the whole
+/// line. The bold of a heading stays.
 fn plain(line: Line<'static>) -> Line<'static> {
     let spans: Vec<Span<'static>> = line
         .spans
@@ -74,6 +76,22 @@ fn plain(line: Line<'static>) -> Line<'static> {
         })
         .collect();
     Line::from(spans)
+}
+
+/// A heading as a block across the pane: `name` at the left and `summary` at the right edge,
+/// both in `style`, and `style` on the whole row.
+pub(super) fn heading_block(
+    name: String,
+    summary: String,
+    style: Style,
+    width: usize,
+) -> Line<'static> {
+    spread(
+        vec![Span::styled(name, style)],
+        vec![Span::styled(summary, style)],
+        width,
+    )
+    .style(style)
 }
 
 /// `text` in exactly `width` cells: cut with `…` or filled with spaces at the end.

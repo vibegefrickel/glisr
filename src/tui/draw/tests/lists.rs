@@ -1,5 +1,7 @@
 //! The lists view: the column titles and one row per list.
 
+use ratatui::style::Color;
+
 use super::*;
 
 /// The screen row of the first list, the starred list `Bavarian Forest`.
@@ -16,9 +18,17 @@ fn the_table_shows_the_titles_and_one_row_per_list() {
     for title in ["rows", "total", "base", "worn", "consumable", "description"] {
         assert!(titles.contains(title), "{title} in {titles}");
     }
-    assert_eq!(cell(&terminal, x, y).fg, frame::heading().fg.unwrap());
+    let content = app.mouse.layout.content;
+    for x in [x, content.x + 1, content.right() - 2] {
+        let title = cell(&terminal, x, y);
+        assert_eq!(
+            (title.fg, title.bg),
+            (Color::White, Color::DarkGray),
+            "the titles are a neutral block across the pane"
+        );
+    }
     let line = row_of(&terminal, first_row(&app));
-    assert!(line.contains("│★ Bavarian Forest "), "{line}");
+    assert!(line.contains("│ ★ Bavarian Forest "), "{line}");
     for part in [
         "8  2686 g  466 g  220 g      2000 g",
         "Three days on the ridge.",

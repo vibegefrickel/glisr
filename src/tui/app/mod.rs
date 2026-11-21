@@ -8,6 +8,7 @@ mod filter;
 mod form;
 mod lists;
 mod navigation;
+mod order;
 mod picker;
 mod status;
 #[cfg(test)]
@@ -24,6 +25,7 @@ pub(crate) use content::ContentLine;
 pub(crate) use dialog::remove_question;
 pub(crate) use edit::{Buffer, ClosetPlace, Edit, ItemDraft, RowPlace, Target};
 pub(crate) use form::{FormField, ItemForm};
+pub(crate) use order::RowOrder;
 pub(crate) use picker::{PICKER_ROWS, Picker, PickerChoice};
 pub(crate) use status::{Mode, Overlay, Status};
 
@@ -93,6 +95,8 @@ pub(crate) struct App {
     pub(crate) content_rows: usize,
     /// What the chart of a list shows. `t` cycles it.
     pub(crate) measure: Measure,
+    /// The order of the rows inside each category of a list. `o` cycles it.
+    pub(crate) order: RowOrder,
     pub(crate) status: Status,
     /// What takes the keys before the panes. `None` while the panes take them.
     pub(crate) overlay: Option<Overlay>,
@@ -123,6 +127,7 @@ impl App {
             content_scroll: 0,
             content_rows: 1,
             measure: Measure::default(),
+            order: RowOrder::default(),
             status: Status::default(),
             overlay: None,
             entry_filter: TextField::default(),
@@ -152,6 +157,7 @@ impl App {
             Action::ToggleLayout => self.toggle_layout(),
             Action::Filter => self.start_filter(),
             Action::NextMeasure => self.next_measure(),
+            Action::NextOrder => self.next_order(),
             Action::OtherPane => self.pane = self.other_pane(),
             Action::Quit => return Some(Command::Quit),
             action if action.edits() => return self.apply_edit(action),

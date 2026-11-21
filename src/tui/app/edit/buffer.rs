@@ -41,7 +41,10 @@ impl App {
                 qty: 1,
                 flags: Flags::default(),
             },
-            ContentLine::ClosetCategory(_) | ContentLine::Category(_) | ContentLine::List(_) => {
+            ContentLine::ClosetCategory(_)
+            | ContentLine::Category(_)
+            | ContentLine::List(_)
+            | ContentLine::Blank => {
                 return None;
             }
         };

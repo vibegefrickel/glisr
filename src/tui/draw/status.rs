@@ -1,7 +1,7 @@
 //! The two bottom rows. The status bar works as the status line of vim: the mode block at the
-//! left, the app name, the counts of the library in the middle, and at the right the measure of
-//! the chart and the clock. Under it, the message row shows the filter input, an error, a
-//! notice or the hint.
+//! left, the item of the buffer, the counts of the library in the middle, and at the right the
+//! measure of the chart, the order of the rows and the clock. Under it, the message row shows
+//! the filter input, an error, a notice or the hint.
 
 use ratatui::{
     Frame,
@@ -18,8 +18,8 @@ use crate::tui::{
     frame::{self, BarText, BarView, ModeView, OmniboxView, Tone},
 };
 
-/// The bar, left to right: the mode block, the app name, the counts centered in the free room,
-/// the measure and the clock.
+/// The bar, left to right: the mode block, the item of the buffer, the counts centered in the
+/// free room, the measure, the order and the clock.
 pub(super) fn draw_bar(frame: &mut Frame<'_>, app: &App, area: Rect, clock: &Clock) {
     let mode = app.mode();
     let library = &app.library;
@@ -46,20 +46,29 @@ pub(super) fn draw_bar(frame: &mut Frame<'_>, app: &App, area: Rect, clock: &Clo
     frame::draw_bar(frame, view, area, 0);
 }
 
-/// The app name, and the item of the buffer as a pill while the buffer holds a row.
+/// The item of the buffer as a pill while the buffer holds a row, else nothing.
 fn left_group(app: &App) -> Vec<Span<'static>> {
-    let mut spans = vec![Span::raw("glisr")];
-    if let Some(item) = app.buffer.and_then(|buffer| app.library.item(buffer.item)) {
-        spans.push(Span::raw(" "));
-        spans.push(Span::styled(format!(" {} ", item.name), frame::pill()));
-    }
-    spans
+    app.buffer
+        .and_then(|buffer| app.library.item(buffer.item))
+        .map_or_else(Vec::new, |item| {
+            vec![
+                Span::raw(" "),
+                Span::styled(format!(" {} ", item.name), frame::pill()),
+            ]
+        })
 }
 
-/// The measure of the chart, while a list shows.
+/// The measure of the chart and the order of the rows, while a list shows. The stored order
+/// shows nothing.
 fn right_groups(app: &App) -> Vec<String> {
     match app.selection() {
-        Selection::List(_) => vec![format!("chart {}", format::measure_name(app.measure))],
+        Selection::List(_) => {
+            let mut groups = vec![format!("chart {}", format::measure_name(app.measure))];
+            if let Some(order) = app.order.name() {
+                groups.push(format!("sort {order}"));
+            }
+            groups
+        }
         Selection::Closet | Selection::Lists => Vec::new(),
     }
 }

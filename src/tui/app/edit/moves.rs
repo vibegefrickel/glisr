@@ -38,7 +38,10 @@ impl App {
                 Edit::ReorderCategory(id, position(to)?)
             }
             ContentLine::Row(category, row) => row_move(list, category, row, down)?,
-            ContentLine::ClosetCategory(_) | ContentLine::Item(_) | ContentLine::List(_) => {
+            ContentLine::ClosetCategory(_)
+            | ContentLine::Item(_)
+            | ContentLine::List(_)
+            | ContentLine::Blank => {
                 return None;
             }
         };
@@ -68,7 +71,10 @@ impl App {
                 let to = neighbour(index, siblings.len(), down)?;
                 Edit::ReorderItem(id, position(to)?)
             }
-            ContentLine::List(_) | ContentLine::Category(_) | ContentLine::Row(..) => return None,
+            ContentLine::List(_)
+            | ContentLine::Category(_)
+            | ContentLine::Row(..)
+            | ContentLine::Blank => return None,
         };
         Some(Command::Edit(edit))
     }

@@ -73,3 +73,11 @@ fn the_system_clock_reads_the_time_of_the_computer() {
     assert!(clock.now >= before);
     assert_eq!(clock.zone, TimeZone::system());
 }
+
+/// The text of row `y` inside the right pane.
+fn content_row(terminal: &Terminal<TestBackend>, app: &App, y: u16) -> String {
+    let content = app.mouse.layout.content;
+    (content.x..content.right())
+        .map(|x| cell(terminal, x, y).symbol().to_owned())
+        .collect()
+}

@@ -6,7 +6,7 @@ use tuilibr::cells;
 
 use super::*;
 use crate::tui::app::{
-    Mode, Selection,
+    ContentLine, Mode, Selection,
     tests::{app, type_filter},
 };
 
@@ -20,7 +20,7 @@ fn laid_out() -> App {
         entries: (0..5)
             .map(|index| (index, Rect::new(1, 1 + cells::to_u16(index) * 2, 30, 2)))
             .collect(),
-        lines: (0..11)
+        lines: (0..13)
             .map(|index| (index, Rect::new(33, 1 + cells::to_u16(index), 46, 1)))
             .collect(),
     };
@@ -119,4 +119,19 @@ fn a_click_clears_the_message() {
     assert!(!app.status.text.is_empty());
     click(&mut app, 50, 3);
     assert!(app.status.text.is_empty());
+}
+
+#[test]
+fn a_click_on_an_empty_line_selects_the_heading_after_it() {
+    let mut app = laid_out();
+    assert_eq!(app.content_lines()[4], ContentLine::Blank);
+    click(&mut app, 40, 5);
+    assert_eq!(app.pane, Pane::Content);
+    assert_eq!(app.content_cursor, 5);
+    assert_eq!(
+        app.content_line(),
+        Some(ContentLine::ClosetCategory(crate::model::ClosetCategoryId(
+            2
+        )))
+    );
 }

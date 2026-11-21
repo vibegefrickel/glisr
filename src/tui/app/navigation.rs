@@ -43,10 +43,11 @@ impl App {
     }
 
     pub(super) fn apply_content(&mut self, action: Action) -> Option<Command> {
-        let last = self.content_lines().len().saturating_sub(1);
+        let lines = self.content_lines();
+        let last = lines.len().saturating_sub(1);
         let target = match action {
-            Action::Down => (self.content_cursor + 1).min(last),
-            Action::Up => self.content_cursor.saturating_sub(1),
+            Action::Down => step_down(&lines, self.content_cursor).min(last),
+            Action::Up => step_up(&lines, self.content_cursor),
             Action::First => 0,
             Action::Last => last,
             Action::Enter => {
@@ -75,9 +76,11 @@ impl App {
         }
     }
 
-    /// Moves the cursor of the right pane, for the keys and the click.
-    pub(crate) const fn select_line(&mut self, target: usize) {
-        self.content_cursor = target;
+    /// Moves the cursor of the right pane, for the keys and the click. The cursor never stands
+    /// on an empty line, so it goes on to the heading after it.
+    pub(crate) fn select_line(&mut self, target: usize) {
+        let blank = self.content_lines().get(target) == Some(&ContentLine::Blank);
+        self.content_cursor = if blank { target + 1 } else { target };
         self.keep_content_visible();
     }
 
@@ -107,5 +110,25 @@ impl App {
     pub(crate) const fn keep_content_visible(&mut self) {
         self.content_scroll =
             scroll_to_show(self.content_scroll, self.content_cursor, self.content_rows);
+    }
+}
+
+/// The line after `cursor`. It steps over an empty line, because a heading always follows it.
+fn step_down(lines: &[ContentLine], cursor: usize) -> usize {
+    let next = cursor + 1;
+    if lines.get(next) == Some(&ContentLine::Blank) {
+        next + 1
+    } else {
+        next
+    }
+}
+
+/// The line before `cursor`. It steps over an empty line, because a line always comes before it.
+fn step_up(lines: &[ContentLine], cursor: usize) -> usize {
+    let previous = cursor.saturating_sub(1);
+    if lines.get(previous) == Some(&ContentLine::Blank) {
+        previous.saturating_sub(1)
+    } else {
+        previous
     }
 }

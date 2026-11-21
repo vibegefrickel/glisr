@@ -18,7 +18,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use ratatui::{
     Frame,
     buffer::Buffer,
-    layout::{Constraint, Layout, Rect},
+    layout::{Constraint, Layout, Margin, Rect},
 };
 
 use crate::tui::{
@@ -27,6 +27,10 @@ use crate::tui::{
     help,
     mouse::ScreenLayout,
 };
+
+/// The room between the right pane and its content: 1 cell at each side, 1 row at the top and
+/// at the bottom. The rules of a list still cross the whole pane.
+const PADDING: Margin = Margin::new(1, 1);
 
 /// The time of a draw and the zone of the computer, so a test draws a fixed minute.
 #[derive(Debug, Clone)]
@@ -82,7 +86,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock) {
     };
     let entry_rules = entries::draw_entries(frame, app, panes.lists);
     draw_rules(frame.buffer_mut(), panes.lists, &entry_rules);
-    let content_rules = draw_content(frame, app, panes.content);
+    let content_rules = draw_content(frame, app, panes.content.inner(PADDING));
     draw_rules(frame.buffer_mut(), panes.content, &content_rules);
     let buffer = frame.buffer_mut();
     let inactive = match app.pane {

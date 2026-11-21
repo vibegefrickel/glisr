@@ -100,6 +100,7 @@ fn the_right_filter_matches_the_item_names_and_descriptions_in_the_closet() {
         [
             ContentLine::ClosetCategory(ClosetCategoryId(1)),
             ContentLine::Item(ItemId(2)),
+            ContentLine::Blank,
             ContentLine::ClosetCategory(ClosetCategoryId(2)),
             ContentLine::Item(ItemId(4)),
         ],

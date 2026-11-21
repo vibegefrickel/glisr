@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use crate::{
-    model::{CategoryId, ClosetCategoryId, Item, ItemId, List, ListId, RowId},
+    model::{CategoryId, ClosetCategoryId, Item, ItemId, List, ListId, Row, RowId},
     tui::app::{App, Selection},
 };
 
@@ -21,6 +21,8 @@ pub(crate) enum ContentLine {
     Category(CategoryId),
     /// A row of a list, with its category, so the chart knows the category of the cursor.
     Row(CategoryId, RowId),
+    /// The empty line before each heading but the first. The cursor never stands on it.
+    Blank,
 }
 
 impl App {
@@ -44,7 +46,10 @@ impl App {
     pub(crate) fn selected_category(&self) -> Option<CategoryId> {
         match self.content_line()? {
             ContentLine::Category(category) | ContentLine::Row(category, _) => Some(category),
-            ContentLine::ClosetCategory(_) | ContentLine::Item(_) | ContentLine::List(_) => None,
+            ContentLine::ClosetCategory(_)
+            | ContentLine::Item(_)
+            | ContentLine::List(_)
+            | ContentLine::Blank => None,
         }
     }
 
@@ -98,7 +103,7 @@ impl App {
             if filtering && items.is_empty() {
                 continue;
             }
-            lines.push(ContentLine::ClosetCategory(category.id));
+            push_heading(&mut lines, ContentLine::ClosetCategory(category.id));
             lines.extend(items);
         }
         lines
@@ -114,12 +119,13 @@ impl App {
             .collect()
     }
 
-    /// The categories of `list` with their rows. A row matches through its item.
+    /// The categories of `list` with their rows in the order of `o`. A row matches through its
+    /// item.
     fn row_lines(&self, list: &List) -> Vec<ContentLine> {
         let filtering = !self.content_filter.is_empty();
         let mut lines = Vec::new();
         for category in &list.categories {
-            let rows: Vec<ContentLine> = category
+            let mut rows: Vec<&Row> = category
                 .rows
                 .iter()
                 .filter(|row| {
@@ -127,16 +133,24 @@ impl App {
                         .item(row.item)
                         .is_some_and(|item| self.item_matches(item))
                 })
-                .map(|row| ContentLine::Row(category.id, row.id))
                 .collect();
             if filtering && rows.is_empty() {
                 continue;
             }
-            lines.push(ContentLine::Category(category.id));
-            lines.extend(rows);
+            self.order.sort(&mut rows, &self.library);
+            push_heading(&mut lines, ContentLine::Category(category.id));
+            lines.extend(rows.iter().map(|row| ContentLine::Row(category.id, row.id)));
         }
         lines
     }
+}
+
+/// Adds `heading` to `lines`, after an empty line when a heading comes before it.
+fn push_heading(lines: &mut Vec<ContentLine>, heading: ContentLine) {
+    if !lines.is_empty() {
+        lines.push(ContentLine::Blank);
+    }
+    lines.push(heading);
 }
 
 /// `true` when `filter` is empty or is part of `name` or `description` in lower case.

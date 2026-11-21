@@ -12,6 +12,7 @@ use crate::{
     model::{List, Totals},
     tui::{
         app::{App, ContentLine},
+        colors,
         draw::body::{draw_body, fit, right, widest},
         format::STAR,
         frame,
@@ -38,7 +39,10 @@ pub(super) fn draw_lists(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
     let rows: Vec<[String; 5]> = lists.iter().map(|list| numbers(app, list)).collect();
     let columns = Columns::new(&lists, &rows, usize::from(area.width));
     let titles = Rect { height: 1, ..area }.intersection(area);
-    frame.render_widget(Paragraph::new(columns.titles()), titles);
+    frame.render_widget(
+        Paragraph::new(columns.titles()).style(colors::neutral_heading()),
+        titles,
+    );
     let lines = lists
         .iter()
         .zip(&rows)
@@ -94,7 +98,7 @@ impl Columns {
         Self { name, numbers }
     }
 
-    /// The row of column titles, in the heading style.
+    /// The row of column titles, as a block in the neutral colour of the headings.
     fn titles(&self) -> Line<'static> {
         let mut text = format!("{}{}", " ".repeat(STAR_COLUMNS), fit("name", self.name));
         for (title, &width) in TITLES.iter().zip(&self.numbers) {
@@ -102,7 +106,7 @@ impl Columns {
             text.push_str(&right(title, width));
         }
         text.push_str("  description");
-        Line::from(Span::styled(text, frame::heading()))
+        Line::from(Span::styled(text, colors::neutral_heading()))
     }
 
     /// One list: the star, the name, the numbers and the description. The description comes

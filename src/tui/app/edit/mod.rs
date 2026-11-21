@@ -118,6 +118,12 @@ impl App {
             "J K p P need the whole order, esc clears the filter".clone_into(&mut self.status.text);
             return None;
         }
+        let put = matches!(action, Action::PutAfter | Action::PutBefore);
+        if action.needs_order() && self.order_blocks(put) {
+            "J K p P need the stored order of the rows, o cycles it back"
+                .clone_into(&mut self.status.text);
+            return None;
+        }
         match (self.pane, self.selection()) {
             (Pane::Lists, Selection::Closet) => None,
             (Pane::Lists, _) | (Pane::Content, Selection::Lists) => self.lists_edit(action),
@@ -146,6 +152,7 @@ impl App {
             }
         };
         let before = self.selection();
+        let cursor_line = self.content_line();
         self.library = library;
         // A removed or merged item empties the buffer, so `p` cannot put a missing item.
         if self
@@ -162,6 +169,11 @@ impl App {
                 self.select(Selection::List(id));
             }
             Target::List(id) => self.select_line_of(ContentLine::List(id)),
+            // A list has no item lines, so an edit of the item of a row keeps the cursor on that
+            // row. A sorted list can move the row to another index.
+            Target::Line(line) if !self.content_lines().contains(&line) => {
+                self.select_line_of(cursor_line.unwrap_or(line));
+            }
             Target::Line(line) => self.select_line_of(line),
             Target::Stay if self.selection() != before => {
                 self.content_cursor = 0;
@@ -174,7 +186,7 @@ impl App {
 
     /// Puts the cursor of the right pane on `line`. A line that the filter hides keeps the
     /// cursor where it is.
-    fn select_line_of(&mut self, line: ContentLine) {
+    pub(super) fn select_line_of(&mut self, line: ContentLine) {
         match self.content_lines().iter().position(|other| *other == line) {
             Some(index) => self.select_line(index),
             None => self.clamp_content_cursor(),

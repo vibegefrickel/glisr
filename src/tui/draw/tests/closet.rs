@@ -1,6 +1,8 @@
 //! The closet view: the headings with the count and the subtotal, the item rows, the cursor, the
 //! filter and the narrow pane.
 
+use ratatui::style::{Color, Modifier};
+
 use super::*;
 use crate::{
     model::{ClosetCategoryId, Grams, Item, ItemId},
@@ -23,7 +25,17 @@ fn a_heading_shows_the_item_count_and_the_subtotal() {
         "{}",
         shown(&terminal)
     );
-    assert_eq!(cell(&terminal, x, y).fg, frame::heading().fg.unwrap());
+    let content = app.mouse.layout.content;
+    for x in [x, content.x + 1, content.right() - 2] {
+        let heading = cell(&terminal, x, y);
+        assert_eq!((heading.fg, heading.bg), (Color::White, Color::DarkGray));
+        assert!(heading.modifier.contains(Modifier::BOLD));
+    }
+    assert!(
+        content_row(&terminal, &app, y - 1).trim().is_empty(),
+        "an empty line before the heading{}",
+        shown(&terminal)
+    );
 }
 
 #[test]
@@ -111,5 +123,5 @@ fn a_short_pane_scrolls_to_the_cursor() {
         .iter()
         .map(|(index, _)| *index)
         .collect();
-    assert_eq!(lines, (6..11).collect::<Vec<_>>());
+    assert_eq!(lines, (10..13).collect::<Vec<_>>());
 }

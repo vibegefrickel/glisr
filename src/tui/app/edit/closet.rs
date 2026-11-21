@@ -55,7 +55,10 @@ impl App {
             ContentLine::ClosetCategory(id) => {
                 self.open_picker(PickerKind::MergeClosetCategory(id), None);
             }
-            ContentLine::List(_) | ContentLine::Category(_) | ContentLine::Row(..) => {}
+            ContentLine::List(_)
+            | ContentLine::Category(_)
+            | ContentLine::Row(..)
+            | ContentLine::Blank => {}
         }
         Some(())
     }

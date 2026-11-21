@@ -25,6 +25,8 @@ pub(crate) enum Action {
     ToggleLayout,
     /// `t`: the next measure of the chart.
     NextMeasure,
+    /// `o`: the next order of the rows of a list.
+    NextOrder,
     Back,
     Quit,
     /// `a`: adds an item, a row or a list, after the view.
@@ -133,6 +135,7 @@ impl KeyMap {
             KeyCode::Char('?') => Action::Help,
             KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Char('t') => Action::NextMeasure,
+            KeyCode::Char('o') => Action::NextOrder,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,
             KeyCode::Char(character) => return edit_action(character),
@@ -211,6 +214,7 @@ mod tests {
             (KeyCode::Char('?'), Action::Help),
             (KeyCode::Char('B'), Action::ToggleLayout),
             (KeyCode::Char('t'), Action::NextMeasure),
+            (KeyCode::Char('o'), Action::NextOrder),
             (KeyCode::Esc, Action::Back),
             (KeyCode::Char('q'), Action::Quit),
         ] {
