@@ -1,13 +1,11 @@
-//! `KindIcon`: the Phosphor icon of a list kind in its picture box. The fixed entries keep their
-//! glyphs because the shared icon set of tuilibr has no icon for a closet or a lists table.
+//! `KindIcon`: the Phosphor icon of a list kind or of a fixed entry in its picture box.
 
-use ratatui::style::Color;
 use tuilibr::icons::{IconKey, IconPicture, Look};
 
 use crate::{
     model::ListKind,
     tui::{
-        colors::kind_color,
+        colors::{FIXED_ENTRY, kind_color},
         format::{CLOSET, LISTS, kind_icon},
         pictures::PictureCache,
     },
@@ -28,12 +26,12 @@ impl KindIcon {
         Self::List(kind)
     }
 
-    /// The glyph of the closet, in the colour of the text.
+    /// The icon of the closet, on the grey of the fixed entries.
     pub(super) const fn closet() -> Self {
         Self::Closet
     }
 
-    /// The glyph of the lists table, in the colour of the text.
+    /// The icon of the lists table, on the grey of the fixed entries.
     pub(super) const fn lists() -> Self {
         Self::Lists
     }
@@ -42,8 +40,8 @@ impl KindIcon {
     pub(super) fn picture(self, pictures: &mut PictureCache) -> IconPicture<'_, IconKey> {
         match self {
             Self::List(kind) => pictures.icon(kind_icon(kind), Look::badge(kind_color(kind))),
-            Self::Closet => pictures.glyph(CLOSET, Color::Reset),
-            Self::Lists => pictures.glyph(LISTS, Color::Reset),
+            Self::Closet => pictures.icon(CLOSET, Look::badge(FIXED_ENTRY)),
+            Self::Lists => pictures.icon(LISTS, Look::badge(FIXED_ENTRY)),
         }
     }
 }
@@ -92,16 +90,23 @@ mod tests {
     }
 
     #[test]
-    fn the_fixed_entries_keep_their_glyphs_with_kitty() {
-        for (icon, glyph) in [(KindIcon::closet(), CLOSET), (KindIcon::lists(), LISTS)] {
+    fn the_fixed_entries_take_their_icons_on_grey() {
+        for (entry, icon) in [(KindIcon::closet(), CLOSET), (KindIcon::lists(), LISTS)] {
             let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
-            let mut picture = icon.picture(&mut pictures);
-            assert!(!picture.shows_pictures());
+            let glyph = {
+                let mut picture = entry.picture(&mut pictures);
+                assert!(picture.shows_pictures());
+                assert_eq!(picture.size(Shade::Bright, 12, 2), Some((4, 2)));
+                assert!(picture.place(Shade::Bright, ratatui::layout::Rect::new(1, 2, 4, 2)));
+                picture.glyph(Shade::Bright)
+            };
+            assert_eq!(pictures.placed()[0].0.icon, icon);
+            assert_eq!(pictures.placed()[0].0.look, Look::badge(FIXED_ENTRY));
             assert_eq!(
-                picture.glyph(Shade::Bright),
+                glyph,
                 Some(Glyph {
-                    symbol: glyph,
-                    color: Color::Reset,
+                    symbol: icon.glyph(),
+                    color: FIXED_ENTRY,
                 })
             );
         }

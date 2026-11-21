@@ -123,8 +123,8 @@ fn a_short_pane_scrolls_to_the_cursor() {
         .iter()
         .map(|(index, _)| *index)
         .collect();
-    // The short header and its rule leave one row for the items.
-    assert_eq!(lines, [12]);
+    // The short header and its rule leave two rows for the items.
+    assert_eq!(lines, [11, 12]);
 }
 
 #[test]
@@ -133,18 +133,18 @@ fn the_header_shows_the_closet_icon_the_counts_and_the_weight() {
     let terminal = drawn(&mut app, 80, 26);
     let content = app.mouse.layout.content;
     let top = content.y;
-    let title = content_row(&terminal, &app, top + 1);
+    let title = content_row(&terminal, &app, top);
     assert_eq!(title.trim(), "Closet", "{}", shown(&terminal));
-    // The text starts in column 4, after the padding and the glyph box of 2 columns.
-    let name = cell(&terminal, content.x + 5, top + 1);
+    // The text starts in column 4, after the gap and the glyph box of 2 columns.
+    let name = cell(&terminal, content.x + 4, top);
     assert_eq!(name.symbol(), "C", "{}", shown(&terminal));
     assert!(name.modifier.contains(Modifier::BOLD), "{name:?}");
     assert_eq!(
-        content_row(&terminal, &app, top + 2).trim(),
-        "\u{f0f90}  8 items · 3 categories · 2400 g"
+        content_row(&terminal, &app, top + 1).trim(),
+        "\u{f02c8}  8 items · 3 categories · 2400 g"
     );
     assert!(
-        row_of(&terminal, top + 5).contains("├────"),
+        row_of(&terminal, top + 4).contains("├────"),
         "{}",
         shown(&terminal)
     );
@@ -156,10 +156,10 @@ fn a_small_pane_gets_the_short_closet_header() {
     let terminal = drawn(&mut app, 80, 12);
     let top = app.mouse.layout.content.y;
     assert_eq!(
-        content_row(&terminal, &app, top + 1).trim(),
+        content_row(&terminal, &app, top).trim(),
         "Closet · 8 items · 3 categories · 2400 g",
         "{}",
         shown(&terminal)
     );
-    assert!(row_of(&terminal, top + 2).contains("├────"));
+    assert!(row_of(&terminal, top + 1).contains("├────"));
 }

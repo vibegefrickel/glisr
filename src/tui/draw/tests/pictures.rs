@@ -8,7 +8,7 @@ use super::*;
 use crate::{
     model::{ListId, ListKind},
     tui::{
-        colors::kind_color,
+        colors::{FIXED_ENTRY, kind_color},
         format::{CLOSET, LISTS, kind_icon},
         frame::CellSize,
     },
@@ -65,7 +65,7 @@ fn kitty_places_the_kind_picture_in_an_entry_and_in_the_header() {
         placed.contains(&(key(ListKind::Gear, (32, 32), false), entry_picture)),
         "{placed:?}"
     );
-    let header = Rect::new(content.x + 2, content.y + 1, 8, 4);
+    let header = Rect::new(content.x + 1, content.y, 8, 4);
     assert!(
         placed.contains(&(key(ListKind::Gear, (64, 64), true), header)),
         "the content pane has no focus: {placed:?}"
@@ -74,7 +74,7 @@ fn kitty_places_the_kind_picture_in_an_entry_and_in_the_header() {
     assert_eq!(cell(&terminal, entry.x + 5, entry.y).symbol(), "★");
     assert_eq!(
         find(&terminal, "Bavarian Forest ★"),
-        (content.x + 11, content.y + 1),
+        (content.x + 10, content.y),
         "the header text follows the picture box"
     );
 }
@@ -89,7 +89,7 @@ fn the_content_with_the_focus_gets_the_bright_header_picture() {
     let placed = pictures.placed();
     assert!(placed.contains(&(
         key(ListKind::Gear, (64, 64), false),
-        Rect::new(content.x + 2, content.y + 1, 8, 4),
+        Rect::new(content.x + 1, content.y, 8, 4),
     )));
     assert!(
         placed.contains(&(
@@ -115,7 +115,7 @@ fn every_kind_takes_its_icon_and_tint_in_the_entry_and_the_header() {
         assert!(
             placed.contains(&(
                 key(kind, (64, 64), true),
-                Rect::new(content.x + 2, content.y + 1, 8, 4),
+                Rect::new(content.x + 1, content.y, 8, 4),
             )),
             "{kind:?} header: {placed:?}"
         );
@@ -139,12 +139,12 @@ fn without_kitty_or_with_the_config_off_the_glyphs_show() {
         );
         assert_eq!(cell(&terminal, entry.x, entry.y).fg, Color::Blue);
         assert_eq!(cell(&terminal, entry.x + 3, entry.y).symbol(), "★");
-        let header_glyph = cell(&terminal, content.x + 2, content.y + 2);
+        let header_glyph = cell(&terminal, content.x + 1, content.y + 1);
         assert_eq!(header_glyph.symbol(), glyph.to_string());
         assert_eq!(header_glyph.fg, frame::dim_color());
         assert_eq!(
             find(&terminal, "Bavarian Forest ★"),
-            (content.x + 5, content.y + 1),
+            (content.x + 4, content.y),
             "the header glyph takes 2 columns"
         );
         assert!(pictures.placed().is_empty());
@@ -152,8 +152,8 @@ fn without_kitty_or_with_the_config_off_the_glyphs_show() {
 }
 
 #[test]
-fn the_fixed_entries_and_their_headers_keep_their_glyphs_with_kitty() {
-    for (selection, glyph) in [(Selection::Closet, CLOSET), (Selection::Lists, LISTS)] {
+fn the_fixed_entries_and_their_headers_take_their_icons_on_grey() {
+    for (selection, icon) in [(Selection::Closet, CLOSET), (Selection::Lists, LISTS)] {
         let mut app = app_on(selection);
         let (terminal, pictures) =
             drawn_with_start(&mut app, 100, 30, Start::for_kitty(CELL), true);
@@ -162,19 +162,26 @@ fn the_fixed_entries_and_their_headers_keep_their_glyphs_with_kitty() {
             _ => 1,
         };
         let entry = app.mouse.layout.entries[fixed].1;
-        assert_eq!(
-            cell(&terminal, entry.x, entry.y).symbol(),
-            glyph.to_string()
-        );
         let content = app.mouse.layout.content;
-        assert_eq!(
-            cell(&terminal, content.x + 2, content.y + 2).symbol(),
-            glyph.to_string()
+        let key = |size, dimmed| IconKey {
+            icon,
+            look: Look::badge(FIXED_ENTRY),
+            size,
+            dimmed,
+        };
+        let placed = pictures.placed();
+        assert!(
+            placed.contains(&(key((32, 32), false), Rect { width: 4, ..entry })),
+            "{selection:?} entry: {placed:?}"
         );
         assert!(
-            pictures.placed().iter().all(|(_, area)| *area != entry),
-            "the fixed entry has no Phosphor picture"
+            placed.contains(&(
+                key((64, 64), true),
+                Rect::new(content.x + 1, content.y, 8, 4)
+            )),
+            "{selection:?} header: {placed:?}"
         );
+        assert_eq!(cell(&terminal, entry.x, entry.y).symbol(), " ", "no glyph");
     }
 }
 

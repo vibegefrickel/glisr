@@ -44,8 +44,14 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
   the name.
 - Done (`0a1d71f`): step 6 of the icon plan. Each list kind shows its Phosphor icon on a square
   in its colour, in the entry and in the header. The Nerd Font glyph shows without Kitty or with
-  `pictures = false`. `Closet` and `Lists` keep their glyphs, because the shared set has no icon
-  for them. glisr builds the picture feature of tuilibr (`a0c0062`).
+  `pictures = false`. glisr builds the picture feature of tuilibr (`a0c0062`).
+- Done (uncommitted, 2026-11-21): `Closet` and `Lists` show the tuilibr icons `CoatHanger` and
+  `ListChecks` on a grey square. The header has no kind name. The header takes the bare right
+  pane, as in wettr, so the icon has no extra row and column of padding.
+- Open (agent): the list details view. With the focus on a list in the right pane, `Tab`
+  toggles the rows and the details view. The header stays. The details view shows a Braille pie
+  with a legend, the full note and the links. Schema v5 adds `list_links` (list, position,
+  label, URL). Enter on a link opens the URL with `open`.
 - Done: the 154 items of the lighterpack gear library that no list uses are in the closet
   category `Unsorted` (from `lists/dump.html`, 2026-11-21). 15 of them weigh 0 g.
 - Open (user): sort or remove the items in `Unsorted`.

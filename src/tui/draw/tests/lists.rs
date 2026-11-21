@@ -89,22 +89,22 @@ fn the_header_shows_the_lists_icon_and_the_list_count() {
     let terminal = drawn(&mut app, 80, 26);
     let top = app.mouse.layout.content.y;
     assert_eq!(
-        content_row(&terminal, &app, top + 1).trim(),
+        content_row(&terminal, &app, top).trim(),
         "Lists",
         "{}",
         shown(&terminal)
     );
     assert_eq!(
-        content_row(&terminal, &app, top + 2).trim(),
-        "\u{f0279}  3 lists"
+        content_row(&terminal, &app, top + 1).trim(),
+        "\u{f0756}  3 lists"
     );
     let (_, titles) = find(&terminal, "name");
-    assert_eq!(titles, top + 6, "the table starts below the rule");
+    assert_eq!(titles, top + 5, "the table starts below the rule");
     let mut app = content_app(Selection::Lists);
     app.library.lists.truncate(1);
     let terminal = drawn(&mut app, 80, 12);
     assert!(
-        content_row(&terminal, &app, top + 1).contains("Lists · 1 list"),
+        content_row(&terminal, &app, top).contains("Lists · 1 list"),
         "{}",
         shown(&terminal)
     );

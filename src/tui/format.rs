@@ -22,10 +22,10 @@ pub(crate) const REWEIGH: char = '\u{f05d1}';
 pub(crate) const LUXURY: char = '\u{f01c8}';
 /// `md-flag_outline`, the flag `review`.
 pub(crate) const REVIEW: char = '\u{f023d}';
-/// `md-wardrobe`, the entry `Closet`.
-pub(crate) const CLOSET: char = '\u{f0f90}';
-/// `md-format_list_bulleted`, the entry `Lists`.
-pub(crate) const LISTS: char = '\u{f0279}';
+/// The Phosphor icon of the entry `Closet`. Its glyph is `md-hanger`.
+pub(crate) const CLOSET: Icon = Icon::CoatHanger;
+/// The Phosphor icon of the entry `Lists`. Its glyph is `md-format_list_checks`.
+pub(crate) const LISTS: Icon = Icon::ListChecks;
 /// The star of a starred list, the plain character as the favorite of wettr.
 pub(crate) const STAR: char = '★';
 /// The cells of the flag column: seven slots of 2 cells.

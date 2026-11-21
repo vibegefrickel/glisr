@@ -15,7 +15,7 @@ use crate::{
     tui::{
         draw::icon::KindIcon,
         format::{self, CONSUMABLE, LUXURY, PARTNER, REVIEW, REWEIGH, STAR, UNDECIDED, WORN},
-        frame::{self, HEADER_ROWS, display_width, lines::rule, spread},
+        frame::{self, HEADER_ROWS, lines::rule, spread},
         pictures::PictureCache,
     },
 };
@@ -41,8 +41,6 @@ pub(super) struct Header {
     icon: KindIcon,
     /// The bold text at the start of the first row.
     title: String,
-    /// The dim text at the right edge of the first row.
-    right: String,
     /// The rows under the title. Each row has its forms, from the longest to the shortest.
     rows: Vec<Vec<Parts>>,
     /// The parts after the title in the short header.
@@ -50,7 +48,7 @@ pub(super) struct Header {
 }
 
 impl Header {
-    /// The header of a list: the name and the kind, the totals, the counts and the flags.
+    /// The header of a list: the name, the totals, the counts and the flags.
     pub(super) fn list(library: &Library, list: &List) -> Self {
         let totals = Totals::of_list(list, library);
         let title = if list.starred {
@@ -66,7 +64,6 @@ impl Header {
         Self {
             icon: KindIcon::of_kind(list.kind),
             title,
-            right: list.kind.name().to_owned(),
             rows,
             short: vec![vec![bold(format!("total {}", totals.total))]],
         }
@@ -83,7 +80,6 @@ impl Header {
         Self {
             icon: KindIcon::closet(),
             title: "Closet".to_owned(),
-            right: String::new(),
             rows: vec![shorter(&parts)],
             short: parts,
         }
@@ -95,7 +91,6 @@ impl Header {
         Self {
             icon: KindIcon::lists(),
             title: "Lists".to_owned(),
-            right: String::new(),
             rows: vec![shorter(&parts)],
             short: parts,
         }
@@ -103,7 +98,7 @@ impl Header {
 
     /// The rows of the full header in `width` cells.
     fn full_lines(&self, width: usize) -> Vec<Line<'static>> {
-        let title = self.title_line(self.left(&[]), width);
+        let title = spread(self.left(&[]), Vec::new(), width);
         let rows = self.rows.iter().map(|forms| fitted(forms, width));
         std::iter::once(title)
             .chain(rows)
@@ -118,10 +113,10 @@ impl Header {
             .rev()
             .find(|&count| spans_width(&self.left(&self.short[..count])) <= width)
             .unwrap_or(0);
-        self.title_line(self.left(&self.short[..count]), width)
+        spread(self.left(&self.short[..count]), Vec::new(), width)
     }
 
-    /// The bold title with `parts` after it.
+    /// The bold title with `parts` after it. `spread` cuts a narrow row with `…`.
     fn left(&self, parts: &[Vec<Span<'static>>]) -> Vec<Span<'static>> {
         let mut left = vec![bold(self.title.clone())];
         for part in parts {
@@ -129,20 +124,6 @@ impl Header {
             left.extend(part.iter().cloned());
         }
         left
-    }
-
-    /// `left` with the dim right text at the right edge when both fit. A narrow row drops the
-    /// right text first, then cuts `left` with `…`.
-    fn title_line(&self, left: Vec<Span<'static>>, width: usize) -> Line<'static> {
-        let right_width = display_width(&self.right);
-        if right_width == 0 || spans_width(&left) + 1 + right_width > width {
-            return spread(left, Vec::new(), width);
-        }
-        spread(
-            left,
-            vec![Span::styled(self.right.clone(), frame::dim())],
-            width,
-        )
     }
 }
 
@@ -185,9 +166,15 @@ fn draw_short_header(frame: &mut Frame<'_>, header: &Header, area: Rect) -> Opti
         return None;
     }
     let row = Rect { height: 1, ..area };
+    // The text keeps the gap of 1 cell that `frame::draw_header` keeps left of the icon.
+    let text = Rect {
+        x: row.x + 1,
+        width: row.width.saturating_sub(1),
+        ..row
+    };
     frame.render_widget(
-        Paragraph::new(header.short_line(usize::from(area.width))),
-        row,
+        Paragraph::new(header.short_line(usize::from(text.width))),
+        text,
     );
     if area.height < 2 {
         return None;

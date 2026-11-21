@@ -32,7 +32,8 @@ use crate::tui::{
 };
 
 /// The room between the right pane and its content: 1 cell at each side, 1 row at the top and
-/// at the bottom. The rules of a list still cross the whole pane.
+/// at the bottom. The rules of a list still cross the whole pane. The header takes the bare
+/// pane, as in wettr, because `frame::draw_header` keeps its own gap left of the icon.
 const PADDING: Margin = Margin::new(1, 1);
 
 /// The time of a draw and the zone of the computer, so a test draws a fixed minute.
@@ -95,7 +96,7 @@ pub(crate) fn draw(
     let entry_rules = entries::draw_entries(frame, app, pictures, panes.lists);
     draw_rules(frame.buffer_mut(), panes.lists, &entry_rules);
     let focused = app.pane == Pane::Content;
-    let content_rules = draw_content(frame, app, pictures, panes.content.inner(PADDING), focused);
+    let content_rules = draw_content(frame, app, pictures, panes.content, focused);
     draw_rules(frame.buffer_mut(), panes.content, &content_rules);
     let buffer = frame.buffer_mut();
     let inactive = match app.pane {
@@ -131,14 +132,15 @@ fn draw_dialog(frame: &mut Frame<'_>, app: &App, main: Rect, content: Rect) {
     }
 }
 
-/// The header and the view of the selected entry. Returns the rows of its rules.
+/// The header and the view of the selected entry in `pane`. Returns the rows of its rules.
 fn draw_content(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
-    area: Rect,
+    pane: Rect,
     focused: bool,
 ) -> Vec<u16> {
+    let area = pane.inner(PADDING);
     let header = match app.selection() {
         Selection::Closet => Some(Header::closet(&app.library)),
         Selection::Lists => Some(Header::lists(&app.library)),
@@ -150,13 +152,25 @@ fn draw_content(
         body::draw_body(frame, app, area, Vec::new());
         return Vec::new();
     };
-    let below = header::draw_header(frame, &header, pictures, area, focused);
+    let header_area = Rect {
+        height: area.bottom().saturating_sub(pane.y),
+        width: area.right().saturating_sub(pane.x),
+        ..pane
+    };
+    let below = header::draw_header(frame, &header, pictures, header_area, focused);
     let mut rules: Vec<u16> = below.map(|below| below.y - 1).into_iter().collect();
-    let below = below.unwrap_or_else(|| Rect {
-        y: area.bottom(),
-        height: 0,
-        ..area
-    });
+    let below = below.map_or_else(
+        || Rect {
+            y: area.bottom(),
+            height: 0,
+            ..area
+        },
+        |below| Rect {
+            y: below.y,
+            height: below.height,
+            ..area
+        },
+    );
     match app.selection() {
         Selection::Closet => closet::draw_closet(frame, app, below),
         Selection::Lists => lists::draw_lists(frame, app, below),

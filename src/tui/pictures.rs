@@ -5,10 +5,9 @@ use std::io;
 
 #[cfg(test)]
 use ratatui::layout::Rect;
-use ratatui::style::Color;
 use tuilibr::{
-    frame::{CellSize, Glyph},
-    icons::{Icon, IconKey, IconPicture, Look, Weight},
+    frame::CellSize,
+    icons::{Icon, IconKey, IconPicture, Look},
     pictures::kitty::{
         answers::Answer,
         store::{AnswerNote, PictureStore},
@@ -43,14 +42,6 @@ impl PictureCache {
     pub(crate) fn icon(&mut self, icon: Icon, look: Look) -> IconPicture<'_, IconKey> {
         IconPicture::new(&mut self.store, self.cell, self.palette, icon, look)
             .with_pictures(self.shows_pictures)
-    }
-
-    /// A glyph-only adapter for an entry without a shared Phosphor icon. `Question` never renders
-    /// because the adapter always reports no pictures.
-    pub(crate) fn glyph(&mut self, symbol: char, color: Color) -> IconPicture<'_, IconKey> {
-        self.icon(Icon::Question, Look::plain(Weight::Regular, color))
-            .with_pictures(false)
-            .with_glyph(Some(Glyph { symbol, color }))
     }
 
     /// Sends the placements of the drawn frame after `terminal.draw`.

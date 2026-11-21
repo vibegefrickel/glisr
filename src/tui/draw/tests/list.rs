@@ -40,18 +40,19 @@ fn the_header_has_four_rows_beside_the_icon_and_the_note_comes_below_the_chart()
     let mut app = ridge();
     let terminal = drawn(&mut app, 120, 26);
     let (x, top) = content_origin(&app);
-    let title = content_row(&terminal, &app, top + 1);
-    assert!(title.contains("Bavarian Forest ★"), "{}", shown(&terminal));
-    assert!(title.trim_end().ends_with("gear"), "{title}");
+    let title = content_row(&terminal, &app, top);
+    assert_eq!(
+        title.trim(),
+        "Bavarian Forest ★",
+        "the header has no kind name"
+    );
     let (name_x, _) = find(&terminal, "Bavarian Forest ★");
     assert!(
-        cell(&terminal, name_x, top + 1)
+        cell(&terminal, name_x, top)
             .modifier
             .contains(Modifier::BOLD)
     );
-    let (kind_x, _) = find(&terminal, "gear");
-    assert_eq!(cell(&terminal, kind_x, top + 1).fg, frame::dim_color());
-    let totals = row_of(&terminal, top + 2);
+    let totals = row_of(&terminal, top + 1);
     assert!(
         totals.contains("pack 2466 g · base 466 g · worn 220 g · consumable 2000 g · total 2686 g"),
         "{}",
@@ -59,16 +60,16 @@ fn the_header_has_four_rows_beside_the_icon_and_the_note_comes_below_the_chart()
     );
     let (total_x, _) = find(&terminal, "total 2686 g");
     assert!(
-        cell(&terminal, total_x, top + 2)
+        cell(&terminal, total_x, top + 1)
             .modifier
             .contains(Modifier::BOLD)
     );
     assert!(
-        row_of(&terminal, top + 3).contains("3 categories · 8 rows · 8 items"),
+        row_of(&terminal, top + 2).contains("3 categories · 8 rows · 8 items"),
         "{}",
         shown(&terminal)
     );
-    let flags = row_of(&terminal, top + 4);
+    let flags = row_of(&terminal, top + 3);
     assert!(
         flags.contains(&format!(
             "{WORN} 1 worn · {CONSUMABLE} 1 consumable · {PARTNER} 1 partner"
@@ -80,16 +81,16 @@ fn the_header_has_four_rows_beside_the_icon_and_the_note_comes_below_the_chart()
         "a narrow row drops whole parts: {flags}"
     );
     // The glyph of the kind sits on the second row of the header, in the colour of the kind.
-    let icon = cell(&terminal, x + 2, top + 2);
+    let icon = cell(&terminal, x + 1, top + 1);
     assert_eq!(icon.symbol(), "\u{f0e10}", "{}", shown(&terminal));
     assert_eq!(icon.fg, Color::Blue);
-    assert_eq!(cell(&terminal, x + 3, top + 2).symbol(), " ");
-    for y in [top + 5, top + 9] {
+    assert_eq!(cell(&terminal, x + 2, top + 1).symbol(), " ");
+    for y in [top + 4, top + 8] {
         let line = row_of(&terminal, y);
         assert!(line.contains("├────") && line.contains("─┤"), "{line}");
     }
     let (note_x, note_y) = find(&terminal, "Three days on the ridge.");
-    assert_eq!((note_x, note_y), (x + 1, top + 10));
+    assert_eq!((note_x, note_y), (x + 1, top + 9));
     assert_eq!(
         cell(&terminal, note_x, note_y).fg,
         frame::note().fg.unwrap_or_default()
@@ -109,7 +110,7 @@ fn the_flags_row_counts_only_the_flags_in_use_and_a_list_without_flags_has_none(
     }
     let terminal = drawn(&mut app, 120, 26);
     let (_, top) = content_origin(&app);
-    let flags = content_row(&terminal, &app, top + 4);
+    let flags = content_row(&terminal, &app, top + 3);
     assert_eq!(
         flags.trim(),
         format!("{REVIEW} 6 review"),
@@ -123,31 +124,26 @@ fn the_flags_row_counts_only_the_flags_in_use_and_a_list_without_flags_has_none(
     }
     let terminal = drawn(&mut app, 120, 26);
     assert!(
-        content_row(&terminal, &app, top + 4).trim().is_empty(),
+        content_row(&terminal, &app, top + 3).trim().is_empty(),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + 5).contains("├────"),
+        row_of(&terminal, top + 4).contains("├────"),
         "the header keeps its 4 rows{}",
         shown(&terminal)
     );
 }
 
 #[test]
-fn a_kind_changes_the_glyph_the_colour_and_the_name_in_the_header() {
+fn a_kind_changes_the_glyph_and_the_colour_in_the_header() {
     let mut app = ridge();
     app.library.lists[0].kind = ListKind::Winter;
     let terminal = drawn(&mut app, 120, 26);
     let (x, top) = content_origin(&app);
-    let icon = cell(&terminal, x + 2, top + 2);
+    let icon = cell(&terminal, x + 1, top + 1);
     assert_eq!(icon.symbol(), "\u{f0717}", "{}", shown(&terminal));
     assert_eq!(icon.fg, Color::Cyan);
-    assert!(
-        content_row(&terminal, &app, top + 1)
-            .trim_end()
-            .ends_with("winter")
-    );
 }
 
 #[test]
@@ -155,21 +151,20 @@ fn a_small_pane_gets_the_short_header_with_the_name_and_the_total() {
     let mut app = ridge();
     let terminal = drawn(&mut app, 80, 12);
     let (x, top) = content_origin(&app);
-    let short = content_row(&terminal, &app, top + 1);
+    let short = content_row(&terminal, &app, top);
     assert!(
         short.contains("Bavarian Forest ★ · total 2686 g"),
         "{}",
         shown(&terminal)
     );
-    assert!(short.trim_end().ends_with("gear"), "{short}");
-    assert_eq!(cell(&terminal, x + 1, top + 1).symbol(), "B");
+    assert_eq!(cell(&terminal, x + 1, top).symbol(), "B");
     assert!(
-        row_of(&terminal, top + 2).contains("├────"),
+        row_of(&terminal, top + 1).contains("├────"),
         "{}",
         shown(&terminal)
     );
     assert!(
-        !content_row(&terminal, &app, top + 1).contains('\u{f0e10}'),
+        !content_row(&terminal, &app, top).contains('\u{f0e10}'),
         "the short header has no icon"
     );
 }
@@ -183,11 +178,11 @@ fn a_long_note_wraps_and_keeps_its_line_breaks_and_is_never_cut() {
     let terminal = drawn(&mut app, 120, 30);
     let (_, top) = content_origin(&app);
     assert!(
-        row_of(&terminal, top + 2).contains("pack 2466 g"),
+        row_of(&terminal, top + 1).contains("pack 2466 g"),
         "{}",
         shown(&terminal)
     );
-    let rows: Vec<String> = (top + 10..top + 14).map(|y| row_of(&terminal, y)).collect();
+    let rows: Vec<String> = (top + 9..top + 13).map(|y| row_of(&terminal, y)).collect();
     assert!(rows[0].contains("│ Three days on the ridge "), "{rows:?}");
     assert!(rows[1].contains("the lake. "), "{rows:?}");
     assert!(
@@ -195,7 +190,7 @@ fn a_long_note_wraps_and_keeps_its_line_breaks_and_is_never_cut() {
         "{rows:?}"
     );
     assert!(
-        content_row(&terminal, &app, top + 13).trim().is_empty(),
+        content_row(&terminal, &app, top + 12).trim().is_empty(),
         "{rows:?}"
     );
     assert!(!screen(&terminal).contains('…'), "{}", shown(&terminal));
@@ -207,22 +202,22 @@ fn a_list_without_a_note_shows_the_totals_row_and_no_note_lines() {
     let terminal = drawn(&mut app, 120, 26);
     let (_, top) = content_origin(&app);
     assert!(
-        row_of(&terminal, top + 2).contains("pack 950 g"),
+        row_of(&terminal, top + 1).contains("pack 950 g"),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + 5).contains("├────"),
+        row_of(&terminal, top + 4).contains("├────"),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + 8).contains("├────"),
+        row_of(&terminal, top + 7).contains("├────"),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + 9).contains("Sleep"),
+        row_of(&terminal, top + 8).contains("Sleep"),
         "the first heading comes directly below the chart{}",
         shown(&terminal)
     );
@@ -238,12 +233,12 @@ fn a_long_note_scrolls_away_with_the_rows_and_the_header_and_the_chart_stay() {
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
     assert!(
-        row_of(&terminal, top + 10).contains("Day 1"),
+        row_of(&terminal, top + 9).contains("Day 1"),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + 15).contains("Day 6"),
+        row_of(&terminal, top + 14).contains("Day 6"),
         "{}",
         shown(&terminal)
     );
@@ -252,12 +247,12 @@ fn a_long_note_scrolls_away_with_the_rows_and_the_header_and_the_chart_stay() {
     let terminal = drawn(&mut app, 80, 26);
     assert!(!screen(&terminal).contains("Day "), "{}", shown(&terminal));
     assert!(
-        row_of(&terminal, top + 2).contains("total 2686 g"),
+        row_of(&terminal, top + 1).contains("total 2686 g"),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + 6).contains("Shelter"),
+        row_of(&terminal, top + 5).contains("Shelter"),
         "{}",
         shown(&terminal)
     );
@@ -269,7 +264,7 @@ fn a_long_note_scrolls_away_with_the_rows_and_the_header_and_the_chart_stay() {
     app.apply(Action::First);
     let terminal = drawn(&mut app, 80, 26);
     assert!(
-        row_of(&terminal, top + 10).contains("Day 1"),
+        row_of(&terminal, top + 9).contains("Day 1"),
         "{}",
         shown(&terminal)
     );
@@ -280,21 +275,21 @@ fn a_narrow_header_drops_the_unit_then_keeps_the_base_and_the_total() {
     let mut app = ridge();
     let terminal = drawn(&mut app, 110, 26);
     let (_, top) = content_origin(&app);
-    let totals = row_of(&terminal, top + 2);
+    let totals = row_of(&terminal, top + 1);
     assert!(
         totals.contains("pack 2466 · base 466 · worn 220 · consumable 2000 · total 2686"),
         "{}",
         shown(&terminal)
     );
     let terminal = drawn(&mut app, 80, 26);
-    let totals = content_row(&terminal, &app, top + 2);
+    let totals = content_row(&terminal, &app, top + 1);
     assert!(
         totals.contains("base 466 g · total 2686 g") && !totals.contains("pack"),
         "{}",
         shown(&terminal)
     );
     let terminal = drawn(&mut app, 60, 26);
-    let totals = content_row(&terminal, &app, top + 2);
+    let totals = content_row(&terminal, &app, top + 1);
     assert!(
         totals.contains("total 2686 g") && !totals.contains("base"),
         "{}",
@@ -307,9 +302,9 @@ fn the_chart_has_one_bar_per_category_and_the_longest_fills_the_width() {
     let mut app = ridge();
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
-    let shelter = row_of(&terminal, top + 6);
-    let kitchen = row_of(&terminal, top + 7);
-    let clothing = row_of(&terminal, top + 8);
+    let shelter = row_of(&terminal, top + 5);
+    let kitchen = row_of(&terminal, top + 6);
+    let clothing = row_of(&terminal, top + 7);
     assert!(
         shelter.contains("Shelter") && shelter.contains("378 g"),
         "{shelter}"
@@ -335,10 +330,10 @@ fn each_category_takes_its_colour_in_the_heading_and_in_the_chart() {
     let colors = [Color::Blue, Color::Magenta, Color::Cyan];
     for (index, name) in ["Shelter", "Kitchen", "Clothing"].into_iter().enumerate() {
         assert_eq!(
-            bar_color(&terminal, top + 6 + cells::to_u16(index)),
+            bar_color(&terminal, top + 5 + cells::to_u16(index)),
             colors[index]
         );
-        let y = (top + 11..40)
+        let y = (top + 10..40)
             .find(|&y| row_of(&terminal, y).contains(name))
             .unwrap_or_else(|| panic!("no heading {name}{}", shown(&terminal)));
         let content = app.mouse.layout.content;
@@ -375,13 +370,13 @@ fn the_category_of_the_cursor_is_bold_in_the_chart() {
     let (x, top) = content_origin(&app);
     let name_cell = |terminal: &Terminal<TestBackend>, y: u16| cell(terminal, x + 1, y);
     assert!(
-        name_cell(&terminal, top + 6)
+        name_cell(&terminal, top + 5)
             .modifier
             .contains(Modifier::BOLD)
     );
-    assert_eq!(name_cell(&terminal, top + 6).fg, Color::Blue);
+    assert_eq!(name_cell(&terminal, top + 5).fg, Color::Blue);
     assert!(
-        !name_cell(&terminal, top + 7)
+        !name_cell(&terminal, top + 6)
             .modifier
             .contains(Modifier::BOLD)
     );
@@ -390,16 +385,16 @@ fn the_category_of_the_cursor_is_bold_in_the_chart() {
     }
     let terminal = drawn(&mut app, 80, 26);
     assert!(
-        !name_cell(&terminal, top + 6)
+        !name_cell(&terminal, top + 5)
             .modifier
             .contains(Modifier::BOLD)
     );
     assert!(
-        name_cell(&terminal, top + 7)
+        name_cell(&terminal, top + 6)
             .modifier
             .contains(Modifier::BOLD)
     );
-    assert_eq!(bar_color(&terminal, top + 7), Color::Magenta);
+    assert_eq!(bar_color(&terminal, top + 6), Color::Magenta);
 }
 
 #[test]
@@ -408,22 +403,22 @@ fn an_empty_line_comes_before_each_heading_but_the_first() {
     let terminal = drawn(&mut app, 80, 40);
     let (_, top) = content_origin(&app);
     assert!(
-        row_of(&terminal, top + 10).contains("Three days on the ridge."),
+        row_of(&terminal, top + 9).contains("Three days on the ridge."),
         "the note comes first{}",
         shown(&terminal)
     );
     assert!(
-        content_row(&terminal, &app, top + 11).trim().is_empty(),
+        content_row(&terminal, &app, top + 10).trim().is_empty(),
         "an empty line after the note{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + 12).contains("Shelter"),
+        row_of(&terminal, top + 11).contains("Shelter"),
         "{}",
         shown(&terminal)
     );
     for name in ["Kitchen", "Clothing"] {
-        let y = (top + 13..40)
+        let y = (top + 12..40)
             .find(|&y| row_of(&terminal, y).contains(&format!("{name} ")))
             .unwrap_or_else(|| panic!("no heading {name}{}", shown(&terminal)));
         assert!(
@@ -442,12 +437,12 @@ fn t_shows_the_next_measure_in_the_chart() {
     assert_eq!(app.measure, Measure::Worn);
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
-    let shelter = row_of(&terminal, top + 6);
+    let shelter = row_of(&terminal, top + 5);
     assert!(
         shelter.contains(" 0 g") && !shelter.contains('█'),
         "{shelter}"
     );
-    assert!(row_of(&terminal, top + 8).contains("220 g"));
+    assert!(row_of(&terminal, top + 7).contains("220 g"));
     assert!(
         row_of(&terminal, 24).contains("chart worn"),
         "{}",
@@ -460,7 +455,7 @@ fn a_heading_shows_the_row_count_and_the_subtotal() {
     let mut app = ridge();
     let terminal = drawn(&mut app, 80, 26);
     let (_, top) = content_origin(&app);
-    let shelter = row_of(&terminal, top + 12);
+    let shelter = row_of(&terminal, top + 11);
     assert!(
         shelter.contains("Shelter") && shelter.contains("3 rows  378 g"),
         "{shelter}"
@@ -538,16 +533,16 @@ fn a_narrow_pane_cuts_the_description_and_keeps_the_flags_and_the_weight() {
 #[test]
 fn a_short_pane_drops_the_chart_and_keeps_the_rows() {
     let mut app = ridge();
-    let terminal = drawn(&mut app, 80, 12);
+    let terminal = drawn(&mut app, 80, 11);
     let (_, top) = content_origin(&app);
     assert!(!screen(&terminal).contains('█'), "{}", shown(&terminal));
     assert!(
-        row_of(&terminal, top + 3).contains("Three days on the ridge."),
+        row_of(&terminal, top + 2).contains("Three days on the ridge."),
         "{}",
         shown(&terminal)
     );
     assert!(
-        row_of(&terminal, top + 5).contains("Shelter"),
+        row_of(&terminal, top + 4).contains("Shelter"),
         "{}",
         shown(&terminal)
     );

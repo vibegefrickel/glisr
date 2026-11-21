@@ -28,6 +28,10 @@ pub(crate) const fn category_color(position: usize) -> Color {
     SLOTS[position % SLOTS.len()]
 }
 
+/// The ground of the icons of the fixed entries `Closet` and `Lists`. Grey is no slot of a kind,
+/// so a fixed entry never looks like a list.
+pub(crate) const FIXED_ENTRY: Color = Color::Gray;
+
 /// The colour of the icon of a list kind: a fixed slot per kind. The seasons take the colour of
 /// their season, and two kinds next to each other in the picker never share a colour.
 pub(crate) const fn kind_color(kind: ListKind) -> Color {

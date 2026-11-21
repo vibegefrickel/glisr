@@ -26,7 +26,7 @@ fn the_minimal_layout_has_a_line_between_the_panes() {
     let text = screen(&terminal);
     assert!(!text.contains('╭'), "{}", shown(&terminal));
     let top = row_of(&terminal, 0);
-    assert!(top.starts_with("\u{f0f90}  Closet "), "{top}");
+    assert!(top.starts_with("\u{f02c8}  Closet "), "{top}");
     assert!(top.contains('│'), "{top}");
 }
 
@@ -200,14 +200,16 @@ fn the_right_pane_has_padding_in_both_layouts() {
         let content = app.mouse.layout.content;
         let blank = |x: u16, y: u16| cell(&terminal, x, y).symbol() == " ";
         // The rule under the header crosses the whole pane, as the rules of a list do.
-        let rule_row = content.y + 1 + HEADER_ROWS;
+        let rule_row = content.y + HEADER_ROWS;
         let side = |x: u16, y: u16| blank(x, y) || y == rule_row;
+        // The header takes the top row of the bare pane, as in wettr.
+        assert_eq!(
+            content_row(&terminal, &app, content.y).trim(),
+            "Closet",
+            "{layout:?}: the header starts on the top row{}",
+            shown(&terminal)
+        );
         for x in content.x..content.right() {
-            assert!(
-                blank(x, content.y),
-                "{layout:?}: the top row{}",
-                shown(&terminal)
-            );
             assert!(
                 blank(x, content.bottom() - 1),
                 "{layout:?}: the bottom row{}",
@@ -226,7 +228,7 @@ fn the_right_pane_has_padding_in_both_layouts() {
                 shown(&terminal)
             );
         }
-        let below = content.y + 1 + HEADER_ROWS + 1;
+        let below = content.y + HEADER_ROWS + 1;
         assert_eq!(
             find(&terminal, "Shelter"),
             (content.x + 1, below),
@@ -237,7 +239,7 @@ fn the_right_pane_has_padding_in_both_layouts() {
         assert_eq!(first.width, content.width - 2);
         assert_eq!(
             app.content_rows,
-            usize::from(content.height - 2 - HEADER_ROWS - 1)
+            usize::from(content.height - 1 - HEADER_ROWS - 1)
         );
     }
 }

@@ -6,9 +6,12 @@ use ratatui::style::Color;
 use super::*;
 use crate::{
     model::{ListId, ListKind},
-    tui::app::{
-        EntryList,
-        tests::{app_without_stars, library, list},
+    tui::{
+        app::{
+            EntryList,
+            tests::{app_without_stars, library, list},
+        },
+        colors::FIXED_ENTRY,
     },
 };
 
@@ -182,10 +185,10 @@ fn each_entry_shows_its_icon_in_the_colour_of_its_kind() {
         )
     };
     let (closet, after) = icon(0);
-    assert_eq!(closet.symbol(), "\u{f0f90}", "{}", shown(&terminal));
-    assert_eq!(closet.fg, Color::Reset);
+    assert_eq!(closet.symbol(), "\u{f02c8}", "{}", shown(&terminal));
+    assert_eq!(closet.fg, FIXED_ENTRY);
     assert_eq!(after.symbol(), " ");
-    assert_eq!(icon(1).0.symbol(), "\u{f0279}");
+    assert_eq!(icon(1).0.symbol(), "\u{f0756}");
     let (gear, _) = icon(2);
     assert_eq!((gear.symbol(), gear.fg), ("\u{f0e10}", Color::Blue));
     let winter = app
