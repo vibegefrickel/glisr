@@ -8,58 +8,58 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 
 ## Handoff
 
-- Date: 2026-11-20
-- Commit: `a5ae3c9`, milestone 6.
-- Done: the research, the analysis of the 18 exports in `lists/`, every question of the
-  maintainer. The section "Decisions" holds the answers.
-- Done: milestone 0. The scaffolding of wettr, `AGENTS.md`, `README.md`, `src/main.rs` with
-  `glisr paths` and `src/paths.rs`. `just check` is green with 6 tests. `just lints-diff` in
-  `../tuilibr` shows no drift for glisr.
-- Done (tuilibr-82, uncommitted): the justfile of tuilibr lists `../glisr` in `apps`, and
-  `lints-allow.toml` has an empty `[app.glisr]` table.
-- Done: milestone 1 (`25d1f4a`). `src/model.rs` and `src/totals.rs`, 32 tests, 100 % line
-  coverage of both files. The review round fixed two doc comments.
-- Done: milestone 2 (`446fbf1`). `src/store/` with the schema v1 and every edit, 82 tests, 94 %
-  line coverage or more per file. The store keeps the path and opens one connection per method.
-  Each edit is one immediate transaction, so a second process cannot commit between the read
-  and the write of an edit. The review round added a test of the failed integrity check.
-- Store facts for the next milestones: an unknown id is an error in every edit. `reorder` clamps
-  a position past the end. `Miscellaneous` with items cannot go away. The store does not apply
-  the rule "a row joins the category with the name of the closet category of its item".
-  Milestone 5 applies it.
-- Done: milestone 3 (`2452df4`). `glisr import`, `glisr export`, `glisr export --all` and
-  `glisr list`, 95 % line coverage or more per file of `src/import/`. The import of the 18
-  exports gives 321 closet items in 42 closet categories. The review round fixed a lost file of
-  `export --all` when two lists give the same file name.
-- Done: milestone 4 and the chart of milestone 7 (`650158c`). The read-only TUI, 100 % line
-  coverage of `src/tui/app/`, `src/chart/` and `src/config.rs`. The loop reads a
-  `std::sync::mpsc` channel without tokio. The review round fixed the cursor after a filter and
-  limited `t` to a list.
-- Done: milestone 5 (`03e7922`). Every edit key except the moves and the buffer, the picker,
-  the item form, the questions and the merges. 293 tests, 93 % line coverage or more per file.
-  The orchestrator accepted the four deviations of the worker: the fzf keys of the picker, the
-  save on the choice of the closet category, the new closet category from the form, and the
-  default closet category of a new item. A paste arrives as plain key events, because bracketed
-  paste is off. The review round fixed the remove of `Miscellaneous`, the duplicate name error
-  and the picker scroll. `Grams::checked_add` is gone.
-- Done: milestone 6 (`a5ae3c9`). The vim moves, the cut buffer and the schema v2. The review
-  round emptied the buffer after a removed item and cleared up the help box.
-- Done: the maintainer's 18 exports are in the real database (2026-11-21): 18 lists, 1041 rows,
-  321 items, 42 closet categories.
-- Done (2026-11-21, uncommitted): the 321 items of the real database sit in 16 generic closet
-  categories: Clothing, Insulation, Rain & wind, Footwear, Shelter, Sleeping gear, Packs & bags,
-  Cooking gear, Water, Electronics, Bike, Repair & tools, Hygiene & first aid, Personal items,
-  Consumables, Miscellaneous. The import puts a new item into `Unsorted`. A new item from a list
-  takes only an existing closet category. The two list names with lost umlauts are fixed. A
-  backup of the database before the change is `/tmp/glisr-backup-before-closet.sqlite3`.
-- Open (agent): later work. One transaction for an edit that adds a category with its row or
-  item. The hint of the item form writes `ctrl+s`, the help box writes `^s`.
-- Open (user): run `glisr` on the imported data and compare the chart of `Kelten April 2026`
-  with the lighterpack pie. Tidy the closet categories with `c` and the duplicate items with
-  `M`. Rename the two lists with lost umlauts.
-- Open (agent): a worker worktree needs the symlink `~/.herdr/worktrees/glisr/tuilibr`. The
-  first worker removed it two times. `.claude/worker-rules.md` forbids that now.
-- Health: `just check` is green on `a5ae3c9`. No worker is live.
+- Date: 2026-11-21
+- Commit: 5edbc2d
+- Done: milestones 0 to 7 of this plan, merged through herdr worktree workers with an automatic
+  review round each. 327 tests. The chart of milestone 7 came with milestone 4.
+- Done: the 18 lighterpack exports are in the real database: 18 lists, 1041 rows, 321 items.
+  Schema version 2.
+- Done: the closet holds 16 generic closet categories. A list category never becomes a closet
+  category. The import puts a new item into `Unsorted` (`607494b`).
+- Done: the two list names with lost umlauts are fixed in the database.
+- Open (agent): one transaction for an edit that adds a category together with its row or
+  item. Today it takes two.
+- Open (agent): the hint of the item form writes `ctrl+s`, the help box writes `^s`.
+- Open (agent): the import keeps a map of all closet categories, but only looks up `Unsorted`.
+- Done: every list has the real name and the note from its lighterpack share page
+  (2026-11-21). The wording cleanup ran: 258 changes to names, notes and categories.
+- Done: the coloured item stars of the share pages became flags where a list note explains them
+  (42 rows in 5 lists). Star 1 is yellow, 2 red, 3 green. "Maybe" or "sometimes" stars became
+  `undecided`, luxury stars `luxury`, and the yellow shared-weight stars on rows with qty 0
+  became `partner` with qty 1. Stars without an explanation stay unmapped.
+- Done (`230655f`): no `glisr` text in the bar, the sort key `o` (stored, weight, name, for the
+  run only, `J` `K` `p` `P` wait for the stored order), a colour per category from the agendr
+  palette for the heading block and the chart bar, 1 cell of padding, an empty line before each
+  heading, the totals row with total last. The list name shows in the pane title only.
+- Done (`5edbc2d`): the flag `review` (schema v3, key `v`, glyph `md-flag_outline`). The full
+  note sits below the chart and scrolls away with the rows. On the first heading, `j` and `k`
+  scroll a note taller than the pane. The 22 rows with an unexplained lighterpack star carry
+  `review`. The real database is on schema v3.
+- Open (agent): the icon plan is decided: `tuilibr/docs/icons.md` (2026-11-21). For glisr: 28
+  embedded Phosphor SVGs, rendered with `resvg` at the box size, `fill` in a tinted square with
+  black ink, through `Look::badge(..)`. glisr passes its category colours as palette slots, an
+  OSC 4 query gives their RGB. Without Kitty, a Nerd Font glyph through `Pictures::glyph`.
+  glisr drops `default-features = false` and adds the BSD licences of the `resvg` stack to
+  `deny.toml`. Repair is `wrench`, hike is `person-simple-hike`. glisr comes last, after the
+  crate step and wettr, phewr, schnattr and youtr. tuilibr-82 sends word when the crate step
+  lands. Then: the glisr list icons and the header with an icon and meta data in the height of
+  schnattr and wettr.
+- Done: the 154 items of the lighterpack gear library that no list uses are in the closet
+  category `Unsorted` (from `lists/dump.html`, 2026-11-21). 15 of them weigh 0 g.
+- Open (user): sort or remove the items in `Unsorted`.
+- Open (user): the cursor on a grey closet heading in the unfocused pane is hard to see. The
+  worker suggests `Color::Gray` with black text.
+- Open (user): item 58 "Sea" (Ortlieb PS10 Valve) needs its real name.
+- Wording rules (decision of the maintainer, 2026-11-21): item names and categories in sentence
+  case, brand names keep their case. Compound gear words as two words: water bottle, stuff sack,
+  rain jacket. A note starts with a capital letter. "Cold-soaking" keeps its hyphen.
+- Open (user): compare the chart of `Kelten, April 2026` with the lighterpack pie.
+- Open (user): sort single items in the closet with `c`. Merge duplicate items with `M`. Rename
+  the lists whose names lost punctuation in the export file name, for example
+  `Kelten, April 2026`.
+- Open (user): delete the backups `/tmp/glisr-backup-before-v2.sqlite3` and
+  `/tmp/glisr-backup-before-closet.sqlite3` when the data looks right.
+- Health: `just check` is green on `5edbc2d` (the merge check). No worker is live.
 
 ## Facts that the plan rests on
 
@@ -324,6 +324,7 @@ glyph.
 | undecided | `md-help_circle_outline` | U+F0625 |
 | reweigh | `md-scale_balance` | U+F05D1 |
 | luxury | `md-diamond_stone` | U+F01C8 |
+| review | `md-flag_outline` | U+F023D |
 
 The star of a list is the plain `★`, as the favorite of wettr.
 
@@ -549,6 +550,10 @@ module reaches 90 % line coverage. The milestone that needs a crate adds it to `
 - Tests below a `tempdir()`: the migration from an empty file, every edit, the cascade of a list
   removal, the refusal of a newer version, the move of `position` values.
 - Done: the store round-trips a `Library` with two lists.
+- Store facts: an unknown id is an error in every edit. `reorder` clamps
+  a position past the end. `Miscellaneous` with items cannot go away. The store does not apply
+  the rule "a row joins the category with the name of the closet category of its item".
+  The edits of milestone 5 apply it.
 
 ### Milestone 3: the import, the export and the CLI
 

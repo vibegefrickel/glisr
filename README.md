@@ -4,8 +4,8 @@ glisr is lighterpack in the terminal: a gear closet and packing lists for hiking
 It shows the items of a list by category, the weight totals and a bar chart per category. It
 uses the shared screen frame of `tuilibr`. glisr needs no network and no login.
 
-**Status:** glisr is in development and has no release. Milestone 0 is done: the repository, the
-checks and `glisr paths`. `docs/PLAN.md` holds the plan.
+**Status:** glisr is in development and has no release. The TUI, the edits, the vim moves, the
+chart, the import and the export work. `docs/PLAN.md` holds the plan.
 
 ## Data
 
@@ -43,8 +43,9 @@ install into another prefix. `just uninstall` removes the binary again.
 - `glisr list` prints the lists with their weights. The starred lists come first.
 - `glisr paths` shows where glisr keeps its files.
 
-The TUI, the import, the export and the list command come with milestones 3 to 7. Today only
-`glisr paths` runs.
+The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its
+rows by function or by place, for example `Cockpit` or `Left pannier`. The import puts each new
+item into the closet category `Unsorted`. Sort it from there with `c` in the closet.
 
 ## Configuration
 

@@ -22,9 +22,8 @@ jiff and tracing. The shared screen frame comes from the library crate `tuilibr`
 dependency on the sibling checkout `../tuilibr`, without its default feature `pictures`. glisr
 has no tokio and no background task.
 
-Milestone 0 uses only anyhow, clap, tracing, tracing-subscriber and `tuilibr`. cargo denies a
-dependency that no target uses. The milestone that needs a crate adds it to `Cargo.toml`: rusqlite
-and jiff (milestone 2), csv (milestone 3) and ratatui, crossterm, serde and toml (milestone 4).
+cargo denies a dependency that no target uses. A change that needs a new crate adds it to
+`Cargo.toml` with a one-line comment.
 
 ## Build, test, run
 
@@ -115,9 +114,10 @@ src/chart/         bars.rs: the horizontal bars as strings, pure and without rat
 src/tui/           mod.rs (the terminal setup, the reader thread), session/ (the loop over
                    the mpsc channel, edit.rs writes an Edit through the store), app/ (the
                    state: the entries, the content lines, the navigation, the filter, the
-                   status, dialog.rs, picker.rs, form.rs, edit/ with the Edit type and the edit
-                   keys per view), draw/ (entries, closet, lists, list, chart, body, form,
-                   picker, status, pictures), mouse/, keys, format, help
+                   status, dialog.rs, picker.rs, form.rs, order.rs (the `o` order of the rows), edit/
+                   with the Edit type and the edit keys per view), draw/ (entries, closet, lists, list, chart, body, form,
+                   picker, status, pictures), colors (the category colours), mouse/, keys, format,
+                   help
 docs/PLAN.md       the design, the milestones and the decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)
@@ -146,8 +146,10 @@ module adds its line here.
   reason in `[app.glisr]` of `tuilibr/lints-allow.toml`.
 - `frame::accent()` is the one colour of everything active. A highlight of the active state goes
   through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or
-  `accent()`, never through an own colour literal. The chart bars take `accent()` for the
-  selected category and `dim` for the others.
+  `accent()`, never through an own colour literal. The category colours are the one exception:
+  `tui::colors` gives each category of a list a slot of the agendr palette (blue, magenta, cyan,
+  yellow, the light ones, then green and red). The heading block and the chart bar of a category
+  take that colour. The closet and lists table headings take `DarkGray` with `White`.
 - Each Nerd Font glyph takes a slot of 2 cells, because `unicode-width` gives 1 for the Private
   Use Area and many terminals draw the glyph wider. No text starts in the cell after a glyph.
 
