@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use super::Store;
 use crate::model::{
     Category, CategoryId, ClosetCategory, ClosetCategoryId, Flags, Grams, Item, ItemId, Library,
-    List, ListId, Row, RowId,
+    List, ListId, ListKind, Row, RowId,
 };
 
 impl Store {
@@ -114,7 +114,7 @@ fn read_categories(connection: &Connection) -> Result<HashMap<i64, Vec<Category>
 fn read_lists(connection: &Connection) -> Result<Vec<List>> {
     let mut categories = read_categories(connection)?;
     let mut statement = connection.prepare(
-        "SELECT id, name, description, starred, position FROM lists ORDER BY position, id",
+        "SELECT id, name, description, starred, position, kind FROM lists ORDER BY position, id",
     )?;
     let mut lists = Vec::new();
     let mut cursor = statement.query([])?;
@@ -125,9 +125,19 @@ fn read_lists(connection: &Connection) -> Result<Vec<List>> {
             name: row.get(1)?,
             description: row.get(2)?,
             starred: row.get(3)?,
+            kind: kind(id, &row.get::<_, String>(5)?),
             position: row.get(4)?,
             categories: categories.remove(&id).unwrap_or_default(),
         });
     }
     Ok(lists)
+}
+
+/// The kind of the list `id` for its store key. An unknown key, from a newer release or a hand
+/// edit, loads as `gear` and writes a warning to the log.
+fn kind(id: i64, key: &str) -> ListKind {
+    ListKind::from_key(key).unwrap_or_else(|| {
+        tracing::warn!(list = id, key, "unknown list kind, shown as gear");
+        ListKind::Gear
+    })
 }

@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 3;
+pub(super) const SCHEMA_VERSION: u32 = 4;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -37,6 +37,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 3 {
         migrate_to_v3(connection)?;
+    }
+    if current < 4 {
+        migrate_to_v4(connection)?;
     }
     Ok(())
 }
@@ -119,6 +122,17 @@ fn migrate_to_v3(connection: &mut Connection) -> Result<()> {
     transaction.execute_batch(
         "ALTER TABLE rows ADD COLUMN review INTEGER NOT NULL DEFAULT 0;
          PRAGMA user_version=3;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the kind of a list, so a list shows its icon. Every old list starts as `gear`.
+fn migrate_to_v4(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE lists ADD COLUMN kind TEXT NOT NULL DEFAULT 'gear';
+         PRAGMA user_version=4;",
     )?;
     transaction.commit()?;
     Ok(())

@@ -38,7 +38,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             &[
                 ("a A", "add an entry / category"),
                 ("e R", "edit or describe / rename"),
-                ("c", "move to a category"),
+                ("c i", "pick a category / kind"),
                 ("M", "merge into another item"),
                 ("x s", "remove / star a list"),
                 ("+ -", "quantity up / down"),

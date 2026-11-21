@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::model::{
-    Category, CategoryId, ClosetCategory, ClosetCategoryId, Flags, Grams, Item, ItemId, List, Row,
-    RowId,
+    Category, CategoryId, ClosetCategory, ClosetCategoryId, Flags, Grams, Item, ItemId, List,
+    ListKind, Row, RowId,
 };
 
 mod content;
@@ -88,6 +88,7 @@ pub(crate) fn list(id: i64, name: &str, starred: bool, categories: Vec<Category>
         name: name.to_owned(),
         description: String::new(),
         starred,
+        kind: ListKind::Gear,
         position: 0,
         categories,
     }

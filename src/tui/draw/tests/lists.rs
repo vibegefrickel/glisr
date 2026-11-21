@@ -1,4 +1,4 @@
-//! The lists view: the column titles and one row per list.
+//! The lists view: the header, the column titles and one row per list.
 
 use ratatui::style::Color;
 
@@ -81,4 +81,31 @@ fn the_rows_start_below_the_titles() {
         .map(|(_, rect)| rect.y)
         .collect();
     assert_eq!(rows, [titles + 1, titles + 2, titles + 3]);
+}
+
+#[test]
+fn the_header_shows_the_lists_icon_and_the_list_count() {
+    let mut app = content_app(Selection::Lists);
+    let terminal = drawn(&mut app, 80, 26);
+    let top = app.mouse.layout.content.y;
+    assert_eq!(
+        content_row(&terminal, &app, top + 1).trim(),
+        "Lists",
+        "{}",
+        shown(&terminal)
+    );
+    assert_eq!(
+        content_row(&terminal, &app, top + 2).trim(),
+        "\u{f0279}   3 lists"
+    );
+    let (_, titles) = find(&terminal, "name");
+    assert_eq!(titles, top + 6, "the table starts below the rule");
+    let mut app = content_app(Selection::Lists);
+    app.library.lists.truncate(1);
+    let terminal = drawn(&mut app, 80, 12);
+    assert!(
+        content_row(&terminal, &app, top + 1).contains("Lists · 1 list"),
+        "{}",
+        shown(&terminal)
+    );
 }

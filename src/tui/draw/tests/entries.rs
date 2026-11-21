@@ -1,16 +1,21 @@
 //! The left pane: the two rows of an entry, the fixed entries and the starred lists with a rule
 //! under each group, the compact list of a short pane and the scroll.
 
+use ratatui::style::Color;
+
 use super::*;
 use crate::{
-    model::ListId,
+    model::{ListId, ListKind},
     tui::app::{
         EntryList,
         tests::{app_without_stars, library, list},
     },
 };
 
-/// The text of the two rows of entry `index`.
+/// The cells of the picture box with the icon and of the blank column after it.
+const ICON_COLUMNS: u16 = 3;
+
+/// The text of the two rows of entry `index`, without the icon.
 fn entry_rows(terminal: &Terminal<TestBackend>, app: &App, index: usize) -> (String, String) {
     let (_, rect) = app
         .mouse
@@ -20,7 +25,7 @@ fn entry_rows(terminal: &Terminal<TestBackend>, app: &App, index: usize) -> (Str
         .find(|(entry, _)| *entry == index)
         .unwrap();
     let text = |y| {
-        (rect.x..rect.right())
+        (rect.x + ICON_COLUMNS..rect.right())
             .map(|x| cell(terminal, x, y).symbol().to_owned())
             .collect::<String>()
     };
@@ -106,7 +111,11 @@ fn a_short_pane_scrolls_the_whole_list() {
     let terminal = drawn(&mut app, 80, 9);
     assert_eq!(app.entry_list, EntryList::Compact);
     assert_eq!(app.entry_rows, 2);
-    assert!(!screen(&terminal).contains("├──"), "{}", shown(&terminal));
+    assert!(
+        (0..9).all(|y| !row_of(&terminal, y).starts_with('├')),
+        "the left pane has no rule{}",
+        shown(&terminal)
+    );
     app.apply(Action::Last);
     let terminal = drawn(&mut app, 80, 9);
     let text = screen(&terminal);
@@ -152,4 +161,41 @@ fn the_selected_entry_takes_the_selection() {
     assert_eq!(cell(&terminal, x, y).bg, frame::selection().bg.unwrap());
     let (x, y) = find(&terminal, "Closet");
     assert_ne!(cell(&terminal, x, y).bg, frame::selection().bg.unwrap());
+}
+
+#[test]
+fn each_entry_shows_its_icon_in_the_colour_of_its_kind() {
+    let mut app = app();
+    app.library.lists[1].kind = ListKind::Winter;
+    let terminal = drawn(&mut app, 80, 26);
+    let icon = |index: usize| {
+        let (_, rect) = app
+            .mouse
+            .layout
+            .entries
+            .iter()
+            .find(|(entry, _)| *entry == index)
+            .unwrap();
+        (
+            cell(&terminal, rect.x, rect.y),
+            cell(&terminal, rect.x + 1, rect.y),
+        )
+    };
+    let (closet, after) = icon(0);
+    assert_eq!(closet.symbol(), "\u{f0f90}", "{}", shown(&terminal));
+    assert_eq!(closet.fg, Color::Reset);
+    assert_eq!(after.symbol(), " ");
+    assert_eq!(icon(1).0.symbol(), "\u{f0279}");
+    let (gear, _) = icon(2);
+    assert_eq!((gear.symbol(), gear.fg), ("\u{f0e10}", Color::Blue));
+    let winter = app
+        .entries
+        .iter()
+        .position(|entry| *entry == Selection::List(ListId(3)))
+        .unwrap();
+    let (snowflake, _) = icon(winter);
+    assert_eq!(
+        (snowflake.symbol(), snowflake.fg),
+        ("\u{f0717}", Color::Cyan)
+    );
 }

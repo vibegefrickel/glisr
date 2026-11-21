@@ -1,9 +1,16 @@
-//! The edits of a whole list: `a` `R` `e` `s` `x` in the left pane and in the lists table.
+//! The edits of a whole list: `a` `R` `e` `s` `i` `x` in the left pane and in the lists table,
+//! and `i` in the list view.
 
 use crossterm::event::KeyCode;
 
 use super::{Fixture, list_named};
-use crate::tui::app::{ContentLine, Mode, Overlay, Pane, Selection};
+use crate::{
+    model::ListKind,
+    tui::app::{
+        ContentLine, Mode, Overlay, Pane, Picker, Selection,
+        picker::{Pick, PickerKind},
+    },
+};
 
 /// The fixture with the cursor of the left pane on the list with `name`.
 fn on_entry(name: &str) -> Fixture {
@@ -176,4 +183,88 @@ fn a_store_error_keeps_the_library_and_shows_in_the_message_row() {
         fixture.error()
     );
     assert_eq!(fixture.app().library, before);
+}
+
+/// The open picker of the fixture.
+fn picker(fixture: &Fixture) -> &Picker {
+    match &fixture.app().overlay {
+        Some(Overlay::Picker(picker)) => picker,
+        other => panic!("no picker: {other:?}"),
+    }
+}
+
+#[test]
+fn i_opens_the_kind_picker_on_the_kind_of_the_list_with_a_glyph_per_kind() {
+    let mut fixture = on_entry("Winter overnighter");
+    let id = fixture.list("Winter overnighter").id;
+    fixture.press(KeyCode::Char('i'));
+    let open = picker(&fixture).clone();
+    assert_eq!(open.kind, PickerKind::Kind(id));
+    assert_eq!(open.title(), "List kind");
+    let choices = fixture.app().picker_choices(&open);
+    assert_eq!(choices.len(), 11);
+    assert_eq!(choices[open.cursor].pick, Pick::Kind(ListKind::Gear));
+    assert_eq!(choices[0].label, "\u{f09f1} spring");
+    assert_eq!(choices[7].label, "\u{f06ef} first aid");
+    assert!(choices.iter().all(|choice| choice.detail.is_empty()));
+}
+
+#[test]
+fn enter_in_the_kind_picker_sets_the_kind_and_keeps_the_cursor() {
+    let mut fixture = on_entry("Winter overnighter");
+    let id = fixture.list("Winter overnighter").id;
+    fixture.press(KeyCode::Char('i'));
+    fixture.keys("win");
+    let open = picker(&fixture).clone();
+    let choices = fixture.app().picker_choices(&open);
+    assert_eq!(choices.len(), 1);
+    fixture.press(KeyCode::Enter);
+    assert!(fixture.closed());
+    assert_eq!(fixture.list("Winter overnighter").kind, ListKind::Winter);
+    assert_eq!(
+        list_named(&fixture.stored(), "Winter overnighter").kind,
+        ListKind::Winter
+    );
+    assert_eq!(fixture.app().selection(), Selection::List(id));
+    fixture.press(KeyCode::Char('i'));
+    let open = picker(&fixture).clone();
+    let choices = fixture.app().picker_choices(&open);
+    assert_eq!(choices[open.cursor].pick, Pick::Kind(ListKind::Winter));
+    fixture.press(KeyCode::Esc);
+    assert!(fixture.closed());
+    assert_eq!(fixture.list("Winter overnighter").kind, ListKind::Winter);
+}
+
+#[test]
+fn i_works_in_the_lists_table_and_in_the_list_view() {
+    let mut fixture = Fixture::new();
+    fixture.open(Selection::Lists);
+    let id = fixture.list("Bavarian Forest").id;
+    fixture.cursor_on(ContentLine::List(id));
+    fixture.press(KeyCode::Char('i'));
+    assert_eq!(picker(&fixture).kind, PickerKind::Kind(id));
+    fixture.keys("bike");
+    fixture.press(KeyCode::Enter);
+    assert_eq!(fixture.list("Bavarian Forest").kind, ListKind::Bike);
+    assert_eq!(fixture.line(), Some(ContentLine::List(id)));
+    fixture.open_list("Bavarian Forest");
+    fixture.press(KeyCode::Char('i'));
+    assert_eq!(picker(&fixture).kind, PickerKind::Kind(id));
+    fixture.keys("hike");
+    fixture.press(KeyCode::Enter);
+    assert_eq!(fixture.list("Bavarian Forest").kind, ListKind::Hike);
+}
+
+#[test]
+fn i_on_the_closet_or_the_lists_entry_opens_no_picker() {
+    let mut fixture = Fixture::new();
+    fixture.app_mut().select(Selection::Closet);
+    fixture.press(KeyCode::Char('i'));
+    assert!(fixture.closed());
+    fixture.app_mut().select(Selection::Lists);
+    fixture.press(KeyCode::Char('i'));
+    assert!(fixture.closed());
+    fixture.open(Selection::Closet);
+    fixture.press(KeyCode::Char('i'));
+    assert!(fixture.closed());
 }

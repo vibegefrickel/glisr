@@ -163,8 +163,73 @@ pub(crate) struct List {
     pub(crate) name: String,
     pub(crate) description: String,
     pub(crate) starred: bool,
+    pub(crate) kind: ListKind,
     pub(crate) position: u32,
     pub(crate) categories: Vec<Category>,
+}
+
+/// The kind of a list. It gives the list its icon. The store keeps the text key.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub(crate) enum ListKind {
+    Spring,
+    Summer,
+    Autumn,
+    Winter,
+    #[default]
+    Gear,
+    Kitchen,
+    Repair,
+    FirstAid,
+    Clothing,
+    Bike,
+    Hike,
+}
+
+impl ListKind {
+    /// Every kind in the order of the picker: the seasons first, then the uses.
+    pub(crate) const ALL: [Self; 11] = [
+        Self::Spring,
+        Self::Summer,
+        Self::Autumn,
+        Self::Winter,
+        Self::Gear,
+        Self::Kitchen,
+        Self::Repair,
+        Self::FirstAid,
+        Self::Clothing,
+        Self::Bike,
+        Self::Hike,
+    ];
+
+    /// Gives the stable key of the store. A key never changes, because old files keep it.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Spring => "spring",
+            Self::Summer => "summer",
+            Self::Autumn => "autumn",
+            Self::Winter => "winter",
+            Self::Gear => "gear",
+            Self::Kitchen => "kitchen",
+            Self::Repair => "repair",
+            Self::FirstAid => "first_aid",
+            Self::Clothing => "clothing",
+            Self::Bike => "bike",
+            Self::Hike => "hike",
+        }
+    }
+
+    /// Finds the kind of a store key, so the load can see an unknown key.
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.key() == key)
+    }
+
+    /// Gives the name that the picker and the header show.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::FirstAid => "first aid",
+            other => other.key(),
+        }
+    }
 }
 
 /// The weight sums of a list or of a category. The module `totals` computes them.
@@ -265,6 +330,7 @@ mod tests {
             name: "Weekend".to_owned(),
             description: String::new(),
             starred: false,
+            kind: ListKind::Gear,
             position: 0,
             categories: Vec::new(),
         }
@@ -381,5 +447,43 @@ mod tests {
                 review: false,
             }
         );
+    }
+
+    #[test]
+    fn every_kind_has_a_stable_key_that_finds_it_again() {
+        let keys: Vec<&str> = ListKind::ALL.iter().map(|kind| kind.key()).collect();
+        assert_eq!(
+            keys,
+            [
+                "spring",
+                "summer",
+                "autumn",
+                "winter",
+                "gear",
+                "kitchen",
+                "repair",
+                "first_aid",
+                "clothing",
+                "bike",
+                "hike",
+            ]
+        );
+        for kind in ListKind::ALL {
+            assert_eq!(ListKind::from_key(kind.key()), Some(kind));
+        }
+    }
+
+    #[test]
+    fn an_unknown_key_finds_no_kind() {
+        assert_eq!(ListKind::from_key("canoe"), None);
+        assert_eq!(ListKind::from_key("Gear"), None);
+        assert_eq!(ListKind::from_key(""), None);
+    }
+
+    #[test]
+    fn a_list_is_gear_by_default_and_first_aid_has_a_space_in_its_name() {
+        assert_eq!(ListKind::default(), ListKind::Gear);
+        assert_eq!(ListKind::FirstAid.name(), "first aid");
+        assert_eq!(ListKind::Winter.name(), "winter");
     }
 }

@@ -4,7 +4,7 @@
 use ratatui::style::Modifier;
 
 use super::*;
-use crate::model::ListId;
+use crate::{model::ListId, tui::frame::HEADER_ROWS};
 
 #[test]
 fn the_maximal_layout_titles_both_boxes() {
@@ -26,7 +26,7 @@ fn the_minimal_layout_has_a_line_between_the_panes() {
     let text = screen(&terminal);
     assert!(!text.contains('╭'), "{}", shown(&terminal));
     let top = row_of(&terminal, 0);
-    assert!(top.starts_with("Closet "), "{top}");
+    assert!(top.starts_with("\u{f0f90}  Closet "), "{top}");
     assert!(top.contains('│'), "{top}");
 }
 
@@ -199,6 +199,9 @@ fn the_right_pane_has_padding_in_both_layouts() {
         let terminal = drawn(&mut app, 80, 26);
         let content = app.mouse.layout.content;
         let blank = |x: u16, y: u16| cell(&terminal, x, y).symbol() == " ";
+        // The rule under the header crosses the whole pane, as the rules of a list do.
+        let rule_row = content.y + 1 + HEADER_ROWS;
+        let side = |x: u16, y: u16| blank(x, y) || y == rule_row;
         for x in content.x..content.right() {
             assert!(
                 blank(x, content.y),
@@ -213,24 +216,28 @@ fn the_right_pane_has_padding_in_both_layouts() {
         }
         for y in content.y..content.bottom() {
             assert!(
-                blank(content.x, y),
+                side(content.x, y),
                 "{layout:?}: the left side{}",
                 shown(&terminal)
             );
             assert!(
-                blank(content.right() - 1, y),
+                side(content.right() - 1, y),
                 "{layout:?}: the right side{}",
                 shown(&terminal)
             );
         }
+        let below = content.y + 1 + HEADER_ROWS + 1;
         assert_eq!(
             find(&terminal, "Shelter"),
-            (content.x + 1, content.y + 1),
-            "{layout:?}: the heading starts after the padding"
+            (content.x + 1, below),
+            "{layout:?}: the heading starts after the padding and the header"
         );
         let (_, first) = app.mouse.layout.lines[0];
-        assert_eq!((first.x, first.y), (content.x + 1, content.y + 1));
+        assert_eq!((first.x, first.y), (content.x + 1, below));
         assert_eq!(first.width, content.width - 2);
-        assert_eq!(app.content_rows, usize::from(content.height - 2));
+        assert_eq!(
+            app.content_rows,
+            usize::from(content.height - 2 - HEADER_ROWS - 1)
+        );
     }
 }

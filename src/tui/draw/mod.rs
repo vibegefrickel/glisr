@@ -6,10 +6,11 @@ mod chart;
 mod closet;
 mod entries;
 mod form;
+mod header;
+mod icon;
 mod list;
 mod lists;
 mod picker;
-mod pictures;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -23,6 +24,7 @@ use ratatui::{
 
 use crate::tui::{
     app::{App, Mode, Overlay, Pane, Selection},
+    draw::header::Header,
     frame::{self, lines::rule},
     help,
     mouse::ScreenLayout,
@@ -118,19 +120,32 @@ fn draw_dialog(frame: &mut Frame<'_>, app: &App, main: Rect, content: Rect) {
     }
 }
 
-/// The view of the selected entry. Returns the rows of its rules.
+/// The header and the view of the selected entry. Returns the rows of its rules.
 fn draw_content(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec<u16> {
+    let header = match app.selection() {
+        Selection::Closet => Some(Header::closet(&app.library)),
+        Selection::Lists => Some(Header::lists(&app.library)),
+        Selection::List(_) => app
+            .selected_list()
+            .map(|list| Header::list(&app.library, list)),
+    };
+    let Some(header) = header else {
+        body::draw_body(frame, app, area, Vec::new());
+        return Vec::new();
+    };
+    let below = header::draw_header(frame, &header, area);
+    let mut rules: Vec<u16> = below.map(|below| below.y - 1).into_iter().collect();
+    let below = below.unwrap_or_else(|| Rect {
+        y: area.bottom(),
+        height: 0,
+        ..area
+    });
     match app.selection() {
-        Selection::Closet => {
-            closet::draw_closet(frame, app, area);
-            Vec::new()
-        }
-        Selection::Lists => {
-            lists::draw_lists(frame, app, area);
-            Vec::new()
-        }
-        Selection::List(_) => list::draw_list(frame, app, area),
+        Selection::Closet => closet::draw_closet(frame, app, below),
+        Selection::Lists => lists::draw_lists(frame, app, below),
+        Selection::List(_) => rules.extend(list::draw_list(frame, app, below)),
     }
+    rules
 }
 
 /// The title of the box of the right pane: the name of the selected entry.

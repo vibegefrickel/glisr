@@ -9,7 +9,7 @@ use crate::{
     model::{Grams, List, Totals},
     tui::{
         app::{App, EntryList, FIXED_ENTRIES, Pane, Selection},
-        draw::pictures::NoPictures,
+        draw::icon::KindIcon,
         format::{self, STAR},
         frame::{self, ENTRY_ROWS, EntryView},
     },
@@ -105,21 +105,21 @@ fn draw_slots(frame: &mut Frame<'_>, app: &App, inner: Rect) -> Vec<(usize, Rect
     entries
 }
 
-/// Two rows: the name with the pill, and the weights or the counts below.
+/// Two rows beside the icon: the name with the pill, and the weights or the counts below.
 fn draw_entry(frame: &mut Frame<'_>, app: &App, index: usize, area: Rect) {
     let Some(&entry) = app.entries.get(index) else {
         return;
     };
     let selected = index == app.entry_cursor;
     let focused = app.pane == Pane::Lists;
-    let (name, count, second_row) = match entry {
-        Selection::Closet => closet_entry(app),
-        Selection::Lists => lists_entry(app),
+    let (mut icon, (name, count, second_row)) = match entry {
+        Selection::Closet => (KindIcon::closet(), closet_entry(app)),
+        Selection::Lists => (KindIcon::lists(), lists_entry(app)),
         Selection::List(_) => {
             let Some(list) = app.list_at(index) else {
                 return;
             };
-            list_entry(app, list)
+            (KindIcon::of_kind(list.kind), list_entry(app, list))
         }
     };
     let view = EntryView {
@@ -136,7 +136,8 @@ fn draw_entry(frame: &mut Frame<'_>, app: &App, index: usize, area: Rect) {
         selected,
         focused,
     };
-    frame::draw_entry(frame, &mut NoPictures, view, area);
+    frame::draw_entry(frame, &mut icon, view, area);
+    icon.write(frame.buffer_mut());
 }
 
 /// `Closet` with the item count, and the categories and the weight of all items below.

@@ -5,7 +5,7 @@ use rusqlite::Connection;
 
 use super::positions::{CATEGORIES, LISTS};
 use super::{Store, ensure_exists, expect_changed, lookup, now};
-use crate::model::{CategoryId, ListId};
+use crate::model::{CategoryId, ListId, ListKind};
 
 impl Store {
     /// Adds an empty list at the end of the lists.
@@ -41,6 +41,17 @@ impl Store {
             let changed = connection.execute(
                 "UPDATE lists SET starred = ?1, updated_at = ?2 WHERE id = ?3",
                 (starred, now(), id.0),
+            )?;
+            expect_changed(changed, &format!("list {}", id.0))
+        })
+    }
+
+    /// Sets the kind of a list, so the list shows the icon of its use or its season.
+    pub(crate) fn set_list_kind(&self, id: ListId, kind: ListKind) -> Result<()> {
+        self.edit(|connection| {
+            let changed = connection.execute(
+                "UPDATE lists SET kind = ?1, updated_at = ?2 WHERE id = ?3",
+                (kind.key(), now(), id.0),
             )?;
             expect_changed(changed, &format!("list {}", id.0))
         })

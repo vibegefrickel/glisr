@@ -1,9 +1,17 @@
-//! The edits of a whole list, in the left pane and in the lists table: `a` `R` `e` `s` `x`,
-//! and `J` `K` in the left pane.
+//! The edits of a whole list, in the left pane and in the lists table: `a` `R` `e` `s` `i`
+//! `x`, and `J` `K` in the left pane.
 
-use crate::tui::{
-    app::{App, Command, Pane, Selection, dialog::PromptKind, edit::Edit},
-    keys::Action,
+use crate::{
+    model::ListId,
+    tui::{
+        app::{
+            App, Command, Pane, Selection,
+            dialog::PromptKind,
+            edit::Edit,
+            picker::{Pick, PickerKind},
+        },
+        keys::Action,
+    },
 };
 
 impl App {
@@ -33,9 +41,18 @@ impl App {
             Action::Rename => self.prompt(PromptKind::RenameList(id), &name),
             Action::Edit => self.prompt(PromptKind::DescribeList(id), &description),
             Action::Star => return Some(Command::Edit(Edit::StarList(id, !starred))),
+            Action::Kind => self.pick_kind(id),
             Action::Remove => self.ask(format!("remove the list {name}"), Edit::RemoveList(id)),
             _ => {}
         }
         None
+    }
+
+    /// Opens the picker of the kinds, with the cursor on the kind of the list `id`.
+    pub(super) fn pick_kind(&mut self, id: ListId) {
+        let Some(kind) = self.library.list(id).map(|list| list.kind) else {
+            return;
+        };
+        self.open_picker(PickerKind::Kind(id), Some(&Pick::Kind(kind)));
     }
 }

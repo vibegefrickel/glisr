@@ -45,6 +45,8 @@ pub(crate) enum Action {
     Remove,
     /// `s`: stars a list or takes its star.
     Star,
+    /// `i`: picks the kind of a list, which gives the list its icon.
+    Kind,
     /// `+`: one more of the row.
     More,
     /// `-`: one less of the row, down to 0.
@@ -78,6 +80,7 @@ impl Action {
                 | Self::Merge
                 | Self::Remove
                 | Self::Star
+                | Self::Kind
                 | Self::More
                 | Self::Less
                 | Self::Toggle(_)
@@ -156,6 +159,7 @@ const fn edit_action(character: char) -> Option<Action> {
         'M' => Action::Merge,
         'x' => Action::Remove,
         's' => Action::Star,
+        'i' => Action::Kind,
         '+' => Action::More,
         '-' => Action::Less,
         'w' => Action::Toggle(Flag::Worn),
@@ -235,6 +239,7 @@ mod tests {
             ('M', Action::Merge),
             ('x', Action::Remove),
             ('s', Action::Star),
+            ('i', Action::Kind),
             ('+', Action::More),
             ('-', Action::Less),
             ('w', Action::Toggle(Flag::Worn)),

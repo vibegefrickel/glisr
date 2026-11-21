@@ -1,4 +1,4 @@
-//! The closet view: the headings with the count and the subtotal, the item rows, the cursor, the
+//! The closet view: the header, the headings with the count and the subtotal, the item rows, the cursor, the
 //! filter and the narrow pane.
 
 use ratatui::style::{Color, Modifier};
@@ -123,5 +123,43 @@ fn a_short_pane_scrolls_to_the_cursor() {
         .iter()
         .map(|(index, _)| *index)
         .collect();
-    assert_eq!(lines, (10..13).collect::<Vec<_>>());
+    // The short header and its rule leave one row for the items.
+    assert_eq!(lines, [12]);
+}
+
+#[test]
+fn the_header_shows_the_closet_icon_the_counts_and_the_weight() {
+    let mut app = content_app(Selection::Closet);
+    let terminal = drawn(&mut app, 80, 26);
+    let content = app.mouse.layout.content;
+    let top = content.y;
+    let title = content_row(&terminal, &app, top + 1);
+    assert_eq!(title.trim(), "Closet", "{}", shown(&terminal));
+    // The text starts after the padding, the picture box of 4 columns and 2 columns around it.
+    let name = cell(&terminal, content.x + 7, top + 1);
+    assert_eq!(name.symbol(), "C", "{}", shown(&terminal));
+    assert!(name.modifier.contains(Modifier::BOLD), "{name:?}");
+    assert_eq!(
+        content_row(&terminal, &app, top + 2).trim(),
+        "\u{f0f90}   8 items · 3 categories · 2400 g"
+    );
+    assert!(
+        row_of(&terminal, top + 5).contains("├────"),
+        "{}",
+        shown(&terminal)
+    );
+}
+
+#[test]
+fn a_small_pane_gets_the_short_closet_header() {
+    let mut app = content_app(Selection::Closet);
+    let terminal = drawn(&mut app, 80, 12);
+    let top = app.mouse.layout.content.y;
+    assert_eq!(
+        content_row(&terminal, &app, top + 1).trim(),
+        "Closet · 8 items · 3 categories · 2400 g",
+        "{}",
+        shown(&terminal)
+    );
+    assert!(row_of(&terminal, top + 2).contains("├────"));
 }

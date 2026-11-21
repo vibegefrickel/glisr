@@ -2,7 +2,7 @@
 //! long text.
 
 use crate::{
-    model::{Flags, Measure},
+    model::{Flags, ListKind, Measure},
     tui::frame::display_width,
 };
 
@@ -20,6 +20,10 @@ pub(crate) const REWEIGH: char = '\u{f05d1}';
 pub(crate) const LUXURY: char = '\u{f01c8}';
 /// `md-flag_outline`, the flag `review`.
 pub(crate) const REVIEW: char = '\u{f023d}';
+/// `md-wardrobe`, the entry `Closet`.
+pub(crate) const CLOSET: char = '\u{f0f90}';
+/// `md-format_list_bulleted`, the entry `Lists`.
+pub(crate) const LISTS: char = '\u{f0279}';
 /// The star of a starred list, the plain character as the favorite of wettr.
 pub(crate) const STAR: char = '★';
 /// The cells of the flag column: seven slots of 2 cells.
@@ -47,6 +51,24 @@ pub(crate) fn flag_column(flags: Flags) -> String {
         }
     })
     .collect()
+}
+
+/// The Nerd Font glyph of a list kind, from the icon list of the icon plan of tuilibr. Step 6 of
+/// that plan puts the Phosphor picture in its place.
+pub(crate) const fn kind_glyph(kind: ListKind) -> char {
+    match kind {
+        ListKind::Spring => '\u{f09f1}',   // md-flower_tulip
+        ListKind::Summer => '\u{f0599}',   // md-weather_sunny
+        ListKind::Autumn => '\u{f032a}',   // md-leaf
+        ListKind::Winter => '\u{f0717}',   // md-snowflake
+        ListKind::Gear => '\u{f0e10}',     // md-bag_personal
+        ListKind::Kitchen => '\u{f065a}',  // md-pot_steam
+        ListKind::Repair => '\u{f05b7}',   // md-wrench
+        ListKind::FirstAid => '\u{f06ef}', // md-medical_bag
+        ListKind::Clothing => '\u{f0a7b}', // md-tshirt_crew
+        ListKind::Bike => '\u{f109c}',     // md-bicycle
+        ListKind::Hike => '\u{f0d7f}',     // md-hiking
+    }
 }
 
 /// A count with its noun, in the singular for 1: `1 row`, `9 rows`.

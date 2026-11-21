@@ -4,7 +4,7 @@ use crossterm::event::KeyCode;
 
 use super::{Fixture, category_named, item_named, list_named};
 use crate::{
-    model::{CategoryId, Flags, List, ListId},
+    model::{CategoryId, Flags, List, ListId, ListKind},
     tui::app::{ContentLine, Mode, Overlay, RowPlace, Selection, edit::row_place},
 };
 
@@ -90,6 +90,7 @@ fn the_row_rule_matches_the_closet_name_without_regard_to_case() {
         name: "Coast".to_owned(),
         description: String::new(),
         starred: false,
+        kind: ListKind::Gear,
         position: 0,
         categories: vec![crate::tui::app::tests::category(7, "SHELTER", Vec::new())],
     };

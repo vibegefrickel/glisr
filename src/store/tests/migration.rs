@@ -3,7 +3,7 @@
 use rusqlite::Connection;
 
 use super::Bench;
-use crate::model::{Flags, Library};
+use crate::model::{Flags, Library, ListKind};
 use crate::store::Store;
 use crate::store::schema::SCHEMA_VERSION;
 
@@ -166,6 +166,7 @@ fn a_version_1_file_gets_dense_item_positions_in_id_order() {
         .execute_batch(
             "ALTER TABLE items DROP COLUMN position;
              ALTER TABLE rows DROP COLUMN review;
+             ALTER TABLE lists DROP COLUMN kind;
              PRAGMA user_version=1;",
         )
         .unwrap();
@@ -188,7 +189,11 @@ fn a_version_2_file_keeps_every_row_and_gets_review_off() {
     let before = bench.library();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("ALTER TABLE rows DROP COLUMN review; PRAGMA user_version=2;")
+        .execute_batch(
+            "ALTER TABLE rows DROP COLUMN review;
+             ALTER TABLE lists DROP COLUMN kind;
+             PRAGMA user_version=2;",
+        )
         .unwrap();
     Store::open(&bench.path).unwrap();
     assert_eq!(bench.library(), before);
@@ -197,4 +202,42 @@ fn a_version_2_file_keeps_every_row_and_gets_review_off() {
     assert_eq!(stored.len(), 3);
     assert!(stored.iter().all(|row| !row.flags.review));
     assert_eq!(stored[1].flags, flags);
+}
+
+#[test]
+fn a_version_3_file_keeps_every_list_and_makes_each_list_gear() {
+    let bench = Bench::new();
+    let (first, _category, _rows) = bench.filled_category("Weekend", 2);
+    let second = bench.store.add_list("Alps").unwrap();
+    bench.store.star_list(second, true).unwrap();
+    bench.store.set_list_kind(second, ListKind::Winter).unwrap();
+    let mut before = bench.library();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch("ALTER TABLE lists DROP COLUMN kind; PRAGMA user_version=3;")
+        .unwrap();
+    Store::open(&bench.path).unwrap();
+    let library = bench.library();
+    assert_eq!(library.list(first).unwrap().kind, ListKind::Gear);
+    assert_eq!(library.list(second).unwrap().kind, ListKind::Gear);
+    for list in &mut before.lists {
+        list.kind = ListKind::Gear;
+    }
+    assert_eq!(library, before);
+    let version: u32 = Connection::open(&bench.path)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 4);
+}
+
+#[test]
+fn an_unknown_kind_in_the_file_loads_as_gear() {
+    let bench = Bench::new();
+    let list = bench.store.add_list("Canoe trip").unwrap();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute("UPDATE lists SET kind = 'canoe' WHERE id = ?1", [list.0])
+        .unwrap();
+    assert_eq!(bench.library().list(list).unwrap().kind, ListKind::Gear);
 }

@@ -1,7 +1,7 @@
 //! The round trip: build a library with two lists through the edits, load it, compare it.
 
 use super::Bench;
-use crate::model::{Category, ClosetCategory, Flags, Grams, Item, Library, List, Row};
+use crate::model::{Category, ClosetCategory, Flags, Grams, Item, Library, List, ListKind, Row};
 
 fn row(id: crate::model::RowId, item: crate::model::ItemId, position: u32, qty: u32) -> Row {
     Row {
@@ -32,6 +32,7 @@ fn a_library_with_two_lists_round_trips() {
         .describe_list(weekend, "Two nights, rain likely")
         .unwrap();
     store.star_list(weekend, true).unwrap();
+    store.set_list_kind(weekend, ListKind::Hike).unwrap();
     let weekend_shelter = store.add_category(weekend, "Shelter").unwrap();
     let weekend_kitchen = store.add_category(weekend, "Kitchen").unwrap();
     let weekend_tarp = store.add_row(weekend_shelter, tarp).unwrap();
@@ -100,6 +101,7 @@ fn a_library_with_two_lists_round_trips() {
                 name: "Weekend".to_owned(),
                 description: "Two nights, rain likely".to_owned(),
                 starred: true,
+                kind: ListKind::Hike,
                 position: 0,
                 categories: vec![
                     Category {
@@ -124,6 +126,7 @@ fn a_library_with_two_lists_round_trips() {
                 name: "Trip".to_owned(),
                 description: String::new(),
                 starred: false,
+                kind: ListKind::Gear,
                 position: 1,
                 categories: vec![
                     Category {

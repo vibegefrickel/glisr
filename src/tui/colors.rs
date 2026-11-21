@@ -4,6 +4,8 @@
 
 use ratatui::style::{Color, Modifier, Style};
 
+use crate::model::ListKind;
+
 /// The colour slots of the categories, in the order that a list uses them.
 const SLOTS: [Color; 12] = [
     Color::Blue,
@@ -24,6 +26,25 @@ const SLOTS: [Color; 12] = [
 /// starts again at the first slot.
 pub(crate) const fn category_color(position: usize) -> Color {
     SLOTS[position % SLOTS.len()]
+}
+
+/// The colour of the icon of a list kind: a fixed slot per kind. The seasons take the colour of
+/// their season, and two kinds next to each other in the picker never share a colour.
+pub(crate) const fn kind_color(kind: ListKind) -> Color {
+    let slot = match kind {
+        ListKind::Spring => 8,
+        ListKind::Summer => 3,
+        ListKind::Autumn => 10,
+        ListKind::Winter => 2,
+        ListKind::Gear => 0,
+        ListKind::Kitchen => 7,
+        ListKind::Repair => 1,
+        ListKind::FirstAid => 11,
+        ListKind::Clothing => 5,
+        ListKind::Bike => 6,
+        ListKind::Hike => 9,
+    };
+    SLOTS[slot]
 }
 
 /// The heading of a category of a list: the colour of the category as the ground, the black of
@@ -70,6 +91,25 @@ mod tests {
             last,
             [Color::Green, Color::LightGreen, Color::Red, Color::LightRed]
         );
+    }
+
+    #[test]
+    fn the_seasons_take_their_colour_and_neighbour_kinds_differ() {
+        assert_eq!(kind_color(ListKind::Spring), Color::Green);
+        assert_eq!(kind_color(ListKind::Summer), Color::Yellow);
+        assert_eq!(kind_color(ListKind::Autumn), Color::Red);
+        assert_eq!(kind_color(ListKind::Winter), Color::Cyan);
+        assert_eq!(kind_color(ListKind::Gear), Color::Blue);
+        for pair in ListKind::ALL.windows(2) {
+            assert_ne!(kind_color(pair[0]), kind_color(pair[1]), "{pair:?}");
+        }
+        let mut colors: Vec<String> = ListKind::ALL
+            .iter()
+            .map(|kind| kind_color(*kind).to_string())
+            .collect();
+        colors.sort();
+        colors.dedup();
+        assert_eq!(colors.len(), ListKind::ALL.len());
     }
 
     #[test]

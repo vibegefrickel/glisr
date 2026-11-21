@@ -1,7 +1,7 @@
 //! The edits of the lists and of their categories.
 
 use super::{Bench, dense};
-use crate::model::{CategoryId, Library, List, ListId};
+use crate::model::{CategoryId, Library, List, ListId, ListKind};
 
 fn list_names(library: &Library) -> Vec<&str> {
     library
@@ -40,6 +40,7 @@ fn add_creates_an_empty_list_at_the_end() {
     let weekend = library.list(first).unwrap();
     assert_eq!(weekend.description, "");
     assert!(!weekend.starred);
+    assert_eq!(weekend.kind, ListKind::Gear);
     assert!(weekend.categories.is_empty());
     assert_eq!(library.list(second).unwrap().name, "Trip");
 }
@@ -64,12 +65,28 @@ fn rename_describe_and_star_change_one_field_each() {
 }
 
 #[test]
+fn set_kind_stores_every_kind_and_keeps_the_other_lists() {
+    let bench = Bench::new();
+    let id = bench.store.add_list("Weekend").unwrap();
+    let other = bench.store.add_list("Trip").unwrap();
+    for kind in ListKind::ALL {
+        bench.store.set_list_kind(id, kind).unwrap();
+        assert_eq!(bench.library().list(id).unwrap().kind, kind);
+    }
+    assert_eq!(bench.library().list(other).unwrap().kind, ListKind::Gear);
+}
+
+#[test]
 fn the_list_edits_refuse_an_unknown_list() {
     let bench = Bench::new();
     let ghost = ListId(99);
     bench.store.rename_list(ghost, "x").unwrap_err();
     bench.store.describe_list(ghost, "x").unwrap_err();
     bench.store.star_list(ghost, true).unwrap_err();
+    bench
+        .store
+        .set_list_kind(ghost, ListKind::Bike)
+        .unwrap_err();
     bench.store.remove_list(ghost).unwrap_err();
     bench.store.reorder_list(ghost, 0).unwrap_err();
     bench.store.add_category(ghost, "Shelter").unwrap_err();

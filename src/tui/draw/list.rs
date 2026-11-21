@@ -1,14 +1,12 @@
-//! The view of one list: the totals row, the chart, then the note and the categories with their
-//! rows. The header and the chart stay. The note and the categories scroll together.
+//! The view of one list below its header: the chart, then the note and the categories with
+//! their rows. The chart stays. The note and the categories scroll together.
 
 use ratatui::{
     Frame,
     layout::Rect,
-    style::{Modifier, Style},
+    style::Style,
     text::{Line, Span},
-    widgets::Paragraph,
 };
-use tuilibr::cells;
 
 use crate::{
     model::{Category, CategoryId, Item, List, Row, RowId, Totals},
@@ -24,11 +22,11 @@ use crate::{
     },
 };
 
-/// The categories keep this many rows below the header, so a short pane drops the chart first.
+/// The categories keep this many rows below the chart, so a short pane drops the chart first.
 const BODY_MIN_ROWS: u16 = 3;
 
-/// Draws the list into `area`. Returns the rows of the rule under the header and of the rule
-/// under the chart.
+/// Draws the list into `area`, the room below the header. Returns the row of the rule under the
+/// chart.
 pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec<u16> {
     app.content_width = usize::from(area.width);
     let (lines, body, rules) = {
@@ -36,20 +34,9 @@ pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec
             draw_body(frame, app, area, Vec::new());
             return Vec::new();
         };
-        let width = usize::from(area.width);
-        let header_lines = header_lines(app, list, width);
-        let header = Rect {
-            height: cells::to_u16(header_lines.len()).min(area.height),
-            ..area
-        };
-        frame.render_widget(Paragraph::new(header_lines), header);
         let mut rules = Vec::new();
-        let mut top = header.bottom();
-        if area.bottom() > top {
-            rules.push(top);
-            top += 1;
-        }
-        let chart_rows = chart_rows(list.categories.len(), area.bottom().saturating_sub(top));
+        let mut top = area.y;
+        let chart_rows = chart_rows(list.categories.len(), area.height);
         if chart_rows > 0 {
             let chart_area = Rect {
                 y: top,
@@ -65,7 +52,7 @@ pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Vec
             height: area.bottom().saturating_sub(top),
             ..area
         };
-        (body_lines(app, list, width), body, rules)
+        (body_lines(app, list, usize::from(area.width)), body, rules)
     };
     draw_body(frame, app, body, lines);
     rules
@@ -78,38 +65,6 @@ fn chart_rows(categories: usize, room: u16) -> u16 {
     u16::try_from(categories.min(MAX_ROWS))
         .unwrap_or(u16::MAX)
         .min(free)
-}
-
-/// The fixed header: the totals row. The list name is in the title of the pane already, and the
-/// note scrolls with the rows.
-fn header_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
-    let totals = Totals::of_list(list, &app.library);
-    vec![totals_line(&totals, width)]
-}
-
-/// The totals row: pack, base, worn, consumable and the total in bold at the end. A narrow pane
-/// drops the unit `g`, so the five numbers fit more often.
-fn totals_line(totals: &Totals, width: usize) -> Line<'static> {
-    let bold = Style::new().add_modifier(Modifier::BOLD);
-    let full = format!(
-        "pack {} · base {} · worn {} · consumable {} · ",
-        totals.pack, totals.base, totals.worn, totals.consumable
-    );
-    let total = format!("total {}", totals.total);
-    if frame::display_width(&full) + frame::display_width(&total) <= width {
-        return Line::from(vec![Span::raw(full), Span::styled(total, bold)]);
-    }
-    let short = format!(
-        "pack {} · base {} · worn {} · consumable {} · ",
-        totals.pack.value(),
-        totals.base.value(),
-        totals.worn.value(),
-        totals.consumable.value()
-    );
-    Line::from(vec![
-        Span::raw(short),
-        Span::styled(format!("total {}", totals.total.value()), bold),
-    ])
 }
 
 /// One line per note line, per heading and per row of the view.

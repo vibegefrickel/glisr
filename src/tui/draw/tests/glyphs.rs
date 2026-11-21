@@ -1,4 +1,5 @@
-//! The glyph slot: each Nerd Font glyph of the flag column has an empty cell after it.
+//! The glyph slot: each Nerd Font glyph has an empty cell after it: the flag column, the icons
+//! of the entries and of the header, and the flags row of the header.
 
 use super::*;
 use crate::model::ListId;
@@ -45,9 +46,29 @@ fn no_text_starts_in_the_cell_after_a_glyph() {
             app.layout = layout;
             let terminal = drawn(&mut app, width, height);
             let glyphs = assert_free_slots(&terminal);
-            assert_eq!(glyphs, 7, "{width}x{height} {layout:?}{}", shown(&terminal));
+            // The 5 icons of the entries, the icon of the header, at least one flag in the flags
+            // row of the header and the flags of the rows that fit.
+            assert!(
+                glyphs >= 8,
+                "{glyphs} glyphs at {width}x{height} {layout:?}{}",
+                shown(&terminal)
+            );
         }
     }
+}
+
+#[test]
+fn a_tall_screen_shows_every_glyph_with_its_slot() {
+    let mut app = content_app(Selection::List(ListId(1)));
+    let terminal = drawn(&mut app, 80, 40);
+    // The 7 flags of the rows, the 5 icons of the entries, the icon of the header and the 2
+    // flags that fit the flags row of the header.
+    assert_eq!(
+        assert_free_slots(&terminal),
+        7 + 5 + 1 + 2,
+        "{}",
+        shown(&terminal)
+    );
 }
 
 #[test]
@@ -55,5 +76,14 @@ fn the_selected_row_keeps_its_glyph_slots() {
     let mut app = content_app(Selection::List(ListId(1)));
     app.apply(Action::Last);
     let terminal = drawn(&mut app, 80, 26);
-    assert_eq!(assert_free_slots(&terminal), 7);
+    // The flags row of the header has room for 2 flags at 80 columns.
+    assert_eq!(assert_free_slots(&terminal), 7 + 5 + 1 + 2);
+}
+
+#[test]
+fn the_kind_picker_keeps_the_glyph_slots() {
+    let mut app = content_app(Selection::List(ListId(1)));
+    app.apply(Action::Kind);
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(assert_free_slots(&terminal) >= 10, "{}", shown(&terminal));
 }

@@ -12,7 +12,7 @@ use tuilibr::text_field::TextField;
 use crate::{
     model::{
         CategoryId, ClosetCategory, ClosetCategoryId, Flags, Grams, ItemId, Library, List, ListId,
-        RowId,
+        ListKind, RowId,
     },
     tui::{
         app::{App, Command, ContentLine, Pane, Selection},
@@ -31,6 +31,7 @@ pub(crate) enum Edit {
     RenameList(ListId, String),
     DescribeList(ListId, String),
     StarList(ListId, bool),
+    SetListKind(ListId, ListKind),
     RemoveList(ListId),
     AddCategory(ListId, String),
     RenameCategory(CategoryId, String),

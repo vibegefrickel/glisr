@@ -6,11 +6,14 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
-    model::{CategoryId, ClosetCategoryId, ItemId, ListId, RowId},
-    tui::app::{
-        App, Command, Overlay,
-        edit::{ClosetPlace, Edit, row_place},
-        form::{FormPurpose, ItemForm},
+    model::{CategoryId, ClosetCategoryId, ItemId, ListId, ListKind, RowId},
+    tui::{
+        app::{
+            App, Command, Overlay,
+            edit::{ClosetPlace, Edit, row_place},
+            form::{FormPurpose, ItemForm},
+        },
+        format::kind_glyph,
     },
 };
 
@@ -40,6 +43,8 @@ pub(crate) enum PickerKind {
     /// The closet category field of the item form, with a new closet category as the last
     /// choice.
     FormCategory,
+    /// `i` on a list: the kind of the list.
+    Kind(ListId),
 }
 
 /// One choice of the picker.
@@ -52,6 +57,7 @@ pub(crate) enum Pick {
     ClosetCategory(ClosetCategoryId),
     /// The last choice of the form picker: a new closet category with the typed name.
     NewClosetCategory(String),
+    Kind(ListKind),
 }
 
 /// A choice with its texts for the draw.
@@ -90,6 +96,7 @@ impl Picker {
             PickerKind::MergeClosetCategory(_) => "Merge the category into",
             PickerKind::MergeItem(_) => "Merge the item into",
             PickerKind::FormCategory => "Closet category",
+            PickerKind::Kind(_) => "List kind",
         }
     }
 
@@ -154,6 +161,11 @@ impl App {
                 .filter(|category| matches(&category.name))
                 .map(|category| plain(&category.name, Pick::ClosetCategory(category.id)))
                 .collect(),
+            PickerKind::Kind(_) => ListKind::ALL
+                .into_iter()
+                .filter(|kind| matches(kind.name()))
+                .map(|kind| plain(&kind_label(kind), Pick::Kind(kind)))
+                .collect(),
         };
         choices.extend(self.new_choice(picker));
         choices
@@ -182,7 +194,8 @@ impl App {
             PickerKind::MoveRow { .. }
             | PickerKind::MoveItem(_)
             | PickerKind::MergeClosetCategory(_)
-            | PickerKind::MergeItem(_) => None,
+            | PickerKind::MergeItem(_)
+            | PickerKind::Kind(_) => None,
         }
     }
 
@@ -254,6 +267,7 @@ impl App {
                 Edit::MergeClosetCategory(from, into)
             }
             (PickerKind::MergeItem(from), Pick::Item(into)) => Edit::MergeItem(from, into),
+            (PickerKind::Kind(list), Pick::Kind(kind)) => Edit::SetListKind(list, kind),
             _ => return None,
         };
         Some(Command::Edit(edit))
@@ -278,4 +292,9 @@ fn plain(label: &str, pick: Pick) -> PickerChoice {
         detail: String::new(),
         pick,
     }
+}
+
+/// The glyph of a kind in its slot of 2 cells, then the name.
+fn kind_label(kind: ListKind) -> String {
+    format!("{} {}", kind_glyph(kind), kind.name())
 }

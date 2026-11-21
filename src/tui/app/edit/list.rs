@@ -23,6 +23,7 @@ impl App {
                 self.open_picker(PickerKind::AddRow { list, category }, None);
             }
             Action::AddCategory => self.prompt(PromptKind::NewCategory(list), ""),
+            Action::Kind => self.pick_kind(list),
             Action::Edit => self.open_item_form(self.cursor_row()?.1.item),
             Action::Rename => {
                 let category = self.cursor_category()?;

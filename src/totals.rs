@@ -59,7 +59,9 @@ impl Totals {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{CategoryId, ClosetCategoryId, Flags, Item, ItemId, ListId, RowId};
+    use crate::model::{
+        CategoryId, ClosetCategoryId, Flags, Item, ItemId, ListId, ListKind, RowId,
+    };
 
     const WORN: Flags = Flags {
         worn: true,
@@ -133,6 +135,7 @@ mod tests {
             name: "Weekend".to_owned(),
             description: String::new(),
             starred: false,
+            kind: ListKind::Gear,
             position: 0,
             categories,
         }
