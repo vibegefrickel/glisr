@@ -185,6 +185,31 @@ fn a_rename_a_star_and_a_move_save_the_places_at_once() {
     assert_eq!(saved(&session)[0].short_name(), "Talheim");
 }
 
+#[tokio::test]
+async fn an_edit_keeps_a_place_that_glisr_weather_add_wrote_meanwhile() {
+    let server = Server::start(vec![("/v1/forecast", Reply::ok(ONE_PLACE))]).await;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session_for(&server, dir.path());
+    session.store.save_places(&places()).unwrap();
+    let foreign = place("Oberhof", Some("Thuringia"), 50.7050, 10.7266);
+    session.store.add_place(&foreign).unwrap();
+    // Leipzig is the starred place and the cursor is on it. `R` renames it.
+    press(&mut session, "R!");
+    session.on_event(&key(KeyCode::Enter));
+    let stored = saved(&session);
+    assert_eq!(stored.len(), 5);
+    assert_eq!(stored[1].name.as_deref(), Some("Leipzig, Saxony!"));
+    assert_eq!(stored[4], foreign);
+    assert_eq!(session.app.places, stored);
+    assert_eq!(
+        session.app.selected_place().map(Place::id),
+        Some(stored[1].id())
+    );
+    // The new place gets its forecast.
+    settle(&mut session, &mut messages, 1).await;
+    assert_eq!(server.requests().len(), 1);
+}
+
 #[test]
 fn a_remove_with_y_deletes_the_place_and_its_cache_file() {
     let dir = tempfile::tempdir().unwrap();

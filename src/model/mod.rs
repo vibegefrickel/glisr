@@ -1,13 +1,18 @@
-//! The shared types of glisr: the closet, the lists and the weights, and the places with their
-//! forecasts in `weather`. The types hold plain data. The store fills the `Library` and the TUI
-//! reads it.
+//! The shared types of glisr: the closet, the lists and the weights, the places with their
+//! forecasts in `weather`, and the adventures with their tracks in `route`. The types hold plain
+//! data. The store fills the `Library` and the TUI reads it.
 
+mod route;
 mod weather;
 
 use std::fmt;
 use std::iter::Sum;
 use std::ops::Mul;
 
+pub(crate) use route::{
+    Adventure, AdventureId, AdventureTarget, Coordinate, Stats, Status, Track, TrackDraft,
+    TrackKind, TrackSource,
+};
 pub(crate) use weather::{Current, Day, Forecast, Hour, Place, PlaceId, with_region};
 
 /// The id of an item in the closet, as SQLite gives it.

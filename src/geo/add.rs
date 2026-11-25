@@ -33,9 +33,9 @@ pub(crate) async fn add(
     output: &mut impl Write,
 ) -> anyhow::Result<Place> {
     let query = query.trim();
-    let place = match coordinates::parse(query) {
-        Ok(coordinates) => by_coordinates(client, bases.reverse, coordinates, output).await?,
-        Err(_) => by_search(client, bases.search, query, input, output).await?,
+    let place = match coordinates::of_text(query) {
+        Some(coordinates) => by_coordinates(client, bases.reverse, coordinates?, output).await?,
+        None => by_search(client, bases.search, query, input, output).await?,
     };
     store.add_place(&place)?;
     writeln!(
@@ -206,6 +206,14 @@ mod tests {
         let run = run("Xyzzy", vec![("/v1/search", Reply::ok("{}"))], "").await;
         let error = format!("{:#}", run.result.unwrap_err());
         assert!(error.contains("no place found for Xyzzy"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn coordinates_out_of_range_are_an_error_and_no_search() {
+        let run = run("91, 12", Vec::new(), "").await;
+        assert!(saved(&run).is_empty());
+        let error = format!("{:#}", run.result.unwrap_err());
+        assert!(error.contains("latitude must be from -90 to 90"), "{error}");
     }
 
     #[tokio::test]

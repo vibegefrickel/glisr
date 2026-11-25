@@ -64,7 +64,14 @@ impl App {
             self.filter_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
             return None;
         }
-        if let Some(index) = self.mouse.layout.entry(position) {
+        // The entries come from the last draw. A remove in the same read can make the list
+        // shorter, so the entry must still exist.
+        if let Some(index) = self
+            .mouse
+            .layout
+            .entry(position)
+            .filter(|&index| index < self.order.len())
+        {
             self.focus_places();
             self.select_place(index);
         } else if let Some(pane) = self.mouse.layout.pane(position) {

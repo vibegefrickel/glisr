@@ -1,0 +1,103 @@
+//! The GPX files of the fixtures: the read, the name, the source, the elevations and the append.
+
+use super::*;
+
+const PLANNED: &str = include_str!("../fixtures/planned.gpx");
+const DAY_ONE: &str = include_str!("../fixtures/tracked_day1.gpx");
+const DAY_TWO: &str = include_str!("../fixtures/tracked_day2.gpx");
+const NO_ELEVATION: &str = include_str!("../fixtures/no_elevation.gpx");
+
+fn parsed(text: &str) -> Gpx {
+    read(text.as_bytes()).unwrap()
+}
+
+#[test]
+fn a_track_gives_its_segment_with_elevations_and_times() {
+    let segments = segments(&parsed(DAY_ONE));
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0].len(), 5);
+    let first = segments[0][0];
+    assert_eq!(first.coordinate.latitude, 50.9005);
+    assert_eq!(first.coordinate.longitude, 10.3005);
+    assert_eq!(first.elevation, Some(301.0));
+    assert_eq!(first.time, Some("2026-05-18T07:00:00Z".parse().unwrap()));
+}
+
+#[test]
+fn a_route_counts_as_one_segment() {
+    let segments = segments(&parsed(NO_ELEVATION));
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0].len(), 3);
+    assert!(segments[0].iter().all(|point| point.elevation.is_none()));
+}
+
+#[test]
+fn a_file_without_points_and_a_file_that_is_no_gpx_are_errors() {
+    let empty = r#"<?xml version="1.0"?><gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="x"></gpx>"#;
+    let error = read(empty.as_bytes()).unwrap_err();
+    assert!(error.to_string().contains("no track point"), "{error}");
+    read(b"not a gpx file").unwrap_err();
+}
+
+#[test]
+fn the_name_comes_from_the_metadata_then_the_track() {
+    assert_eq!(name(&parsed(DAY_ONE)).as_deref(), Some("Day 1"));
+    assert_eq!(
+        name(&parsed(PLANNED)).as_deref(),
+        Some("Example Ridge Trail")
+    );
+    let mut nameless = parsed(PLANNED);
+    nameless.tracks[0].name = Some("  ".to_owned());
+    assert_eq!(name(&nameless), None);
+}
+
+#[test]
+fn the_creator_gives_the_source() {
+    assert_eq!(source(&parsed(PLANNED)), TrackSource::Brouter);
+    assert_eq!(source(&parsed(NO_ELEVATION)), TrackSource::Outdooractive);
+    assert_eq!(source(&parsed(DAY_ONE)), TrackSource::Other);
+    assert_eq!(TrackSource::of_creator(None), TrackSource::Other);
+}
+
+#[test]
+fn the_missing_elevations_fill_in_their_order_and_survive_the_write() {
+    let mut gpx = parsed(NO_ELEVATION);
+    let missing = missing_elevations(&gpx);
+    assert_eq!(missing.len(), 3);
+    assert_eq!(missing[1].latitude, 47.51);
+    fill_elevations(&mut gpx, &[700.0, 710.0, 720.0]);
+    assert!(missing_elevations(&gpx).is_empty());
+    let again = read(&write(&gpx).unwrap()).unwrap();
+    let elevations: Vec<_> = segments(&again)[0]
+        .iter()
+        .map(|point| point.elevation)
+        .collect();
+    assert_eq!(elevations, [Some(700.0), Some(710.0), Some(720.0)]);
+}
+
+#[test]
+fn a_file_of_an_unknown_version_goes_out_as_gpx_1_1() {
+    let mut gpx = parsed(PLANNED);
+    gpx.version = GpxVersion::Unknown;
+    let text = String::from_utf8(write(&gpx).unwrap()).unwrap();
+    assert!(text.contains(r#"version="1.1""#), "{text}");
+}
+
+#[test]
+fn an_append_sorts_the_segments_by_their_first_time() {
+    // The second day comes first, so the sort must put the first day in front.
+    let joined = append(parsed(DAY_TWO), parsed(DAY_ONE));
+    assert_eq!(joined.tracks.len(), 1);
+    let segments = segments(&joined);
+    assert_eq!(segments.len(), 2);
+    assert_eq!(segments[0][0].coordinate.latitude, 50.9005);
+    assert_eq!(segments[1][0].coordinate.latitude, 50.915);
+}
+
+#[test]
+fn a_segment_without_a_time_goes_last() {
+    let joined = append(parsed(PLANNED), parsed(DAY_TWO));
+    let segments = segments(&joined);
+    assert_eq!(segments[0][0].coordinate.latitude, 50.915);
+    assert_eq!(segments[1][0].coordinate.latitude, 50.9);
+}

@@ -1,0 +1,169 @@
+//! The types of the Routes tab: `Adventure`, its tracks and their stats. An adventure has at
+//! most one planned track and at most one tracked track.
+
+use jiff::civil::Date;
+
+/// The id of an adventure, as SQLite gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct AdventureId(pub(crate) i64);
+
+/// `planned` until the trip happened. The import of a tracked track sets `done`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Status {
+    Planned,
+    Done,
+}
+
+impl Status {
+    /// Gives the stable key of the store.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Planned => "planned",
+            Self::Done => "done",
+        }
+    }
+
+    /// Finds the status of a store key. The `CHECK` of the table allows no other key.
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        [Self::Planned, Self::Done]
+            .into_iter()
+            .find(|status| status.key() == key)
+    }
+}
+
+/// The planned track comes from a route planner. The tracked track is the recording of the trip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum TrackKind {
+    Planned,
+    Tracked,
+}
+
+impl TrackKind {
+    /// Gives the stable key of the store, which is also the word in the texts.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Planned => "planned",
+            Self::Tracked => "tracked",
+        }
+    }
+
+    /// Finds the kind of a store key. The `CHECK` of the table allows no other key.
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        [Self::Planned, Self::Tracked]
+            .into_iter()
+            .find(|kind| kind.key() == key)
+    }
+}
+
+/// The service that wrote the GPX file, from its `creator` attribute.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TrackSource {
+    Brouter,
+    Outdooractive,
+    Other,
+}
+
+impl TrackSource {
+    /// Gives the stable key of the store.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Brouter => "brouter",
+            Self::Outdooractive => "outdooractive",
+            Self::Other => "other",
+        }
+    }
+
+    /// `BRouter` writes `BRouter-1.7.8`, Outdooractive writes `outdooractive - http://...`.
+    pub(crate) fn of_creator(creator: Option<&str>) -> Self {
+        let creator = creator.unwrap_or_default().to_lowercase();
+        if creator.contains("brouter") {
+            Self::Brouter
+        } else if creator.contains("outdooractive") {
+            Self::Outdooractive
+        } else {
+            Self::Other
+        }
+    }
+}
+
+/// A point on the earth in degrees.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Coordinate {
+    pub(crate) latitude: f64,
+    pub(crate) longitude: f64,
+}
+
+/// The stats of a track, calculated one time at the import.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Stats {
+    pub(crate) distance_m: u32,
+    pub(crate) ascent_m: u32,
+    pub(crate) descent_m: u32,
+    /// `None` for a track without elevations.
+    pub(crate) lowest_m: Option<i32>,
+    pub(crate) highest_m: Option<i32>,
+    /// The time from the first to the last point of each segment, summed. A tracked track with
+    /// timestamps only.
+    pub(crate) total_s: Option<u32>,
+    /// The time between the points with a speed of 1 km/h or more.
+    pub(crate) moving_s: Option<u32>,
+    pub(crate) start: Coordinate,
+    pub(crate) end: Coordinate,
+    /// The south-west corner of the bounding box.
+    pub(crate) south_west: Coordinate,
+    /// The north-east corner of the bounding box.
+    pub(crate) north_east: Coordinate,
+}
+
+/// A track of an adventure without its GPX file. The store loads the file only on request.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Track {
+    pub(crate) kind: TrackKind,
+    /// The names of the imported files, the first file first.
+    pub(crate) file_names: Vec<String>,
+    pub(crate) stats: Stats,
+}
+
+/// One entry of the Routes tab.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Adventure {
+    pub(crate) id: AdventureId,
+    pub(crate) name: String,
+    pub(crate) status: Status,
+    pub(crate) start_date: Option<Date>,
+    pub(crate) end_date: Option<Date>,
+    /// The closest name of the start, from Nominatim.
+    pub(crate) region: Option<String>,
+    /// The planned track first, then the tracked track.
+    pub(crate) tracks: Vec<Track>,
+}
+
+impl Adventure {
+    /// The track of `kind`, if the adventure has one.
+    pub(crate) fn track(&self, kind: TrackKind) -> Option<&Track> {
+        self.tracks.iter().find(|track| track.kind == kind)
+    }
+}
+
+/// The adventure that takes an imported track.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum AdventureTarget {
+    /// A new adventure with this name.
+    New(String),
+    Existing(AdventureId),
+}
+
+/// An imported track, ready for the store.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TrackDraft {
+    pub(crate) kind: TrackKind,
+    pub(crate) source: TrackSource,
+    pub(crate) file_names: Vec<String>,
+    /// The GPX file as the store keeps it.
+    pub(crate) gpx: Vec<u8>,
+    pub(crate) stats: Stats,
+    /// The first and the last day of a tracked track with timestamps.
+    pub(crate) days: Option<(Date, Date)>,
+    /// The closest name of the start. An adventure with a region keeps it.
+    pub(crate) region: Option<String>,
+}

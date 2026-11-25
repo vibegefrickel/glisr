@@ -67,6 +67,12 @@ impl App {
         self.first_day = self.first_day.min(days_total.saturating_sub(1));
     }
 
+    /// The draw shows no band: the search, no place, no forecast or a pane too short. The first
+    /// day stays, so the band comes back when the pane shows it again.
+    pub(crate) const fn bands_hidden(&mut self) {
+        self.days_total = 0;
+    }
+
     /// The band on the screen: the band that holds the first day. A new width with other days
     /// in each band keeps that day on the screen.
     pub(crate) fn band(&self) -> usize {

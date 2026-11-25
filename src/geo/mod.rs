@@ -7,3 +7,26 @@ pub(crate) mod coordinates;
 pub(crate) mod list;
 pub(crate) mod reverse;
 pub(crate) mod search;
+
+/// A name from the network without control characters. The TUI and `glisr weather list` show
+/// the names, and an escape character in a name could control the terminal.
+fn plain(text: String) -> String {
+    if text.chars().any(char::is_control) {
+        text.chars()
+            .filter(|character| !character.is_control())
+            .collect()
+    } else {
+        text
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_loses_its_control_characters() {
+        assert_eq!(plain("Leip\u{1b}[31mzig\n".to_owned()), "Leip[31mzig");
+        assert_eq!(plain("Weißenbach am Lech".to_owned()), "Weißenbach am Lech");
+    }
+}

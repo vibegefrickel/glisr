@@ -11,7 +11,7 @@ pub(super) type Seed<'a> = &'a mut dyn FnMut() -> Result<Vec<Place>>;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 6;
+pub(super) const SCHEMA_VERSION: u32 = 7;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -52,6 +52,9 @@ pub(super) fn migrate(connection: &mut Connection, seed: Seed<'_>) -> Result<u32
     }
     if current < 6 {
         migrate_to_v6(connection, seed)?;
+    }
+    if current < 7 {
+        migrate_to_v7(connection)?;
     }
     Ok(current)
 }
@@ -189,6 +192,66 @@ fn migrate_to_v6(connection: &mut Connection, seed: Seed<'_>) -> Result<()> {
     for (position, place) in seed()?.iter().enumerate() {
         super::places::insert(&transaction, place, u32::try_from(position)?)?;
     }
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the adventures of the Routes tab, their tracks with the GPX file and the stats, and
+/// their links. An adventure has at most one track of each kind.
+fn migrate_to_v7(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE adventures (
+             id INTEGER PRIMARY KEY,
+             name TEXT NOT NULL,
+             status TEXT NOT NULL CHECK (status IN ('planned', 'done')),
+             start_date TEXT,
+             end_date TEXT,
+             region TEXT,
+             notes TEXT NOT NULL DEFAULT '',
+             post_notes TEXT NOT NULL DEFAULT '',
+             outdooractive_url TEXT,
+             map_layer TEXT NOT NULL DEFAULT 'opentopomap',
+             list_id INTEGER REFERENCES lists(id) ON DELETE SET NULL,
+             created_at TEXT NOT NULL,
+             updated_at TEXT NOT NULL
+         );
+         CREATE TABLE tracks (
+             id INTEGER PRIMARY KEY,
+             adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+             kind TEXT NOT NULL CHECK (kind IN ('planned', 'tracked')),
+             source TEXT NOT NULL CHECK (source IN ('brouter', 'outdooractive', 'other')),
+             file_names TEXT NOT NULL,
+             gpx BLOB NOT NULL,
+             distance_m INTEGER NOT NULL,
+             ascent_m INTEGER NOT NULL,
+             descent_m INTEGER NOT NULL,
+             min_ele_m INTEGER,
+             max_ele_m INTEGER,
+             total_s INTEGER,
+             moving_s INTEGER,
+             start_lat REAL NOT NULL,
+             start_lon REAL NOT NULL,
+             end_lat REAL NOT NULL,
+             end_lon REAL NOT NULL,
+             min_lat REAL NOT NULL,
+             min_lon REAL NOT NULL,
+             max_lat REAL NOT NULL,
+             max_lon REAL NOT NULL,
+             imported_at TEXT NOT NULL,
+             UNIQUE (adventure_id, kind)
+         );
+         CREATE TABLE adventure_links (
+             id INTEGER PRIMARY KEY,
+             adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+             label TEXT NOT NULL DEFAULT '',
+             url TEXT NOT NULL,
+             position INTEGER NOT NULL
+         );
+         CREATE INDEX adventures_list_idx ON adventures(list_id);
+         CREATE INDEX adventure_links_adventure_idx ON adventure_links(adventure_id);
+         PRAGMA user_version=7;",
+    )?;
     transaction.commit()?;
     Ok(())
 }

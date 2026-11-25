@@ -102,6 +102,38 @@ fn each_tab_keeps_its_selection() {
 }
 
 #[test]
+fn a_tab_change_drops_the_first_key_of_a_pair() {
+    let (_dir, mut session) = session();
+    session.on_event(&shift('H'));
+    session.on_event(&key(KeyCode::Char('j')));
+    session.on_event(&key(KeyCode::Char('j')));
+    // `g L H g` is no `g g`, so the cursor stays. `d L H d` cuts no row the same way.
+    session.on_event(&key(KeyCode::Char('g')));
+    session.on_event(&shift('L'));
+    session.on_event(&shift('H'));
+    session.on_event(&key(KeyCode::Char('g')));
+    assert_eq!(session.gear.app.entry_cursor, 2);
+    session.on_event(&key(KeyCode::Char('g')));
+    assert_eq!(session.gear.app.entry_cursor, 0);
+}
+
+#[test]
+fn the_help_closes_on_any_key_and_keeps_the_tab() {
+    let (_dir, mut session) = session();
+    for tab in [Tab::Weather, Tab::Gear] {
+        session.bar.current = tab;
+        for closing in [key(KeyCode::Char('z')), shift('L'), key(KeyCode::Tab)] {
+            session.on_event(&key(KeyCode::Char('?')));
+            assert!(session.weather.app.waits_for_a_key() || session.gear.app.waits_for_a_key());
+            session.on_event(&closing);
+            assert!(!session.weather.app.waits_for_a_key());
+            assert!(!session.gear.app.waits_for_a_key());
+            assert_eq!(session.bar.current, tab);
+        }
+    }
+}
+
+#[test]
 fn a_text_input_keeps_h_and_l() {
     let (_dir, mut session) = session();
     session.on_event(&key(KeyCode::Char('/')));
@@ -311,7 +343,7 @@ async fn a_message_goes_to_the_weather_tab() {
     let (tx, mut events) = mpsc::unbounded_channel();
     session.weather.app.fetching = true;
     let (messages_tx, mut extra) = mpsc::unbounded_channel();
-    messages_tx.send(Msg::FetchEnded).unwrap();
+    messages_tx.send(Msg::FetchEnded(0)).unwrap();
     assert!(session.drain_messages(extra.recv().await.unwrap(), &mut messages));
     assert!(!session.weather.app.fetching);
     tx.send(Ok(key(KeyCode::Char('q')))).unwrap();

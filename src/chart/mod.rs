@@ -2,9 +2,10 @@
 //! bars of a packing list are one bar per category. The weather bands have the braille curve,
 //! the rain bars, the hour axis and their colors, as xterm indexes.
 //!
-//! All charts of the weather bands share one mapping of time to columns: `steps` hours share `width` columns, and the
-//! hour `step` starts at the column `step * width / steps`. A column shows the hours that start
-//! on it. The curve, the bars, the axis and the mark of the current hour thus line up.
+//! All charts of the weather bands share one mapping of time to columns: `steps` hours share
+//! `width` columns, and the hour `step` starts at the column `step * width / steps`. A column
+//! shows the hours that start on it. The curve, the bars, the axis and the mark of the current
+//! hour thus line up.
 
 use std::ops::Range;
 

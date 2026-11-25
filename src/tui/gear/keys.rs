@@ -112,6 +112,11 @@ pub(crate) struct KeyMap {
 }
 
 impl KeyMap {
+    /// Drops the first key of a pair, so a key on another tab cannot complete it.
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+
     /// `None` for a key without a meaning and for the first key of a pair.
     pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
         if key.kind == KeyEventKind::Release {

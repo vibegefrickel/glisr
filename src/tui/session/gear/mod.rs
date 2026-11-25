@@ -66,6 +66,11 @@ impl Session {
         std::mem::replace(&mut self.editor_pending, false)
     }
 
+    /// The tab goes away: a pending first key of a pair drops.
+    pub(crate) fn left_tab(&mut self) {
+        self.keys.reset();
+    }
+
     /// When the user quits, the result is `true`.
     pub(crate) fn on_event(&mut self, event: &Event) -> bool {
         let key = match event {
@@ -99,6 +104,11 @@ impl Session {
         if self.app.in_dialog() {
             let command = self.app.dialog_key(*key);
             return self.run(command);
+        }
+        // The help takes the next key, also a key that the key map does not know.
+        if self.app.waits_for_a_key() {
+            self.app.overlay = None;
+            return false;
         }
         let Some(action) = self.keys.action(*key) else {
             return false;

@@ -55,14 +55,14 @@ pub(super) fn draw_weather(
         ..area
     };
     if app.search.is_some() {
-        app.bands_drawn(0, app.band_days);
+        app.bands_hidden();
         if let Some(search) = &app.search {
             draw_results(frame, search, text_area);
         }
         return None;
     }
     let Some(place) = app.selected_place().cloned() else {
-        app.bands_drawn(0, app.band_days);
+        app.bands_hidden();
         note(
             frame,
             text_area,
@@ -72,7 +72,7 @@ pub(super) fn draw_weather(
     };
     let header = header::draw_header(frame, app, &place, pictures, area, now);
     let Some(below) = header else {
-        app.bands_drawn(0, app.band_days);
+        app.bands_hidden();
         return None;
     };
     let body = Rect {
@@ -118,17 +118,26 @@ fn draw_results(frame: &mut Frame<'_>, search: &Search, area: Rect) {
     }
 }
 
-/// The band on the screen, or a note before the first forecast. A pane too narrow for 3 days
-/// shows fewer days in each band.
+/// The band on the screen, or a note before the first forecast and after its last day. A pane
+/// too narrow for 3 days shows fewer days in each band.
 fn draw_band_of(frame: &mut Frame<'_>, app: &mut App, place: &Place, body: Rect, now: Timestamp) {
     let Some((today, total)) = app.forecast(place).map(|forecast| {
         let today = format::today_index(forecast, now);
         (today, forecast.days.len().saturating_sub(today))
     }) else {
-        app.bands_drawn(0, app.band_days);
+        app.bands_hidden();
         note(frame, body, "No forecast yet.");
         return;
     };
+    if total == 0 {
+        app.bands_hidden();
+        note(
+            frame,
+            body,
+            "The forecast ends before today. Press r to fetch it again.",
+        );
+        return;
+    }
     let band_days = bands::days_per_band(body.width, total);
     app.bands_drawn(total, band_days);
     let days = app.band_range();

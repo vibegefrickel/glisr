@@ -55,10 +55,11 @@ impl Session {
                 self.fetch_error = Some(text.clone());
                 self.app.status.error = Some(text);
             }
-            Msg::FetchEnded => {
+            Msg::FetchEnded(number) if number == self.fetches => {
                 self.fetch = None;
                 self.app.fetching = false;
             }
+            Msg::FetchEnded(_) => return false,
             Msg::SearchFinished { query, result } => {
                 return self.app.search_finished(&query, result);
             }

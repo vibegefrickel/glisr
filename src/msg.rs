@@ -11,8 +11,9 @@ use crate::{
 pub(crate) enum Msg {
     /// A fetch of all places ended: the forecasts in the order of the places, or the error.
     ForecastsFetched(Result<Vec<(PlaceId, Forecast)>, String>),
-    /// The fetch of all places ended, after its `ForecastsFetched`. The next fetch can start.
-    FetchEnded,
+    /// The fetch of all places with this number ended, after its `ForecastsFetched`. The next
+    /// fetch can start. The end of an older fetch changes nothing.
+    FetchEnded(u64),
     /// A search ended. `query` is the text that the user typed, so the loop can drop an old answer.
     SearchFinished {
         query: String,
@@ -51,6 +52,6 @@ mod tests {
             result: Err("no town".to_owned()),
         };
         assert_ne!(name, search);
-        assert_ne!(Msg::FetchEnded, name);
+        assert_ne!(Msg::FetchEnded(1), name);
     }
 }

@@ -86,6 +86,19 @@ fn a_click_selects_a_place_or_focuses_the_weather() {
 }
 
 #[test]
+fn a_click_on_an_entry_that_left_the_list_selects_nothing() {
+    let mut app = laid_out();
+    // The last draw had 4 entries. A remove before the next draw leaves 3.
+    app.keep_selection(|app| {
+        app.places.pop();
+    });
+    assert_eq!(app.order.len(), 3);
+    click(&mut app, 5, 7);
+    assert!(app.place_cursor < app.order.len());
+    assert!(app.selected_place().is_some());
+}
+
+#[test]
 fn a_click_closes_the_help_and_keeps_the_filter() {
     let mut app = laid_out();
     app.apply(Action::Help);

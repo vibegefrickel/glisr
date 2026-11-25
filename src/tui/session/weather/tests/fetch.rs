@@ -90,7 +90,7 @@ async fn finish_fetch(session: &mut Session, messages: &mut mpsc::UnboundedRecei
     let fetched = next(messages).await;
     session.on_message(fetched);
     let ended = next(messages).await;
-    assert_eq!(ended, Msg::FetchEnded);
+    assert!(matches!(ended, Msg::FetchEnded(_)), "{ended:?}");
     session.on_message(ended);
 }
 
@@ -108,6 +108,23 @@ async fn r_fetches_all_places_and_a_running_fetch_blocks_it() {
     session.on_event(&key(KeyCode::Char('r')));
     finish_fetch(&mut session, &mut messages).await;
     assert_eq!(server.requests().len(), 2, "r fetches again after the end");
+}
+
+#[tokio::test]
+async fn the_end_of_an_older_fetch_keeps_the_newer_fetch_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages, server) = on_server(dir.path()).await;
+    session.start_fetch();
+    // The task ended, but the loop has not read its `FetchEnded` yet. `r` starts a second fetch.
+    session.fetch.as_mut().unwrap().await.unwrap();
+    session.start_fetch();
+    assert_eq!(session.fetches, 2);
+    finish_fetch(&mut session, &mut messages).await;
+    assert!(session.app.fetching, "the end of fetch 1 ended fetch 2");
+    finish_fetch(&mut session, &mut messages).await;
+    assert!(!session.app.fetching);
+    assert!(session.fetch.is_none());
+    assert_eq!(server.requests().len(), 2);
 }
 
 #[tokio::test]

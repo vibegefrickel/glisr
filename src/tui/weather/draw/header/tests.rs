@@ -213,7 +213,8 @@ fn a_narrow_sun_row_keeps_the_glyph_of_the_moon_before_it_drops_a_part() {
     let width = display_width(&full);
     assert_eq!(line_text(&sun.line(width)), full);
     let short = line_text(&sun.line(width - 1));
-    assert!(short.ends_with("Dusk 16:56 · \u{e397}"), "{short}");
+    // The glyph keeps its slot of 2 cells, so the next text never starts in its second cell.
+    assert!(short.ends_with("Dusk 16:56 · \u{e397} "), "{short}");
     let shorter = line_text(&sun.line(display_width(&short) - 1));
     assert!(shorter.ends_with("Dusk 16:56"), "{shorter}");
 }

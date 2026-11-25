@@ -288,6 +288,27 @@ fn an_old_cache_starts_at_today() {
 }
 
 #[test]
+fn a_search_or_a_short_pane_keeps_the_band_on_the_screen() {
+    let mut app = app_in(FrameLayout::Maximal);
+    drawn(&mut app, 120, 40);
+    app.apply(Action::Right);
+    app.apply(Action::Down);
+    drawn(&mut app, 120, 40);
+    assert_eq!(app.band_range(), 3..6);
+    app.search = Some(crate::tui::weather::app::Search {
+        query: "Leipzig".to_owned(),
+        hits: None,
+        cursor: 0,
+    });
+    drawn(&mut app, 120, 40);
+    app.search = None;
+    // A pane too short for the rule under the header shows no band either.
+    drawn(&mut app, 120, 4);
+    drawn(&mut app, 120, 40);
+    assert_eq!(app.band_range(), 3..6);
+}
+
+#[test]
 fn a_forecast_without_today_starts_at_its_first_day() {
     let mut app = app_in(FrameLayout::Maximal);
     let id = app.selected_place().unwrap().id();
@@ -296,6 +317,23 @@ fn a_forecast_without_today_starts_at_its_first_day() {
     }
     let terminal = drawn(&mut app, 120, 40);
     assert!(screen(&terminal).contains("Fri 20 Nov"));
+}
+
+#[test]
+fn a_forecast_that_ends_before_today_shows_no_old_day_as_today() {
+    let mut app = app_in(FrameLayout::Maximal);
+    let id = app.selected_place().unwrap().id();
+    for day in &mut app.forecasts.get_mut(&id).unwrap().days {
+        day.date = day.date.checked_sub(jiff::Span::new().days(30)).unwrap();
+    }
+    let terminal = drawn(&mut app, 120, 40);
+    let text = screen(&terminal);
+    assert!(
+        text.contains("The forecast ends before today. Press r to fetch it again."),
+        "{}",
+        shown(&terminal)
+    );
+    assert_eq!(app.days_total, 0);
 }
 
 #[test]

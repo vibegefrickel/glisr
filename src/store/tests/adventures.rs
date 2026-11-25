@@ -1,0 +1,153 @@
+//! The adventures and their tracks: the save of an import, the replace, the dates, the region
+//! and the GPX file.
+
+use jiff::civil::date;
+
+use super::Bench;
+use crate::model::{
+    AdventureId, AdventureTarget, Coordinate, Stats, Status, TrackDraft, TrackKind, TrackSource,
+};
+
+fn stats(distance_m: u32) -> Stats {
+    let at = |latitude| Coordinate {
+        latitude,
+        longitude: 10.3,
+    };
+    Stats {
+        distance_m,
+        ascent_m: 120,
+        descent_m: 80,
+        lowest_m: Some(300),
+        highest_m: Some(350),
+        total_s: None,
+        moving_s: None,
+        start: at(50.9),
+        end: at(50.92),
+        south_west: at(50.9),
+        north_east: at(50.92),
+    }
+}
+
+fn draft(kind: TrackKind, distance_m: u32) -> TrackDraft {
+    TrackDraft {
+        kind,
+        source: TrackSource::Brouter,
+        file_names: vec![format!("{}.gpx", kind.key())],
+        gpx: format!("<gpx>{distance_m}</gpx>").into_bytes(),
+        stats: stats(distance_m),
+        days: None,
+        region: Some("Example Village".to_owned()),
+    }
+}
+
+fn new(name: &str) -> AdventureTarget {
+    AdventureTarget::New(name.to_owned())
+}
+
+#[test]
+fn a_planned_track_makes_a_planned_adventure_with_its_region() {
+    let bench = Bench::new();
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    let adventures = bench.store.adventures().unwrap();
+    assert_eq!(adventures.len(), 1);
+    let adventure = &adventures[0];
+    assert_eq!((adventure.id, adventure.name.as_str()), (id, "Ridge"));
+    assert_eq!(adventure.status, Status::Planned);
+    assert_eq!(adventure.region.as_deref(), Some("Example Village"));
+    assert_eq!((adventure.start_date, adventure.end_date), (None, None));
+    let track = adventure.track(TrackKind::Planned).unwrap();
+    assert_eq!(track.stats, stats(5000));
+    assert_eq!(track.file_names, ["planned.gpx"]);
+    assert_eq!(
+        bench.store.track_file(id, TrackKind::Planned).unwrap(),
+        Some(b"<gpx>5000</gpx>".to_vec())
+    );
+    assert_eq!(
+        bench.store.track_file(id, TrackKind::Tracked).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_tracked_track_sets_done_widens_the_dates_and_keeps_the_region() {
+    let bench = Bench::new();
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    let mut tracked = draft(TrackKind::Tracked, 5200);
+    tracked.days = Some((date(2026, 5, 18), date(2026, 5, 18)));
+    tracked.region = Some("Other Village".to_owned());
+    bench
+        .store
+        .save_track(&AdventureTarget::Existing(id), &tracked)
+        .unwrap();
+    tracked.days = Some((date(2026, 5, 19), date(2026, 5, 20)));
+    bench
+        .store
+        .save_track(&AdventureTarget::Existing(id), &tracked)
+        .unwrap();
+    let adventure = &bench.store.adventures().unwrap()[0];
+    assert_eq!(adventure.status, Status::Done);
+    assert_eq!(adventure.start_date, Some(date(2026, 5, 18)));
+    assert_eq!(adventure.end_date, Some(date(2026, 5, 20)));
+    assert_eq!(adventure.region.as_deref(), Some("Example Village"));
+    let kinds: Vec<_> = adventure.tracks.iter().map(|track| track.kind).collect();
+    assert_eq!(kinds, [TrackKind::Planned, TrackKind::Tracked]);
+}
+
+#[test]
+fn a_second_track_of_one_kind_replaces_the_first() {
+    let bench = Bench::new();
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    bench
+        .store
+        .save_track(
+            &AdventureTarget::Existing(id),
+            &draft(TrackKind::Planned, 6000),
+        )
+        .unwrap();
+    let adventure = &bench.store.adventures().unwrap()[0];
+    assert_eq!(adventure.tracks.len(), 1);
+    assert_eq!(adventure.tracks[0].stats.distance_m, 6000);
+    assert_eq!(bench.count("tracks"), 1);
+}
+
+#[test]
+fn an_unknown_adventure_is_an_error_and_writes_nothing() {
+    let bench = Bench::new();
+    let error = bench
+        .store
+        .save_track(
+            &AdventureTarget::Existing(AdventureId(7)),
+            &draft(TrackKind::Planned, 5000),
+        )
+        .unwrap_err();
+    assert!(error.to_string().contains("does not exist"), "{error}");
+    assert_eq!(bench.count("tracks"), 0);
+}
+
+#[test]
+fn a_removed_list_leaves_the_adventure() {
+    let bench = Bench::new();
+    let (list, _category, _rows) = bench.filled_category("Weekend", 1);
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute(
+            "UPDATE adventures SET list_id = ?1 WHERE id = ?2",
+            (list.0, id.0),
+        )
+        .unwrap();
+    bench.store.remove_list(list).unwrap();
+    assert_eq!(bench.store.adventures().unwrap().len(), 1);
+}

@@ -240,6 +240,8 @@ impl Session {
     /// quits, the result is `true`.
     fn on_event(&mut self, event: &Event) -> bool {
         if let Some(tab) = self.tab_for(event) {
+            self.weather.left_tab();
+            self.gear.left_tab();
             self.bar.current = tab;
             return false;
         }

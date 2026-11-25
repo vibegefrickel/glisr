@@ -58,9 +58,17 @@ impl App {
         if text.is_empty() {
             return None;
         }
-        if let Ok(coordinates) = coordinates::parse(&text) {
-            let place = Place::at(coordinates.latitude, coordinates.longitude);
-            return self.add_place(&place, true);
+        match coordinates::of_text(&text) {
+            Some(Ok(coordinates)) => {
+                let place = Place::at(coordinates.latitude, coordinates.longitude);
+                return self.add_place(&place, true);
+            }
+            Some(Err(error)) => {
+                self.status.error = Some(format!("{error:#}"));
+                self.close_add();
+                return None;
+            }
+            None => {}
         }
         self.search = Some(Search {
             query: text.clone(),

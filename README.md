@@ -7,7 +7,10 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   hourly curves and the sun times. It was the separate app wettr before.
 - **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
   bikepacking, with the weight totals and a bar chart per category.
-- **Routes** and **Transport** come in a later release.
+- **Routes** keeps your adventures, each with a planned track and a tracked track from GPX
+  files. The command `glisr route` works today. The tab shows an empty pane until a later
+  release.
+- **Transport** comes in a later release.
 
 glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need no API key and no
 login.
@@ -17,9 +20,9 @@ login.
 
 ## Data
 
-glisr keeps the closet, the lists and the places in one SQLite file,
-`~/.local/share/glisr/glisr.sqlite3`. The file is the only copy of your data. The last forecast
-of each place is a copy in `~/.cache/glisr/forecast/`.
+glisr keeps the closet, the lists, the places and the adventures with their GPX files in one
+SQLite file, `~/.local/share/glisr/glisr.sqlite3`. The file is the only copy of your data. The
+last forecast of each place is a copy in `~/.cache/glisr/forecast/`.
 
 When glisr opens the database for the first time after the update, it imports
 `~/.config/wettr/places.toml` of wettr. It moves `~/.cache/wettr/forecast/` to the cache of
@@ -36,7 +39,7 @@ for the flag glyphs. Ghostty and kitty include the symbols.
 
 ```sh
 brew install rustup just
-git clone https://codeberg.org/webgefrickel/glisr.git
+git clone https://github.com/vibegefrickel/glisr.git
 cd glisr
 just install
 ```
@@ -58,6 +61,14 @@ install into another prefix. `just uninstall` removes the binary again.
 - `glisr weather list` prints the places. The starred places come first.
 - `glisr weather add <name or coordinates>` adds a place, for example
   `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
+- `glisr route import <file.gpx> --planned|--tracked [--to ADVENTURE] [--name NAME]` imports a
+  GPX file as a track. Without `--to`, a planned track makes a new adventure. A tracked track
+  first looks for a planned adventure with a start within 5 km and 3 days, and asks `y`. A
+  second tracked file for one adventure asks `y` and adds its segments, one per day. Points
+  without an elevation get it from Open-Meteo, and Nominatim gives the name of the start.
+- `glisr route export <adventure> --planned|--tracked [--out FILE]` writes the GPX file of a
+  track.
+- `glisr route list` prints the adventures with the distance, the climb and the times.
 - `glisr paths` shows where glisr keeps its files.
 
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its

@@ -8,6 +8,8 @@ mod messages;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use std::collections::HashSet;
+
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -15,7 +17,7 @@ use crate::{
     config::Config,
     geo,
     meteo::{cache, forecast::BASE_URL},
-    model::Place,
+    model::{Place, PlaceId},
     msg::Msg,
     paths::Paths,
     store::Store,
@@ -32,6 +34,9 @@ use crate::{
 pub(crate) struct Session {
     paths: Paths,
     store: Store,
+    /// The ids of the places that the session read from the store or wrote last. A place in the
+    /// store outside this set comes from another process, and a save keeps it.
+    known: HashSet<PlaceId>,
     /// The length of the forecast in days, from the config.
     forecast_days: i64,
     tx: mpsc::UnboundedSender<Msg>,
@@ -39,6 +44,8 @@ pub(crate) struct Session {
     keys: KeyMap,
     /// The running fetch of all places.
     fetch: Option<JoinHandle<()>>,
+    /// The number of the last fetch of all places, so the end of an older fetch changes nothing.
+    fetches: u64,
     /// The text of the fetch error on the message row, so the next good fetch can clear it.
     fetch_error: Option<String>,
     /// The base URL of the forecast API. A test points it at a local server.
@@ -60,6 +67,7 @@ impl Session {
         places: Vec<Place>,
         tx: mpsc::UnboundedSender<Msg>,
     ) -> Self {
+        let known = places.iter().map(Place::id).collect();
         let mut app = App::new(places, config.layout);
         for place in &app.places {
             let id = place.id();
@@ -74,11 +82,13 @@ impl Session {
         Self {
             paths,
             store,
+            known,
             forecast_days: config.forecast_days,
             tx,
             app,
             keys: KeyMap::default(),
             fetch: None,
+            fetches: 0,
             fetch_error: None,
             site: BASE_URL.to_owned(),
             search_site: geo::search::BASE_URL.to_owned(),
@@ -91,6 +101,11 @@ impl Session {
     /// the tab.
     pub(crate) fn takes_letters(&self) -> bool {
         self.app.filtering() || self.app.in_dialog() || self.app.waits_for_a_key()
+    }
+
+    /// The tab goes away: a pending first key of a pair drops.
+    pub(crate) fn left_tab(&mut self) {
+        self.keys.reset();
     }
 
     /// When the user quits, the result is `true`.
@@ -120,6 +135,11 @@ impl Session {
         // The filter input takes the letters, so `q` and `j` go into the text.
         if self.app.filtering() {
             self.app.filter_key(*key);
+            return false;
+        }
+        // The help takes the next key, also a key that the key map does not know.
+        if self.app.waits_for_a_key() {
+            self.app.overlay = None;
             return false;
         }
         let Some(action) = self.keys.action(*key) else {

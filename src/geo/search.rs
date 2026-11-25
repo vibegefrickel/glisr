@@ -28,6 +28,18 @@ pub(crate) struct Hit {
 }
 
 impl Hit {
+    /// The hit without control characters in its texts.
+    fn plain(self) -> Self {
+        Self {
+            name: super::plain(self.name),
+            region: self.region.map(super::plain),
+            country: self.country.map(super::plain),
+            country_code: self.country_code.map(super::plain),
+            timezone: self.timezone.map(super::plain),
+            ..self
+        }
+    }
+
     /// The place of the hit. A new place is not starred.
     pub(crate) fn to_place(&self) -> Place {
         Place {
@@ -84,7 +96,7 @@ pub(crate) async fn search(
         &[("name", text), ("count", COUNT), ("language", "en")],
     )?;
     let answer: Answer = http::get_json(client, url).await?;
-    Ok(answer.results)
+    Ok(answer.results.into_iter().map(Hit::plain).collect())
 }
 
 #[cfg(test)]
@@ -154,6 +166,16 @@ mod tests {
         assert_eq!(hits[0].region, None);
         assert_eq!(hits[0].country, None);
         assert_eq!(hits[0].timezone, None);
+    }
+
+    #[tokio::test]
+    async fn a_hit_loses_the_control_characters_of_its_texts() {
+        let body = r#"{"results":[{"name":"Evil\u001b]0;x\u0007","admin1":"Re\ngion",
+            "latitude":1.5,"longitude":-2.5}]}"#;
+        let server = Server::start(vec![("/v1/search", Reply::ok(body))]).await;
+        let hits = search(&client(), server.base(), "Evil").await.unwrap();
+        assert_eq!(hits[0].name, "Evil]0;x");
+        assert_eq!(hits[0].region.as_deref(), Some("Region"));
     }
 
     #[test]

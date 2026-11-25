@@ -1,4 +1,5 @@
-//! The SQLite store. It holds the closet and the lists and writes every edit.
+//! The SQLite store. It holds the closet, the lists, the places and the adventures, and writes
+//! every edit.
 //!
 //! The `Store` keeps the path of the database file, not a connection. Each method opens its own
 //! connection. A method then needs only `&self`, a transaction needs no `&mut` borrow of shared
@@ -8,6 +9,7 @@
 //! Each edit is one method and one transaction. The store does not keep a `Library`. `load`
 //! reads the whole database, and the caller calls it again after an edit.
 
+mod adventures;
 mod drafts;
 mod import;
 mod items;

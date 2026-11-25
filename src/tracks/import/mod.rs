@@ -1,0 +1,314 @@
+//! `glisr route import`: a GPX file becomes the planned or the tracked track of an adventure.
+//!
+//! The import fills missing elevations from Open-Meteo, finds the adventure, asks `y` before it
+//! appends or replaces a track, calculates the stats, asks Nominatim for the name of the start
+//! and writes it all in one transaction. The questions use `input` and `output`, so the tests
+//! answer them.
+
+use std::{
+    io::{BufRead, Write},
+    path::Path,
+};
+
+use anyhow::{Context, Result};
+use gpx::Gpx;
+use jiff::{civil::Date, tz::TimeZone};
+
+use super::{Point, elevation, file, find_adventure, matching::planned_match, stats, summary};
+use crate::{
+    geo::reverse,
+    model::{Adventure, AdventureId, AdventureTarget, Coordinate, TrackDraft, TrackKind},
+    store::Store,
+};
+
+/// The client and the base URLs of the web services. A test points them at its server.
+pub(crate) struct Services<'a> {
+    pub(crate) client: &'a reqwest::Client,
+    pub(crate) elevation: &'a str,
+    pub(crate) reverse: &'a str,
+}
+
+/// What the user asked for on the command line.
+pub(crate) struct Request<'a> {
+    pub(crate) file: &'a Path,
+    pub(crate) kind: TrackKind,
+    /// The name or the id of the adventure.
+    pub(crate) to: Option<&'a str>,
+    /// The name of a new adventure.
+    pub(crate) name: Option<&'a str>,
+    /// The zone of the days of a tracked track. The command uses the zone of the system.
+    pub(crate) zone: &'a TimeZone,
+}
+
+/// The track as it goes into the store, before the stats.
+struct Prepared {
+    gpx: Gpx,
+    /// The bytes that the store keeps: the file as it came, or the file after a change.
+    bytes: Vec<u8>,
+    file_names: Vec<String>,
+}
+
+/// Imports the file and returns the id of the adventure. `None` when the user answered no and
+/// nothing changed.
+pub(crate) async fn import(
+    services: &Services<'_>,
+    store: &Store,
+    request: &Request<'_>,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> Result<Option<AdventureId>> {
+    let path = request.file.display();
+    let bytes = std::fs::read(request.file).with_context(|| format!("cannot read {path}"))?;
+    let mut gpx = file::read(&bytes).with_context(|| format!("cannot import {path}"))?;
+    let bytes = fill_elevations(services, &mut gpx, bytes, output).await?;
+    let adventures = store.adventures()?;
+    let target = target(&adventures, request, &gpx, input, output)?;
+    let existing = match &target {
+        AdventureTarget::Existing(id) => adventures.iter().find(|adventure| adventure.id == *id),
+        AdventureTarget::New(_) => None,
+    };
+    let prepared = Prepared {
+        gpx,
+        bytes,
+        file_names: vec![file_name(request.file)],
+    };
+    let Some(prepared) = join_track(store, existing, request.kind, prepared, input, output)? else {
+        writeln!(output, "Nothing imported.")?;
+        return Ok(None);
+    };
+    let draft = draft(services, existing, request, prepared).await?;
+    let id = store.save_track(&target, &draft)?;
+    report(&target, id, &draft, output)?;
+    Ok(Some(id))
+}
+
+/// The name of the file without its folder, for the list of imported files.
+fn file_name(path: &Path) -> String {
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+/// Asks Open-Meteo for the points without an elevation. If the request fails, the import goes on
+/// without them, and the stats count no climb for these points.
+async fn fill_elevations(
+    services: &Services<'_>,
+    gpx: &mut Gpx,
+    bytes: Vec<u8>,
+    output: &mut impl Write,
+) -> Result<Vec<u8>> {
+    let missing = file::missing_elevations(gpx);
+    if missing.is_empty() {
+        return Ok(bytes);
+    }
+    match elevation::elevations(services.client, services.elevation, &missing).await {
+        Ok(values) => {
+            file::fill_elevations(gpx, &values);
+            tracing::info!(points = values.len(), "filled the missing elevations");
+            writeln!(
+                output,
+                "Open-Meteo gave {} missing elevations.",
+                values.len()
+            )?;
+            file::write(gpx)
+        }
+        Err(error) => {
+            tracing::warn!(error = format!("{error:#}"), "fill the missing elevations");
+            writeln!(
+                output,
+                "{} points have no elevation, and Open-Meteo did not answer: {error:#}",
+                missing.len()
+            )?;
+            Ok(bytes)
+        }
+    }
+}
+
+/// The adventure of `--to`. Without it, a tracked track first looks for its planned adventure,
+/// and else the track makes a new adventure.
+fn target(
+    adventures: &[Adventure],
+    request: &Request<'_>,
+    gpx: &Gpx,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> Result<AdventureTarget> {
+    if let Some(query) = request.to {
+        return Ok(AdventureTarget::Existing(
+            find_adventure(adventures, query)?.id,
+        ));
+    }
+    if request.kind == TrackKind::Tracked
+        && let Some(found) = suggestion(adventures, gpx, request.zone)
+    {
+        let date = found
+            .start_date
+            .map_or_else(String::new, |date| format!(" of {date}"));
+        let question = format!(
+            "Add the track to the planned adventure \"{}\"{date}?",
+            found.name
+        );
+        if ask(&question, input, output)? {
+            return Ok(AdventureTarget::Existing(found.id));
+        }
+    }
+    let name = request
+        .name
+        .map(str::to_owned)
+        .or_else(|| file::name(gpx))
+        .unwrap_or_else(|| stem(request.file));
+    Ok(AdventureTarget::New(name))
+}
+
+/// The file name without its extension.
+fn stem(path: &Path) -> String {
+    path.file_stem().map_or_else(
+        || file_name(path),
+        |stem| stem.to_string_lossy().into_owned(),
+    )
+}
+
+/// The planned adventure near the start and the first day of the recording.
+fn suggestion<'a>(
+    adventures: &'a [Adventure],
+    gpx: &Gpx,
+    zone: &TimeZone,
+) -> Option<&'a Adventure> {
+    let segments = file::segments(gpx);
+    let start = segments.iter().flatten().next()?.coordinate;
+    let (first, _) = days(&segments, zone)?;
+    planned_match(adventures, start, first)
+}
+
+/// A track of the same kind asks first. A second tracked file joins the first as more segments,
+/// and a second planned file replaces the first. `None` when the user answers no.
+fn join_track(
+    store: &Store,
+    existing: Option<&Adventure>,
+    kind: TrackKind,
+    prepared: Prepared,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> Result<Option<Prepared>> {
+    let Some((adventure, track)) =
+        existing.and_then(|adventure| Some((adventure, adventure.track(kind)?)))
+    else {
+        return Ok(Some(prepared));
+    };
+    if kind == TrackKind::Planned {
+        let question = format!("\"{}\" has a planned track. Replace it?", adventure.name);
+        return Ok(ask(&question, input, output)?.then_some(prepared));
+    }
+    let question = format!(
+        "\"{}\" has a tracked track. Add the segments of {}?",
+        adventure.name, prepared.file_names[0]
+    );
+    if !ask(&question, input, output)? {
+        return Ok(None);
+    }
+    let stored = store
+        .track_file(adventure.id, kind)?
+        .context("the tracked track has no GPX file")?;
+    let gpx = file::append(file::read(&stored)?, prepared.gpx);
+    let mut file_names = track.file_names.clone();
+    file_names.extend(prepared.file_names);
+    Ok(Some(Prepared {
+        bytes: file::write(&gpx)?,
+        gpx,
+        file_names,
+    }))
+}
+
+/// The stats, the days and the region of the track.
+async fn draft(
+    services: &Services<'_>,
+    existing: Option<&Adventure>,
+    request: &Request<'_>,
+    prepared: Prepared,
+) -> Result<TrackDraft> {
+    let segments = file::segments(&prepared.gpx);
+    let timed = request.kind == TrackKind::Tracked;
+    let stats = stats::of_segments(&segments, timed).context("the track has no points")?;
+    let needs_region = existing.is_none_or(|adventure| adventure.region.is_none());
+    let region = if needs_region {
+        region(services, stats.start).await
+    } else {
+        None
+    };
+    Ok(TrackDraft {
+        kind: request.kind,
+        source: file::source(&prepared.gpx),
+        file_names: prepared.file_names,
+        gpx: prepared.bytes,
+        stats,
+        days: timed.then(|| days(&segments, request.zone)).flatten(),
+        region,
+    })
+}
+
+/// The first and the last day of the points with a time, in `zone`.
+fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
+    let mut times = segments.iter().flatten().filter_map(|point| point.time);
+    let first = times.next()?;
+    let (earliest, latest) = times.fold((first, first), |(earliest, latest), time| {
+        (earliest.min(time), latest.max(time))
+    });
+    let day = |time: jiff::Timestamp| time.to_zoned_datetime(zone.clone()).date();
+    Some((day(earliest), day(latest)))
+}
+
+/// The closest name of the start from Nominatim. Without an answer, the adventure has no region,
+/// and the log says why.
+async fn region(services: &Services<'_>, start: Coordinate) -> Option<String> {
+    match reverse::reverse(
+        services.client,
+        services.reverse,
+        start.latitude,
+        start.longitude,
+    )
+    .await
+    {
+        Ok(closest) => Some(closest.name),
+        Err(error) => {
+            tracing::warn!(error = format!("{error:#}"), "find the name of the start");
+            None
+        }
+    }
+}
+
+/// Asks a question that `y` answers. Every other answer is no.
+fn ask(question: &str, input: &mut impl BufRead, output: &mut impl Write) -> Result<bool> {
+    write!(output, "{question} [y/N] ")?;
+    output.flush()?;
+    let mut line = String::new();
+    input.read_line(&mut line).context("read the answer")?;
+    Ok(line.trim().eq_ignore_ascii_case("y"))
+}
+
+/// The report on stdout: the adventure and the stats.
+fn report(
+    target: &AdventureTarget,
+    id: AdventureId,
+    draft: &TrackDraft,
+    output: &mut impl Write,
+) -> Result<()> {
+    let adventure = match target {
+        AdventureTarget::New(name) => format!("the new adventure {} \"{name}\"", id.0),
+        AdventureTarget::Existing(_) => format!("the adventure {}", id.0),
+    };
+    let region = draft
+        .region
+        .as_ref()
+        .map_or_else(String::new, |region| format!(", start near {region}"));
+    writeln!(
+        output,
+        "Imported the {} track into {adventure}{region}.",
+        draft.kind.key()
+    )?;
+    writeln!(output, "  {}", summary(&draft.stats))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests;

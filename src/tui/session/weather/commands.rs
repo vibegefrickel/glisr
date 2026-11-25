@@ -3,7 +3,7 @@
 
 use crate::{
     meteo::cache,
-    model::PlaceId,
+    model::{Place, PlaceId},
     tui::{session::weather::Session, weather::app::Command},
 };
 
@@ -36,11 +36,25 @@ impl Session {
     }
 
     /// Writes the places to the store at once. If the write fails, the old places stay in the
-    /// store, and the error shows.
+    /// store, and the error shows. A place that `glisr weather add` wrote in the meantime joins
+    /// the list and gets its forecast.
     pub(super) fn save_places(&mut self) {
-        if let Err(error) = self.store.save_places(&self.app.places) {
-            tracing::warn!(error = format!("{error:#}"), "save the places");
-            self.app.status.error = Some(format!("{error:#}"));
+        let list = match self.store.save_known_places(&self.app.places, &self.known) {
+            Ok(list) => list,
+            Err(error) => {
+                tracing::warn!(error = format!("{error:#}"), "save the places");
+                self.app.status.error = Some(format!("{error:#}"));
+                return;
+            }
+        };
+        self.known = list.iter().map(Place::id).collect();
+        let joined: Vec<Place> = list.iter().skip(self.app.places.len()).cloned().collect();
+        if joined.is_empty() {
+            return;
+        }
+        self.app.keep_selection(|app| app.places = list);
+        for place in joined {
+            self.fetch_place(place);
         }
     }
 

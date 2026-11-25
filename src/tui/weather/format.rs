@@ -211,15 +211,16 @@ pub(crate) fn zone(forecast: &Forecast) -> TimeZone {
     })
 }
 
-/// The index of the day of `now` in the forecast. An old cache starts before today, so the
-/// panes skip the past days. A forecast without today starts at its first day.
+/// The index of the first day of the forecast from the day of `now` on. An old cache starts
+/// before today, so the panes skip the past days. A forecast that ends before today gives its
+/// length, so the panes show no old day as today.
 pub(crate) fn today_index(forecast: &Forecast, now: Timestamp) -> usize {
     let today = now.to_zoned_datetime(zone(forecast)).date();
     forecast
         .days
         .iter()
-        .position(|day| day.date == today)
-        .unwrap_or(0)
+        .position(|day| day.date >= today)
+        .unwrap_or(forecast.days.len())
 }
 
 #[cfg(test)]

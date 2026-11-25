@@ -170,6 +170,18 @@ fn a_comma_pair_adds_the_place_by_its_coordinates() {
 }
 
 #[test]
+fn a_comma_pair_out_of_range_shows_the_range_and_searches_nothing() {
+    let mut app = app();
+    app.apply(Action::Add);
+    type_in(&mut app, "91, 12");
+    assert_eq!(press(&mut app, KeyCode::Enter), None);
+    assert_eq!(app.mode(), Mode::Normal);
+    assert_eq!(app.places.len(), 4);
+    let error = app.status.error.clone().unwrap();
+    assert!(error.contains("latitude must be from -90 to 90"), "{error}");
+}
+
+#[test]
 fn a_new_place_is_selected_even_when_a_filter_hides_it() {
     let mut app = app();
     app.set_filter("leip");

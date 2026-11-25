@@ -1,0 +1,154 @@
+//! The GPX file of a track: the read, the points, the name, the missing elevations, the append
+//! of a second tracked file and the write.
+//!
+//! The crate `gpx` reads no `<extensions>`, so a write drops them. The import keeps the bytes of
+//! the file and writes the file again only after it changed the points.
+
+use anyhow::{Context, Result};
+use gpx::{Gpx, GpxVersion, TrackSegment, Waypoint};
+use jiff::Timestamp;
+
+use super::Point;
+use crate::model::{Coordinate, TrackSource};
+
+/// Parses a GPX file. A file without one point is an error, because a track needs a start.
+pub(crate) fn read(bytes: &[u8]) -> Result<Gpx> {
+    let gpx = gpx::read(bytes).context("read the GPX file")?;
+    anyhow::ensure!(
+        lines(&gpx).next().is_some(),
+        "the GPX file has no track point and no route point"
+    );
+    Ok(gpx)
+}
+
+/// Writes the file as GPX. A file of an unknown version goes out as GPX 1.1.
+pub(crate) fn write(gpx: &Gpx) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if gpx.version == GpxVersion::Unknown {
+        let gpx = Gpx {
+            version: GpxVersion::Gpx11,
+            ..gpx.clone()
+        };
+        gpx::write(&gpx, &mut bytes)
+    } else {
+        gpx::write(gpx, &mut bytes)
+    }
+    .context("write the GPX file")?;
+    Ok(bytes)
+}
+
+/// The lines of the file with points: each track segment, then each route.
+fn lines(gpx: &Gpx) -> impl Iterator<Item = &[Waypoint]> {
+    gpx.tracks
+        .iter()
+        .flat_map(|track| {
+            track
+                .segments
+                .iter()
+                .map(|segment| segment.points.as_slice())
+        })
+        .chain(gpx.routes.iter().map(|route| route.points.as_slice()))
+        .filter(|points| !points.is_empty())
+}
+
+/// Every point of the file that can take an elevation, in the order of `lines`.
+fn points_mut(gpx: &mut Gpx) -> impl Iterator<Item = &mut Waypoint> {
+    gpx.tracks
+        .iter_mut()
+        .flat_map(|track| track.segments.iter_mut())
+        .flat_map(|segment| segment.points.iter_mut())
+        .chain(
+            gpx.routes
+                .iter_mut()
+                .flat_map(|route| route.points.iter_mut()),
+        )
+}
+
+/// The segments of the track for the stats. A route counts as one segment.
+pub(crate) fn segments(gpx: &Gpx) -> Vec<Vec<Point>> {
+    lines(gpx)
+        .map(|points| points.iter().map(point).collect())
+        .collect()
+}
+
+fn point(waypoint: &Waypoint) -> Point {
+    let position = waypoint.point();
+    Point {
+        coordinate: Coordinate {
+            latitude: position.y(),
+            longitude: position.x(),
+        },
+        elevation: waypoint.elevation,
+        time: waypoint.time.and_then(timestamp),
+    }
+}
+
+/// The crate `gpx` keeps the time as a type of the crate `time`. Its ISO text is the one way to
+/// jiff without a second time crate.
+fn timestamp(time: gpx::Time) -> Option<Timestamp> {
+    time.format().ok()?.parse().ok()
+}
+
+/// The name in the metadata, else the name of the first track or route.
+pub(crate) fn name(gpx: &Gpx) -> Option<String> {
+    let metadata = gpx
+        .metadata
+        .as_ref()
+        .and_then(|metadata| metadata.name.clone());
+    let track = gpx.tracks.first().and_then(|track| track.name.clone());
+    let route = gpx.routes.first().and_then(|route| route.name.clone());
+    [metadata, track, route]
+        .into_iter()
+        .flatten()
+        .map(|name| name.trim().to_owned())
+        .find(|name| !name.is_empty())
+}
+
+/// The service that wrote the file.
+pub(crate) fn source(gpx: &Gpx) -> TrackSource {
+    TrackSource::of_creator(gpx.creator.as_deref())
+}
+
+/// The coordinates of the points without an elevation, in the order of the file.
+pub(crate) fn missing_elevations(gpx: &Gpx) -> Vec<Coordinate> {
+    lines(gpx)
+        .flatten()
+        .filter(|waypoint| waypoint.elevation.is_none())
+        .map(|waypoint| point(waypoint).coordinate)
+        .collect()
+}
+
+/// Gives the points without an elevation the values of `elevations`, in the order of
+/// `missing_elevations`.
+pub(crate) fn fill_elevations(gpx: &mut Gpx, elevations: &[f64]) {
+    let missing = points_mut(gpx).filter(|waypoint| waypoint.elevation.is_none());
+    for (waypoint, &elevation) in missing.zip(elevations) {
+        waypoint.elevation = Some(elevation);
+    }
+}
+
+/// The tracks of `added` join the first track of `stored` as segments. The segments then sort by
+/// their first timestamp, and a segment without a time goes last.
+pub(crate) fn append(mut stored: Gpx, added: Gpx) -> Gpx {
+    let mut tracks = std::mem::take(&mut stored.tracks).into_iter();
+    let mut first = tracks.next().unwrap_or_default();
+    let mut segments: Vec<TrackSegment> = std::mem::take(&mut first.segments)
+        .into_iter()
+        .chain(tracks.flat_map(|track| track.segments))
+        .chain(added.tracks.into_iter().flat_map(|track| track.segments))
+        .collect();
+    segments.sort_by_cached_key(|segment| {
+        let time = segment
+            .points
+            .first()
+            .and_then(|waypoint| waypoint.time)
+            .and_then(timestamp);
+        (time.is_none(), time)
+    });
+    first.segments = segments;
+    stored.tracks = vec![first];
+    stored
+}
+
+#[cfg(test)]
+mod tests;

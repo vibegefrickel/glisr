@@ -25,6 +25,14 @@ pub(crate) fn parse(text: &str) -> anyhow::Result<Coordinates> {
     })
 }
 
+/// `None` for a text that is not two numbers with one comma, so the caller searches the text.
+/// Two numbers out of range give the range error, not a search for the numbers.
+pub(crate) fn of_text(text: &str) -> Option<anyhow::Result<Coordinates>> {
+    let parts: Vec<&str> = text.split(',').collect();
+    let numbers = parts.len() == 2 && parts.iter().all(|part| part.trim().parse::<f64>().is_ok());
+    numbers.then(|| parse(text))
+}
+
 fn number(text: &str, name: &str, limit: f64) -> anyhow::Result<f64> {
     let value: f64 = text
         .trim()
@@ -52,6 +60,15 @@ mod tests {
         assert_eq!(pair("-33.85, 151.21"), (-33.85, 151.21));
         assert_eq!(pair("  1 ,  -2  "), (1.0, -2.0));
         assert_eq!(pair("+90,-180"), (90.0, -180.0));
+    }
+
+    #[test]
+    fn only_two_numbers_with_one_comma_are_coordinates() {
+        of_text("51.3396, 12.3713").unwrap().unwrap();
+        of_text("91, 12").unwrap().unwrap_err();
+        for text in ["Leipzig", "Leipzig, Saxony", "51.3, 12.3, 100", "51.3", ""] {
+            assert!(of_text(text).is_none(), "{text}");
+        }
     }
 
     #[test]

@@ -67,9 +67,9 @@ impl Answer {
             bail!("Nominatim has no town or village here");
         };
         Ok(ClosestName {
-            name,
-            region: address.state,
-            country: address.country,
+            name: super::plain(name),
+            region: address.state.map(super::plain),
+            country: address.country.map(super::plain),
         })
     }
 }
@@ -111,6 +111,14 @@ mod tests {
         let server = Server::start(vec![("/reverse", Reply::ok(body))]).await;
         let client = http::http_client(Duration::from_secs(5)).unwrap();
         reverse(&client, server.base(), 51.3396, 12.3713).await
+    }
+
+    #[tokio::test]
+    async fn a_name_loses_its_control_characters() {
+        let body = r#"{"address":{"village":"Dorf\u001b[2J","state":"Land\t","country":"X"}}"#;
+        let closest = lookup(body).await.unwrap();
+        assert_eq!(closest.name, "Dorf[2J");
+        assert_eq!(closest.region.as_deref(), Some("Land"));
     }
 
     #[test]

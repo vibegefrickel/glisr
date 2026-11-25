@@ -1,0 +1,87 @@
+//! The tracks of the Routes tab: the GPX file (`file`), the stats (`stats`), the elevations of
+//! Open-Meteo (`elevation`), the match of a tracked track with a planned adventure (`matching`),
+//! and the commands `glisr route import`, `glisr route export` and `glisr route list`.
+
+pub(crate) mod elevation;
+pub(crate) mod export;
+pub(crate) mod file;
+pub(crate) mod import;
+pub(crate) mod list;
+mod matching;
+pub(crate) mod stats;
+
+use anyhow::{Result, bail};
+use jiff::Timestamp;
+
+use crate::model::{Adventure, Coordinate, Stats};
+
+/// One point of a track.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Point {
+    pub(crate) coordinate: Coordinate,
+    /// The elevation in metres. A file without `ele` has none.
+    pub(crate) elevation: Option<f64>,
+    pub(crate) time: Option<Timestamp>,
+}
+
+/// Finds an adventure by name without regard to case, or by id. Two adventures with one name are
+/// an error that names both ids.
+pub(crate) fn find_adventure<'a>(
+    adventures: &'a [Adventure],
+    query: &str,
+) -> Result<&'a Adventure> {
+    let query = query.trim();
+    let named: Vec<&Adventure> = adventures
+        .iter()
+        .filter(|adventure| adventure.name.trim().to_lowercase() == query.to_lowercase())
+        .collect();
+    match named.as_slice() {
+        [adventure] => return Ok(adventure),
+        [] => {}
+        several => {
+            let ids: Vec<String> = several
+                .iter()
+                .map(|adventure| adventure.id.0.to_string())
+                .collect();
+            bail!(
+                "{} adventures are named \"{query}\", use an id: {}",
+                several.len(),
+                ids.join(", ")
+            );
+        }
+    }
+    let by_id = query
+        .parse::<i64>()
+        .ok()
+        .and_then(|id| adventures.iter().find(|adventure| adventure.id.0 == id));
+    match by_id {
+        Some(adventure) => Ok(adventure),
+        None => {
+            bail!("no adventure is named or numbered \"{query}\". `glisr route list` shows them")
+        }
+    }
+}
+
+/// The stats in one line: `169.3 km · ↑3420 m ↓3180 m · 210–970 m · 41:20 h, moving 33:05 h`.
+pub(crate) fn summary(stats: &Stats) -> String {
+    let mut parts = vec![
+        format!("{:.1} km", f64::from(stats.distance_m) / 1000.0),
+        format!("↑{} m ↓{} m", stats.ascent_m, stats.descent_m),
+    ];
+    if let (Some(lowest), Some(highest)) = (stats.lowest_m, stats.highest_m) {
+        parts.push(format!("{lowest}–{highest} m"));
+    }
+    if let (Some(total), Some(moving)) = (stats.total_s, stats.moving_s) {
+        parts.push(format!("{}, moving {}", hours(total), hours(moving)));
+    }
+    parts.join(" · ")
+}
+
+/// Seconds as hours and minutes: `41:20 h`.
+fn hours(seconds: u32) -> String {
+    let minutes = seconds / 60;
+    format!("{}:{:02} h", minutes / 60, minutes % 60)
+}
+
+#[cfg(test)]
+mod tests;

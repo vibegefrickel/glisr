@@ -1,0 +1,227 @@
+//! The adventures of the Routes tab and their tracks. The load leaves out the GPX files, so the
+//! list stays small. `track_file` reads one file on request.
+
+use std::collections::HashMap;
+
+use anyhow::{Context, Result, bail};
+use jiff::civil::Date;
+use rusqlite::{Connection, OptionalExtension, Row};
+
+use super::{Store, now};
+use crate::model::{
+    Adventure, AdventureId, AdventureTarget, Coordinate, Stats, Status, Track, TrackDraft,
+    TrackKind,
+};
+
+impl Store {
+    /// The adventures in the order of their ids, each with its tracks.
+    pub(crate) fn adventures(&self) -> Result<Vec<Adventure>> {
+        let connection = self.connect()?;
+        let mut tracks = read_tracks(&connection)?;
+        let mut statement = connection.prepare(
+            "SELECT id, name, status, start_date, end_date, region FROM adventures ORDER BY id",
+        )?;
+        let rows = statement.query_map([], |row| {
+            Ok((
+                AdventureId(row.get(0)?),
+                row.get::<_, String>(1)?,
+                row.get::<_, String>(2)?,
+                row.get::<_, Option<String>>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, Option<String>>(5)?,
+            ))
+        })?;
+        let mut adventures = Vec::new();
+        for row in rows {
+            let (id, name, status, start_date, end_date, region) = row?;
+            let mut own = tracks.remove(&id).unwrap_or_default();
+            own.sort_by_key(|track| track.kind == TrackKind::Tracked);
+            adventures.push(Adventure {
+                id,
+                name,
+                status: Status::from_key(&status)
+                    .with_context(|| format!("the adventure {} has the status {status}", id.0))?,
+                start_date: date(start_date.as_deref())?,
+                end_date: date(end_date.as_deref())?,
+                region,
+                tracks: own,
+            });
+        }
+        Ok(adventures)
+    }
+
+    /// The GPX file of the track of `kind`, if the adventure has one.
+    pub(crate) fn track_file(&self, id: AdventureId, kind: TrackKind) -> Result<Option<Vec<u8>>> {
+        let connection = self.connect()?;
+        Ok(connection
+            .query_row(
+                "SELECT gpx FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+                (id.0, kind.key()),
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Writes an imported track in one transaction and returns the id of its adventure. The
+    /// track replaces the track of the same kind. A tracked track sets the status `done` and
+    /// widens the dates of the adventure to its days.
+    pub(crate) fn save_track(
+        &self,
+        target: &AdventureTarget,
+        track: &TrackDraft,
+    ) -> Result<AdventureId> {
+        self.edit(|connection| {
+            let id = match target {
+                AdventureTarget::New(name) => insert_adventure(connection, name)?,
+                AdventureTarget::Existing(id) => {
+                    ensure_adventure(connection, *id)?;
+                    *id
+                }
+            };
+            connection.execute(
+                "DELETE FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+                (id.0, track.kind.key()),
+            )?;
+            insert_track(connection, id, track)?;
+            update_adventure(connection, id, track)?;
+            Ok(id)
+        })
+    }
+}
+
+/// A new adventure with the status `planned` and no dates.
+fn insert_adventure(connection: &Connection, name: &str) -> Result<AdventureId> {
+    let time = now();
+    connection.execute(
+        "INSERT INTO adventures (name, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
+        (name, Status::Planned.key(), &time),
+    )?;
+    Ok(AdventureId(connection.last_insert_rowid()))
+}
+
+/// An id that the user typed can name an adventure that another process removed.
+fn ensure_adventure(connection: &Connection, id: AdventureId) -> Result<()> {
+    let known: Option<i64> = connection
+        .query_row("SELECT id FROM adventures WHERE id = ?1", [id.0], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    if known.is_none() {
+        bail!("the adventure {} does not exist", id.0);
+    }
+    Ok(())
+}
+
+fn insert_track(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Result<()> {
+    let stats = &track.stats;
+    connection.execute(
+        "INSERT INTO tracks (adventure_id, kind, source, file_names, gpx, distance_m, ascent_m,
+             descent_m, min_ele_m, max_ele_m, total_s, moving_s, start_lat, start_lon, end_lat,
+             end_lon, min_lat, min_lon, max_lat, max_lon, imported_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
+             ?19, ?20, ?21)",
+        rusqlite::params![
+            id.0,
+            track.kind.key(),
+            track.source.key(),
+            track.file_names.join("\n"),
+            track.gpx,
+            stats.distance_m,
+            stats.ascent_m,
+            stats.descent_m,
+            stats.lowest_m,
+            stats.highest_m,
+            stats.total_s,
+            stats.moving_s,
+            stats.start.latitude,
+            stats.start.longitude,
+            stats.end.latitude,
+            stats.end.longitude,
+            stats.south_west.latitude,
+            stats.south_west.longitude,
+            stats.north_east.latitude,
+            stats.north_east.longitude,
+            now(),
+        ],
+    )?;
+    Ok(())
+}
+
+/// The status, the dates and the region that the track gives its adventure.
+fn update_adventure(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Result<()> {
+    if track.kind == TrackKind::Tracked {
+        connection.execute(
+            "UPDATE adventures SET status = ?2 WHERE id = ?1",
+            (id.0, Status::Done.key()),
+        )?;
+    }
+    if let Some((first, last)) = track.days {
+        // ISO dates sort as text, so MIN and MAX compare the days.
+        connection.execute(
+            "UPDATE adventures SET start_date = MIN(COALESCE(start_date, ?2), ?2),
+                 end_date = MAX(COALESCE(end_date, ?3), ?3)
+             WHERE id = ?1",
+            (id.0, first.to_string(), last.to_string()),
+        )?;
+    }
+    connection.execute(
+        "UPDATE adventures SET region = COALESCE(region, ?2), updated_at = ?3 WHERE id = ?1",
+        (id.0, &track.region, now()),
+    )?;
+    Ok(())
+}
+
+/// The tracks of all adventures, without their GPX files.
+fn read_tracks(connection: &Connection) -> Result<HashMap<AdventureId, Vec<Track>>> {
+    let mut statement = connection.prepare(
+        "SELECT adventure_id, kind, file_names, distance_m, ascent_m, descent_m, min_ele_m,
+             max_ele_m, total_s, moving_s, start_lat, start_lon, end_lat, end_lon, min_lat,
+             min_lon, max_lat, max_lon
+         FROM tracks",
+    )?;
+    let mut tracks: HashMap<AdventureId, Vec<Track>> = HashMap::new();
+    let rows = statement.query_map([], |row| Ok((AdventureId(row.get(0)?), track(row))))?;
+    for row in rows {
+        let (id, track) = row?;
+        tracks.entry(id).or_default().push(track?);
+    }
+    Ok(tracks)
+}
+
+/// One row of `read_tracks`.
+fn track(row: &Row<'_>) -> Result<Track> {
+    let kind: String = row.get(1)?;
+    let file_names: String = row.get(2)?;
+    let coordinate = |latitude: usize| -> rusqlite::Result<Coordinate> {
+        Ok(Coordinate {
+            latitude: row.get(latitude)?,
+            longitude: row.get(latitude + 1)?,
+        })
+    };
+    Ok(Track {
+        kind: TrackKind::from_key(&kind).with_context(|| format!("a track has the kind {kind}"))?,
+        file_names: file_names.lines().map(str::to_owned).collect(),
+        stats: Stats {
+            distance_m: row.get(3)?,
+            ascent_m: row.get(4)?,
+            descent_m: row.get(5)?,
+            lowest_m: row.get(6)?,
+            highest_m: row.get(7)?,
+            total_s: row.get(8)?,
+            moving_s: row.get(9)?,
+            start: coordinate(10)?,
+            end: coordinate(12)?,
+            south_west: coordinate(14)?,
+            north_east: coordinate(16)?,
+        },
+    })
+}
+
+/// An ISO date of the store.
+fn date(text: Option<&str>) -> Result<Option<Date>> {
+    text.map(|text| {
+        text.parse()
+            .with_context(|| format!("the store holds the date {text}"))
+    })
+    .transpose()
+}

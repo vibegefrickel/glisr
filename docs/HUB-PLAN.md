@@ -11,16 +11,21 @@ milestones H0 to H8.
 
 ## Handoff
 
-- Date: 2026-11-21
-- Done: the plan. H0 in code: the tabs, the Weather tab, the places in SQLite, the one-time move
-  of wettr and `glisr weather`. `just check` passes with 862 tests. The work is not committed.
-- Open (user): read the keys of the Routes tab and the Transport tab. The agent picked them.
+- Date: 2026-11-25
+- Commit: 4a3be0a
+- Done (uncommitted): the two issues and every review item of H0 with a known fix. A tab
+  change drops a pending `d`. A place edit in the TUI keeps a place of `glisr weather add`.
+- Done (uncommitted): H1, the adventures at schema 7 and `glisr route import|export|list`.
+  The real run with the files in `_srcs/` works. The climb matches Outdooractive within 1 %.
+- Uncommitted from the tuilibr session: the repository URL and the `cargo update` of the lock.
+- Open (agent): H2, the Routes tab without tiles.
+- Open (user): decide three review notes. A bad `places.toml` blocks every command. A failed
+  move of the wettr files only logs. A `null` in one forecast column fails the fetch.
 - Open (user): send the request to tuilibr: remove `../wettr` from `apps` in its `justfile` and
-  the table `[app.wettr]` from `lints-allow.toml`. Then archive the wettr repository.
-- Open (user): the tab group takes 34 cells of the status bar. Below about 170 columns, the
-  Weather tab drops the place and the day range from the bar, and below about 140 columns the
-  Gear tab drops the list name. Decide if the bar needs shorter tabs or a shorter middle.
-- Next: H1.
+  the table `[app.wettr]` from `lints-allow.toml`. Then archive or delete wettr.
+- Open (user): the keys of Routes and Transport, the short tabs below 170 columns, and the Gear
+  items in the handoff of `PLAN.md` stay open.
+- Health: `just check` is green with 931 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -49,7 +54,8 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
 - brouter-web takes the map position, the waypoints and the profile from the URL fragment. H5
   makes sure that the exact format is correct before the code uses it.
 - The Open-Meteo Elevation API returns the elevation for a list of coordinates. It needs no key.
-  H1 makes sure that the limit of coordinates per request is correct.
+  One request takes up to 100 coordinates (the docs on 2026-11-25). The answer is
+  `{"elevation": [...]}` in the order of the request.
 - Open-Meteo forecasts reach 16 days ahead. wettr uses `forecast_days` from 1 to 16.
 - The OpenTopoMap tiles have the licence CC-BY-SA. CyclOSM runs on the tile servers of
   OpenStreetMap France. Both servers ask for a User-Agent, a cache and no bulk download. H3
@@ -126,8 +132,14 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 - **Stats at the import.** The import calculates the stats of a track one time and stores them.
   The stats are the distance, the ascent, the descent, the lowest point and the highest point.
   The bounding box, the start point and the end point are also stats. A tracked track with
-  timestamps also gets the total time and the moving time. The ascent uses a threshold of a few
-  metres against GPS noise. H1 sets the value with the real tracks of the maintainer.
+  timestamps also gets the total time and the moving time. Outdooractive is the reference for
+  the climb (the decision of the maintainer on 2026-11-25). The climb takes the mean elevation
+  within 200 m along the track, and then a change counts from 3 m. For the Outdooractive tour
+  of the maintainer, this gives 3537 m up and 3666 m down, and Outdooractive shows 3576 m and
+  3705 m. A raw threshold of 5 m gave 4299 m and 4429 m. The lowest point and the highest point
+  use the raw elevations, and they match Outdooractive exactly. A step counts as moving
+  from 1 km/h on. The total time and the moving time sum the segments, so a night does not
+  count. A planned track has no times, because komoot writes invented times into it.
 - **Missing elevation.** If a GPX file has no `ele`, the import asks the Open-Meteo Elevation
   API. The import writes the elevations into the stored GPX file and logs this.
 - **The name of the start.** The import asks Nominatim one time for the closest name of the
@@ -204,7 +216,7 @@ CREATE TABLE tracks (
     id INTEGER PRIMARY KEY,
     adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN ('planned', 'tracked')),
-    source TEXT NOT NULL,                  -- brouter, outdooractive, other
+    source TEXT NOT NULL,                  -- brouter, outdooractive, other (a CHECK)
     file_names TEXT NOT NULL,              -- the names of the imported files, one per line
     gpx BLOB NOT NULL,
     distance_m INTEGER NOT NULL,
@@ -224,7 +236,7 @@ CREATE TABLE tracks (
 CREATE TABLE adventure_links (             -- as list_links
     id INTEGER PRIMARY KEY,
     adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
-    label TEXT NOT NULL,
+    label TEXT NOT NULL DEFAULT '',
     url TEXT NOT NULL,
     position INTEGER NOT NULL
 );
@@ -385,6 +397,7 @@ module reaches 90 % line coverage. The milestone that needs a crate adds it to `
 Status: done on 2026-11-21, except the request to tuilibr. glisr used the feature `pictures` of
 tuilibr already, and `NoPictures` did not exist anymore. The code of wettr is in `src/tui/weather/`
 and `src/tui/session/weather/`. The place edits save the whole list of places in one transaction.
+A place that `glisr weather add` wrote while the TUI ran stays in the list, and the TUI shows it.
 
 - Move the tokio loop with `Msg` from wettr into glisr. The SQLite writes stay synchronous.
 - Turn on the feature `pictures` of tuilibr. `NoPictures` goes away.
@@ -401,6 +414,13 @@ and `src/tui/session/weather/`. The place edits save the whole list of places in
   as a request to tuilibr.
 
 ### H1: the adventures and the GPX import
+
+Status: done on 2026-11-25. The code is in `src/tracks/`, `src/store/adventures.rs` and
+`src/model/route.rs`. The crate `geo` has no default features. H1 has no command that sets the
+dates of a planned adventure, so the match of a tracked track works only after H5 adds `d`.
+A second planned file for one adventure asks `y` and replaces the first. The crate `gpx` drops
+the `<extensions>` of a file, so the import keeps the original bytes unless it fills
+elevations or appends segments.
 
 - Add the schema version 7 with `adventures`, `tracks` and `adventure_links`.
 - Add the crates `gpx` and `geo`.

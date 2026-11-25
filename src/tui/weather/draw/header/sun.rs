@@ -55,9 +55,9 @@ pub(super) fn sun_parts(place: &Place, zone: &TimeZone, now: Timestamp) -> Vec<S
     parts
 }
 
-/// The glyph of the moon phase of `now`, for a row without room for the name.
+/// The glyph slot of the moon phase of `now`, for a row without room for the name.
 pub(super) fn moon_glyph(now: Timestamp) -> String {
-    moon_phase(now.as_second()).glyph().to_string()
+    format::slot(moon_phase(now.as_second()).glyph())
 }
 
 #[cfg(test)]

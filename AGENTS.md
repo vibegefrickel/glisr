@@ -93,29 +93,34 @@ config, data and state directories below one root.
   files sit in a `fixtures/` directory of the module.
 - A test writes files only below a `tempfile::tempdir()`. A test opens the store below that
   directory, never the database of the maintainer.
-- The gear in tests, fixtures and docs is invented. The exports of the maintainer in `lists/`
-  are not fixtures and stay out of git.
+- The gear and the tracks in tests, fixtures and docs are invented. The exports of the
+  maintainer in `lists/` and the GPX files in `_srcs/` are not fixtures and stay out of git.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
-  pure module (`model`, `totals`, `store`, `import`, `chart`, `config`) reaches 90 % line
-  coverage or more. The report of a worker gives the line coverage of each file that it changed.
+  pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`)
+  reaches 90 % line coverage or more. The report of a worker gives the line coverage of each
+  file that it changed.
 
 ## Layout
 
 ```
 src/main.rs        clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
-                   `glisr weather list`, `glisr weather add`, `glisr paths`, logging, the TLS
+                   `glisr weather list`, `glisr weather add`, `glisr route import`, `glisr route
+                   export`, `glisr route list`, `glisr paths`, logging, the TLS
                    provider, the tokio runtime, the open of the store with the move of wettr
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`, and the
                    old directories of wettr
 src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, Link, Category,
                    Row, Flags, Measure, Totals, and the edit targets RowPlace, ClosetPlace,
-                   ItemDraft. weather.rs: PlaceId, Place, Forecast, Current, Hour, Day
+                   ItemDraft. weather.rs: PlaceId, Place, Forecast, Current, Hour, Day.
+                   route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource,
+                   Stats, Coordinate, and the import targets AdventureTarget, TrackDraft
 src/msg.rs         Msg: what the background tasks send to the TUI loop
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
                    Library (load.rs), the edits (items.rs, lists.rs, links.rs, rows.rs), the
                    edits with a new category or closet category in one transaction (drafts.rs),
-                   the places of the Weather tab (places.rs), the dense positions
+                   the places of the Weather tab (places.rs), the adventures and their tracks
+                   (adventures.rs), the dense positions
                    (positions.rs), the import transaction (import.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
                    and `glisr export --all` (export.rs), the one-time move of the places, the
@@ -130,6 +135,12 @@ src/geo/           the place search of Open-Meteo (search.rs), the reverse looku
 src/meteo/         the forecast request and its parse (forecast.rs), the WMO code table
                    (codes.rs), the Phosphor icon and tint map (pictures.rs), the fetch with the
                    cache (update.rs), the forecast cache files (cache.rs)
+src/tracks/        the GPX file: the read, the points, the elevations, the append and the write
+                   (file/), the stats (stats/, pure), the Elevation API of Open-Meteo
+                   (elevation.rs), the match with a planned adventure (matching.rs, pure),
+                   `glisr route import` (import/), `glisr route export` (export.rs),
+                   `glisr route list` (list.rs), the adventure lookup and the stats summary
+                   (mod.rs), fixtures/ with invented GPX files
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
                    braille curve (braille.rs), the rain bars (rain.rs), the hour axis (axis.rs)
@@ -163,8 +174,9 @@ its line here.
 - cargo denies a dependency that no target uses (`[lints.cargo] unused_dependencies`). It never
   checks `[dev-dependencies]`. `just audit` runs cargo-shear for those and for empty files.
 - The TUI owns stdout. Never print in the TUI code. Use `tracing`. The commands `glisr list`,
-  `glisr import`, `glisr export` and `glisr weather list` write to the `Write` that `run` takes
-  from stdout, so the tests read their output. `glisr weather add` asks on stdin and stdout.
+  `glisr import`, `glisr export`, `glisr weather list`, `glisr route export` and
+  `glisr route list` write to the `Write` that `run` takes from stdout, so the tests read their
+  output. `glisr weather add` and `glisr route import` ask on stdin and stdout.
   Only `glisr paths` prints, with `#[expect(clippy::print_stdout, reason = "...")]`.
 - A background task never touches the app state. It sends a `Msg` to the loop. A test of the
   network points the base URL of the session at the test server of `src/http/server.rs`.

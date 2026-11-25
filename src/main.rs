@@ -14,6 +14,7 @@ mod paths;
 mod sky;
 mod store;
 mod totals;
+mod tracks;
 mod tui;
 
 use std::{path::PathBuf, time::Duration};
@@ -24,6 +25,7 @@ use tracing_subscriber::EnvFilter;
 use tuilibr::log_file::{CappedLog, DEFAULT_CAP};
 
 use crate::config::Config;
+use crate::model::TrackKind;
 use crate::paths::Paths;
 use crate::store::Store;
 
@@ -65,6 +67,64 @@ enum Command {
         #[command(subcommand)]
         command: WeatherCommand,
     },
+    /// The adventures of the Routes tab and their GPX tracks.
+    Route {
+        #[command(subcommand)]
+        command: RouteCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+enum RouteCommand {
+    /// Import a GPX file as the planned or the tracked track of an adventure.
+    Import {
+        file: PathBuf,
+        #[command(flatten)]
+        kind: KindFlags,
+        /// The name or the id of the adventure. Without it, a planned track makes a new
+        /// adventure, and a tracked track first looks for its planned adventure.
+        #[arg(long)]
+        to: Option<String>,
+        /// The name of a new adventure. The default is the name in the GPX file, else the file
+        /// name.
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Write the GPX file of a track of an adventure.
+    Export {
+        /// The name or the id of the adventure.
+        adventure: String,
+        #[command(flatten)]
+        kind: KindFlags,
+        /// The file for the GPX. The default is stdout.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Show the adventures with the stats of their tracks.
+    List,
+}
+
+/// The kind of the track: one of the two flags.
+#[derive(Debug, clap::Args)]
+#[group(required = true, multiple = false)]
+struct KindFlags {
+    /// The track of the route planner.
+    #[arg(long)]
+    planned: bool,
+    /// The recording of the trip.
+    #[arg(long)]
+    tracked: bool,
+}
+
+impl KindFlags {
+    /// clap makes sure that exactly one flag is set.
+    const fn kind(&self) -> TrackKind {
+        if self.tracked {
+            TrackKind::Tracked
+        } else {
+            TrackKind::Planned
+        }
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -170,6 +230,52 @@ fn run(command: &Command, paths: &Paths) -> anyhow::Result<()> {
         Command::Weather {
             command: WeatherCommand::Add { query },
         } => run_add(query, &open_store(paths)?),
+        Command::Route { command } => run_route(command, &open_store(paths)?, &mut out),
+    }
+}
+
+/// `glisr route`: the import asks the network and asks `y` on the terminal.
+fn run_route(
+    command: &RouteCommand,
+    store: &Store,
+    out: &mut impl std::io::Write,
+) -> anyhow::Result<()> {
+    match command {
+        RouteCommand::Import {
+            file,
+            kind,
+            to,
+            name,
+        } => {
+            let client = http::http_client(Duration::from_secs(30))?;
+            let services = tracks::import::Services {
+                client: &client,
+                elevation: tracks::elevation::BASE_URL,
+                reverse: geo::reverse::BASE_URL,
+            };
+            let zone = jiff::tz::TimeZone::system();
+            let request = tracks::import::Request {
+                file,
+                kind: kind.kind(),
+                to: to.as_deref(),
+                name: name.as_deref(),
+                zone: &zone,
+            };
+            runtime()?.block_on(tracks::import::import(
+                &services,
+                store,
+                &request,
+                &mut std::io::stdin().lock(),
+                out,
+            ))?;
+            Ok(())
+        }
+        RouteCommand::Export {
+            adventure,
+            kind,
+            out: file,
+        } => tracks::export::export(store, adventure, kind.kind(), file.as_deref(), out),
+        RouteCommand::List => tracks::list::list(store, out),
     }
 }
 
@@ -249,6 +355,62 @@ mod tests {
             cli(&["list"]).unwrap().command,
             Some(Command::List)
         ));
+    }
+
+    #[test]
+    fn the_route_commands_parse_and_need_one_kind() {
+        let command = cli(&["route", "import", "ridge.gpx", "--tracked", "--to", "Ridge"])
+            .unwrap()
+            .command;
+        let Some(Command::Route {
+            command: RouteCommand::Import { kind, to, .. },
+        }) = command
+        else {
+            panic!("not an import: {command:?}");
+        };
+        assert_eq!(kind.kind(), TrackKind::Tracked);
+        assert_eq!(to.as_deref(), Some("Ridge"));
+        cli(&["route", "import", "ridge.gpx"]).unwrap_err();
+        cli(&["route", "import", "ridge.gpx", "--planned", "--tracked"]).unwrap_err();
+        let command = cli(&[
+            "route",
+            "export",
+            "Ridge",
+            "--planned",
+            "--out",
+            "ridge.gpx",
+        ])
+        .unwrap()
+        .command;
+        assert!(matches!(
+            command,
+            Some(Command::Route {
+                command: RouteCommand::Export { out: Some(_), .. }
+            })
+        ));
+        cli(&["route", "export", "Ridge"]).unwrap_err();
+        cli(&["route", "list"]).unwrap();
+    }
+
+    #[test]
+    fn the_route_list_and_export_run_on_a_temporary_store() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        let list = Command::Route {
+            command: RouteCommand::List,
+        };
+        run(&list, &paths).unwrap();
+        let export = Command::Route {
+            command: RouteCommand::Export {
+                adventure: "Ridge".to_owned(),
+                kind: KindFlags {
+                    planned: true,
+                    tracked: false,
+                },
+                out: None,
+            },
+        };
+        run(&export, &paths).unwrap_err();
     }
 
     #[test]

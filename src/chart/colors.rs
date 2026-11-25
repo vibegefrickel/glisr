@@ -1,6 +1,6 @@
 //! The colors of the charts as xterm 256-color indexes: the gradient of the temperature curve,
-//! the blue ramp of the rain bars, the white of snow, the light blue of the rain scale and the dark blue of 0 °C.
-//! The gradient and the ramp come from the script of v2.wttr.in.
+//! the blue ramp of the rain bars, the white of snow, the light blue of the rain scale and the
+//! dark blue of 0 °C. The gradient and the ramp come from the script of v2.wttr.in.
 //!
 //! This table is a deliberate exception to the palette rule of glisr and its sibling projects,
 //! which use only the 16 slots of the terminal palette. The maintainer decided on it, so that the
@@ -9,7 +9,7 @@
 //!
 //! The maintainer made a second exception: the line of the current time in the band of today is
 //! `Color::Red` in bold, as the now line of agendr, and not `frame::accent()`. Its style lives in
-//! `now_style` of `src/tui/draw/bands/mod.rs`.
+//! `now_style` of `src/tui/weather/draw/bands/mod.rs`.
 
 /// The steps of the temperature gradient: the lowest temperature of a step in °C and its index.
 /// Blue below -10 °C, through cyan and green, to yellow at 20 °C, orange at 25 °C and red at

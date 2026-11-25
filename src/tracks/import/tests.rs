@@ -1,0 +1,393 @@
+//! `glisr route import`, `export` and `list` on a temporary store and the test server, with the
+//! invented fixtures.
+
+use std::{path::PathBuf, time::Duration};
+
+use jiff::civil::date;
+
+use super::*;
+use crate::{
+    http::{
+        self,
+        server::{Reply, Server},
+    },
+    model::Status,
+    paths::Paths,
+    tracks::{export::export, list::list},
+};
+
+const VILLAGE: &str = include_str!("../../geo/fixtures/reverse_weissenbach.json");
+
+fn fixture(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("src/tracks/fixtures")
+        .join(name)
+}
+
+/// A store below a tempdir and a test server for the elevations and the names.
+struct Bench {
+    server: Server,
+    store: Store,
+    dir: tempfile::TempDir,
+}
+
+impl Bench {
+    async fn new(elevation: Reply, reverse: Reply) -> Self {
+        let server = Server::start(vec![("/v1/elevation", elevation), ("/reverse", reverse)]).await;
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
+        Self { server, store, dir }
+    }
+
+    async fn plain() -> Self {
+        Self::new(Reply::status(500), Reply::ok(VILLAGE)).await
+    }
+
+    /// Imports a fixture and answers the questions with `typed`. Returns the result and the
+    /// output.
+    async fn import(
+        &self,
+        name: &str,
+        kind: TrackKind,
+        to: Option<&str>,
+        typed: &str,
+    ) -> (Result<Option<AdventureId>>, String) {
+        let client = http::http_client(Duration::from_secs(5)).unwrap();
+        let services = Services {
+            client: &client,
+            elevation: self.server.base(),
+            reverse: self.server.base(),
+        };
+        let file = fixture(name);
+        let request = Request {
+            file: &file,
+            kind,
+            to,
+            name: None,
+            zone: &TimeZone::UTC,
+        };
+        let mut output = Vec::new();
+        let result = import(
+            &services,
+            &self.store,
+            &request,
+            &mut typed.as_bytes(),
+            &mut output,
+        )
+        .await;
+        (result, String::from_utf8(output).unwrap())
+    }
+
+    fn adventures(&self) -> Vec<Adventure> {
+        self.store.adventures().unwrap()
+    }
+
+    /// A start date for a planned adventure. H1 has no command for it yet.
+    fn set_start_date(&self, id: AdventureId, day: &str) {
+        rusqlite::Connection::open(Paths::below(self.dir.path()).database_file())
+            .unwrap()
+            .execute(
+                "UPDATE adventures SET start_date = ?1 WHERE id = ?2",
+                (day, id.0),
+            )
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_planned_file_makes_a_new_adventure_with_the_name_of_its_start() {
+    let bench = Bench::plain().await;
+    let (result, output) = bench
+        .import("planned.gpx", TrackKind::Planned, None, "")
+        .await;
+    let id = result.unwrap().unwrap();
+    let adventure = &bench.adventures()[0];
+    assert_eq!(adventure.id, id);
+    assert_eq!(adventure.name, "Example Ridge Trail");
+    assert_eq!(adventure.status, Status::Planned);
+    assert_eq!(adventure.region.as_deref(), Some("Weißenbach am Lech"));
+    assert!(
+        output.starts_with(
+            "Imported the planned track into the new adventure 1 \"Example Ridge Trail\", \
+             start near Weißenbach am Lech.\n  "
+        ),
+        "{output}"
+    );
+    let requests = bench.server.requests();
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.contains("/v1/elevation"))
+    );
+    assert!(
+        requests[0].contains("/reverse?lat=50.9&lon=10.3"),
+        "{requests:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_name_lookup_leaves_the_adventure_without_a_region() {
+    let bench = Bench::new(Reply::status(500), Reply::status(503)).await;
+    let (result, output) = bench
+        .import("planned.gpx", TrackKind::Planned, None, "")
+        .await;
+    result.unwrap().unwrap();
+    assert_eq!(bench.adventures()[0].region, None);
+    assert!(!output.contains("start near"), "{output}");
+}
+
+#[tokio::test]
+async fn a_tracked_file_joins_its_planned_adventure_after_y() {
+    let bench = Bench::plain().await;
+    let (planned, _) = bench
+        .import("planned.gpx", TrackKind::Planned, None, "")
+        .await;
+    bench.set_start_date(planned.unwrap().unwrap(), "2026-05-17");
+    let (result, output) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "y\n")
+        .await;
+    assert!(
+        output.starts_with(
+            "Add the track to the planned adventure \"Example Ridge Trail\" of 2026-05-17? [y/N] "
+        ),
+        "{output}"
+    );
+    assert_eq!(result.unwrap(), Some(AdventureId(1)));
+    let adventures = bench.adventures();
+    assert_eq!(adventures.len(), 1);
+    let adventure = &adventures[0];
+    assert_eq!(adventure.status, Status::Done);
+    assert_eq!(adventure.start_date, Some(date(2026, 5, 17)));
+    assert_eq!(adventure.end_date, Some(date(2026, 5, 18)));
+    let stats = adventure.track(TrackKind::Tracked).unwrap().stats;
+    assert_eq!(stats.total_s, Some(80 * 60));
+    assert_eq!(stats.moving_s, Some(50 * 60));
+}
+
+#[tokio::test]
+async fn a_tracked_file_without_y_makes_a_done_adventure() {
+    let bench = Bench::plain().await;
+    let (planned, _) = bench
+        .import("planned.gpx", TrackKind::Planned, None, "")
+        .await;
+    bench.set_start_date(planned.unwrap().unwrap(), "2026-05-18");
+    let (result, _) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "n\n")
+        .await;
+    assert_eq!(result.unwrap(), Some(AdventureId(2)));
+    let adventures = bench.adventures();
+    assert_eq!(adventures[0].status, Status::Planned);
+    assert_eq!(adventures[1].name, "Day 1");
+    assert_eq!(adventures[1].status, Status::Done);
+    assert_eq!(adventures[1].start_date, Some(date(2026, 5, 18)));
+}
+
+#[tokio::test]
+async fn a_second_tracked_file_adds_its_segments_after_y() {
+    let bench = Bench::plain().await;
+    let (first, _) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await;
+    let id = first.unwrap().unwrap();
+    let (result, output) = bench
+        .import("tracked_day2.gpx", TrackKind::Tracked, Some("1"), "y\n")
+        .await;
+    assert_eq!(result.unwrap(), Some(id));
+    assert!(
+        output.contains("Add the segments of tracked_day2.gpx?"),
+        "{output}"
+    );
+    let adventure = &bench.adventures()[0];
+    assert_eq!(adventure.end_date, Some(date(2026, 5, 19)));
+    let track = adventure.track(TrackKind::Tracked).unwrap();
+    assert_eq!(track.file_names, ["tracked_day1.gpx", "tracked_day2.gpx"]);
+    assert_eq!(track.stats.total_s, Some((80 + 40) * 60));
+    let stored = bench
+        .store
+        .track_file(id, TrackKind::Tracked)
+        .unwrap()
+        .unwrap();
+    assert_eq!(file::segments(&file::read(&stored).unwrap()).len(), 2);
+}
+
+#[tokio::test]
+async fn no_to_a_question_imports_nothing() {
+    let bench = Bench::plain().await;
+    bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await
+        .0
+        .unwrap();
+    let (result, output) = bench
+        .import("tracked_day2.gpx", TrackKind::Tracked, Some("Day 1"), "\n")
+        .await;
+    assert_eq!(result.unwrap(), None);
+    assert!(output.ends_with("Nothing imported.\n"), "{output}");
+    bench
+        .import("planned.gpx", TrackKind::Planned, Some("1"), "")
+        .await
+        .0
+        .unwrap();
+    let (result, output) = bench
+        .import("planned.gpx", TrackKind::Planned, Some("1"), "no\n")
+        .await;
+    assert_eq!(result.unwrap(), None);
+    assert!(
+        output.contains("has a planned track. Replace it?"),
+        "{output}"
+    );
+    let track = bench.adventures()[0]
+        .track(TrackKind::Tracked)
+        .unwrap()
+        .clone();
+    assert_eq!(track.file_names, ["tracked_day1.gpx"]);
+}
+
+#[tokio::test]
+async fn an_unknown_adventure_and_a_missing_file_are_errors() {
+    let bench = Bench::plain().await;
+    let (result, _) = bench
+        .import("planned.gpx", TrackKind::Planned, Some("Lake"), "")
+        .await;
+    assert!(result.unwrap_err().to_string().contains("no adventure"));
+    let (result, _) = bench
+        .import("missing.gpx", TrackKind::Planned, None, "")
+        .await;
+    assert!(format!("{:#}", result.unwrap_err()).contains("cannot read"));
+    assert!(bench.adventures().is_empty());
+}
+
+#[tokio::test]
+async fn the_missing_elevations_come_from_open_meteo_and_go_into_the_file() {
+    let bench = Bench::new(
+        Reply::ok(r#"{"elevation":[700.0,740.0,720.0]}"#),
+        Reply::ok(VILLAGE),
+    )
+    .await;
+    let (result, output) = bench
+        .import("no_elevation.gpx", TrackKind::Planned, None, "")
+        .await;
+    let id = result.unwrap().unwrap();
+    assert!(
+        output.starts_with("Open-Meteo gave 3 missing elevations.\n"),
+        "{output}"
+    );
+    let adventure = &bench.adventures()[0];
+    let stats = adventure.track(TrackKind::Planned).unwrap().stats;
+    assert_eq!((stats.lowest_m, stats.highest_m), (Some(700), Some(740)));
+    assert_eq!((stats.ascent_m, stats.descent_m), (40, 20));
+    let stored = bench
+        .store
+        .track_file(id, TrackKind::Planned)
+        .unwrap()
+        .unwrap();
+    assert!(file::missing_elevations(&file::read(&stored).unwrap()).is_empty());
+}
+
+#[tokio::test]
+async fn without_an_answer_of_open_meteo_the_import_keeps_the_file() {
+    let bench = Bench::plain().await;
+    let (result, output) = bench
+        .import("no_elevation.gpx", TrackKind::Planned, None, "")
+        .await;
+    let id = result.unwrap().unwrap();
+    assert!(
+        output.starts_with("3 points have no elevation, and Open-Meteo did not answer: "),
+        "{output}"
+    );
+    let stats = bench.adventures()[0].tracks[0].stats;
+    assert_eq!(stats.lowest_m, None);
+    let stored = bench
+        .store
+        .track_file(id, TrackKind::Planned)
+        .unwrap()
+        .unwrap();
+    let original = std::fs::read(fixture("no_elevation.gpx")).unwrap();
+    assert_eq!(stored, original);
+}
+
+#[tokio::test]
+async fn an_exported_track_has_the_points_of_the_imported_file() {
+    let bench = Bench::plain().await;
+    bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await
+        .0
+        .unwrap();
+    let out = bench.dir.path().join("out.gpx");
+    let mut output = Vec::new();
+    export(
+        &bench.store,
+        "Day 1",
+        TrackKind::Tracked,
+        Some(&out),
+        &mut output,
+    )
+    .unwrap();
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        format!(
+            "Wrote the tracked track of \"Day 1\" to {}\n",
+            out.display()
+        )
+    );
+    let original = std::fs::read(fixture("tracked_day1.gpx")).unwrap();
+    let exported = std::fs::read(&out).unwrap();
+    assert_eq!(
+        file::segments(&file::read(&exported).unwrap()),
+        file::segments(&file::read(&original).unwrap())
+    );
+    let mut stdout = Vec::new();
+    export(&bench.store, "1", TrackKind::Tracked, None, &mut stdout).unwrap();
+    assert_eq!(stdout, original);
+    let error = export(&bench.store, "1", TrackKind::Planned, None, &mut Vec::new()).unwrap_err();
+    assert_eq!(error.to_string(), "\"Day 1\" has no planned track");
+    // A file in the place of the folder blocks the write.
+    std::fs::write(bench.dir.path().join("file"), "").unwrap();
+    let blocked = bench.dir.path().join("file").join("out.gpx");
+    let error = export(
+        &bench.store,
+        "1",
+        TrackKind::Tracked,
+        Some(&blocked),
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().starts_with("cannot write "), "{error}");
+}
+
+#[tokio::test]
+async fn the_list_shows_the_planned_adventures_first_then_the_done_ones() {
+    let bench = Bench::plain().await;
+    let mut output = Vec::new();
+    list(&bench.store, &mut output).unwrap();
+    assert!(
+        String::from_utf8(output)
+            .unwrap()
+            .starts_with("No adventures yet.")
+    );
+    bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await
+        .0
+        .unwrap();
+    bench
+        .import("planned.gpx", TrackKind::Planned, None, "")
+        .await
+        .0
+        .unwrap();
+    let mut output = Vec::new();
+    list(&bench.store, &mut output).unwrap();
+    let text = String::from_utf8(output).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[0],
+        "  2  planned  no date  Example Ridge Trail · Weißenbach am Lech"
+    );
+    assert_eq!(lines[1], "     planned  3.6 km · ↑60 m ↓20 m · 300–350 m");
+    assert_eq!(
+        lines[2],
+        "  1  done     2026-05-18  Day 1 · Weißenbach am Lech"
+    );
+    assert!(lines[3].contains(", moving 0:50 h"), "{text}");
+}

@@ -4,7 +4,7 @@
 use std::{path::PathBuf, time::Duration};
 
 use anyhow::Context;
-use tuilibr::files::{remove_stale_temps as sweep, write_atomic};
+use tuilibr::files::{remove_stale_temps as sweep, write_atomic_unsynced};
 
 use crate::{
     model::{Forecast, PlaceId},
@@ -15,11 +15,14 @@ fn file(paths: &Paths, id: &PlaceId) -> PathBuf {
     paths.forecast_dir().join(format!("{}.json", id.as_str()))
 }
 
-/// Writes through a temp file and a rename, so a crash never leaves a half file.
+/// Writes through a temp file and a rename, so a crash of the app never leaves a half file.
+/// The write skips the `fsync`: the next fetch makes a file again that a crash of the system
+/// cut short, and a fetch of many places then waits for no disk flush.
 pub(crate) fn write(paths: &Paths, id: &PlaceId, forecast: &Forecast) -> anyhow::Result<()> {
     let target = file(paths, id);
     let text = serde_json::to_vec(forecast).context("serialize the forecast")?;
-    write_atomic(&target, &text, None).with_context(|| format!("write {}", target.display()))
+    write_atomic_unsynced(&target, &text, None)
+        .with_context(|| format!("write {}", target.display()))
 }
 
 /// Deletes the cache file of a place that left the list. No file is fine.

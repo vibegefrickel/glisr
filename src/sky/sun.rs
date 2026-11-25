@@ -3,7 +3,7 @@
 use super::Date;
 use tuilibr::cells;
 
-/// The altitude of the sun at sunrise and sunset, in degrees below the horizon.
+/// The zenith angle of the sun at sunrise and sunset, in degrees. The altitude is -0.833°.
 const SUNRISE_ZENITH: f64 = 90.833;
 /// The zenith angle of dawn and dusk. The civil twilight is 96.0°. The value 96.2666° adds the
 /// semi-diameter of the sun, because only this value matches wttr.in within 60 s.
@@ -116,8 +116,9 @@ fn event(
 
 /// Computes the sun events of a local civil date for a place.
 ///
-/// The solar noon comes from the longitude. A place whose UTC offset differs from longitude / 15
-/// by more than 12 hours (for example Apia) needs the date shifted by one day from the caller.
+/// The solar noon comes from the longitude. For a place whose UTC offset differs from
+/// longitude / 15 by more than 12 hours, for example Apia, the times belong to the next day. The
+/// sun times of two days differ by about one minute, so the caller does not shift the date.
 pub(crate) fn sun_times(date: Date, latitude: f64, longitude: f64) -> SunTimes {
     let midnight = date.midnight_unix();
     let noon = solar_noon(midnight, longitude);

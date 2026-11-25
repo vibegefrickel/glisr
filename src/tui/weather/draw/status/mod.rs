@@ -1,6 +1,6 @@
 //! The two bottom rows. The status bar works as the status line of vim: the mode block at the
 //! left, the current weather of the selected place in the middle, and at the right the name of
-//! the place, the day range, the local time of the place and the clock. Under it, the message
+//! the place, the day range and the clock of the system. Under it, the message
 //! row shows the filter input, the `add:` field, a question, an error or a notice. In the mode
 //! `NORMAL` without a notice, it stays empty.
 

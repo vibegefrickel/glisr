@@ -168,7 +168,7 @@ fn a_version_1_file_gets_dense_item_positions_in_id_order() {
              ALTER TABLE rows DROP COLUMN review;
              ALTER TABLE lists DROP COLUMN kind;
              DROP TABLE list_links;
-             DROP TABLE places; PRAGMA user_version=1;",
+             DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; PRAGMA user_version=1;",
         )
         .unwrap();
     Store::open(&bench.path).unwrap();
@@ -194,7 +194,7 @@ fn a_version_2_file_keeps_every_row_and_gets_review_off() {
             "ALTER TABLE rows DROP COLUMN review;
              ALTER TABLE lists DROP COLUMN kind;
              DROP TABLE list_links;
-             DROP TABLE places; PRAGMA user_version=2;",
+             DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; PRAGMA user_version=2;",
         )
         .unwrap();
     Store::open(&bench.path).unwrap();
@@ -217,7 +217,7 @@ fn a_version_3_file_keeps_every_list_and_makes_each_list_gear() {
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "ALTER TABLE lists DROP COLUMN kind; DROP TABLE list_links; DROP TABLE places; PRAGMA user_version=3;",
+            "ALTER TABLE lists DROP COLUMN kind; DROP TABLE list_links; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; PRAGMA user_version=3;",
         )
         .unwrap();
     Store::open(&bench.path).unwrap();
@@ -243,7 +243,7 @@ fn a_version_4_file_keeps_every_list_and_gives_each_list_no_links() {
     let before = bench.library();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("DROP TABLE list_links; DROP TABLE places; PRAGMA user_version=4;")
+        .execute_batch("DROP TABLE list_links; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; PRAGMA user_version=4;")
         .unwrap();
     Store::open(&bench.path).unwrap();
     assert_eq!(bench.library(), before);
@@ -252,6 +252,60 @@ fn a_version_4_file_keeps_every_list_and_gives_each_list_no_links() {
         .add_link(list, "", "https://example.org")
         .unwrap();
     assert_eq!(bench.library().list(list).unwrap().links[0].id, link);
+}
+
+#[test]
+fn a_failed_seed_leaves_a_version_5_file_as_it_was_and_the_next_open_tries_again() {
+    let bench = Bench::new();
+    bench.filled_category("Weekend", 2);
+    let before = bench.library();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch("DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; PRAGMA user_version=5;")
+        .unwrap();
+    let error = Store::open_with_places(&bench.path, || anyhow::bail!("a bad places.toml"))
+        .err()
+        .unwrap();
+    assert!(
+        format!("{error:#}").contains("a bad places.toml"),
+        "{error:#}"
+    );
+    let connection = Connection::open(&bench.path).unwrap();
+    let version: u32 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 5);
+    let tables: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'places'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(tables, 0);
+    let store = Store::open_with_places(&bench.path, || Ok(Vec::new())).unwrap();
+    assert_eq!(store.load().unwrap(), before);
+}
+
+#[test]
+fn a_version_6_file_keeps_its_places_and_gets_no_adventures() {
+    let bench = Bench::new();
+    bench.filled_category("Weekend", 2);
+    let place = crate::model::Place::at(51.3396, 12.3713);
+    bench.store.add_place(&place).unwrap();
+    let before = bench.library();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures;
+             PRAGMA user_version=6;",
+        )
+        .unwrap();
+    let store = Store::open(&bench.path).unwrap();
+    assert_eq!(store.load().unwrap(), before);
+    assert_eq!(store.places().unwrap(), [place]);
+    assert!(store.adventures().unwrap().is_empty());
+    assert!(!store.created_places());
 }
 
 #[test]

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="BRouter-1.7.8">
+  <trk>
+    <name>Example Ridge Trail</name>
+    <trkseg>
+      <trkpt lat="50.9000" lon="10.3000"><ele>300.0</ele></trkpt>
+      <trkpt lat="50.9050" lon="10.3100"><ele>320.0</ele></trkpt>
+      <trkpt lat="50.9100" lon="10.3200"><ele>310.0</ele></trkpt>
+      <trkpt lat="50.9150" lon="10.3300"><ele>350.0</ele></trkpt>
+      <trkpt lat="50.9200" lon="10.3400"><ele>340.0</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

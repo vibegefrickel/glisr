@@ -8,7 +8,7 @@ rust-version = "1.100"
 publish = false
 description = "Terminal outdoor planning hub: weather forecasts for your places, and a gear closet with packing lists for hiking and bikepacking"
 license = "MIT"
-repository = "https://codeberg.org/webgefrickel/glisr"
+repository = "https://github.com/vibegefrickel/glisr"
 
 # The lint set is the rule set. `just check` turns every warning into an error. A local
 # exception is `#[expect(lint, reason = "...")]`, never `#[allow]`.
@@ -151,6 +151,11 @@ clap = { version = "4.6", features = ["derive"] }
 crossterm = "0.29"
 # The parse and the write of the lighterpack CSV.
 csv = "1.3"
+# The distances along a track on the sphere (Haversine). Without the default features, which
+# triangulate polygons and spread work over threads.
+geo = { version = "0.33", default-features = false }
+# The parse and the write of the GPX files of the tracks.
+gpx = "0.10"
 # The time texts of `created_at` and `updated_at` in the store, as RFC 3339, the clock of the
 # status bar, and the times of the forecast in its cache files.
 jiff = { version = "1", features = ["serde"] }
