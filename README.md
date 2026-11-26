@@ -7,13 +7,14 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   hourly curves and the sun times. It was the separate app wettr before.
 - **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
   bikepacking, with the weight totals and a bar chart per category.
-- **Routes** keeps your adventures, each with a planned track and a tracked track from GPX
-  files. The tab shows the stats, the tracks on a map of OpenTopoMap or CyclOSM (in braille
-  without Kitty graphics) and the elevation profile. `glisr route import` or `i` in the tab adds
-  the tracks. In the tab, `a` adds an adventure, `R` renames it, `d` sets the dates, `e` edits the notes, `D`
-  toggles planned and done, and `x` removes it or one track. The links below the map take the
-  keys of the list links of Gear. `oa` opens the Outdooractive page, and `ob` opens brouter-web
-  at the planned track.
+- **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
+  The tab shows the stats, the tracks on a map and the elevation profile. The map layers are OSM
+  Standard, basemap.de (Germany only) and CyclOSM, and `g m` changes the layer. Without Kitty
+  graphics, the map is in braille. `glisr route import` or `i` in the tab adds the tracks. In the
+  tab, `a` adds an adventure, `R` renames it, `d` sets the dates, `e` edits the notes, `D` toggles
+  planned and done, and `x` removes it or one track. The links below the map take the keys of the
+  list links of Gear. `oa` opens the Outdooractive page, and `ob` opens brouter-web at the planned
+  track.
 - **Transport** comes in a later release.
 
 The tabs link to each other. In Routes, `p` picks the packing list of the adventure, `g p`
@@ -100,6 +101,8 @@ forecast_days = 12      # the length of the forecast, from 1 to 16 days
 
 [map]
 cache_mib = 500         # the cap of the tile cache in MiB
+saturation = 0.45       # the colour that the tiles keep: 0.0 grey, 1.0 the colours of the server
+fade = 0.35             # the blend of the tiles toward white: 0.0 none, 1.0 white
 
 [routes]
 brouter_profile = "hiking-mountain"   # the profile of `ob`: letters, digits, `-`, `_` and `.`

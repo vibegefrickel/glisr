@@ -11,29 +11,27 @@ milestones H0 to H8.
 
 ## Handoff
 
-- Date: 2026-11-26
-- Commit: 1633521
-- Done: H4 (the links between the tabs) and H5 (the edits, `i`, the links of an adventure,
-  `oa`, `ob`). Three workers with an automatic review, merged.
-- Done: 41 merges in the real database, 104 → 63 adventures (multi-day trips, split recordings,
-  planned and done pairs). The backup from before is
+- Date: 2026-11-27
+- Commit: feead71
+- Done: H4 (the links between the tabs), H5 (the edits, `i`, the links, `oa`, `ob`), and the
+  map layers OSM Standard, basemap.de grey and CyclOSM with softened tiles. OpenTopoMap is
+  gone. The view of `Tab` goes back to "both" on another adventure. Four workers, merged.
+- Done: 41 merges in the real database, 104 → 63 adventures. The backup from before is
   `~/.local/share/glisr/glisr-backup-before-merge-2026-11-26.sqlite3`.
 - Open (user): run `just install`, then try the keys of H3 to H5 in Ghostty. No test asked a
-  real tile server, Open-Meteo or Nominatim.
-- Open (user): the doubtful merges stay: 24/57 "Ostersonntag", 39 + 90, the sub-routes 27, 28.
-- Open (user): decide on review notes. A file with a stored day and a new day is refused as a
-  whole. A removed line break leaves no space in a name. A dropped place of Open-Meteo shows no
-  error, and a `null` in the current weather still fails the fetch. The config key `map` has
-  only `cache_mib`. The Gear help needs 42 rows in one column now (`g r`). The status bar
-  hints do not name the keys of H4.
-- Open (user): the request to tuilibr about wettr, the keys of Transport, the short tabs, the
-  Gear items of `PLAN.md`, and the delete of the two database backups.
-- Open (user): `ob` without a track takes coordinates only, the zoom of brouter-web is a fixed
-  12, and `oa` cannot change a stored URL.
-- Open (agent): the worker `map-style` is live: OSM Standard, basemap.de grey and CyclOSM with
-  a softer base map, without OpenTopoMap (the decision of the maintainer on 2026-11-26). Then H6.
-- Health: `just check` is green with 1208 tests. The H5 pre-reviews found 1 issue (fixed) and
-  5 notes (2 fixed, 3 open above).
+  real tile server, Open-Meteo or Nominatim. Do not go back to an older build: it cannot read
+  the layer keys `osm` and `basemapde`.
+- Open (user): the map labels are small next to the font. Pick a scale up to ×2 (a softer
+  picture), a config key `map.scale`, or no change.
+- Open (user): review notes. A file with a stored day and a new day is refused as a whole. A
+  removed line break leaves no space in a name. A dropped place of Open-Meteo shows no error.
+  A `null` in the current weather fails the fetch. The Gear help needs 42 rows in one column.
+  The status hints do not name the keys of H4. `ob` without a track takes coordinates only,
+  at a fixed zoom 12. `oa` cannot change a stored URL. `i` saves a track when the network fails.
+- Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
+  the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
+- Open (agent): H6, the protected areas.
+- Health: `just check` is green with 1224 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -65,12 +63,18 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   One request takes up to 100 coordinates (the docs on 2026-11-25). The answer is
   `{"elevation": [...]}` in the order of the request.
 - Open-Meteo forecasts reach 16 days ahead. wettr uses `forecast_days` from 1 to 16.
-- OpenTopoMap serves `https://{a|b|c}.tile.opentopomap.org/{z}/{x}/{y}.png`. The attribution
-  is `Map data: © OpenStreetMap contributors, SRTM | Map style: © OpenTopoMap (CC-BY-SA)`.
+- OSM Standard serves `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, one host without
+  subdomains. The attribution is `© OpenStreetMap contributors`.
+- The BKG serves basemap.de Web Raster grey at
+  `https://sgx.geodatenzentrum.de/wmts_basemapde/tile/1.0.0/de_basemapde_web_raster_grau/default/GLOBAL_WEBMERCATOR/{z}/{y}/{x}.png`,
+  with `{y}` before `{x}`. It covers Germany only and sends transparent tiles outside. The
+  licence is CC BY 4.0. The terms ask for a visible source note and a note of the change:
+  `© GeoBasis-DE / BKG (<year>) CC BY 4.0, modified` (read on 2026-11-26).
 - CyclOSM serves `https://{a|b|c}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png`.
   OpenStreetMap France runs it under the tile usage policy of the OSMF. The attribution is
   `© OpenStreetMap contributors · CyclOSM & OSM-FR`.
-- The tile usage policy of the OSMF (read on 2026-11-26) applies to both servers. An app sends
+- The tile usage policy of the OSMF (read on 2026-11-26) applies to OSM Standard and CyclOSM.
+  glisr asks basemap.de in the same way. An app sends
   a User-Agent that names it and no `no-cache` header. It honours `Cache-Control`, `Expires`
   and `ETag`, else it keeps a tile 7 days at least. It asks again with `If-None-Match` or
   `If-Modified-Since` for an expired tile. A local cache makes sure that a repeat view
@@ -170,11 +174,15 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
   `outdooractive.com` (the decision of the maintainer on 2026-11-26). The link of a planned
   file is the Outdooractive URL of the adventure. Each link also joins the links of the
   adventure as `Outdooractive planned` or `Outdooractive tracked`, one time per URL.
-- **Map layers.** Two tile layers: OpenTopoMap for hiking, CyclOSM for bikepacking. `gm` cycles
-  the layer. The adventure stores its layer, so a bikepacking trip opens with CyclOSM.
+- **Map layers.** Three tile layers, in the order of `gm`: OSM Standard (the default),
+  basemap.de grey (Germany only) and CyclOSM. The adventure stores its layer. The maintainer
+  compared 12 styles on 2026-11-26 and removed OpenTopoMap. The stored key `opentopomap` reads
+  as OSM Standard, and the trim of the tile cache erases its directory.
 - **Map colours.** The planned track and the tracked track have two colours from the terminal
   palette, blue and red by default. The view of the right pane draws the selected track on top
-  and the other track dim.
+  and the other track dim. Before the tracks draw, the render lowers the saturation of the
+  tiles and blends them toward white, so the tracks stand out. The defaults are saturation 0.45
+  and fade 0.35. The config keys `map.saturation` and `map.fade` change them.
 - **Tile cache.** The cache has a cap of 500 MiB. Above the cap, glisr erases the tiles with the
   oldest access time. The config key `map.cache_mib` changes the cap.
 - **Protected areas in Routes.** In Germany, the BfN is the source. The WMS gives the overlay of
@@ -329,7 +337,7 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
    62.1 km · ↑980 m · 3 days    ⎸│      the map with both tracks and the BfN overlay        │
                                 ⎸│                                                          │
                                 ⎸└──────────────────────────────────────────────────────────┘
-                                ⎸ © OpenStreetMap contributors · © OpenTopoMap · © BfN 2025
+                                ⎸ © OpenStreetMap contributors · © BfN 2025
                                 ⎸ ⣀⣠⣤⣶⣿⣷⣦⣤⣀⣀⣠⣤⣴⣶⣿⣿⣷⣦⣄⣀  the elevation profile, braille
                                 ⎸ Protected areas
                                 ⎸   km  41.2– 44.0  NSG  Schwarzatal
@@ -353,8 +361,10 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
 - **`Tab`.** It works in both panes (the decision of the maintainer on 2026-11-26), because the
   map shows beside the list. It cycles the view: both, planned, tracked, then both again. The
   view selects the track that the map draws on top. The elevation profile, the areas and the
-  POIs also use the track of the view. If a tracked track exists, the view "both" uses it. A view without its
-  track shows a note.
+  POIs also use the track of the view. If a tracked track exists, the view "both" uses it. A
+  view without its track shows a note. The view "both" is the default. When the selected
+  adventure changes, the view goes back to "both" (the decision of the maintainer on
+  2026-11-27). `Tab` changes the view of the current adventure only.
 - **`M`.** In the list, `M` marks the selected adventure with `» ` and shows the mode `MERGE`.
   `j` and `k` pick the target, and Enter asks in the message row. If both have a planned track,
   `y` keeps the one of the target and `o` the other one. The merge is the one of
@@ -506,7 +516,8 @@ picture does not dim with the inactive pane. The config key `map` has only `cach
 layers are fixed, and the colours of the tracks come from the terminal palette (blue and red).
 The maintainer still runs it one time in Ghostty against the real servers.
 
-- Read the tile policies of OpenTopoMap and CyclOSM. Write the facts into this file.
+- Read the tile policies of the servers. Write the facts into this file. (Since 2026-11-26:
+  OSM Standard, basemap.de grey and CyclOSM, with the softened tiles.)
 - Calculate the pixel size of the map box from the cell size of the terminal.
 - Fit the bounding box of both tracks into the box, with a margin, in Web Mercator. Pick the
   highest zoom level that fits, at most 17.

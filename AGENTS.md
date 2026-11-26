@@ -131,7 +131,8 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
                    and `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config.rs      config.toml: Config with a frame::Layout, `pictures`, `forecast_days`,
-                   `map.cache_mib` and `routes.brouter_profile`, the defaults for a missing file
+                   `map.cache_mib`, `map.saturation`, `map.fade` and
+                   `routes.brouter_profile`, the defaults for a missing file
 src/http/          the reqwest client, and its test server (server.rs) with JSON fixtures
 src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
                    (reverse.rs), the coordinates parse (coordinates.rs), `glisr weather add`
@@ -152,8 +153,9 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    fixtures/ with invented GPX files
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/map/           the tile map of the Routes tab: the tile math (tiles.rs, pure), the servers,
-                   the URLs and the attribution (layer.rs, pure), the tile cache with the expiry
-                   and the cap (cache/), the fetch through the cache (fetch/), the picture with
+                   the URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM
+                   (layer.rs, pure), the tile cache with the expiry and the cap (cache/), the
+                   fetch through the cache (fetch/), the picture with the softened tiles and
                    the tracks (render.rs, pure)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
                    braille curve (braille.rs), the rain bars (rain.rs), the hour axis (axis.rs)
@@ -170,8 +172,9 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    loop over the events and the `Msg`, `H`, `L`, the tab clicks, `navigate`
                    and `share_links`, tests/. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
-                   lookups, the commands and the messages. routes/: the load of the track
-                   shapes in `spawn_blocking`, one task at a time, and map.rs: the task of the
+                   lookups, the commands and the messages. routes/: `follow_selection`, the
+                   reset of the view of `Tab` and the load of the track shapes in
+                   `spawn_blocking`, one task at a time, and map.rs: the task of the
                    map with the fetch, the render and the trim, edit.rs: the edits through
                    the store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the
                    save), gear/, weather/ and
@@ -225,6 +228,9 @@ its line here.
 - A tab asks for another tab only through `take_navigation()`. The loop owns the `TabBar` and
   calls `left_tab()` of the old tab. The adventures of the Routes tab can hold the id of a list
   that the Gear tab removed. Read a link only through `App::packing_list`.
+- The view of `Tab` belongs to one adventure. Only `App::follow_selection` resets it. The session
+  calls it after each event and each message. A new path that changes the selection outside
+  the session must call it too.
 - `i` runs one import at a time. Its network steps run in tasks, and the store write happens in
   the loop. Before the save, the session makes sure that the stored track still has the files
   that the read saw. A test sets `Session::import_sites` to the test server and
@@ -235,7 +241,9 @@ its line here.
   while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.
   A test of many imports uses a temporary profile and a test server, never the real service.
 - No test asks a real tile server. The tile usage policy of the OSMF allows no bulk download
-  and no prefetch. A test of the map points `MapTiles::sources` at the test server with
+  and no prefetch. glisr asks basemap.de in the same way. basemap.de sends transparent tiles
+  outside Germany, so the render blends each tile over the background by its alpha. The store
+  reads the retired layer key `opentopomap` as OSM Standard (`MapLayer::RETIRED_KEYS`). A test of the map points `MapTiles::sources` at the test server with
   `Sources::below(server.base())`. `Reply::header` gives headers, and `Server::heads` shows the
   headers of the requests.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
