@@ -451,7 +451,9 @@ first import made one adventure per file. H5 adds the key `M` for it.
 
 Status: done on 2026-11-25. The code is in `src/tui/routes/`, `src/tui/session/routes/`,
 `src/chart/track.rs`, `src/chart/profile.rs` and `src/tracks/shape.rs`. The session loads the
-GPX files of the selected adventure one time and keeps their shapes. The map uses Web Mercator
+GPX files of the selected adventure in `spawn_blocking`, one task at a time, and the task sends
+`Msg::ShapesLoaded`. The tab shows `Loading the tracks…` meanwhile, and a file that does not
+load shows its error. The cache keeps the shapes of the last 8 selected adventures. The map uses Web Mercator
 with one scale on both axes and one box around both tracks. The view "both" draws both tracks in
 their colours, and the other views draw the other track dim. The heading of the profile takes the
 heights from the stats, because the samples of the curve can miss a peak. A planned entry shows

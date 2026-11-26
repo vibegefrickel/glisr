@@ -116,7 +116,8 @@ src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, 
                    ItemDraft. weather.rs: PlaceId, Place, Forecast, Current, Hour, Day.
                    route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource,
                    Stats, Coordinate, and the import targets AdventureTarget, TrackDraft
-src/msg.rs         Msg: what the background tasks send to the TUI loop
+src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the
+                   searches and the names of the Weather tab, `ShapesLoaded` of the Routes tab
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
                    Library (load.rs), the edits (items.rs, lists.rs, links.rs, rows.rs), the
@@ -143,7 +144,8 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    the merge of two adventures (merge/, with the pure plan in plan.rs),
                    `glisr route import` (import/), `glisr route export` (export.rs),
                    `glisr route list` (list.rs), the lines and the elevation series of the
-                   Routes tab (shape.rs), the adventure lookup and the stats summary (mod.rs),
+                   Routes tab and their per-kind result `Shapes` (shape.rs), the adventure
+                   lookup and the stats summary (mod.rs),
                    fixtures/ with invented GPX files
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
@@ -156,7 +158,8 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    loop over the events and the `Msg`, `H`, `L` and the tab clicks. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
                    lookups, the commands and the messages. routes/: the load of the track
-                   shapes), gear/, weather/ and routes/ (one tab each)
+                   shapes in `spawn_blocking`, one task at a time), gear/, weather/ and
+                   routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
                    order.rs (the `o` order of the rows), edit/ with the Edit type and the edit
@@ -167,9 +170,9 @@ src/tui/weather/   app/ (the state: the places, the navigation, the filter, the 
                    draw/ (places, weather, bands/ for the bands of 3 to 5 days, header/ with
                    the sun row, icon, status), mouse/, keys, format, help
 src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Tab`, the
-                   filter, the shapes), draw/ (list, details with the header, map with the
-                   map box, the profile, the notes and the links, status), mouse, keys,
-                   format, help
+                   filter, the cache of the shapes of the last 8 adventures), draw/ (list,
+                   details with the header, map with the map box, the profile, the notes and
+                   the links, status), mouse, keys, format, help
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
