@@ -2,7 +2,7 @@
 //! distance for the profile. The session makes it one time from the GPX file of the store.
 
 use super::{Point, stats::distance};
-use crate::model::Coordinate;
+use crate::model::{Coordinate, TrackKind};
 
 /// What the map and the profile of one track need.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -37,6 +37,46 @@ impl Shape {
                 .map(|segment| segment.iter().map(|point| point.coordinate).collect())
                 .collect(),
             series,
+        }
+    }
+}
+
+/// The shapes of the tracks of one adventure. A track that did not load has none, and its
+/// error stays here, so the map and the profile can show it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Shapes {
+    pub(crate) planned: Option<Shape>,
+    pub(crate) tracked: Option<Shape>,
+    pub(crate) planned_error: Option<String>,
+    pub(crate) tracked_error: Option<String>,
+}
+
+impl Shapes {
+    /// The shape of the track of `kind`.
+    pub(crate) const fn get(&self, kind: TrackKind) -> Option<&Shape> {
+        match kind {
+            TrackKind::Planned => self.planned.as_ref(),
+            TrackKind::Tracked => self.tracked.as_ref(),
+        }
+    }
+
+    /// The text of the error of the track of `kind`, if its file did not load.
+    pub(crate) fn error(&self, kind: TrackKind) -> Option<&str> {
+        match kind {
+            TrackKind::Planned => self.planned_error.as_deref(),
+            TrackKind::Tracked => self.tracked_error.as_deref(),
+        }
+    }
+
+    /// Keeps the result of the load of one track: the shape, or the error.
+    pub(crate) fn set(&mut self, kind: TrackKind, result: Result<Option<Shape>, String>) {
+        let (shape, error) = match kind {
+            TrackKind::Planned => (&mut self.planned, &mut self.planned_error),
+            TrackKind::Tracked => (&mut self.tracked, &mut self.tracked_error),
+        };
+        match result {
+            Ok(loaded) => (*shape, *error) = (loaded, None),
+            Err(text) => (*shape, *error) = (None, Some(text)),
         }
     }
 }

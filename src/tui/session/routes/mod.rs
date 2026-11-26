@@ -1,21 +1,26 @@
 //! The session of the Routes tab: the app state, the key map and the store. After each event,
-//! the session loads the shapes of the tracks of the selected adventure, one time each, so the
-//! map and the profile have their points.
+//! the session starts a task, one at a time, that loads the shapes of the tracks of the selected adventure, one
+//! time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file.
 
 #[cfg(test)]
 mod tests;
 
 use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use tokio::sync::mpsc;
 
 use crate::{
     config::Config,
     model::{Adventure, AdventureId, TrackKind},
+    msg::Msg,
     store::Store,
-    tracks::{file, shape::Shape},
+    tracks::{
+        file,
+        shape::{Shape, Shapes},
+    },
     tui::{
         routes::{
-            app::{App, Command, Shapes},
+            app::{App, Command},
             keys::KeyMap,
         },
         session::mouse_acts,
@@ -25,15 +30,22 @@ use crate::{
 /// The app state plus what the tab needs to load the tracks.
 pub(crate) struct Session {
     store: Store,
+    tx: mpsc::UnboundedSender<Msg>,
     pub(crate) app: App,
     keys: KeyMap,
 }
 
 impl Session {
     /// The tab starts with the adventures of the store and the shapes of the first one.
-    pub(crate) fn new(config: &Config, store: Store, adventures: Vec<Adventure>) -> Self {
+    pub(crate) fn new(
+        config: &Config,
+        store: Store,
+        adventures: Vec<Adventure>,
+        tx: mpsc::UnboundedSender<Msg>,
+    ) -> Self {
         let mut session = Self {
             store,
+            tx,
             app: App::new(adventures, config.layout),
             keys: KeyMap::default(),
         };
@@ -92,40 +104,81 @@ impl Session {
         self.app.apply(action) == Some(Command::Quit)
     }
 
-    /// Loads the shapes of the selected adventure, if the app has none yet. A track that does
-    /// not load shows its error, and the app does not ask again.
+    /// Starts the load of the shapes of the selected adventure, if the app has none and no task
+    /// loads them. The task sends `Msg::ShapesLoaded`.
     fn load_shapes(&mut self) {
         let Some(adventure) = self.app.selected() else {
             return;
         };
         let id = adventure.id;
         if self.app.shapes.contains_key(&id) {
+            self.app.touch_shapes(id);
+            return;
+        }
+        // One task at a time, so a held `j` parses only the adventure that the user reaches.
+        // The end of the task starts the load of the selected adventure.
+        if !self.app.loading.is_empty() {
             return;
         }
         let kinds: Vec<TrackKind> = adventure.tracks.iter().map(|track| track.kind).collect();
-        let mut shapes = Shapes::default();
-        for kind in kinds {
-            match self.shape(id, kind) {
-                Ok(shape) => match kind {
-                    TrackKind::Planned => shapes.planned = shape,
-                    TrackKind::Tracked => shapes.tracked = shape,
-                },
-                Err(error) => {
-                    tracing::warn!(error = format!("{error:#}"), id = id.0, "load a track");
+        if kinds.is_empty() {
+            self.app.store_shapes(id, Shapes::default());
+            return;
+        }
+        self.app.loading.insert(id);
+        let store = self.store.clone();
+        let tx = self.tx.clone();
+        tokio::task::spawn_blocking(move || {
+            let shapes = read_shapes(&store, id, &kinds);
+            if tx.send(Msg::ShapesLoaded { id, shapes }).is_err() {
+                tracing::debug!(id = id.0, "the loop ended before the shapes arrived");
+            }
+        });
+    }
+
+    /// Keeps the shapes of a task, also for an adventure that the user left. When the message
+    /// changes nothing on the screen, the result is `false`.
+    pub(crate) fn on_message(&mut self, message: Msg) -> bool {
+        let Msg::ShapesLoaded { id, shapes } = message else {
+            return false;
+        };
+        let selected = self
+            .app
+            .selected()
+            .is_some_and(|adventure| adventure.id == id);
+        for kind in [TrackKind::Planned, TrackKind::Tracked] {
+            if let Some(error) = shapes.error(kind) {
+                tracing::warn!(error, id = id.0, "load a track");
+                if selected {
                     self.app.status.error =
-                        Some(format!("The {} track does not load: {error:#}", kind.key()));
+                        Some(format!("The {} track does not load: {error}", kind.key()));
                 }
             }
         }
-        self.app.shapes.insert(id, shapes);
+        self.app.store_shapes(id, shapes);
+        // A late result can push the selected adventure out of the cache.
+        self.load_shapes();
+        true
     }
+}
 
-    /// The shape of one track from its GPX file in the store.
-    fn shape(&self, id: AdventureId, kind: TrackKind) -> Result<Option<Shape>> {
-        let Some(bytes) = self.store.track_file(id, kind)? else {
-            return Ok(None);
-        };
-        let gpx = file::read(&bytes)?;
-        Ok(Some(Shape::of(&file::segments(&gpx))))
+/// Reads and parses the GPX files of one adventure. A track that does not load keeps its error.
+fn read_shapes(store: &Store, id: AdventureId, kinds: &[TrackKind]) -> Shapes {
+    let mut shapes = Shapes::default();
+    for &kind in kinds {
+        shapes.set(
+            kind,
+            shape(store, id, kind).map_err(|error| format!("{error:#}")),
+        );
     }
+    shapes
+}
+
+/// The shape of one track from its GPX file in the store.
+fn shape(store: &Store, id: AdventureId, kind: TrackKind) -> Result<Option<Shape>> {
+    let Some(bytes) = store.track_file(id, kind)? else {
+        return Ok(None);
+    };
+    let gpx = file::read(&bytes)?;
+    Ok(Some(Shape::of(&file::segments(&gpx))))
 }

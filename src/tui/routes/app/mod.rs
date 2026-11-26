@@ -1,20 +1,20 @@
 //! The state of the Routes tab. Nothing here touches the terminal, the network or the disk, so
-//! the tests drive it with plain values. The session loads the shapes of the tracks from the
-//! store and hands them in.
+//! the tests drive it with plain values. A background task loads the shapes of the tracks, and
+//! the session hands them in.
 
 mod lists;
 mod navigation;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
     model::{Adventure, AdventureId, TrackKind},
-    tracks::shape::Shape,
+    tracks::shape::Shapes,
     tui::{
         frame::{Layout, Panes},
         routes::{keys::Action, mouse::MouseState},
@@ -107,28 +107,18 @@ impl Status {
     }
 }
 
-/// The shapes of the tracks of one adventure. A track that did not load has none.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct Shapes {
-    pub(crate) planned: Option<Shape>,
-    pub(crate) tracked: Option<Shape>,
-}
-
-impl Shapes {
-    /// The shape of the track of `kind`.
-    pub(crate) const fn get(&self, kind: TrackKind) -> Option<&Shape> {
-        match kind {
-            TrackKind::Planned => self.planned.as_ref(),
-            TrackKind::Tracked => self.tracked.as_ref(),
-        }
-    }
-}
+/// The adventures whose shapes stay in memory. The cache drops the oldest one after that.
+pub(crate) const SHAPE_CACHE: usize = 8;
 
 pub(crate) struct App {
     /// The adventures in the order of their ids, as the store gives them.
     pub(crate) adventures: Vec<Adventure>,
-    /// The shapes of the tracks of the adventures that the user selected.
+    /// The shapes of the tracks of the last `SHAPE_CACHE` adventures that the user selected.
     pub(crate) shapes: HashMap<AdventureId, Shapes>,
+    /// The adventures of `shapes`, the oldest first.
+    shape_order: VecDeque<AdventureId>,
+    /// The adventures whose shapes a background task loads now.
+    pub(crate) loading: HashSet<AdventureId>,
     pub(crate) pane: Pane,
     pub(crate) view: View,
     /// The indices into `adventures` in the order of the list: the planned group first, then
@@ -162,6 +152,8 @@ impl App {
         let mut app = Self {
             adventures,
             shapes: HashMap::new(),
+            shape_order: VecDeque::new(),
+            loading: HashSet::new(),
             pane: Pane::Adventures,
             view: View::Both,
             order: Vec::new(),
@@ -180,6 +172,28 @@ impl App {
         };
         app.refresh_order();
         app
+    }
+
+    /// Keeps the shapes of an adventure and drops the oldest ones above `SHAPE_CACHE`.
+    pub(crate) fn store_shapes(&mut self, id: AdventureId, shapes: Shapes) {
+        self.loading.remove(&id);
+        self.shape_order.retain(|known| *known != id);
+        self.shape_order.push_back(id);
+        self.shapes.insert(id, shapes);
+        while self.shape_order.len() > SHAPE_CACHE {
+            if let Some(oldest) = self.shape_order.pop_front() {
+                self.shapes.remove(&oldest);
+            }
+        }
+    }
+
+    /// Marks the shapes of a selected adventure as the newest, so the cache drops the adventure
+    /// that the user left longest ago.
+    pub(crate) fn touch_shapes(&mut self, id: AdventureId) {
+        if let Some(position) = self.shape_order.iter().position(|known| *known == id) {
+            self.shape_order.remove(position);
+            self.shape_order.push_back(id);
+        }
     }
 
     /// The mode of the status bar follows the overlay.

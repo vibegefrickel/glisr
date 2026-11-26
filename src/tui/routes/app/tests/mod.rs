@@ -7,7 +7,10 @@ mod navigation;
 use jiff::civil::{Date, date};
 
 use super::*;
-use crate::model::{Coordinate, Link, LinkId, Stats, Status, Track};
+use crate::{
+    model::{Coordinate, Link, LinkId, Stats, Status, Track},
+    tracks::shape::Shape,
+};
 
 /// A track that runs north-east from 50.0°, 10.0° over `steps` points of 0.01°.
 pub(crate) fn shape(steps: usize, lift: f64) -> Shape {
@@ -115,6 +118,7 @@ pub(crate) fn app() -> App {
         Shapes {
             planned: Some(shape(10, 50.0)),
             tracked: Some(shape(9, 60.0)),
+            ..Shapes::default()
         },
     );
     app
@@ -204,4 +208,46 @@ fn esc_in_the_list_clears_a_kept_filter() {
     assert_eq!(app.order.len(), 4);
     app.apply(Action::Back);
     assert_eq!(app.pane, Pane::Adventures);
+}
+
+#[test]
+fn the_cache_keeps_the_shapes_of_the_last_eight_adventures() {
+    let mut app = app();
+    app.loading.insert(AdventureId(1));
+    for id in 1..=9 {
+        app.store_shapes(AdventureId(id), Shapes::default());
+    }
+    assert_eq!(app.shapes.len(), SHAPE_CACHE);
+    assert!(!app.shapes.contains_key(&AdventureId(1)));
+    assert!(app.shapes.contains_key(&AdventureId(2)));
+    assert!(app.loading.is_empty());
+    // A new result for a known adventure makes it the newest.
+    app.store_shapes(AdventureId(2), Shapes::default());
+    app.store_shapes(AdventureId(10), Shapes::default());
+    assert!(app.shapes.contains_key(&AdventureId(2)));
+    assert!(!app.shapes.contains_key(&AdventureId(3)));
+}
+
+#[test]
+fn a_selection_refreshes_the_shapes_in_the_cache() {
+    let mut app = app();
+    for id in 1..=8 {
+        app.store_shapes(AdventureId(id), Shapes::default());
+    }
+    app.touch_shapes(AdventureId(1));
+    app.touch_shapes(AdventureId(99));
+    app.store_shapes(AdventureId(20), Shapes::default());
+    assert!(app.shapes.contains_key(&AdventureId(1)));
+    assert!(!app.shapes.contains_key(&AdventureId(2)));
+}
+
+#[test]
+fn a_new_result_of_a_track_replaces_its_error() {
+    let mut shapes = Shapes::default();
+    shapes.set(TrackKind::Tracked, Err("broken".to_owned()));
+    assert_eq!(shapes.error(TrackKind::Tracked), Some("broken"));
+    assert_eq!(shapes.error(TrackKind::Planned), None);
+    shapes.set(TrackKind::Tracked, Ok(Some(shape(3, 50.0))));
+    assert_eq!(shapes.error(TrackKind::Tracked), None);
+    assert!(shapes.get(TrackKind::Tracked).is_some());
 }

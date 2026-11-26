@@ -6,6 +6,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use ratatui::{Terminal, backend::TestBackend, style::Color};
 
 use super::*;
+use crate::tracks::shape::Shapes;
 use crate::tui::{
     routes::{
         app::{View, tests::app},
@@ -171,6 +172,10 @@ fn a_view_without_its_track_and_a_track_without_a_shape_say_so() {
     );
     app.view = View::Both;
     let text = screen(&drawn(&mut app, 100, 34));
+    assert_eq!(text.matches("Loading the tracks…").count(), 2, "{text}");
+    let id = app.selected().unwrap().id;
+    app.store_shapes(id, Shapes::default());
+    let text = screen(&drawn(&mut app, 100, 34));
     assert!(
         text.contains("The planned track has no elevations."),
         "{text}"
@@ -178,6 +183,22 @@ fn a_view_without_its_track_and_a_track_without_a_shape_say_so() {
     app.select(1);
     let text = screen(&drawn(&mut app, 100, 34));
     assert!(text.contains("No track yet."), "{text}");
+}
+
+#[test]
+fn a_track_that_does_not_load_shows_its_error_in_the_map_and_the_profile() {
+    let mut app = app();
+    let id = app.selected().unwrap().id;
+    let mut shapes = Shapes::default();
+    shapes.set(
+        crate::model::TrackKind::Planned,
+        Err("no GPX root".to_owned()),
+    );
+    app.store_shapes(id, shapes);
+    let text = screen(&drawn(&mut app, 100, 34));
+    let expected = "The planned track does not load: no GPX root";
+    assert_eq!(text.matches(expected).count(), 2, "{text}");
+    assert!(!text.contains("has no elevations"), "{text}");
 }
 
 #[test]

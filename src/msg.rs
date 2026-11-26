@@ -3,7 +3,8 @@
 
 use crate::{
     geo::{reverse::ClosestName, search::Hit},
-    model::{Forecast, PlaceId},
+    model::{AdventureId, Forecast, PlaceId},
+    tracks::shape::Shapes,
 };
 
 /// The error is the text of the error chain (`{error:#}`), so a message can be cloned and shown.
@@ -24,6 +25,9 @@ pub(crate) enum Msg {
         id: PlaceId,
         result: Result<ClosestName, String>,
     },
+    /// The load of the GPX files of the adventure `id` ended: the shapes, and the error of each
+    /// track that does not load. The adventure can be out of view by now.
+    ShapesLoaded { id: AdventureId, shapes: Shapes },
 }
 
 #[cfg(test)]

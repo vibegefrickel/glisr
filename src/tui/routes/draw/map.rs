@@ -48,6 +48,7 @@ pub(super) fn draw_map(frame: &mut Frame<'_>, app: &App, adventure: &Adventure, 
     let inner = block.inner(area);
     frame.render_widget(block, area);
     let Some(shapes) = app.shapes.get(&adventure.id) else {
+        frame.render_widget(Paragraph::new(LOADING).style(frame::note()), inner);
         return;
     };
     let Some((south_west, north_east)) = bounds(adventure) else {
@@ -63,6 +64,11 @@ pub(super) fn draw_map(frame: &mut Frame<'_>, app: &App, adventure: &Adventure, 
     ) else {
         return;
     };
+    let errors: Vec<Line<'static>> = [TrackKind::Planned, TrackKind::Tracked]
+        .into_iter()
+        .filter_map(|kind| shapes.error(kind).map(|error| (kind, error)))
+        .map(|(kind, error)| Line::from(Span::styled(failure(kind, error), frame::note())))
+        .collect();
     let top = app.top_track(adventure);
     // The other track first, so the track of the view covers it.
     let mut kinds = [TrackKind::Planned, TrackKind::Tracked];
@@ -94,6 +100,15 @@ pub(super) fn draw_map(frame: &mut Frame<'_>, app: &App, adventure: &Adventure, 
             }
         }
     }
+    frame.render_widget(Paragraph::new(errors), inner);
+}
+
+/// The text of the map box and the profile while a background task loads the shapes.
+const LOADING: &str = "Loading the tracks…";
+
+/// The text for a track whose file does not load.
+fn failure(kind: TrackKind, error: &str) -> String {
+    format!("The {} track does not load: {error}", kind.key())
 }
 
 /// The box around both tracks, so the two tracks share one scale.
@@ -162,10 +177,15 @@ fn profile_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'st
         };
         return vec![Line::from(Span::styled(text, frame::note()))];
     };
-    let series = app
-        .shapes
-        .get(&adventure.id)
-        .and_then(|shapes| shapes.get(kind))
+    let Some(shapes) = app.shapes.get(&adventure.id) else {
+        return vec![Line::from(Span::styled(LOADING, frame::note()))];
+    };
+    if let Some(error) = shapes.error(kind) {
+        let text = failure(kind, error);
+        return vec![Line::from(Span::styled(text, frame::note()))];
+    }
+    let series = shapes
+        .get(kind)
         .map_or(&[][..], |shape| shape.series.as_slice());
     let curve = profile::sample(series, width * 2).and_then(|values| {
         let range = profile::range(&values)?;

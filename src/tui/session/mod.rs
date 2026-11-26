@@ -103,7 +103,7 @@ impl Session {
         Self {
             bar: TabBar::new(Tab::Weather),
             gear: gear::Session::new(config, library, store.clone()),
-            routes: routes::Session::new(config, store.clone(), adventures),
+            routes: routes::Session::new(config, store.clone(), adventures, tx.clone()),
             weather: weather::Session::new(config, paths, store, places, tx),
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
@@ -213,11 +213,19 @@ impl Session {
 
     /// A burst of messages costs one draw, not one each.
     fn drain_messages(&mut self, first: Msg, messages: &mut mpsc::UnboundedReceiver<Msg>) -> bool {
-        let mut changed = self.weather.on_message(first);
+        let mut changed = self.on_message(first);
         while let Ok(message) = messages.try_recv() {
-            changed |= self.weather.on_message(message);
+            changed |= self.on_message(message);
         }
         changed
+    }
+
+    /// The Routes tab takes the shapes of its tasks. The Weather tab takes the other messages.
+    fn on_message(&mut self, message: Msg) -> bool {
+        match message {
+            Msg::ShapesLoaded { .. } => self.routes.on_message(message),
+            _ => self.weather.on_message(message),
+        }
     }
 
     /// Handles terminal answers before the events of the same read. A resize and a focus gain
