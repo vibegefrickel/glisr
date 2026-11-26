@@ -24,7 +24,7 @@ milestones H0 to H8.
 - Open (user): the map labels are small next to the font. Pick a scale up to ×2 (a softer
   picture), a config key `map.scale`, or no change.
 - Open (user): review notes. A file with a stored day and a new day is refused as a whole.
-  The Gear help needs 42 rows in one column. The status hints do not name the keys of H4. `ob` without a track takes coordinates only,
+  The status hints of Routes do not name `p` and `g p` (Gear shows `g r` since 17ede2e). `ob` without a track takes coordinates only,
   at a fixed zoom 12. `oa` cannot change a stored URL. `i` saves a track when the network fails.
 - Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
   the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
