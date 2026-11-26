@@ -9,8 +9,11 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   bikepacking, with the weight totals and a bar chart per category.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX
   files. The tab shows the stats, the tracks on a map of OpenTopoMap or CyclOSM (in braille
-  without Kitty graphics) and the elevation profile. `glisr route import` adds the tracks. The
-  edits in the tab come later.
+  without Kitty graphics) and the elevation profile. `glisr route import` adds the tracks. In
+  the tab, `a` adds an adventure, `R` renames it, `d` sets the dates, `e` edits the notes, `D`
+  toggles planned and done, and `x` removes it or one track. The links below the map take the
+  keys of the list links of Gear. `oa` opens the Outdooractive page, and `ob` opens brouter-web
+  at the planned track.
 - **Transport** comes in a later release.
 
 The tabs link to each other. In Routes, `p` picks the packing list of the adventure, `g p`
@@ -20,8 +23,8 @@ there, `g w` adds one. In Gear, `g r` on a list opens its adventure in Routes.
 glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need no API key and no
 login.
 
-**Status:** glisr is in development and has no release. The Weather tab and the Gear tab work.
-The Routes tab reads only.
+**Status:** glisr is in development and has no release. The Weather tab, the Routes tab and the
+Gear tab work. Transport is empty.
 `docs/HUB-PLAN.md` holds the plan of the hub, `docs/PLAN.md` the plan of the Gear tab.
 
 ## Data
@@ -94,6 +97,12 @@ glisr reads its configuration from `~/.config/glisr/config.toml`. All keys are o
 layout = "maximal"      # maximal (rounded boxes, the default) or minimal (one line)
 pictures = true         # the Phosphor icons in a terminal with the Kitty graphics protocol
 forecast_days = 12      # the length of the forecast, from 1 to 16 days
+
+[map]
+cache_mib = 500         # the cap of the tile cache in MiB
+
+[routes]
+brouter_profile = "hiking-mountain"   # the profile of `ob`: letters, digits, `-`, `_` and `.`
 ```
 
 A wrong value stops glisr with an error. The error names the key and the allowed values.

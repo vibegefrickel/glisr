@@ -98,7 +98,7 @@ config, data and state directories below one root.
   maintainer in `lists/` and the GPX files in `_srcs/` are not fixtures and stay out of git.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
   pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`,
-  `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`) reaches 90 % line coverage
+  `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`, `tui/routes/dates`) reaches 90 % line coverage
   or more. The report of a worker gives the line coverage of each file that it changed.
 
 ## Layout
@@ -120,15 +120,18 @@ src/msg.rs         Msg: what the background tasks send to the TUI loop: the fore
                    `MapRendered` of the Routes tab
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
-                   Library (load.rs), the edits (items.rs, lists.rs, links.rs, rows.rs), the
+                   Library (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a
+                   list and of an adventure (links.rs), the
                    edits with a new category or closet category in one transaction (drafts.rs),
                    the places of the Weather tab (places.rs), the adventures and their tracks
-                   (adventures.rs), the dense positions
+                   (adventures.rs), the edits of an adventure: the name, the dates, the notes,
+                   the status, the Outdooractive page, the removal of an adventure or a track
+                   (adventure_edits.rs), the dense positions
                    (positions.rs), the import transaction (import.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
                    and `glisr export --all` (export.rs), fixtures/example.csv, tests/
-src/config.rs      config.toml: Config with a frame::Layout, `pictures` and `forecast_days`, the
-                   defaults for a missing file
+src/config.rs      config.toml: Config with a frame::Layout, `pictures`, `forecast_days`,
+                   `map.cache_mib` and `routes.brouter_profile`, the defaults for a missing file
 src/http/          the reqwest client, and its test server (server.rs) with JSON fixtures
 src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
                    (reverse.rs), the coordinates parse (coordinates.rs), `glisr weather add`
@@ -141,7 +144,8 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    (elevation.rs), the match with a planned adventure (matching.rs, pure),
                    the merge of two adventures (merge/, with the pure plan in plan.rs),
                    `glisr route import` (import/), `glisr route export` (export.rs),
-                   `glisr route list` (list.rs), the lines and the elevation series of the
+                   `glisr route list` (list.rs), the URL of brouter-web (brouter.rs, pure),
+                   the lines and the elevation series of the
                    Routes tab and their per-kind result `Shapes` (shape.rs), the adventure
                    lookup and the stats summary (mod.rs),
                    fixtures/ with invented GPX files
@@ -159,14 +163,16 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    links.rs (pure: the request `Navigate` of a tab for another tab, and the
                    packing lists and the linked adventures that the loop shares at each tab
                    change), picker.rs (the keys and the box of the picker of `PLAN.md`, for
-                   Gear and Routes), clock.rs, pictures/ (the shared picture store: the icons and the one map
+                   Gear and Routes), web.rs (the link prompt parse, the check of a web URL
+                   and the open with `open`, for Gear and Routes), clock.rs, pictures/ (the shared picture store: the icons and the one map
                    picture, `PictureKey`), session/ (mod.rs: the tokio
                    loop over the events and the `Msg`, `H`, `L`, the tab clicks, `navigate`
                    and `share_links`, tests/. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
                    lookups, the commands and the messages. routes/: the load of the track
                    shapes in `spawn_blocking`, one task at a time, and map.rs: the task of the
-                   map with the fetch, the render and the trim), gear/, weather/ and
+                   map with the fetch, the render and the trim, edit.rs: the edits through
+                   the store, editor.rs: Ctrl-G), gear/, weather/ and
                    routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
@@ -182,10 +188,13 @@ src/tui/weather/   app/ (the state: the places, the navigation, the filter, the 
 src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Tab`, the
                    filter, the cache of the shapes of the last 8 adventures, merge.rs for the
                    pick and the question of `M`, map.rs for the state of the map picture,
-                   links.rs for the picker of `p`, `gp`, `gw` and the open of `gr`),
+                   links.rs for the picker of `p`, `gp`, `gw` and the open of `gr`,
+                   dialog.rs for the prompts, the draft of the notes and the questions,
+                   details.rs for the cursor below the map and the link keys, edits.rs for
+                   the adventure keys and the reload after an edit, editor.rs for Ctrl-G),
                    draw/ (list, details with the header, map with the tiles or the braille map,
                    the attribution, the profile, the notes and the links, status), mouse, keys,
-                   format, help
+                   format, help, dates.rs (the dates of `d`, pure)
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git

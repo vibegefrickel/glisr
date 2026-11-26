@@ -12,7 +12,7 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-26
-- Commit: f336db4
+- Commit: 8852f4c
 - Done: H4 (the links between the tabs): `p`, `gp`, `gw` in Routes, `gr` and the section
   `Routes` in Gear. One worker with an automatic review, merged.
 - Done: 41 merges in the real database, 104 → 63 adventures (multi-day trips, split recordings,
@@ -360,7 +360,9 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
   the map before it drops the header. `ga` toggles the overlay of the protected areas.
 - **Below the map.** The attribution, the elevation profile, the protected areas, the POIs, the
   notes, the post-trip notes and the links. When the right pane has the focus, `j` and `k` move
-  the cursor in this part. The header and the map stay. On a POI, `Enter` centres the map on
+  the cursor in this part. Since H5, the cursor stops on the headings `Notes`, `Post-trip notes`
+  and `Links` and on each link. H6 and H7 add the areas and the POIs as stops. `Ctrl-d`
+  `Ctrl-u` and the wheel scroll the lines and leave the cursor. The header and the map stay. On a POI, `Enter` centres the map on
   the POI, and `og` opens it in Google Maps.
 
 ## The screen of the Transport tab
@@ -475,8 +477,8 @@ load shows its error. The cache keeps the shapes of the last 8 selected adventur
 with one scale on both axes and one box around both tracks. The view "both" draws both tracks in
 their colours, and the other views draw the other track dim. The heading of the profile takes the
 heights from the stats, because the samples of the curve can miss a peak. A planned entry shows
-its date and the distance of its planned track. `j` and `k` scroll the part below the map. The
-cursor in that part comes with the POIs of H7. The tab reads the adventures at the start, as the
+its date and the distance of its planned track. `j` and `k` scrolled the part below the map
+until H5 added the cursor. The tab reads the adventures at the start, as the
 Gear tab reads the lists.
 
 - Add the left pane with the two groups.
@@ -541,6 +543,25 @@ adventures at each tab change. Decisions of the work:
   that date.
 
 ### H5: the edits and the planning links
+
+Status: done on 2026-11-26 except `i`, which a second worker adds. The code is in
+`src/store/adventure_edits.rs`, `src/tracks/brouter.rs`, `src/tui/web.rs`,
+`src/tui/routes/dates.rs`, `src/tui/routes/app/` (`dialog.rs`, `details.rs`, `edits.rs`,
+`editor.rs`) and `src/tui/session/routes/` (`edit.rs`, `editor.rs`). Decisions of the work:
+
+- On the heading `Links` and on a link, `a` `e` `x` `J` `K` and Enter work on the links. On the
+  heading, only `a` acts, so a stray `x` there cannot remove the adventure. On every other line
+  and in the list, the adventure keys work. `R`, `d`, `D`, `oa` and `ob` work on every line.
+- `e` on the heading `Notes` drafts the notes, and on `Post-trip notes` the post-trip notes. In
+  the list, the view decides: "tracked" drafts the post-trip notes.
+- `d`: one day stores the same start and end date. A reversed range is an error, because one of
+  the two dates can hold a typo. A year needs 4 digits. The empty text removes the dates.
+- `D` writes at once, without a question. After a removal, the cursor stays on the same row.
+- `ob` uses the format of brouter-web, read in its source on 2026-11-26:
+  `https://brouter.de/brouter-web/#map=12/<lat>/<lon>/standard&lonlats=<lon>,<lat>;<lon>,<lat>&profile=<profile>`.
+  The planned track gives the start and the end. Without it, the tracked track gives the start.
+  Without a track, `ob` asks for coordinates, not for a place name. One point gives no
+  `lonlats`. The profile is the config key `routes.brouter_profile`.
 
 - Add the prompts and the drafts of the keys table: `a`, `R`, `d`, `e`, `D`, `x`.
 - Add `i`, the GPX import in the TUI. It uses the code of H1 and reloads the adventure.
