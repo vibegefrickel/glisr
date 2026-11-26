@@ -97,8 +97,8 @@ config, data and state directories below one root.
 - The gear and the tracks in tests, fixtures and docs are invented. The exports of the
   maintainer in `lists/` and the GPX files in `_srcs/` are not fixtures and stay out of git.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
-  pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`)
-  reaches 90 % line coverage or more. The report of a worker gives the line coverage of each
+  pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`,
+  `map/tiles`, `map/layer`, `map/cache`, `map/render`) reaches 90 % line coverage or more. The report of a worker gives the line coverage of each
   file that it changed.
 
 ## Layout
@@ -116,7 +116,8 @@ src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, 
                    route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource,
                    Stats, Coordinate, and the import targets AdventureTarget, TrackDraft
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the
-                   searches and the names of the Weather tab, `ShapesLoaded` of the Routes tab
+                   searches and the names of the Weather tab, `ShapesLoaded` and
+                   `MapRendered` of the Routes tab
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
                    Library (load.rs), the edits (items.rs, lists.rs, links.rs, rows.rs), the
@@ -145,17 +146,23 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    lookup and the stats summary (mod.rs),
                    fixtures/ with invented GPX files
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
+src/map/           the tile map of the Routes tab: the tile math (tiles.rs, pure), the servers,
+                   the URLs and the attribution (layer.rs, pure), the tile cache with the expiry
+                   and the cap (cache/), the fetch through the cache (fetch/), the picture with
+                   the tracks (render.rs, pure)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
                    braille curve (braille.rs), the rain bars (rain.rs), the hour axis (axis.rs)
                    and the 256-color indexes (colors.rs) of the weather bands, the map of the
                    tracks in braille dots (track.rs) and the samples of the profile (profile.rs)
 src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the
                    tab group of the bar), empty.rs (the screen of Transport),
-                   clock.rs, pictures/ (the shared picture cache), session/ (mod.rs: the tokio
+                   clock.rs, pictures/ (the shared picture store: the icons and the one map
+                   picture, `PictureKey`), session/ (mod.rs: the tokio
                    loop over the events and the `Msg`, `H`, `L` and the tab clicks. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
                    lookups, the commands and the messages. routes/: the load of the track
-                   shapes in `spawn_blocking`, one task at a time), gear/, weather/ and
+                   shapes in `spawn_blocking`, one task at a time, and map.rs: the task of the
+                   map with the fetch, the render and the trim), gear/, weather/ and
                    routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
@@ -168,9 +175,10 @@ src/tui/weather/   app/ (the state: the places, the navigation, the filter, the 
                    the sun row, icon, status), mouse/, keys, format, help
 src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Tab`, the
                    filter, the cache of the shapes of the last 8 adventures, merge.rs for the
-                   pick and the question of `M`), draw/ (list, details with the header, map
-                   with the map box, the profile, the notes and the links, status), mouse,
-                   keys, format, help
+                   pick and the question of `M`, map.rs for the state of the map picture),
+                   draw/ (list, details with the header, map with the tiles or the braille map,
+                   the attribution, the profile, the notes and the links, status), mouse, keys,
+                   format, help
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
@@ -199,6 +207,10 @@ its line here.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a
   while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.
   A test of many imports uses a temporary profile and a test server, never the real service.
+- No test asks a real tile server. The tile usage policy of the OSMF allows no bulk download
+  and no prefetch. A test of the map points `MapTiles::sources` at the test server with
+  `Sources::below(server.base())`. `Reply::header` gives headers, and `Server::heads` shows the
+  headers of the requests.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
 - The frame, the terminal session, the text field, the time texts, the XDG directories, the
   atomic write, the capped log and the casts of a float to an integer (`tuilibr::cells`) are

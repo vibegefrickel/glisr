@@ -62,9 +62,17 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   One request takes up to 100 coordinates (the docs on 2026-11-25). The answer is
   `{"elevation": [...]}` in the order of the request.
 - Open-Meteo forecasts reach 16 days ahead. wettr uses `forecast_days` from 1 to 16.
-- The OpenTopoMap tiles have the licence CC-BY-SA. CyclOSM runs on the tile servers of
-  OpenStreetMap France. Both servers ask for a User-Agent, a cache and no bulk download. H3
-  starts with a read of both tile policies.
+- OpenTopoMap serves `https://{a|b|c}.tile.opentopomap.org/{z}/{x}/{y}.png`. The attribution
+  is `Map data: © OpenStreetMap contributors, SRTM | Map style: © OpenTopoMap (CC-BY-SA)`.
+- CyclOSM serves `https://{a|b|c}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png`.
+  OpenStreetMap France runs it under the tile usage policy of the OSMF. The attribution is
+  `© OpenStreetMap contributors · CyclOSM & OSM-FR`.
+- The tile usage policy of the OSMF (read on 2026-11-26) applies to both servers. An app sends
+  a User-Agent that names it and no `no-cache` header. It honours `Cache-Control`, `Expires`
+  and `ETag`, else it keeps a tile 7 days at least. It asks again with `If-None-Match` or
+  `If-Modified-Since` for an expired tile. A local cache makes sure that a repeat view
+  downloads nothing. No bulk download and no prefetch: the app fetches only the tiles of the
+  box on the screen. The attribution shows on the map, not behind a key.
 - The BfN serves the protected areas of Germany as OGC services:
   - WMS 1.3.0: `geodienste.bfn.de/ogc/wms/schutzgebiet`, with EPSG:3857.
   - WFS 2.0.0: `geodienste.bfn.de/ogc/wfs/schutzgebiet`, with EPSG:25832 by default.
@@ -479,6 +487,19 @@ Gear tab reads the lists.
 - Show the notes, the post-trip notes and the links.
 
 ### H3: the tile map
+
+Status: done on 2026-11-26. The code is in `src/map/`, `src/tui/routes/app/map.rs`,
+`src/tui/routes/draw/map.rs` and `src/tui/session/routes/map.rs`. The picture store holds one
+map picture, and a new map replaces it. One task runs at a time. It fetches the tiles of the
+box, draws the picture, sends `Msg::MapRendered`, then trims the cache. A missing tile leaves a
+plain gap. A picture with no tile keeps the braille map with the error under the box. A failed
+picture and a picture with gaps load again after 60 s. An answer without the PNG signature
+does not go into the cache. An `Expires` that does not parse means "already expired". On a
+dense screen (a cell of 28 px or more down), the picture takes half the pixels. The
+attribution takes a shorter form on a narrow row, and the names and the license stay. The map
+picture does not dim with the inactive pane. The config key `map` has only `cache_mib`: the two
+layers are fixed, and the colours of the tracks come from the terminal palette (blue and red).
+The maintainer still runs it one time in Ghostty against the real servers.
 
 - Read the tile policies of OpenTopoMap and CyclOSM. Write the facts into this file.
 - Calculate the pixel size of the map box from the cell size of the terminal.
