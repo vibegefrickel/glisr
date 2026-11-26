@@ -284,8 +284,16 @@ fn add_link(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Res
     )
 }
 
+/// The label of the link of a planned Outdooractive tour, from the import or from `oa`.
+pub(super) const OUTDOORACTIVE_PLANNED: &str = "Outdooractive planned";
+
 /// A link goes to the end of the links of the adventure, unless the adventure has its URL.
-fn append_link(connection: &Connection, id: AdventureId, label: &str, url: &str) -> Result<()> {
+pub(super) fn append_link(
+    connection: &Connection,
+    id: AdventureId,
+    label: &str,
+    url: &str,
+) -> Result<()> {
     let known: Option<i64> = connection
         .query_row(
             "SELECT id FROM adventure_links WHERE adventure_id = ?1 AND url = ?2",

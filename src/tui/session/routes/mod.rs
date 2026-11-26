@@ -1,10 +1,12 @@
 //! The session of the Routes tab: the app state, the key map and the store. After each event,
 //! the session starts a task, one at a time, that loads the shapes of the tracks of the selected adventure, one
 //! time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file. After
-//! a draw that missed the map picture, a second task draws it (`map`).
+//! a draw that missed the map picture, a second task draws it (`map`). The import of `i` runs
+//! its network steps in tasks too (`import`).
 
 mod edit;
 mod editor;
+mod import;
 mod map;
 #[cfg(test)]
 mod tests;
@@ -60,6 +62,12 @@ pub(crate) struct Session {
     /// Edits a text in the editor of the user. The tests put a function here that starts no
     /// editor.
     edit_text: fn(&str, bool) -> Edited,
+    /// The import of `i` between its steps.
+    import: Option<import::Pending>,
+    /// The web services of the import.
+    import_sites: import::ImportSites,
+    /// The zone of the days of a tracked track: the zone of the system.
+    zone: TimeZone,
 }
 
 impl Session {
@@ -86,7 +94,11 @@ impl Session {
             open_url: web::open_in_browser,
             editor_pending: false,
             edit_text: |text, multi_line| edit_text(text, multi_line),
+            import: None,
+            import_sites: import::ImportSites::default(),
+            zone: TimeZone::system(),
         };
+        session.app.home = std::env::home_dir();
         session
             .app
             .brouter_profile
@@ -119,6 +131,8 @@ impl Session {
     pub(crate) fn open_adventure(&mut self, id: AdventureId) {
         self.app.open_adventure(id);
         self.load_shapes();
+        // `open_adventure` closes every dialog, also the question of a running import.
+        self.offer_question();
     }
 
     /// The tab goes away: a pending first key of a pair drops.
@@ -130,6 +144,7 @@ impl Session {
     pub(crate) fn on_event(&mut self, event: &Event) -> bool {
         let quit = self.handle(event);
         self.load_shapes();
+        self.offer_question();
         quit
     }
 
@@ -206,6 +221,8 @@ impl Session {
             }
             Some(Command::Edit(edit)) => self.edit(&edit),
             Some(Command::Open(url)) => self.open(&url),
+            Some(Command::Import { id, kind, file }) => self.start_import(id, kind, file),
+            Some(Command::ImportAnswer(yes)) => self.import_answer(yes),
             None => {}
         }
         false
@@ -253,8 +270,7 @@ impl Session {
         ) else {
             return;
         };
-        let zone = TimeZone::system();
-        if let Err(error) = merge::merge(&self.store, &source, &target, keep, &zone) {
+        if let Err(error) = merge::merge(&self.store, &source, &target, keep, &self.zone) {
             tracing::warn!(error = %error, "merge adventures");
             self.app.status.error = Some(format!("The merge failed: {error:#}"));
             return;
@@ -313,8 +329,11 @@ impl Session {
     /// Keeps the shapes of a task, also for an adventure that the user left. When the message
     /// changes nothing on the screen, the result is `false`.
     pub(crate) fn on_message(&mut self, message: Msg) -> bool {
-        let Msg::ShapesLoaded { id, shapes } = message else {
-            return false;
+        let (id, shapes) = match message {
+            Msg::ShapesLoaded { id, shapes } => (id, shapes),
+            Msg::ImportLoaded(result) => return self.import_loaded(result),
+            Msg::ImportDrafted(result) => return self.import_drafted(result),
+            _ => return false,
         };
         // A merge changed the tracks while the task ran, so the result is old.
         if self.app.stale.remove(&id) {

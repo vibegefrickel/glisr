@@ -47,6 +47,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("e", "notes, tracked: post-trip"),
                 ("D", "toggle planned / done"),
                 ("x", "remove, a view: its track"),
+                ("i", "import GPX into the view"),
                 ("o b  o a", "brouter / Outdooractive"),
                 ("/ esc", "filter name, town / clear"),
                 ("tab", "view both/planned/tracked"),
@@ -113,5 +114,6 @@ mod tests {
         assert!(text.contains("brouter / Outdooractive"), "{text}");
         assert!(text.contains("add / edit / remove link"), "{text}");
         assert!(text.contains("toggle planned / done"), "{text}");
+        assert!(text.contains("import GPX into the view"), "{text}");
     }
 }

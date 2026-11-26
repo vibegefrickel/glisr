@@ -218,6 +218,12 @@ async fn o_a_asks_for_the_page_checks_it_stores_it_and_opens_it() {
             .as_deref(),
         Some(url)
     );
+    let link = stored(&session, ridge).unwrap().links.pop().unwrap();
+    assert_eq!(
+        (link.label.as_str(), link.url.as_str()),
+        ("Outdooractive planned", url)
+    );
+    assert_eq!(session.app.adventure_by_id(ridge).unwrap().links.len(), 1);
     assert_eq!(opened(), [url]);
     // The second `oa` opens the stored page at once.
     type_text(&mut session, "oa");

@@ -60,8 +60,12 @@ impl Session {
                 self.fetch = None;
                 self.app.fetching = false;
             }
-            // The Routes tab takes `ShapesLoaded` and `MapRendered`.
-            Msg::FetchEnded(_) | Msg::ShapesLoaded { .. } | Msg::MapRendered { .. } => {
+            // The Routes tab takes `ShapesLoaded`, `MapRendered` and the import messages.
+            Msg::FetchEnded(_)
+            | Msg::ShapesLoaded { .. }
+            | Msg::MapRendered { .. }
+            | Msg::ImportLoaded(_)
+            | Msg::ImportDrafted(_) => {
                 return false;
             }
             Msg::SearchFinished { query, result } => {

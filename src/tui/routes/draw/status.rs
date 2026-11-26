@@ -17,7 +17,6 @@ use crate::{
         frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
         routes::app::{
             App, Mode, Overlay, Pane, Stop, merge_answer_count, merge_answers, merge_question,
-            remove_question,
         },
         tabs::TabBar,
     },
@@ -50,7 +49,7 @@ pub(super) fn draw_bar(
             short_name: mode.name().chars().take(1).collect(),
             color: mode_color(mode),
         },
-        left: tabs.spans(),
+        left: tabs.spans().into_iter().chain(importing(app)).collect(),
         middle: if drafting(app) {
             vec![BarText {
                 parts: vec![DRAFT_KEYS.to_owned()],
@@ -66,6 +65,13 @@ pub(super) fn draw_bar(
     };
     let areas = frame::draw_bar(frame, view, area, tabs.current.index());
     tabs.take_areas(areas);
+}
+
+/// The note after the tabs while an import of `i` runs, as the fetch of the Weather tab.
+fn importing(app: &App) -> Option<Span<'static>> {
+    app.importing
+        .is_some()
+        .then(|| Span::styled(" importing…", frame::note()))
 }
 
 /// The message row goes through the shared omnibox: the pick and the question of a merge, else
@@ -162,7 +168,7 @@ fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
             right: Some(Span::raw(PROMPT_KEYS)),
             cursor: true,
         },
-        Some(Overlay::Question(question)) => OmniboxView::Question(remove_question(&question.text)),
+        Some(Overlay::Question(question)) => OmniboxView::Question(question.view()),
         _ => match &app.status.error {
             Some(error) => status(error, Tone::Alert),
             None if !app.status.text.is_empty() => status(&app.status.text, Tone::Note),
@@ -185,10 +191,12 @@ fn hint(app: &App) -> String {
             "a add link · e edit · x remove · J K move · enter open · ? help".to_owned()
         }
         Some(Stop::Notes(_)) => {
-            format!("e edit · d dates · {status} · ob brouter-web · oa outdooractive · ? help")
+            format!(
+                "e edit · d dates · {status} · i import · ob brouter-web · oa outdooractive · ? help"
+            )
         }
         None if app.pane == Pane::Adventures => format!(
-            "a add · R rename · d dates · e notes · {status} · x remove · ob brouter-web · oa outdooractive · ? help"
+            "a add · R rename · d dates · e notes · {status} · i import · x remove · ob brouter-web · oa outdooractive · ? help"
         ),
         None => "? help".to_owned(),
     }

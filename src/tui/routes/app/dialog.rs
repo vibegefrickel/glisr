@@ -1,5 +1,6 @@
 //! The dialogs of the message row in the Routes tab: the one-line prompt, the multi-line draft
-//! of the notes, and the question before a removal. Each prompt becomes one edit or one URL.
+//! of the notes, and the questions before a removal and of the import. Each prompt becomes one
+//! edit, one URL or one import.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::civil::Date;
@@ -13,7 +14,7 @@ use crate::{
         frame::{Choice, QuestionView, question_answer},
         routes::{
             app::{App, Command, Overlay},
-            dates,
+            dates, path,
         },
         web::LinkDraft,
     },
@@ -70,6 +71,8 @@ pub(crate) enum PromptKind {
     Outdooractive(AdventureId),
     /// `ob` without a track: the coordinates of the start in brouter-web.
     Brouter,
+    /// `i`: the path of a GPX file for a track of the kind.
+    Import(AdventureId, TrackKind),
 }
 
 impl PromptKind {
@@ -84,6 +87,8 @@ impl PromptKind {
             Self::NewLink(_) | Self::EditLink(..) => "link (label url): ",
             Self::Outdooractive(_) => "outdooractive url: ",
             Self::Brouter => "brouter-web at (latitude, longitude): ",
+            Self::Import(_, TrackKind::Planned) => "planned gpx file: ",
+            Self::Import(_, TrackKind::Tracked) => "tracked gpx file: ",
         }
     }
 
@@ -100,19 +105,37 @@ pub(crate) struct Prompt {
     pub(crate) field: TextField,
 }
 
-/// A question in the message row. `y` writes the edit.
+/// A question in the message row.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Question {
     pub(crate) text: String,
-    pub(crate) edit: Edit,
+    pub(crate) kind: QuestionKind,
 }
 
-/// The answers of a removal question, for the draw and for the key.
-pub(crate) const fn remove_question(text: &str) -> QuestionView<'_> {
-    QuestionView {
-        text,
-        answers: &[('y', "remove")],
-        cancel: "keep",
+/// What the answer of a question does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum QuestionKind {
+    /// `y` writes the edit, a removal.
+    Edit(Edit),
+    /// `i` in the view "both": `p` or `t` picks the kind of the track.
+    ImportKind(AdventureId),
+    /// A question of the import: `y` imports, and `n` or Esc imports nothing.
+    Import,
+}
+
+impl Question {
+    /// The answers of the question, for the draw and for the key.
+    pub(crate) fn view(&self) -> QuestionView<'_> {
+        let (answers, cancel): (&'static [(char, &'static str)], _) = match self.kind {
+            QuestionKind::Edit(_) => (&[('y', "remove")], "keep"),
+            QuestionKind::ImportKind(_) => (&[('p', "planned"), ('t', "tracked")], "cancel"),
+            QuestionKind::Import => (&[('y', "yes"), ('n', "no")], "no"),
+        };
+        QuestionView {
+            text: &self.text,
+            answers,
+            cancel,
+        }
     }
 }
 
@@ -125,9 +148,9 @@ impl App {
         }));
     }
 
-    /// Opens a question that writes `edit` after `y`.
-    pub(crate) fn ask(&mut self, text: String, edit: Edit) {
-        self.overlay = Some(Overlay::Question(Question { text, edit }));
+    /// Opens a question of `kind`.
+    pub(crate) fn ask(&mut self, text: String, kind: QuestionKind) {
+        self.overlay = Some(Overlay::Question(Question { text, kind }));
     }
 
     /// `true` while a prompt or a question takes the keys.
@@ -210,20 +233,37 @@ impl App {
                     &self.brouter_profile,
                 )));
             }
+            PromptKind::Import(id, kind) => {
+                let file = path::parse(typed, self.home.as_deref())?;
+                return Ok(Command::Import { id, kind, file });
+            }
         };
         Ok(Command::Edit(edit))
     }
 
-    /// Only `y` writes the edit. Esc closes the question. The question stays for every other
-    /// key.
+    /// An answer of the question closes it, and Esc cancels it. The question stays for every
+    /// other key.
     fn question_key(&mut self, question: Question, key: &KeyEvent) -> Option<Command> {
-        match question_answer(key, &remove_question(&question.text)) {
-            Some(Choice::Picked(_)) => Some(Command::Edit(question.edit)),
-            Some(Choice::Cancel) => None,
-            None => {
-                self.overlay = Some(Overlay::Question(question));
+        let Some(choice) = question_answer(key, &question.view()) else {
+            self.overlay = Some(Overlay::Question(question));
+            return None;
+        };
+        match (question.kind, choice) {
+            (QuestionKind::Edit(edit), Choice::Picked(_)) => Some(Command::Edit(edit)),
+            (QuestionKind::Edit(_) | QuestionKind::ImportKind(_), Choice::Cancel) => None,
+            (QuestionKind::ImportKind(id), Choice::Picked(index)) => {
+                let kind = if index == 0 {
+                    TrackKind::Planned
+                } else {
+                    TrackKind::Tracked
+                };
+                self.prompt(PromptKind::Import(id, kind), "");
                 None
             }
+            (QuestionKind::Import, Choice::Picked(index)) => {
+                Some(Command::ImportAnswer(index == 0))
+            }
+            (QuestionKind::Import, Choice::Cancel) => Some(Command::ImportAnswer(false)),
         }
     }
 }

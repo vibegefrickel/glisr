@@ -2,6 +2,7 @@
 //! the session tests share.
 
 mod edits;
+mod import;
 mod links;
 mod lists;
 mod map;

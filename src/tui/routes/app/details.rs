@@ -9,7 +9,7 @@ use crate::{
         routes::{
             app::{
                 App, Command, Pane,
-                dialog::{Edit, PromptKind},
+                dialog::{Edit, PromptKind, QuestionKind},
             },
             keys::Action,
         },
@@ -123,7 +123,7 @@ impl App {
             ),
             Action::Remove => self.ask(
                 format!("remove the link {}", link.shown_label()),
-                Edit::RemoveLink(adventure, link.id),
+                QuestionKind::Edit(Edit::RemoveLink(adventure, link.id)),
             ),
             Action::Enter => return Some(Command::Open(link.url)),
             _ => return self.move_link(adventure, &link, action == Action::MoveDown),

@@ -297,11 +297,13 @@ impl Session {
         changed
     }
 
-    /// The Routes tab takes the shapes and the maps of its tasks. The Weather tab takes the other
-    /// messages.
+    /// The Routes tab takes the shapes, the imports and the maps of its tasks. The Weather tab
+    /// takes the other messages.
     fn on_message(&mut self, message: Msg) -> bool {
         match message {
-            Msg::ShapesLoaded { .. } => self.routes.on_message(message),
+            Msg::ShapesLoaded { .. } | Msg::ImportLoaded(_) | Msg::ImportDrafted(_) => {
+                self.routes.on_message(message)
+            }
             Msg::MapRendered { spec, result } => {
                 self.routes.map_rendered(spec, result, &mut self.pictures)
             }

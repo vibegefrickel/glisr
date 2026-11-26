@@ -122,6 +122,49 @@ fn the_fields_change_and_each_edit_stamps_updated_at() {
 }
 
 #[test]
+fn the_outdooractive_page_joins_the_links_one_time() {
+    let bench = Bench::new();
+    let id = bench.store.add_adventure("Coast walk").unwrap();
+    bench
+        .store
+        .add_adventure_link(id, "Hut", "https://hut.example")
+        .unwrap();
+    let url = "https://www.outdooractive.com/en/route/1";
+    bench.store.set_outdooractive_url(id, url).unwrap();
+    bench.store.set_outdooractive_url(id, url).unwrap();
+    let mut planned = draft(TrackKind::Planned, 9000);
+    planned.link = Some(url.to_owned());
+    bench
+        .store
+        .save_track(&AdventureTarget::Existing(id), &planned)
+        .unwrap();
+    let links: Vec<(String, String)> = bench
+        .adventure(id)
+        .links
+        .into_iter()
+        .map(|link| (link.label, link.url))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            ("Hut".to_owned(), "https://hut.example".to_owned()),
+            ("Outdooractive planned".to_owned(), url.to_owned()),
+        ]
+    );
+    let other = "https://www.outdooractive.com/en/route/2";
+    bench.store.set_outdooractive_url(id, other).unwrap();
+    let adventure = bench.adventure(id);
+    assert_eq!(adventure.outdooractive_url.as_deref(), Some(other));
+    assert_eq!(adventure.links.len(), 3);
+    assert_eq!(adventure.links[2].url, other);
+    let error = bench
+        .store
+        .set_outdooractive_url(AdventureId(99), url)
+        .unwrap_err();
+    assert_eq!(error.to_string(), "the adventure 99 does not exist");
+}
+
+#[test]
 fn an_edit_of_an_unknown_adventure_is_an_error() {
     let bench = Bench::new();
     let gone = AdventureId(99);

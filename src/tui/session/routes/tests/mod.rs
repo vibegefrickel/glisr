@@ -1,6 +1,7 @@
 //! The session of the Routes tab on a temporary store with the invented GPX fixtures.
 
 mod edits;
+mod import;
 mod links;
 mod map;
 mod planners;

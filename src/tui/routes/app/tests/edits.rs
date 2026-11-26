@@ -19,6 +19,10 @@ fn each_prompt_has_its_label_and_only_the_notes_have_line_breaks() {
             PromptKind::Brouter,
             "brouter-web at (latitude, longitude): ",
         ),
+        (
+            PromptKind::Import(id, TrackKind::Planned),
+            "planned gpx file: ",
+        ),
     ] {
         assert_eq!(kind.label(), label);
         assert_eq!(kind.multi_line(), matches!(kind, PromptKind::Notes(..)));

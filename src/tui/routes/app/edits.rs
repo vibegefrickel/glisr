@@ -9,7 +9,7 @@ use crate::{
     tui::routes::{
         app::{
             App, Command, View,
-            dialog::{Edit, PromptKind},
+            dialog::{Edit, PromptKind, QuestionKind},
         },
         dates,
         keys::Action,
@@ -79,7 +79,7 @@ impl App {
                         "remove the adventure \"{}\" with its tracks",
                         adventure.name
                     ),
-                    Edit::RemoveAdventure(adventure.id),
+                    QuestionKind::Edit(Edit::RemoveAdventure(adventure.id)),
                 );
                 return;
             }
@@ -92,7 +92,7 @@ impl App {
         }
         self.ask(
             format!("remove the {} track of \"{}\"", kind.key(), adventure.name),
-            Edit::RemoveTrack(adventure.id, kind),
+            QuestionKind::Edit(Edit::RemoveTrack(adventure.id, kind)),
         );
     }
 

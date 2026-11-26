@@ -8,7 +8,7 @@ use rusqlite::Connection;
 
 use super::{
     Store,
-    adventures::{ensure_adventure, insert_adventure},
+    adventures::{OUTDOORACTIVE_PLANNED, append_link, ensure_adventure, insert_adventure},
     expect_changed, now,
 };
 use crate::model::{AdventureId, NoteKind, Status, TrackKind};
@@ -53,9 +53,14 @@ impl Store {
         self.edit(|connection| set(connection, id, "status = ?2", status.key()))
     }
 
-    /// `oa`: the page of the planned tour on outdooractive.com. The caller checks the URL.
+    /// `oa`: the page of the planned tour on outdooractive.com. The URL also joins the links of
+    /// the adventure one time, as the import of an Outdooractive file does. The caller checks
+    /// the URL.
     pub(crate) fn set_outdooractive_url(&self, id: AdventureId, url: &str) -> Result<()> {
-        self.edit(|connection| set(connection, id, "outdooractive_url = ?2", url))
+        self.edit(|connection| {
+            set(connection, id, "outdooractive_url = ?2", url)?;
+            append_link(connection, id, OUTDOORACTIVE_PLANNED, url)
+        })
     }
 
     /// `x`: removes the adventure. Its tracks and its links go with it.

@@ -4,8 +4,8 @@
 use crate::{
     geo::{reverse::ClosestName, search::Hit},
     map::{MapPicture, MapSpec},
-    model::{AdventureId, Forecast, PlaceId},
-    tracks::shape::Shapes,
+    model::{AdventureId, Forecast, PlaceId, TrackDraft},
+    tracks::{import::Prepared, shape::Shapes},
 };
 
 /// The error is the text of the error chain (`{error:#}`), so a message can be cloned and shown.
@@ -35,6 +35,11 @@ pub(crate) enum Msg {
         spec: MapSpec,
         result: Result<MapPicture, String>,
     },
+    /// The read of the GPX file of `i` ended: the file with its elevations and the notes of the
+    /// elevations, or the error. One import runs at a time.
+    ImportLoaded(Result<(Box<Prepared>, String), String>),
+    /// The stats and the region of the track of `i` are ready, or the error.
+    ImportDrafted(Result<Box<TrackDraft>, String>),
 }
 
 #[cfg(test)]

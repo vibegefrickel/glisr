@@ -58,6 +58,8 @@ pub(crate) enum Action {
     OpenOutdooractive,
     /// `ob`: opens brouter-web.
     OpenBrouter,
+    /// `i`: the import of a GPX file into the adventure.
+    Import,
     Back,
     Quit,
 }
@@ -127,6 +129,7 @@ impl KeyMap {
             KeyCode::Char('e') => Action::Edit,
             KeyCode::Char('D') => Action::ToggleStatus,
             KeyCode::Char('x') => Action::Remove,
+            KeyCode::Char('i') => Action::Import,
             KeyCode::Char('J') => Action::MoveDown,
             KeyCode::Char('K') => Action::MoveUp,
             KeyCode::Char('B') => Action::ToggleLayout,
@@ -194,6 +197,7 @@ mod tests {
             (KeyCode::Char('e'), Action::Edit),
             (KeyCode::Char('D'), Action::ToggleStatus),
             (KeyCode::Char('x'), Action::Remove),
+            (KeyCode::Char('i'), Action::Import),
             (KeyCode::Char('J'), Action::MoveDown),
             (KeyCode::Char('K'), Action::MoveUp),
         ] {

@@ -13,7 +13,7 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
     let terminal = drawn(&mut app, 160, 34);
     let hint = last_row(&terminal);
     assert!(
-        hint.contains("a add · R rename · d dates · e notes · D planned"),
+        hint.contains("a add · R rename · d dates · e notes · D planned · i import · x remove"),
         "{hint}"
     );
     assert!(
@@ -22,7 +22,10 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
     );
     app.apply(Action::Enter);
     let hint = last_row(&drawn(&mut app, 160, 34));
-    assert!(hint.contains("e edit · d dates · D planned"), "{hint}");
+    assert!(
+        hint.contains("e edit · d dates · D planned · i import"),
+        "{hint}"
+    );
     app.apply(Action::Last);
     let hint = last_row(&drawn(&mut app, 160, 34));
     assert!(
@@ -104,4 +107,21 @@ fn a_question_shows_its_text_and_the_mode() {
         "{row}"
     );
     assert!(screen(&terminal).contains("CONFIRM"));
+}
+
+#[test]
+fn the_kind_question_of_the_import_and_the_running_import_show() {
+    let mut app = on_ridge();
+    app.apply(Action::Import);
+    let terminal = drawn(&mut app, 140, 30);
+    let row = last_row(&terminal);
+    assert!(row.contains("import a GPX file as"), "{row}");
+    assert!(row.contains("planned"), "{row}");
+    assert!(row.contains("tracked"), "{row}");
+    assert!(!screen(&terminal).contains("importing…"));
+    app.overlay = None;
+    app.import_started(std::path::Path::new("day.gpx"));
+    let terminal = drawn(&mut app, 140, 30);
+    let bar = rows(&terminal).into_iter().rev().nth(1).unwrap();
+    assert!(bar.contains("importing…"), "{bar}");
 }

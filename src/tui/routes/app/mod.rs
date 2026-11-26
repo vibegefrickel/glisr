@@ -6,6 +6,7 @@ mod details;
 mod dialog;
 mod editor;
 mod edits;
+mod import;
 mod links;
 mod lists;
 mod map;
@@ -14,7 +15,10 @@ mod navigation;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    path::PathBuf,
+};
 
 use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::{TextField, line_edit_for_key};
@@ -31,7 +35,7 @@ use crate::{
 };
 
 pub(crate) use details::Stop;
-pub(crate) use dialog::{Edit, Prompt, Question, remove_question};
+pub(crate) use dialog::{Edit, Prompt, Question};
 pub(crate) use links::{LIST_PICKER_TITLE, ListPicker};
 pub(crate) use lists::Line;
 pub(crate) use map::MapState;
@@ -100,6 +104,14 @@ pub(crate) enum Command {
     Edit(Edit),
     /// Opens a web URL in the browser: a link, Outdooractive or brouter-web.
     Open(String),
+    /// `i`: imports the GPX file as the track of the kind into the adventure.
+    Import {
+        id: AdventureId,
+        kind: TrackKind,
+        file: PathBuf,
+    },
+    /// The answer to a question of the import: `true` for `y`.
+    ImportAnswer(bool),
 }
 
 /// What takes the keys before the panes.
@@ -215,6 +227,10 @@ pub(crate) struct App {
     pub(crate) lists: Vec<PackingList>,
     /// The profile of brouter-web for `ob`, from the config.
     pub(crate) brouter_profile: String,
+    /// The name of the file that `i` imports now. A second `i` waits until the import ends.
+    pub(crate) importing: Option<String>,
+    /// The home directory for a path with `~` in the prompt of `i`.
+    pub(crate) home: Option<PathBuf>,
 }
 
 impl App {
@@ -246,6 +262,8 @@ impl App {
             map: MapState::default(),
             lists: Vec::new(),
             brouter_profile: RoutesConfig::default().brouter_profile,
+            importing: None,
+            home: None,
         };
         app.refresh_order();
         app
@@ -361,6 +379,7 @@ impl App {
             | Action::MoveUp
             | Action::OpenOutdooractive
             | Action::OpenBrouter => return self.edit_key(action),
+            Action::Import => self.import_key(),
             _ => match self.pane {
                 Pane::Adventures => self.apply_adventures(action),
                 Pane::Details => return self.apply_details(action),

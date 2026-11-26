@@ -3,7 +3,8 @@
 //! The import fills missing elevations from Open-Meteo, finds the adventure, asks `y` before it
 //! appends or replaces a track, calculates the stats, asks Nominatim for the name of the start
 //! and writes it all in one transaction. The questions use `input` and `output`, so the tests
-//! answer them.
+//! answer them. The Routes tab runs the same steps, `load`, `join` and `draft`, and asks the
+//! question of `join` in its message row.
 
 use std::{
     io::{BufRead, Write},
@@ -49,7 +50,8 @@ pub(crate) struct Request<'a> {
 }
 
 /// The track as it goes into the store, before the stats.
-struct Prepared {
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Prepared {
     gpx: Gpx,
     /// The bytes that the store keeps: the file as it came, or the file after a change.
     bytes: Vec<u8>,
@@ -104,30 +106,40 @@ pub(crate) async fn import(
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) -> Result<Option<AdventureId>> {
-    let path = request.file.display();
-    let bytes = std::fs::read(request.file).with_context(|| format!("cannot read {path}"))?;
-    let mut gpx = file::read(&bytes).with_context(|| format!("cannot import {path}"))?;
-    let bytes = fill_elevations(services, &mut gpx, bytes, output).await?;
+    let prepared = load(services, request.file, output).await?;
     let adventures = store.adventures()?;
-    let target = target(&adventures, request, &gpx, input, output)?;
+    let target = target(&adventures, request, &prepared.gpx, input, output)?;
     let existing = match &target {
         AdventureTarget::Existing(id) => adventures.iter().find(|adventure| adventure.id == *id),
         AdventureTarget::New(_) => None,
-    };
-    let prepared = Prepared {
-        link: file::outdooractive_link(&gpx),
-        gpx,
-        bytes,
-        file_names: vec![file_name(request.file)],
     };
     let Some(prepared) = join_track(store, existing, request.kind, prepared, input, output)? else {
         writeln!(output, "Nothing imported.")?;
         return Ok(None);
     };
-    let draft = draft(services, existing, request, prepared).await?;
+    let draft = draft(services, existing, request.kind, request.zone, prepared).await?;
     let id = store.save_track(&target, &draft)?;
     report(&target, id, &draft, output)?;
     Ok(Some(id))
+}
+
+/// Reads the file and fills its missing elevations. The notes of the fill go to `output`. The
+/// Routes tab runs this step in a task, because it asks Open-Meteo.
+pub(crate) async fn load(
+    services: &Services<'_>,
+    file: &Path,
+    output: &mut impl Write,
+) -> Result<Prepared> {
+    let path = file.display();
+    let bytes = std::fs::read(file).with_context(|| format!("cannot read {path}"))?;
+    let mut gpx = file::read(&bytes).with_context(|| format!("cannot import {path}"))?;
+    let bytes = fill_elevations(services, &mut gpx, bytes, output).await?;
+    Ok(Prepared {
+        link: file::outdooractive_link(&gpx),
+        gpx,
+        bytes,
+        file_names: vec![file_name(file)],
+    })
 }
 
 /// The name of the file without its folder, for the list of imported files.
@@ -229,6 +241,21 @@ fn suggestion<'a>(
     planned_match(adventures, start, first)
 }
 
+/// What a track of the same kind in the adventure means for the import.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Join {
+    /// The adventure has no track of the kind, so the file goes in as it is.
+    Ready(Prepared),
+    /// The track has the file already. The text says so, without "Nothing imported."
+    Duplicate(String),
+    /// A `y` to `question` imports `prepared`: the file that replaces the planned track, or the
+    /// tracked track with the new segments.
+    Ask {
+        question: String,
+        prepared: Prepared,
+    },
+}
+
 /// A track of the same kind asks first. A second tracked file joins the first as more segments,
 /// and a second planned file replaces the first. `None` when the user answers no.
 fn join_track(
@@ -239,44 +266,58 @@ fn join_track(
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) -> Result<Option<Prepared>> {
+    match join(store, existing, kind, prepared)? {
+        Join::Ready(prepared) => Ok(Some(prepared)),
+        Join::Duplicate(text) => {
+            // The caller ends the line with "Nothing imported."
+            write!(output, "{text} ")?;
+            Ok(None)
+        }
+        Join::Ask { question, prepared } => Ok(ask(&question, input, output)?.then_some(prepared)),
+    }
+}
+
+/// The question that a track of the same kind needs, and the track after a `y`. The store gives
+/// the stored file of a tracked track.
+pub(crate) fn join(
+    store: &Store,
+    existing: Option<&Adventure>,
+    kind: TrackKind,
+    prepared: Prepared,
+) -> Result<Join> {
     let Some((adventure, track)) =
         existing.and_then(|adventure| Some((adventure, adventure.track(kind)?)))
     else {
-        return Ok(Some(prepared));
+        return Ok(Join::Ready(prepared));
     };
     if kind == TrackKind::Planned {
         let question = format!("\"{}\" has a planned track. Replace it?", adventure.name);
-        return Ok(ask(&question, input, output)?.then_some(prepared));
+        return Ok(Join::Ask { question, prepared });
     }
     let stored = store
         .track_file(adventure.id, kind)?
         .context("the tracked track has no GPX file")?;
     let stored = file::read(&stored)?;
     if is_duplicate(track, &stored, &prepared) {
-        // The caller ends the line with "Nothing imported."
-        write!(
-            output,
-            "\"{}\" has the segments of {} already. ",
+        return Ok(Join::Duplicate(format!(
+            "\"{}\" has the segments of {} already.",
             adventure.name, prepared.file_names[0]
-        )?;
-        return Ok(None);
+        )));
     }
     let question = format!(
         "\"{}\" has a tracked track. Add the segments of {}?",
         adventure.name, prepared.file_names[0]
     );
-    if !ask(&question, input, output)? {
-        return Ok(None);
-    }
     let gpx = file::append(stored, prepared.gpx);
     let mut file_names = track.file_names.clone();
     file_names.extend(prepared.file_names);
-    Ok(Some(Prepared {
+    let prepared = Prepared {
         bytes: file::write(&gpx)?,
         gpx,
         file_names,
         link: prepared.link,
-    }))
+    };
+    Ok(Join::Ask { question, prepared })
 }
 
 /// Whether the file is in the track already: its name is known, or one of its segments starts
@@ -301,15 +342,16 @@ fn is_duplicate(track: &Track, stored: &Gpx, prepared: &Prepared) -> bool {
         .any(|start| known.contains(start))
 }
 
-/// The stats, the days and the region of the track.
-async fn draft(
+/// The stats, the days and the region of the track. The days of a tracked track are in `zone`.
+pub(crate) async fn draft(
     services: &Services<'_>,
     existing: Option<&Adventure>,
-    request: &Request<'_>,
+    kind: TrackKind,
+    zone: &TimeZone,
     prepared: Prepared,
 ) -> Result<TrackDraft> {
     let segments = file::segments(&prepared.gpx);
-    let timed = request.kind == TrackKind::Tracked;
+    let timed = kind == TrackKind::Tracked;
     let stats = stats::of_segments(&segments, timed).context("the track has no points")?;
     let needs_region = existing.is_none_or(|adventure| adventure.region.is_none());
     let region = if needs_region {
@@ -318,12 +360,12 @@ async fn draft(
         None
     };
     Ok(TrackDraft {
-        kind: request.kind,
+        kind,
         source: file::source(&prepared.gpx),
         file_names: prepared.file_names,
         gpx: prepared.bytes,
         stats,
-        days: timed.then(|| days(&segments, request.zone)).flatten(),
+        days: timed.then(|| days(&segments, zone)).flatten(),
         region,
         link: prepared.link,
     })
