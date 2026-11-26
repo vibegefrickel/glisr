@@ -21,7 +21,7 @@ fn session_on(dir: &Path, start: Start) -> (Session, mpsc::UnboundedReceiver<Msg
     let paths = Paths::below(dir);
     let store = Store::open(paths.database_file()).unwrap();
     let (tx, messages) = mpsc::unbounded_channel();
-    let data = (library(), Vec::new());
+    let data = (library(), Vec::new(), Vec::new());
     let session = Session::new(&Config::default(), paths, store, data, start, tx);
     (session, messages)
 }
@@ -179,13 +179,38 @@ fn a_click_on_a_tab_selects_it() {
     session.on_event(&click(routes.x + 1, routes.y));
     assert_eq!(session.bar.current, Tab::Routes);
     let screen = drawn(&mut session);
-    assert!(screen.contains("The Routes tab comes"), "{screen}");
+    assert!(screen.contains("No adventures yet."), "{screen}");
+    let transport = session.bar.areas[2];
+    session.on_event(&click(transport.x + 1, transport.y));
+    let screen = drawn(&mut session);
+    assert!(screen.contains("The Transport tab comes"), "{screen}");
+}
+
+#[test]
+fn the_routes_tab_takes_its_keys_and_its_filter_keeps_h_and_l() {
+    let (_dir, mut session) = session();
+    session.on_event(&shift('L'));
+    assert_eq!(session.bar.current, Tab::Routes);
+    let text = drawn(&mut session);
+    assert!(text.contains("Adventures"), "{text}");
+    assert!(text.contains("No adventures yet."), "{text}");
+    session.on_event(&key(KeyCode::Char('/')));
+    session.on_event(&shift('L'));
+    assert_eq!(session.bar.current, Tab::Routes);
+    assert_eq!(session.routes.app.filter.text(), "L");
+    session.on_event(&key(KeyCode::Esc));
+    session.on_event(&key(KeyCode::Char('g')));
+    session.on_event(&shift('L'));
+    session.on_event(&shift('H'));
+    assert!(session.on_event(&key(KeyCode::Char('q'))));
 }
 
 #[test]
 fn an_empty_tab_quits_with_q_and_ignores_other_keys() {
     let (_dir, mut session) = session();
     session.on_event(&shift('L'));
+    session.on_event(&shift('L'));
+    assert_eq!(session.bar.current, Tab::Transport);
     assert!(!session.on_event(&key(KeyCode::Char('j'))));
     assert!(!session.on_event(&mouse(MouseEventKind::ScrollDown)));
     let mut release = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);

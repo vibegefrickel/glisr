@@ -151,3 +151,35 @@ fn a_removed_list_leaves_the_adventure() {
     bench.store.remove_list(list).unwrap();
     assert_eq!(bench.store.adventures().unwrap().len(), 1);
 }
+
+#[test]
+fn the_notes_and_the_links_load_in_their_order() {
+    let bench = Bench::new();
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(&format!(
+            "UPDATE adventures SET notes = 'Water at km 12', post_notes = 'Rain on day 2'
+                 WHERE id = {id};
+             INSERT INTO adventure_links (adventure_id, label, url, position)
+                 VALUES ({id}, 'Tour', 'https://example.org/tour', 1),
+                        ({id}, '', 'https://example.org/hut', 0);",
+            id = id.0
+        ))
+        .unwrap();
+    let adventure = &bench.store.adventures().unwrap()[0];
+    assert_eq!(adventure.notes, "Water at km 12");
+    assert_eq!(adventure.post_notes, "Rain on day 2");
+    let urls: Vec<_> = adventure
+        .links
+        .iter()
+        .map(|link| link.url.as_str())
+        .collect();
+    assert_eq!(
+        urls,
+        ["https://example.org/hut", "https://example.org/tour"]
+    );
+}

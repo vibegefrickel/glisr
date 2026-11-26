@@ -1,0 +1,95 @@
+//! The help screen of the Routes tab (`?`): every key in two columns of sections. Any key or
+//! click closes it.
+
+use ratatui::Frame;
+
+use crate::tui::frame::{self, HelpView, Section};
+
+/// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
+const COLUMNS: [&[Section<'static>]; 2] = [
+    &[
+        (
+            "Move",
+            &[
+                ("j k", "next / previous"),
+                ("h l", "list / details"),
+                ("g g  G", "first / last"),
+                ("ctrl+d u", "half a page down / up"),
+                ("enter", "show the details"),
+                ("esc", "back to the list"),
+            ],
+        ),
+        (
+            "glisr",
+            &[
+                ("H L", "previous / next tab"),
+                ("B", "maximal (default)/minimal"),
+                ("ctrl+b", "hide / show the list"),
+                ("?", "this help"),
+                ("q ctrl+c", "quit"),
+            ],
+        ),
+    ],
+    &[
+        (
+            "Routes",
+            &[
+                ("/ esc", "filter by name / clear it"),
+                ("tab", "view both/planned/tracked"),
+                ("j k", "scroll below the map"),
+            ],
+        ),
+        (
+            "Mouse",
+            &[
+                ("wheel", "scroll under the pointer"),
+                ("click", "select an adventure"),
+            ],
+        ),
+        ("Import", &[("shell", "glisr route import FILE")]),
+    ],
+];
+/// The column of the keys, then of the descriptions.
+const KEY_WIDTH: u16 = 9;
+const TEXT_WIDTH: u16 = 25;
+/// The help box keeps a margin of 4 columns, so on 80 columns it has 76 cells.
+const COLUMNS_ON_80X26: u16 = 80 - 4;
+// Both columns, the gap, the padding and the border fit the box on 80 columns.
+const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= COLUMNS_ON_80X26);
+
+/// The keys of the help for the frame.
+const VIEW: HelpView<'static> = HelpView {
+    title: "Routes keys",
+    columns: COLUMNS,
+    key_width: KEY_WIDTH,
+    text_width: TEXT_WIDTH,
+};
+
+/// The help box in the middle of the screen, over the panes.
+pub(crate) fn draw(frame: &mut Frame<'_>) {
+    frame::draw_help(frame, frame.area(), &VIEW);
+}
+
+#[cfg(test)]
+mod tests {
+    use ratatui::layout::Rect;
+
+    use super::*;
+
+    /// The widths are fixed, so the draw cuts a longer key or description without a sign.
+    #[test]
+    fn every_entry_fits_its_column_and_the_box_fits_80x26() {
+        assert_eq!(VIEW.first_misfit(), None);
+        assert!(VIEW.fits(Rect::new(0, 0, 80, 26)));
+    }
+
+    #[test]
+    fn the_help_names_the_view_key() {
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
+        terminal.draw(draw).unwrap();
+        let text = frame::buffer::joined(terminal.backend().buffer());
+        assert!(text.contains("Routes keys"), "{text}");
+        assert!(text.contains("view both/planned/tracked"), "{text}");
+    }
+}

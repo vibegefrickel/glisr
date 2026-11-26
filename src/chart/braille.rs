@@ -7,7 +7,7 @@ use tuilibr::cells;
 const BLANK: u32 = 0x2800;
 
 /// The bit of each dot of a braille cell, by the dot row from the top and the dot column.
-const DOTS: [[u8; 2]; 4] = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
+pub(super) const DOTS: [[u8; 2]; 4] = [[0x01, 0x08], [0x02, 0x10], [0x04, 0x20], [0x40, 0x80]];
 
 /// The steps of the scale labels in degrees, the smallest first.
 const LABEL_STEPS: [f64; 5] = [1.0, 2.0, 5.0, 10.0, 20.0];
@@ -184,7 +184,7 @@ fn dot_row(value: f64, range: Range, height: usize) -> usize {
 }
 
 /// The braille character with the dots of `bits`.
-fn braille(bits: u8) -> char {
+pub(crate) fn braille(bits: u8) -> char {
     char::from_u32(BLANK + u32::from(bits)).unwrap_or(' ')
 }
 

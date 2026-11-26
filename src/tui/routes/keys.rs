@@ -1,0 +1,182 @@
+//! The key map of the Routes tab: a key event becomes an action. The app state gives the action
+//! its meaning in the current pane.
+
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+
+use crate::tui::frame;
+
+/// What a key asks for, before the pane gives it a meaning.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Action {
+    Up,
+    Down,
+    Left,
+    Right,
+    First,
+    Last,
+    HalfPageDown,
+    HalfPageUp,
+    /// Enter: the details of the selected adventure take the focus.
+    Enter,
+    /// `/`: starts the filter of the adventures.
+    Filter,
+    /// `?`: opens the help screen.
+    Help,
+    /// `B`: the other layout for this run. The config file keeps its value.
+    ToggleLayout,
+    /// `Ctrl-B`: hides the list of the adventures, or shows it again.
+    ToggleList,
+    /// `Tab`: the next view of the tracks: both, planned, tracked.
+    NextView,
+    Back,
+    Quit,
+}
+
+/// Holds the first `g` of `g g`, because one key event alone cannot tell it.
+#[derive(Debug, Default)]
+pub(crate) struct KeyMap {
+    pending_g: bool,
+}
+
+impl KeyMap {
+    /// Drops the first key of a pair, so a key on another tab cannot complete it.
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    /// `None` for a key without a meaning and for the first `g`.
+    pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
+        if key.kind == KeyEventKind::Release {
+            return None;
+        }
+        let pending_g = std::mem::take(&mut self.pending_g);
+        if frame::is_list_key(&key) {
+            return Some(Action::ToggleList);
+        }
+        if key.modifiers.contains(KeyModifiers::CONTROL) {
+            return control_action(key.code);
+        }
+        let action = match key.code {
+            KeyCode::Char('g') if pending_g => Action::First,
+            KeyCode::Char('g') => {
+                self.pending_g = true;
+                return None;
+            }
+            KeyCode::Char('j') | KeyCode::Down => Action::Down,
+            KeyCode::Char('k') | KeyCode::Up => Action::Up,
+            KeyCode::Char('h') | KeyCode::Left => Action::Left,
+            KeyCode::Char('l') | KeyCode::Right => Action::Right,
+            KeyCode::Char('G') | KeyCode::End => Action::Last,
+            KeyCode::Home => Action::First,
+            KeyCode::PageDown => Action::HalfPageDown,
+            KeyCode::PageUp => Action::HalfPageUp,
+            KeyCode::Enter => Action::Enter,
+            KeyCode::Tab => Action::NextView,
+            KeyCode::Char('/') => Action::Filter,
+            KeyCode::Char('?') => Action::Help,
+            KeyCode::Char('B') => Action::ToggleLayout,
+            KeyCode::Esc => Action::Back,
+            KeyCode::Char('q') => Action::Quit,
+            _ => return None,
+        };
+        Some(action)
+    }
+}
+
+/// `Ctrl-c` quits as well, because raw mode turns it into a plain key.
+const fn control_action(code: KeyCode) -> Option<Action> {
+    match code {
+        KeyCode::Char('d') => Some(Action::HalfPageDown),
+        KeyCode::Char('u') => Some(Action::HalfPageUp),
+        KeyCode::Char('c') => Some(Action::Quit),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn press(map: &mut KeyMap, code: KeyCode, modifiers: KeyModifiers) -> Option<Action> {
+        map.action(KeyEvent::new(code, modifiers))
+    }
+
+    #[test]
+    fn the_keys_give_their_actions() {
+        let mut map = KeyMap::default();
+        for (code, action) in [
+            (KeyCode::Char('j'), Action::Down),
+            (KeyCode::Up, Action::Up),
+            (KeyCode::Char('h'), Action::Left),
+            (KeyCode::Char('l'), Action::Right),
+            (KeyCode::Char('G'), Action::Last),
+            (KeyCode::Home, Action::First),
+            (KeyCode::PageDown, Action::HalfPageDown),
+            (KeyCode::PageUp, Action::HalfPageUp),
+            (KeyCode::Enter, Action::Enter),
+            (KeyCode::Tab, Action::NextView),
+            (KeyCode::Char('/'), Action::Filter),
+            (KeyCode::Char('?'), Action::Help),
+            (KeyCode::Char('B'), Action::ToggleLayout),
+            (KeyCode::Esc, Action::Back),
+            (KeyCode::Char('q'), Action::Quit),
+        ] {
+            assert_eq!(
+                press(&mut map, code, KeyModifiers::NONE),
+                Some(action),
+                "{code:?}"
+            );
+        }
+        assert_eq!(
+            press(&mut map, KeyCode::Char('z'), KeyModifiers::NONE),
+            None
+        );
+    }
+
+    #[test]
+    fn g_g_goes_to_the_first_entry_and_a_reset_drops_the_first_g() {
+        let mut map = KeyMap::default();
+        assert_eq!(
+            press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
+            None
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
+            Some(Action::First)
+        );
+        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+        map.reset();
+        assert_eq!(
+            press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
+            None
+        );
+    }
+
+    #[test]
+    fn the_control_keys_and_a_release() {
+        let mut map = KeyMap::default();
+        assert_eq!(
+            press(&mut map, KeyCode::Char('d'), KeyModifiers::CONTROL),
+            Some(Action::HalfPageDown)
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('u'), KeyModifiers::CONTROL),
+            Some(Action::HalfPageUp)
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('c'), KeyModifiers::CONTROL),
+            Some(Action::Quit)
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('x'), KeyModifiers::CONTROL),
+            None
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('b'), KeyModifiers::CONTROL),
+            Some(Action::ToggleList)
+        );
+        let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+        release.kind = KeyEventKind::Release;
+        assert_eq!(map.action(release), None);
+    }
+}

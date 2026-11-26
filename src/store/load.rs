@@ -110,11 +110,25 @@ fn read_categories(connection: &Connection) -> Result<HashMap<i64, Vec<Category>
     Ok(grouped)
 }
 
-/// Reads the links of every list, grouped by the id of their list.
-fn read_links(connection: &Connection) -> Result<HashMap<i64, Vec<Link>>> {
-    let mut statement = connection.prepare(
-        "SELECT list_id, id, label, url, position FROM list_links ORDER BY position, id",
-    )?;
+/// The links of the lists and of the adventures: the table and the column of the owner.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Links {
+    Lists,
+    Adventures,
+}
+
+/// Reads the links of every list or adventure, grouped by the id of their owner.
+pub(super) fn read_links(connection: &Connection, links: Links) -> Result<HashMap<i64, Vec<Link>>> {
+    let sql = match links {
+        Links::Lists => {
+            "SELECT list_id, id, label, url, position FROM list_links ORDER BY position, id"
+        }
+        Links::Adventures => {
+            "SELECT adventure_id, id, label, url, position FROM adventure_links
+             ORDER BY position, id"
+        }
+    };
+    let mut statement = connection.prepare(sql)?;
     let mut grouped: HashMap<i64, Vec<Link>> = HashMap::new();
     let mut cursor = statement.query([])?;
     while let Some(row) = cursor.next()? {
@@ -131,7 +145,7 @@ fn read_links(connection: &Connection) -> Result<HashMap<i64, Vec<Link>>> {
 /// Reads the lists in their order with all their categories, rows and links.
 fn read_lists(connection: &Connection) -> Result<Vec<List>> {
     let mut categories = read_categories(connection)?;
-    let mut links = read_links(connection)?;
+    let mut links = read_links(connection, Links::Lists)?;
     let mut statement = connection.prepare(
         "SELECT id, name, description, starred, position, kind FROM lists ORDER BY position, id",
     )?;

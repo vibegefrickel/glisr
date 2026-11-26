@@ -8,6 +8,7 @@ mod empty;
 mod gear;
 pub(crate) use tuilibr::frame;
 pub(crate) mod pictures;
+mod routes;
 pub(crate) mod session;
 pub(crate) mod tabs;
 mod weather;
@@ -28,11 +29,15 @@ use tuilibr::{
 
 use crate::{
     config::Config,
-    model::{Library, Place},
+    model::{Adventure, Library, Place},
     paths::Paths,
     store::Store,
     tui::session::Session,
 };
+
+/// What the tabs start with: the library of the Gear tab, the places of the Weather tab and the
+/// adventures of the Routes tab.
+pub(crate) type Data = (Library, Vec<Place>, Vec<Adventure>);
 
 /// The modes of the terminal for the run: the mouse for the clicks and the wheel, and the focus
 /// reports so the pictures go out again when glisr gets the focus back.
@@ -48,13 +53,14 @@ pub(crate) async fn run(
     config: &Config,
     paths: Paths,
     store: Store,
-    data: (Library, Vec<Place>),
+    data: Data,
 ) -> anyhow::Result<()> {
     tracing::info!(
         database = %paths.database_file().display(),
         lists = data.0.lists.len(),
         items = data.0.items.len(),
         places = data.1.len(),
+        adventures = data.2.len(),
         "the TUI starts"
     );
     install_panic_hook();
@@ -72,7 +78,7 @@ async fn run_in_terminal(
     config: &Config,
     paths: Paths,
     store: Store,
-    data: (Library, Vec<Place>),
+    data: Data,
     terminal_session: &mut tuilibr::terminal::Session,
 ) -> anyhow::Result<()> {
     let mut terminal =

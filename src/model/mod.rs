@@ -35,7 +35,7 @@ pub(crate) struct RowId(pub(crate) i64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct ClosetCategoryId(pub(crate) i64);
 
-/// The id of a link of a list, as SQLite gives it.
+/// The id of a link of a list or of an adventure, as SQLite gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LinkId(pub(crate) i64);
 
@@ -184,7 +184,7 @@ pub(crate) struct List {
     pub(crate) links: Vec<Link>,
 }
 
-/// A link of a list to the page of another service. An empty label shows the host of the URL.
+/// A link of a list or of an adventure to the page of another service. An empty label shows the host of the URL.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Link {
     pub(crate) id: LinkId,

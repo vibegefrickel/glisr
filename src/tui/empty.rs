@@ -1,5 +1,4 @@
-//! The Routes tab and the Transport tab before their milestones: two empty panes, the status bar
-//! and the message row.
+//! The Transport tab before its milestone: two empty panes, the status bar and the message row.
 
 use ratatui::{
     Frame,
@@ -96,9 +95,9 @@ mod tests {
 
     #[test]
     fn an_empty_tab_names_itself_and_shows_the_tabs_and_the_keys() {
-        let (text, bar) = screen(frame::Layout::Maximal, Tab::Routes);
+        let (text, bar) = screen(frame::Layout::Maximal, Tab::Transport);
         assert!(
-            text.contains("The Routes tab comes in a later release."),
+            text.contains("The Transport tab comes in a later"),
             "{text}"
         );
         assert!(text.contains("Weather  Routes  Transport  Gear"), "{text}");

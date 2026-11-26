@@ -12,20 +12,21 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-25
-- Commit: 4a3be0a
-- Done (uncommitted): the two issues and every review item of H0 with a known fix. A tab
-  change drops a pending `d`. A place edit in the TUI keeps a place of `glisr weather add`.
-- Done (uncommitted): H1, the adventures at schema 7 and `glisr route import|export|list`.
-  The real run with the files in `_srcs/` works. The climb matches Outdooractive within 1 %.
-- Uncommitted from the tuilibr session: the repository URL and the `cargo update` of the lock.
-- Open (agent): H2, the Routes tab without tiles.
+- Commit: 9d43842
+- Done: the H0 review fixes and H1 are in `9d43842`.
+- Done (uncommitted): H2, the Routes tab, read only. The list in two groups, the header, the
+  views of `Tab`, the map of the tracks in braille, the elevation profile, the notes and the
+  links. A draw of the files in `_srcs/` looks right.
+- Open (user): try the Routes tab in Ghostty with the real tracks.
+- Open (agent): H3, the tile map. It starts with a read of the tile policies of OpenTopoMap and
+  of CyclOSM.
 - Open (user): decide three review notes. A bad `places.toml` blocks every command. A failed
   move of the wettr files only logs. A `null` in one forecast column fails the fetch.
 - Open (user): send the request to tuilibr: remove `../wettr` from `apps` in its `justfile` and
   the table `[app.wettr]` from `lints-allow.toml`. Then archive or delete wettr.
 - Open (user): the keys of Routes and Transport, the short tabs below 170 columns, and the Gear
   items in the handoff of `PLAN.md` stay open.
-- Health: `just check` is green with 931 tests. No worker is live.
+- Health: `just check` is green with 984 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -437,6 +438,16 @@ elevations or appends segments.
 - A test imports a fixture, exports it and compares the points.
 
 ### H2: the Routes tab, read only, no tiles
+
+Status: done on 2026-11-25. The code is in `src/tui/routes/`, `src/tui/session/routes/`,
+`src/chart/track.rs`, `src/chart/profile.rs` and `src/tracks/shape.rs`. The session loads the
+GPX files of the selected adventure one time and keeps their shapes. The map uses Web Mercator
+with one scale on both axes and one box around both tracks. The view "both" draws both tracks in
+their colours, and the other views draw the other track dim. The heading of the profile takes the
+heights from the stats, because the samples of the curve can miss a peak. A planned entry shows
+its date and the distance of its planned track. `j` and `k` scroll the part below the map. The
+cursor in that part comes with the POIs of H7. The tab reads the adventures at the start, as the
+Gear tab reads the lists.
 
 - Add the left pane with the two groups.
 - Add the right pane with the header, the views of `Tab` and the part below the map.

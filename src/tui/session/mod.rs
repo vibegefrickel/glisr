@@ -3,6 +3,7 @@
 //! tab change the tab. Every other event goes to the session of the current tab.
 
 pub(crate) mod gear;
+pub(crate) mod routes;
 #[cfg(test)]
 mod tests;
 pub(crate) mod weather;
@@ -34,15 +35,16 @@ use tuilibr::{
 
 use crate::{
     config::Config,
-    model::{Library, Place},
     msg::Msg,
     paths::Paths,
     store::Store,
     tui::{
+        Data,
         clock::Clock,
         empty, frame,
         gear::draw as gear_draw,
         pictures::PictureCache,
+        routes::draw as routes_draw,
         tabs::{Tab, TabBar},
         weather::draw as weather_draw,
     },
@@ -78,28 +80,30 @@ pub(crate) struct Session {
     /// The tab on the screen and the areas of the tabs on the bar of the last draw.
     bar: TabBar,
     gear: gear::Session,
+    routes: routes::Session,
     weather: weather::Session,
     pictures: PictureCache,
     answer_keys: LateAnswerFilter,
-    /// The layout of the two empty tabs.
+    /// The layout of the empty tab.
     panes: frame::Panes,
 }
 
 impl Session {
-    /// The tabs start with the library and the places of the store, the layout of the config and
+    /// The tabs start with the library, the places and the adventures of the store, the layout of the config and
     /// the answers of the terminal. glisr starts on the Weather tab.
     pub(crate) fn new(
         config: &Config,
         paths: Paths,
         store: Store,
-        data: (Library, Vec<Place>),
+        data: Data,
         terminal: Start,
         tx: mpsc::UnboundedSender<Msg>,
     ) -> Self {
-        let (library, places) = data;
+        let (library, places, adventures) = data;
         Self {
             bar: TabBar::new(Tab::Weather),
             gear: gear::Session::new(config, library, store.clone()),
+            routes: routes::Session::new(config, store.clone(), adventures),
             weather: weather::Session::new(config, paths, store, places, tx),
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
@@ -196,7 +200,8 @@ impl Session {
                     Tab::Gear => {
                         gear_draw::draw(frame, &mut self.gear.app, &mut self.pictures, &clock, bar);
                     }
-                    Tab::Routes | Tab::Transport => empty::draw(frame, self.panes, bar, &clock),
+                    Tab::Routes => routes_draw::draw(frame, &mut self.routes.app, &clock, bar),
+                    Tab::Transport => empty::draw(frame, self.panes, bar, &clock),
                 }
             })
             .context("draw the screen")?;
@@ -241,6 +246,7 @@ impl Session {
     fn on_event(&mut self, event: &Event) -> bool {
         if let Some(tab) = self.tab_for(event) {
             self.weather.left_tab();
+            self.routes.left_tab();
             self.gear.left_tab();
             self.bar.current = tab;
             return false;
@@ -248,7 +254,8 @@ impl Session {
         match self.bar.current {
             Tab::Weather => self.weather.on_event(event),
             Tab::Gear => self.gear.on_event(event),
-            Tab::Routes | Tab::Transport => quits(event),
+            Tab::Routes => self.routes.on_event(event),
+            Tab::Transport => quits(event),
         }
     }
 
@@ -258,7 +265,8 @@ impl Session {
         let takes_letters = match self.bar.current {
             Tab::Weather => self.weather.takes_letters(),
             Tab::Gear => self.gear.takes_letters(),
-            Tab::Routes | Tab::Transport => false,
+            Tab::Routes => self.routes.takes_letters(),
+            Tab::Transport => false,
         };
         if takes_letters {
             return None;

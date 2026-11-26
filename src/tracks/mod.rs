@@ -1,6 +1,7 @@
 //! The tracks of the Routes tab: the GPX file (`file`), the stats (`stats`), the elevations of
 //! Open-Meteo (`elevation`), the match of a tracked track with a planned adventure (`matching`),
-//! and the commands `glisr route import`, `glisr route export` and `glisr route list`.
+//! the lines and the elevation series of the tab (`shape`), and the commands
+//! `glisr route import`, `glisr route export` and `glisr route list`.
 
 pub(crate) mod elevation;
 pub(crate) mod export;
@@ -8,6 +9,7 @@ pub(crate) mod file;
 pub(crate) mod import;
 pub(crate) mod list;
 mod matching;
+pub(crate) mod shape;
 pub(crate) mod stats;
 
 use anyhow::{Result, bail};

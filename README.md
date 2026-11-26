@@ -8,14 +8,15 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
 - **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
   bikepacking, with the weight totals and a bar chart per category.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX
-  files. The command `glisr route` works today. The tab shows an empty pane until a later
-  release.
+  files. The tab shows the stats, a map of the tracks in braille and the elevation profile.
+  `glisr route import` adds the tracks. The map tiles and the edits in the tab come later.
 - **Transport** comes in a later release.
 
 glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need no API key and no
 login.
 
 **Status:** glisr is in development and has no release. The Weather tab and the Gear tab work.
+The Routes tab reads only.
 `docs/HUB-PLAN.md` holds the plan of the hub, `docs/PLAN.md` the plan of the Gear tab.
 
 ## Data

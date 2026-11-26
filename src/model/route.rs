@@ -3,6 +3,8 @@
 
 use jiff::civil::Date;
 
+use super::Link;
+
 /// The id of an adventure, as SQLite gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct AdventureId(pub(crate) i64);
@@ -134,6 +136,12 @@ pub(crate) struct Adventure {
     pub(crate) end_date: Option<Date>,
     /// The closest name of the start, from Nominatim.
     pub(crate) region: Option<String>,
+    /// The notes before the trip.
+    pub(crate) notes: String,
+    /// The notes after the trip.
+    pub(crate) post_notes: String,
+    /// The links to the pages of other services, in their order.
+    pub(crate) links: Vec<Link>,
     /// The planned track first, then the tracked track.
     pub(crate) tracks: Vec<Track>,
 }

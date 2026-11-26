@@ -11,6 +11,9 @@ fn adventure(id: i64, name: &str) -> Adventure {
         start_date: None,
         end_date: None,
         region: None,
+        notes: String::new(),
+        post_notes: String::new(),
+        links: Vec::new(),
         tracks: Vec::new(),
     }
 }

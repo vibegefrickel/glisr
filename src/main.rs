@@ -164,7 +164,7 @@ fn start_tui(paths: &Paths) -> anyhow::Result<()> {
     let store = open_store(paths)?;
     let config = Config::load(paths)?;
     meteo::cache::remove_stale_temps(paths, STALE_TEMP_AGE);
-    let data = (store.load()?, store.places()?);
+    let data = (store.load()?, store.places()?, store.adventures()?);
     runtime()?.block_on(tui::run(&config, paths.clone(), store, data))
 }
 

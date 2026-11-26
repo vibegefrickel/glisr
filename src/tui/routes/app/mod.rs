@@ -1,0 +1,282 @@
+//! The state of the Routes tab. Nothing here touches the terminal, the network or the disk, so
+//! the tests drive it with plain values. The session loads the shapes of the tracks from the
+//! store and hands them in.
+
+mod lists;
+mod navigation;
+#[cfg(test)]
+pub(crate) mod tests;
+
+use std::collections::HashMap;
+
+use crossterm::event::{KeyCode, KeyEvent};
+use tuilibr::text_field::{TextField, line_edit_for_key};
+
+use crate::{
+    model::{Adventure, AdventureId, TrackKind},
+    tracks::shape::Shape,
+    tui::{
+        frame::{Layout, Panes},
+        routes::{keys::Action, mouse::MouseState},
+    },
+};
+
+pub(crate) use lists::Line;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pane {
+    Adventures,
+    Details,
+}
+
+/// The track that the map draws on top, and that the profile shows. `Tab` cycles the views.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum View {
+    /// Both tracks in their colours. The tracked track is on top, if there is one.
+    Both,
+    Planned,
+    Tracked,
+}
+
+impl View {
+    /// The word on the legend row.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Both => "both",
+            Self::Planned => "planned",
+            Self::Tracked => "tracked",
+        }
+    }
+
+    /// `Tab`: both, planned, tracked, then both again.
+    const fn next(self) -> Self {
+        match self {
+            Self::Both => Self::Planned,
+            Self::Planned => Self::Tracked,
+            Self::Tracked => Self::Both,
+        }
+    }
+}
+
+/// Work that the app state cannot do itself. The session runs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Command {
+    Quit,
+}
+
+/// What takes the keys before the panes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Overlay {
+    /// The user types the `/` filter, so the letters go into it.
+    Filter,
+    /// The help screen.
+    Help,
+}
+
+/// The mode of the status bar, as in vim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mode {
+    Normal,
+    Filter,
+    Help,
+}
+
+impl Mode {
+    /// The name in the long block.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "NORMAL",
+            Self::Filter => "FILTER",
+            Self::Help => "HELP",
+        }
+    }
+}
+
+/// A text or an error shows in the message row until the next key.
+#[derive(Debug, Default)]
+pub(crate) struct Status {
+    pub(crate) text: String,
+    pub(crate) error: Option<String>,
+}
+
+impl Status {
+    /// The next key or click clears the text and the error.
+    pub(crate) fn clear(&mut self) {
+        self.text.clear();
+        self.error = None;
+    }
+}
+
+/// The shapes of the tracks of one adventure. A track that did not load has none.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Shapes {
+    pub(crate) planned: Option<Shape>,
+    pub(crate) tracked: Option<Shape>,
+}
+
+impl Shapes {
+    /// The shape of the track of `kind`.
+    pub(crate) const fn get(&self, kind: TrackKind) -> Option<&Shape> {
+        match kind {
+            TrackKind::Planned => self.planned.as_ref(),
+            TrackKind::Tracked => self.tracked.as_ref(),
+        }
+    }
+}
+
+pub(crate) struct App {
+    /// The adventures in the order of their ids, as the store gives them.
+    pub(crate) adventures: Vec<Adventure>,
+    /// The shapes of the tracks of the adventures that the user selected.
+    pub(crate) shapes: HashMap<AdventureId, Shapes>,
+    pub(crate) pane: Pane,
+    pub(crate) view: View,
+    /// The indices into `adventures` in the order of the list: the planned group first, then
+    /// the done group. The filter narrows it.
+    pub(crate) order: Vec<usize>,
+    /// The planned adventures at the start of `order`.
+    pub(crate) planned: usize,
+    /// The selected entry of `order`.
+    pub(crate) cursor: usize,
+    /// The first line of the list on the screen.
+    pub(crate) scroll: usize,
+    /// The lines of the list that the last draw had room for.
+    pub(crate) rows: usize,
+    /// The first line of the part below the map on the screen.
+    pub(crate) detail_scroll: usize,
+    /// The lines below the map that the last draw had room for, and the lines of that part.
+    pub(crate) detail_rows: usize,
+    pub(crate) detail_lines: usize,
+    pub(crate) status: Status,
+    pub(crate) overlay: Option<Overlay>,
+    /// The `/` filter. The list shows only the names that contain it.
+    pub(crate) filter: TextField,
+    pub(crate) mouse: MouseState,
+    /// The layout of this run: the config value at the start, then `B` and `Ctrl-B`.
+    pub(crate) panes: Panes,
+}
+
+impl App {
+    /// Starts on the first adventure of the list.
+    pub(crate) fn new(adventures: Vec<Adventure>, layout: Layout) -> Self {
+        let mut app = Self {
+            adventures,
+            shapes: HashMap::new(),
+            pane: Pane::Adventures,
+            view: View::Both,
+            order: Vec::new(),
+            planned: 0,
+            cursor: 0,
+            scroll: 0,
+            rows: 1,
+            detail_scroll: 0,
+            detail_rows: 1,
+            detail_lines: 0,
+            status: Status::default(),
+            overlay: None,
+            filter: TextField::default(),
+            mouse: MouseState::default(),
+            panes: Panes::new(layout, true),
+        };
+        app.refresh_order();
+        app
+    }
+
+    /// The mode of the status bar follows the overlay.
+    pub(crate) const fn mode(&self) -> Mode {
+        match self.overlay {
+            None => Mode::Normal,
+            Some(Overlay::Filter) => Mode::Filter,
+            Some(Overlay::Help) => Mode::Help,
+        }
+    }
+
+    /// `true` while the user types the filter, so the session sends the letters there.
+    pub(crate) fn filtering(&self) -> bool {
+        self.overlay == Some(Overlay::Filter)
+    }
+
+    /// `true` while the help waits. Then a click counts as a key, and the wheel does nothing.
+    pub(crate) fn waits_for_a_key(&self) -> bool {
+        self.overlay == Some(Overlay::Help)
+    }
+
+    /// The track that the map draws on top and that the profile shows. The view "both" takes
+    /// the tracked track, if there is one. A view without its track has none.
+    pub(crate) fn top_track(&self, adventure: &Adventure) -> Option<TrackKind> {
+        let kind = match self.view {
+            View::Both if adventure.track(TrackKind::Tracked).is_some() => TrackKind::Tracked,
+            View::Both | View::Planned => TrackKind::Planned,
+            View::Tracked => TrackKind::Tracked,
+        };
+        adventure.track(kind).map(|_| kind)
+    }
+
+    /// The focus goes to the list, and a hidden list shows again.
+    pub(crate) const fn focus_adventures(&mut self) {
+        self.pane = Pane::Adventures;
+        self.panes.show_list();
+    }
+
+    /// Gives the action its meaning in the current pane.
+    pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
+        match action {
+            Action::Help => self.overlay = Some(Overlay::Help),
+            Action::ToggleLayout => self.panes.toggle_layout(),
+            Action::ToggleList => {
+                self.panes.toggle_list();
+                if !self.panes.list_shown() {
+                    self.pane = Pane::Details;
+                }
+            }
+            Action::Filter => {
+                self.focus_adventures();
+                self.overlay = Some(Overlay::Filter);
+            }
+            Action::NextView => {
+                self.view = self.view.next();
+                self.detail_scroll = 0;
+            }
+            Action::Quit => return Some(Command::Quit),
+            _ => match self.pane {
+                Pane::Adventures => self.apply_adventures(action),
+                Pane::Details => self.apply_details(action),
+            },
+        }
+        None
+    }
+
+    /// A key while the user types the filter. Enter keeps the filter, and Esc clears it. The
+    /// other keys edit the text.
+    pub(crate) fn filter_key(&mut self, key: KeyEvent) {
+        match key.code {
+            KeyCode::Enter => self.overlay = None,
+            KeyCode::Esc => {
+                self.overlay = None;
+                self.set_filter("");
+            }
+            _ => {
+                if line_edit_for_key(&key).is_some_and(|edit| self.filter.edit_text(edit)) {
+                    self.filter_changed();
+                }
+            }
+        }
+        if !self.filtering() && !self.filter.is_empty() {
+            self.status.text = format!("filter: {} · Esc clears", self.filter.text());
+        }
+    }
+
+    /// A new filter puts the cursor on the first adventure that matches.
+    pub(crate) fn set_filter(&mut self, filter: &str) {
+        self.filter = TextField::from(filter);
+        self.filter_changed();
+    }
+
+    /// The text of the filter changed, so the order, the cursor and the scroll start again.
+    fn filter_changed(&mut self) {
+        self.refresh_order();
+        self.cursor = 0;
+        self.scroll = 0;
+        self.detail_scroll = 0;
+    }
+}

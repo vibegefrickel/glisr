@@ -7,7 +7,11 @@ use anyhow::{Context, Result, bail};
 use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, Row};
 
-use super::{Store, now};
+use super::{
+    Store,
+    load::{Links, read_links},
+    now,
+};
 use crate::model::{
     Adventure, AdventureId, AdventureTarget, Coordinate, Stats, Status, Track, TrackDraft,
     TrackKind,
@@ -18,32 +22,29 @@ impl Store {
     pub(crate) fn adventures(&self) -> Result<Vec<Adventure>> {
         let connection = self.connect()?;
         let mut tracks = read_tracks(&connection)?;
+        let mut links = read_links(&connection, Links::Adventures)?;
         let mut statement = connection.prepare(
-            "SELECT id, name, status, start_date, end_date, region FROM adventures ORDER BY id",
+            "SELECT id, name, status, start_date, end_date, region, notes, post_notes
+             FROM adventures ORDER BY id",
         )?;
-        let rows = statement.query_map([], |row| {
-            Ok((
-                AdventureId(row.get(0)?),
-                row.get::<_, String>(1)?,
-                row.get::<_, String>(2)?,
-                row.get::<_, Option<String>>(3)?,
-                row.get::<_, Option<String>>(4)?,
-                row.get::<_, Option<String>>(5)?,
-            ))
-        })?;
         let mut adventures = Vec::new();
-        for row in rows {
-            let (id, name, status, start_date, end_date, region) = row?;
+        let mut cursor = statement.query([])?;
+        while let Some(row) = cursor.next()? {
+            let id = AdventureId(row.get(0)?);
+            let status: String = row.get(2)?;
             let mut own = tracks.remove(&id).unwrap_or_default();
             own.sort_by_key(|track| track.kind == TrackKind::Tracked);
             adventures.push(Adventure {
                 id,
-                name,
+                name: row.get(1)?,
                 status: Status::from_key(&status)
                     .with_context(|| format!("the adventure {} has the status {status}", id.0))?,
-                start_date: date(start_date.as_deref())?,
-                end_date: date(end_date.as_deref())?,
-                region,
+                start_date: date(row.get::<_, Option<String>>(3)?.as_deref())?,
+                end_date: date(row.get::<_, Option<String>>(4)?.as_deref())?,
+                region: row.get(5)?,
+                notes: row.get(6)?,
+                post_notes: row.get(7)?,
+                links: links.remove(&id.0).unwrap_or_default(),
                 tracks: own,
             });
         }

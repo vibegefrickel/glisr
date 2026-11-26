@@ -9,8 +9,9 @@ the design of the Gear tab.
 glisr is an outdoor planning hub in the terminal, written in Rust. It has four tabs: Weather,
 Routes, Transport and Gear. The Weather tab is wettr, folded into glisr: the Open-Meteo forecast
 of the places of the user. The Gear tab is lighterpack in the terminal: a gear closet and packing
-lists for hiking and bikepacking, with the weight totals and a bar chart per category. Routes and
-Transport show an empty pane until the milestones H2 and H8.
+lists for hiking and bikepacking, with the weight totals and a bar chart per category. The Routes
+tab shows the adventures with their GPX tracks, read only. Transport shows an empty pane until
+the milestone H8.
 
 - The data lives in one SQLite file, `~/.local/share/glisr/glisr.sqlite3`. It is the only copy.
 - glisr imports and exports the CSV format of lighterpack.
@@ -139,18 +140,21 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    (file/), the stats (stats/, pure), the Elevation API of Open-Meteo
                    (elevation.rs), the match with a planned adventure (matching.rs, pure),
                    `glisr route import` (import/), `glisr route export` (export.rs),
-                   `glisr route list` (list.rs), the adventure lookup and the stats summary
-                   (mod.rs), fixtures/ with invented GPX files
+                   `glisr route list` (list.rs), the lines and the elevation series of the
+                   Routes tab (shape.rs), the adventure lookup and the stats summary (mod.rs),
+                   fixtures/ with invented GPX files
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
                    braille curve (braille.rs), the rain bars (rain.rs), the hour axis (axis.rs)
-                   and the 256-color indexes (colors.rs) of the weather bands
+                   and the 256-color indexes (colors.rs) of the weather bands, the map of the
+                   tracks in braille dots (track.rs) and the samples of the profile (profile.rs)
 src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the
-                   tab group of the bar), empty.rs (the screen of Routes and Transport),
+                   tab group of the bar), empty.rs (the screen of Transport),
                    clock.rs, pictures/ (the shared picture cache), session/ (mod.rs: the tokio
                    loop over the events and the `Msg`, `H`, `L` and the tab clicks. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
-                   lookups, the commands and the messages), gear/ and weather/ (one tab each)
+                   lookups, the commands and the messages. routes/: the load of the track
+                   shapes), gear/, weather/ and routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
                    order.rs (the `o` order of the rows), edit/ with the Edit type and the edit
@@ -160,6 +164,10 @@ src/tui/gear/      app/ (the state: the entries, the content lines, the navigati
 src/tui/weather/   app/ (the state: the places, the navigation, the filter, the add dialog),
                    draw/ (places, weather, bands/ for the bands of 3 to 5 days, header/ with
                    the sun row, icon, status), mouse/, keys, format, help
+src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Tab`, the
+                   filter, the shapes), draw/ (list, details with the header, map with the
+                   map box, the profile, the notes and the links, status), mouse, keys,
+                   format, help
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git

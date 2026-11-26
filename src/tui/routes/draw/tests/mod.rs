@@ -1,0 +1,257 @@
+//! The screen of the Routes tab on a test terminal.
+
+mod mouse;
+
+use jiff::{Timestamp, tz::TimeZone};
+use ratatui::{Terminal, backend::TestBackend, style::Color};
+
+use super::*;
+use crate::tui::{
+    routes::{
+        app::{View, tests::app},
+        keys::Action,
+    },
+    tabs::Tab,
+};
+
+/// Draws `app` on a terminal of `width` × `height` cells.
+fn drawn(app: &mut App, width: u16, height: u16) -> Terminal<TestBackend> {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+    let clock = Clock {
+        now: Timestamp::UNIX_EPOCH,
+        zone: TimeZone::UTC,
+    };
+    let mut tabs = TabBar::new(Tab::Routes);
+    terminal
+        .draw(|frame| draw(frame, app, &clock, &mut tabs))
+        .unwrap();
+    terminal
+}
+
+fn rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
+    frame::buffer::rows(terminal.backend().buffer())
+}
+
+fn screen(terminal: &Terminal<TestBackend>) -> String {
+    rows(terminal).join("\n")
+}
+
+/// The app with the cursor on the done trip with both tracks.
+fn on_ridge() -> App {
+    let mut app = app();
+    app.select(2);
+    app
+}
+
+/// The colours of the braille dots on the screen.
+fn dot_colors(terminal: &Terminal<TestBackend>) -> Vec<Color> {
+    let buffer = terminal.backend().buffer();
+    buffer
+        .content()
+        .iter()
+        .filter(|cell| {
+            cell.symbol()
+                .chars()
+                .next()
+                .is_some_and(|character| ('\u{2801}'..='\u{28ff}').contains(&character))
+        })
+        .filter_map(|cell| cell.style().fg)
+        .collect()
+}
+
+#[test]
+fn the_list_shows_both_groups_with_their_counts_and_a_joined_rule() {
+    let mut app = on_ridge();
+    let terminal = drawn(&mut app, 100, 34);
+    let rows = rows(&terminal);
+    assert!(rows[0].starts_with("╭─ Adventures ─"), "{}", rows[0]);
+    assert!(rows[0].contains("╭─ Details ─"), "{}", rows[0]);
+    assert!(
+        rows[1].starts_with("│Planned                         2 │"),
+        "{}",
+        rows[1]
+    );
+    assert!(rows[2].starts_with("│Valley Walk "), "{}", rows[2]);
+    assert!(
+        rows[3].starts_with("│14 Jun 2026 · 24.5 km · ↑640 m "),
+        "{}",
+        rows[3]
+    );
+    assert!(rows[5].starts_with("│no date "), "{}", rows[5]);
+    assert!(rows[6].starts_with("├──"), "{}", rows[6]);
+    assert!(rows[7].starts_with("│Done "), "{}", rows[7]);
+    assert!(
+        rows[9].starts_with("│62.1 km · ↑640 m · 3 days "),
+        "{}",
+        rows[9]
+    );
+    assert!(rows[11].starts_with("│1 day "), "{}", rows[11]);
+    assert_eq!(app.mouse.layout.entries.len(), 4);
+}
+
+#[test]
+fn the_header_shows_the_adventure_its_tracks_and_the_legend() {
+    let mut app = on_ridge();
+    let terminal = drawn(&mut app, 100, 34);
+    let rows = rows(&terminal);
+    assert!(rows[1].contains("│ Ridge Trail "), "{}", rows[1]);
+    assert!(rows[1].ends_with(" done │"), "{}", rows[1]);
+    assert!(
+        rows[2].contains("│ 18–20 May 2026 · Example Village "),
+        "{}",
+        rows[2]
+    );
+    assert!(
+        rows[3].contains("│ planned  60.0 km · ↑640 m ↓610 m "),
+        "{}",
+        rows[3]
+    );
+    assert!(
+        rows[4].contains("│ tracked  62.1 km · ↑640 m ↓610 m · 5:00 h, moving 4:00 h "),
+        "{}",
+        rows[4]
+    );
+    assert!(rows[5].contains("│ ━ planned  ━ tracked "), "{}", rows[5]);
+    assert!(rows[5].ends_with(" Tab: both ▸ │"), "{}", rows[5]);
+    assert!(rows[6].ends_with("┤"), "{}", rows[6]);
+    assert!(rows[7].contains("┌──"), "{}", rows[7]);
+}
+
+#[test]
+fn the_map_draws_the_track_of_the_view_on_top() {
+    let mut app = on_ridge();
+    let terminal = drawn(&mut app, 100, 34);
+    let colors = dot_colors(&terminal);
+    assert!(colors.contains(&TRACKED_COLOR), "{colors:?}");
+    // The planned track has one more point than the tracked track, so one end shows blue.
+    assert!(colors.contains(&PLANNED_COLOR), "{colors:?}");
+    app.apply(Action::NextView);
+    let terminal = drawn(&mut app, 100, 34);
+    let colors = dot_colors(&terminal);
+    assert!(colors.contains(&PLANNED_COLOR), "{colors:?}");
+    assert!(!colors.contains(&TRACKED_COLOR), "{colors:?}");
+    assert!(screen(&terminal).contains("Elevation of the planned track · 300–940 m"));
+    app.apply(Action::NextView);
+    let terminal = drawn(&mut app, 100, 34);
+    let dim = frame::dim().fg.unwrap();
+    let colors = dot_colors(&terminal);
+    assert!(colors.contains(&dim), "{colors:?}");
+    assert!(!colors.contains(&PLANNED_COLOR), "{colors:?}");
+}
+
+#[test]
+fn below_the_map_the_profile_the_notes_and_the_links_scroll() {
+    let mut app = on_ridge();
+    let terminal = drawn(&mut app, 100, 34);
+    let text = screen(&terminal);
+    assert!(
+        text.contains("Elevation of the tracked track · 300–940 m"),
+        "{text}"
+    );
+    assert!(
+        text.contains("Water at the hut. The second spring is dry in summer."),
+        "{text}"
+    );
+    assert!(!text.contains("https://example.org/tour"), "{text}");
+    app.apply(Action::Enter);
+    app.apply(Action::Last);
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert!(text.contains("Tour  https://example.org/tour"), "{text}");
+    assert!(text.contains("Post-trip notes"), "{text}");
+}
+
+#[test]
+fn a_view_without_its_track_and_a_track_without_a_shape_say_so() {
+    let mut app = app();
+    app.view = View::Tracked;
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert!(
+        text.contains("No tracked track. Tab shows the other track."),
+        "{text}"
+    );
+    app.view = View::Both;
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert!(
+        text.contains("The planned track has no elevations."),
+        "{text}"
+    );
+    app.select(1);
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert!(text.contains("No track yet."), "{text}");
+}
+
+#[test]
+fn an_empty_store_and_a_filter_without_a_match_show_a_note() {
+    let mut empty = App::new(Vec::new(), frame::Layout::Maximal);
+    let text = screen(&drawn(&mut empty, 100, 20));
+    assert!(
+        text.contains("No adventures yet. `glisr route import"),
+        "{text}"
+    );
+    let mut app = app();
+    app.set_filter("nothing");
+    let text = screen(&drawn(&mut app, 100, 20));
+    assert!(text.contains("No adventure matches the filter."), "{text}");
+}
+
+#[test]
+fn the_bar_names_the_adventure_and_the_message_row_shows_the_filter() {
+    let mut app = on_ridge();
+    let lines = rows(&drawn(&mut app, 100, 34));
+    assert!(lines[32].contains(" NORMAL "), "{}", lines[32]);
+    assert!(lines[32].contains("Ridge Trail"), "{}", lines[32]);
+    app.apply(Action::Filter);
+    app.filter_key(crossterm::event::KeyEvent::from(
+        crossterm::event::KeyCode::Char('v'),
+    ));
+    let lines = rows(&drawn(&mut app, 100, 34));
+    assert!(lines[32].contains(" FILTER "), "{}", lines[32]);
+    assert!(lines[33].starts_with(" /v"), "{}", lines[33]);
+    app.overlay = None;
+    app.status.error = Some("The tracked track does not load".to_owned());
+    let lines = rows(&drawn(&mut app, 100, 34));
+    assert!(
+        lines[33].contains("The tracked track does not load"),
+        "{}",
+        lines[33]
+    );
+}
+
+#[test]
+fn the_help_shows_over_the_panes() {
+    let mut app = on_ridge();
+    app.apply(Action::Help);
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert!(text.contains("Routes keys"), "{text}");
+}
+
+#[test]
+fn the_minimal_layout_has_a_divider_and_no_boxes() {
+    let mut app = on_ridge();
+    app.apply(Action::ToggleLayout);
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert!(!text.contains("Adventures"), "{text}");
+    assert!(text.contains("Planned"), "{text}");
+    assert!(text.contains("Ridge Trail"), "{text}");
+}
+
+#[test]
+fn a_short_pane_drops_the_map_before_the_header() {
+    let mut app = on_ridge();
+    let text = screen(&drawn(&mut app, 100, 14));
+    assert!(text.contains("Tab: both ▸"), "{text}");
+    assert!(!text.contains("┌──"), "{text}");
+}
+
+#[test]
+fn no_size_of_the_screen_panics() {
+    for width in (0..70).step_by(3) {
+        for height in 0..24 {
+            let mut app = on_ridge();
+            drawn(&mut app, width, height);
+            app.apply(Action::Enter);
+            app.apply(Action::Last);
+            drawn(&mut app, width, height);
+        }
+    }
+}

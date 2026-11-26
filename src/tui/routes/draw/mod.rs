@@ -1,0 +1,118 @@
+//! The screen of the Routes tab: the list of the adventures and the details of the selected
+//! adventure, beside each other, and the status bar and the message row at the bottom.
+
+mod details;
+mod list;
+mod map;
+mod status;
+#[cfg(test)]
+mod tests;
+
+use ratatui::{
+    Frame,
+    buffer::Buffer,
+    layout::{Constraint, Layout, Rect},
+};
+
+use crate::tui::{
+    clock::Clock,
+    frame,
+    routes::{
+        app::{App, Mode, Pane},
+        help,
+        mouse::ScreenLayout,
+    },
+    tabs::TabBar,
+};
+
+/// The colour of the planned track, from the terminal palette.
+const PLANNED_COLOR: ratatui::style::Color = ratatui::style::Color::Blue;
+/// The colour of the tracked track, from the terminal palette.
+const TRACKED_COLOR: ratatui::style::Color = ratatui::style::Color::Red;
+
+/// The list pane and the details pane, and what frames them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Panes {
+    /// The areas for the content. In the maximal layout, they are inside the boxes.
+    list: Rect,
+    details: Rect,
+    /// The boxes of the maximal layout, for the joined rules.
+    boxes: Option<(Rect, Rect)>,
+}
+
+/// One frame. The scroll and the mouse depend on the terminal size, so the draw stores the
+/// visible rows and the screen areas in the app.
+pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &mut TabBar) {
+    let [main, bar, message] = Layout::vertical([
+        Constraint::Min(0),
+        Constraint::Length(1),
+        Constraint::Length(1),
+    ])
+    .areas(frame.area());
+    let panes = draw_panes(frame.buffer_mut(), app, main);
+    app.mouse.layout = ScreenLayout {
+        screen: frame.area(),
+        adventures: panes.list,
+        details: panes.details,
+        entries: Vec::new(),
+    };
+    let group_rule = list::draw_list(frame, app, panes.list);
+    let header_rule = details::draw_details(frame, app, panes.details);
+    let buffer = frame.buffer_mut();
+    let inactive = match app.pane {
+        Pane::Adventures => panes.details,
+        Pane::Details => panes.list,
+    };
+    frame::dim_pane(buffer, Some(inactive));
+    join_rules(buffer, &panes, app.pane, group_rule, header_rule);
+    status::draw_bar(frame, app, bar, clock, tabs);
+    status::draw_message(frame, app, message);
+    if app.mode() == Mode::Help {
+        help::draw(frame);
+    }
+}
+
+/// Splits `area` into the two panes and draws their frame: the line of the minimal layout or
+/// the titled boxes of the maximal layout. A hidden list has no area.
+fn draw_panes(buffer: &mut Buffer, app: &App, area: Rect) -> Panes {
+    let list_shown = app.panes.list_shown();
+    if app.panes.layout() == frame::Layout::Minimal {
+        let (list, split, details) = frame::split(area, list_shown);
+        frame::divider(buffer, split);
+        return Panes {
+            list,
+            details,
+            boxes: None,
+        };
+    }
+    let (list_box, details_box) = frame::split_boxed(area, list_shown);
+    let list_active = app.pane == Pane::Adventures;
+    let details = frame::pane_box(buffer, details_box, "Details", !list_active);
+    let list = frame::pane_box(buffer, list_box, "Adventures", list_active);
+    Panes {
+        list,
+        details,
+        boxes: Some((list_box, details_box)),
+    }
+}
+
+/// In the maximal layout, the rule between the groups and the rule under the header meet the
+/// sides of their box. It runs after the dim, so the joined row keeps the colour of the border.
+fn join_rules(
+    buffer: &mut Buffer,
+    panes: &Panes,
+    focus: Pane,
+    group_rule: Option<u16>,
+    header_rule: Option<u16>,
+) {
+    let Some((list_box, details_box)) = panes.boxes else {
+        return;
+    };
+    let list_active = focus == Pane::Adventures;
+    if let Some(y) = group_rule {
+        frame::join_rule(buffer, list_box, y, list_active);
+    }
+    if let Some(y) = header_rule {
+        frame::join_rule(buffer, details_box, y, !list_active);
+    }
+}

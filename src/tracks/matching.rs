@@ -56,6 +56,9 @@ mod tests {
             start_date,
             end_date: None,
             region: None,
+            notes: String::new(),
+            post_notes: String::new(),
+            links: Vec::new(),
             tracks: vec![Track {
                 kind: TrackKind::Planned,
                 file_names: vec!["trip.gpx".to_owned()],

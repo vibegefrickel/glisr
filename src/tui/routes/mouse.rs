@@ -1,0 +1,102 @@
+//! The mouse of the Routes tab: the wheel scrolls the pane under the pointer without a change of
+//! the focus, and a click selects an adventure or moves the focus to the details. The draw
+//! stores the screen areas of the last frame, so a position maps to a target.
+
+use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::{Position, Rect};
+
+use crate::tui::routes::{
+    app::{App, Pane},
+    keys::Action,
+};
+
+/// The screen areas of the last draw. The layout is empty until the first draw.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct ScreenLayout {
+    pub(crate) screen: Rect,
+    /// The whole panes, for the wheel. In the maximal layout, the areas inside the boxes.
+    pub(crate) adventures: Rect,
+    pub(crate) details: Rect,
+    /// The list index and the rows of each visible entry.
+    pub(crate) entries: Vec<(usize, Rect)>,
+}
+
+impl ScreenLayout {
+    /// The pane under `position`.
+    const fn pane(&self, position: Position) -> Option<Pane> {
+        if self.adventures.contains(position) {
+            Some(Pane::Adventures)
+        } else if self.details.contains(position) {
+            Some(Pane::Details)
+        } else {
+            None
+        }
+    }
+
+    /// The list index of the entry under `position`.
+    fn entry(&self, position: Position) -> Option<usize> {
+        self.entries
+            .iter()
+            .find(|(_, rect)| rect.contains(position))
+            .map(|(index, _)| *index)
+    }
+}
+
+#[derive(Debug, Default, Clone)]
+pub(crate) struct MouseState {
+    pub(crate) layout: ScreenLayout,
+}
+
+impl App {
+    /// A mouse event does what the keys do. While the help waits, a click closes it. While the
+    /// filter waits, the mouse does nothing.
+    pub(crate) fn mouse(&mut self, event: MouseEvent) {
+        if self.filtering() {
+            return;
+        }
+        self.status.clear();
+        let position = Position::new(event.column, event.row);
+        // After a resize, the old areas are stale until the next draw.
+        if !self.mouse.layout.screen.contains(position) {
+            return;
+        }
+        if self.waits_for_a_key() {
+            if event.kind == MouseEventKind::Down(MouseButton::Left) {
+                self.overlay = None;
+            }
+            return;
+        }
+        match event.kind {
+            MouseEventKind::ScrollDown => self.wheel(position, Action::Down),
+            MouseEventKind::ScrollUp => self.wheel(position, Action::Up),
+            MouseEventKind::Down(MouseButton::Left) => self.click(position),
+            _ => {}
+        }
+    }
+
+    /// The wheel works on the pane under it and leaves the focus where it is.
+    fn wheel(&mut self, position: Position, action: Action) {
+        let Some(pane) = self.mouse.layout.pane(position) else {
+            return;
+        };
+        let focus = std::mem::replace(&mut self.pane, pane);
+        self.apply(action);
+        self.pane = focus;
+    }
+
+    /// A click on an entry selects it. A click in the details gives them the focus.
+    fn click(&mut self, position: Position) {
+        // The entries come from the last draw, so the entry must still exist.
+        if let Some(index) = self
+            .mouse
+            .layout
+            .entry(position)
+            .filter(|&index| index < self.order.len())
+        {
+            self.focus_adventures();
+            self.select(index);
+        } else if let Some(pane) = self.mouse.layout.pane(position) {
+            self.pane = pane;
+        }
+    }
+}
