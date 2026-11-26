@@ -210,6 +210,45 @@ async fn a_second_tracked_file_adds_its_segments_after_y() {
 }
 
 #[tokio::test]
+async fn the_same_tracked_file_two_times_adds_nothing() {
+    let bench = Bench::plain().await;
+    let (first, _) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await;
+    first.unwrap().unwrap();
+    let before = bench.adventures();
+    let (result, output) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, Some("1"), "y\n")
+        .await;
+    assert_eq!(result.unwrap(), None);
+    assert!(
+        output.contains("has the segments of tracked_day1.gpx already. Nothing imported."),
+        "{output}"
+    );
+    assert!(!output.contains("Add the segments"), "{output}");
+    assert_eq!(bench.adventures(), before);
+}
+
+#[tokio::test]
+async fn a_file_with_the_first_time_stamp_of_a_stored_segment_adds_nothing() {
+    let bench = Bench::plain().await;
+    let (first, _) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await;
+    first.unwrap().unwrap();
+    let (result, output) = bench
+        .import("tracked_copy.gpx", TrackKind::Tracked, Some("1"), "y\n")
+        .await;
+    assert_eq!(result.unwrap(), None);
+    assert!(output.contains("tracked_copy.gpx already."), "{output}");
+    let track = bench.adventures()[0]
+        .track(TrackKind::Tracked)
+        .unwrap()
+        .clone();
+    assert_eq!(track.file_names, ["tracked_day1.gpx"]);
+}
+
+#[tokio::test]
 async fn no_to_a_question_imports_nothing() {
     let bench = Bench::plain().await;
     bench

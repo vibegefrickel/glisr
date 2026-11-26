@@ -8,9 +8,10 @@ pub(crate) mod list;
 pub(crate) mod reverse;
 pub(crate) mod search;
 
-/// A name from the network without control characters. The TUI and `glisr weather list` show
-/// the names, and an escape character in a name could control the terminal.
-fn plain(text: String) -> String {
+/// A name from the network or from a GPX file without control characters. The TUI and the
+/// commands show the names, and an escape character in a name could control the terminal.
+/// The function deletes a control character and adds no space.
+pub(crate) fn plain(text: String) -> String {
     if text.chars().any(char::is_control) {
         text.chars()
             .filter(|character| !character.is_control())

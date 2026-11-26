@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Example Recorder 2.0">
+  <metadata><name>Bad&#10;Name</name></metadata>
+  <trk>
+    <name>Bad&#10;Name</name>
+    <trkseg>
+      <trkpt lat="50.9005" lon="10.3005"><ele>301.0</ele><time>2026-05-18T07:00:00Z</time></trkpt>
+      <trkpt lat="50.9050" lon="10.3100"><ele>322.0</ele><time>2026-05-18T07:15:00Z</time></trkpt>
+      <trkpt lat="50.9051" lon="10.3101"><ele>323.0</ele><time>2026-05-18T07:45:00Z</time></trkpt>
+      <trkpt lat="50.9100" lon="10.3200"><ele>309.0</ele><time>2026-05-18T08:00:00Z</time></trkpt>
+      <trkpt lat="50.9150" lon="10.3300"><ele>352.0</ele><time>2026-05-18T08:20:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

@@ -90,7 +90,8 @@ fn timestamp(time: gpx::Time) -> Option<Timestamp> {
     time.format().ok()?.parse().ok()
 }
 
-/// The name in the metadata, else the name of the first track or route.
+/// The name in the metadata, else the name of the first track or route. The file is untrusted,
+/// so the name loses its control characters. A name that is empty after that counts as no name.
 pub(crate) fn name(gpx: &Gpx) -> Option<String> {
     let metadata = gpx
         .metadata
@@ -101,7 +102,7 @@ pub(crate) fn name(gpx: &Gpx) -> Option<String> {
     [metadata, track, route]
         .into_iter()
         .flatten()
-        .map(|name| name.trim().to_owned())
+        .map(|name| crate::geo::plain(name).trim().to_owned())
         .find(|name| !name.is_empty())
 }
 

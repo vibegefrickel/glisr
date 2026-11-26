@@ -13,12 +13,12 @@ use std::{
 
 use anyhow::{Context, Result};
 use gpx::Gpx;
-use jiff::{civil::Date, tz::TimeZone};
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 
 use super::{Point, elevation, file, find_adventure, matching::planned_match, stats, summary};
 use crate::{
     geo::reverse,
-    model::{Adventure, AdventureId, AdventureTarget, Coordinate, TrackDraft, TrackKind},
+    model::{Adventure, AdventureId, AdventureTarget, Coordinate, Track, TrackDraft, TrackKind},
     store::Store,
 };
 
@@ -248,6 +248,19 @@ fn join_track(
         let question = format!("\"{}\" has a planned track. Replace it?", adventure.name);
         return Ok(ask(&question, input, output)?.then_some(prepared));
     }
+    let stored = store
+        .track_file(adventure.id, kind)?
+        .context("the tracked track has no GPX file")?;
+    let stored = file::read(&stored)?;
+    if is_duplicate(track, &stored, &prepared) {
+        // The caller ends the line with "Nothing imported."
+        write!(
+            output,
+            "\"{}\" has the segments of {} already. ",
+            adventure.name, prepared.file_names[0]
+        )?;
+        return Ok(None);
+    }
     let question = format!(
         "\"{}\" has a tracked track. Add the segments of {}?",
         adventure.name, prepared.file_names[0]
@@ -255,10 +268,7 @@ fn join_track(
     if !ask(&question, input, output)? {
         return Ok(None);
     }
-    let stored = store
-        .track_file(adventure.id, kind)?
-        .context("the tracked track has no GPX file")?;
-    let gpx = file::append(file::read(&stored)?, prepared.gpx);
+    let gpx = file::append(stored, prepared.gpx);
     let mut file_names = track.file_names.clone();
     file_names.extend(prepared.file_names);
     Ok(Some(Prepared {
@@ -267,6 +277,28 @@ fn join_track(
         file_names,
         link: prepared.link,
     }))
+}
+
+/// Whether the file is in the track already: its name is known, or one of its segments starts
+/// at the time stamp of a stored segment.
+fn is_duplicate(track: &Track, stored: &Gpx, prepared: &Prepared) -> bool {
+    if prepared
+        .file_names
+        .iter()
+        .any(|name| track.file_names.contains(name))
+    {
+        return true;
+    }
+    let starts = |gpx: &Gpx| -> Vec<Timestamp> {
+        file::segments(gpx)
+            .iter()
+            .filter_map(|segment| segment.first()?.time)
+            .collect()
+    };
+    let known = starts(stored);
+    starts(&prepared.gpx)
+        .iter()
+        .any(|start| known.contains(start))
 }
 
 /// The stats, the days and the region of the track.
@@ -304,7 +336,7 @@ fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
     let (earliest, latest) = times.fold((first, first), |(earliest, latest), time| {
         (earliest.min(time), latest.max(time))
     });
-    let day = |time: jiff::Timestamp| time.to_zoned_datetime(zone.clone()).date();
+    let day = |time: Timestamp| time.to_zoned_datetime(zone.clone()).date();
     Some((day(earliest), day(latest)))
 }
 
