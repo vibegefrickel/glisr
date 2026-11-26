@@ -101,3 +101,25 @@ fn a_segment_without_a_time_goes_last() {
     assert_eq!(segments[0][0].coordinate.latitude, 50.915);
     assert_eq!(segments[1][0].coordinate.latitude, 50.9);
 }
+
+#[test]
+fn an_append_keeps_the_route_points_of_the_added_file() {
+    let joined = append(parsed(DAY_ONE), parsed(NO_ELEVATION));
+    let segments = segments(&joined);
+    assert_eq!(segments.len(), 2);
+    assert_eq!(segments[1].len(), 3);
+    assert_eq!(segments[1][0].coordinate.latitude, 47.5);
+}
+
+#[test]
+fn an_elevation_that_is_no_number_counts_as_missing() {
+    let text = PLANNED
+        .replace("<ele>320.0</ele>", "<ele>NaN</ele>")
+        .replace("<ele>310.0</ele>", "<ele>inf</ele>");
+    let segments = segments(&parsed(&text));
+    let elevations: Vec<_> = segments[0].iter().map(|point| point.elevation).collect();
+    assert_eq!(
+        elevations,
+        [Some(300.0), None, None, Some(350.0), Some(340.0)]
+    );
+}

@@ -149,7 +149,7 @@ pub(crate) struct App {
     pub(crate) detail_lines: usize,
     pub(crate) status: Status,
     pub(crate) overlay: Option<Overlay>,
-    /// The `/` filter. The list shows only the names that contain it.
+    /// The `/` filter. The list shows only the adventures whose name or region contains it.
     pub(crate) filter: TextField,
     pub(crate) mouse: MouseState,
     /// The layout of this run: the config value at the start, then `B` and `Ctrl-B`.

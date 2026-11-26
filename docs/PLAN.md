@@ -8,8 +8,8 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 
 ## Handoff
 
-- Date: 2026-11-25
-- Commit: 4a3be0a
+- Date: 2026-11-26
+- Commit: 9206e1e
 - The handoff of the hub is in `HUB-PLAN.md`. Read it first.
 - Open (user): try Ctrl-G with the real editor in Ghostty.
 - Open (user): a flag glyph left of the picker border has no free slot. The name in header row 1

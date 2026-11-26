@@ -34,7 +34,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
         (
             "Routes",
             &[
-                ("/ esc", "filter by name / clear it"),
+                ("/ esc", "filter name, town / clear"),
                 ("tab", "view both/planned/tracked"),
                 ("j k", "scroll below the map"),
             ],

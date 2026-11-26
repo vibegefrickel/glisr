@@ -193,3 +193,15 @@ fn the_status_clears_and_the_mode_names_show() {
         ["NORMAL", "FILTER", "HELP"]
     );
 }
+
+#[test]
+fn esc_in_the_list_clears_a_kept_filter() {
+    let mut app = app();
+    app.set_filter("ridge");
+    assert_eq!(app.order.len(), 1);
+    app.apply(Action::Back);
+    assert!(app.filter.is_empty());
+    assert_eq!(app.order.len(), 4);
+    app.apply(Action::Back);
+    assert_eq!(app.pane, Pane::Adventures);
+}

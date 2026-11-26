@@ -11,22 +11,26 @@ milestones H0 to H8.
 
 ## Handoff
 
-- Date: 2026-11-25
-- Commit: 9d43842
-- Done: the H0 review fixes and H1 are in `9d43842`.
-- Done (uncommitted): H2, the Routes tab, read only. The list in two groups, the header, the
-  views of `Tab`, the map of the tracks in braille, the elevation profile, the notes and the
-  links. A draw of the files in `_srcs/` looks right.
+- Date: 2026-11-26
+- Commit: 9206e1e
+- Done: the H0 review fixes and H1 are in `9d43842`, H2 (the Routes tab) in `9206e1e`.
+- Done (uncommitted): three fixes of the review of H1 and H2. An append keeps the route points
+  of the added file. An elevation of `NaN` or `inf` counts as missing. Esc in the Routes list
+  clears a kept filter.
 - Open (user): try the Routes tab in Ghostty with the real tracks.
+- Open (user): decide on the review notes of H1 and H2:
+  - Before an append, compare the new file with the files of the track. Two imports of one
+    file double the distance and the times.
+  - Make `--name` conflict with `--to`, and strip control characters from GPX names.
+  - Load a big GPX file in a task. A file of 200k points blocks the loop for 0.8 s.
+  - Show "does not load" instead of "no elevations" for a broken file.
+  - Give `Tab` to the right pane only, as the Keys table says, or change the table.
+- Open (user): the three review notes of H0, the request to tuilibr about wettr, the keys of
+  Routes and Transport, the short tabs, and the Gear items of `PLAN.md` stay open.
 - Open (agent): H3, the tile map. It starts with a read of the tile policies of OpenTopoMap and
   of CyclOSM.
-- Open (user): decide three review notes. A bad `places.toml` blocks every command. A failed
-  move of the wettr files only logs. A `null` in one forecast column fails the fetch.
-- Open (user): send the request to tuilibr: remove `../wettr` from `apps` in its `justfile` and
-  the table `[app.wettr]` from `lints-allow.toml`. Then archive or delete wettr.
-- Open (user): the keys of Routes and Transport, the short tabs below 170 columns, and the Gear
-  items in the handoff of `PLAN.md` stay open.
-- Health: `just check` is green with 984 tests. No worker is live.
+- Health: `just check` is green with 987 tests. The review found 3 issues (fixed), 5
+  suggestions and 7 notes. No worker is live.
 
 ## The workflow of the maintainer
 

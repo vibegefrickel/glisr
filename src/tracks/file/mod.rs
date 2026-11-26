@@ -78,7 +78,8 @@ fn point(waypoint: &Waypoint) -> Point {
             latitude: position.y(),
             longitude: position.x(),
         },
-        elevation: waypoint.elevation,
+        // The crate `gpx` reads `NaN` and `inf` as numbers, and one of them would spoil the sums.
+        elevation: waypoint.elevation.filter(|elevation| elevation.is_finite()),
         time: waypoint.time.and_then(timestamp),
     }
 }
@@ -127,8 +128,8 @@ pub(crate) fn fill_elevations(gpx: &mut Gpx, elevations: &[f64]) {
     }
 }
 
-/// The tracks of `added` join the first track of `stored` as segments. The segments then sort by
-/// their first timestamp, and a segment without a time goes last.
+/// The tracks and the routes of `added` join the first track of `stored` as segments. The
+/// segments then sort by their first timestamp, and a segment without a time goes last.
 pub(crate) fn append(mut stored: Gpx, added: Gpx) -> Gpx {
     let mut tracks = std::mem::take(&mut stored.tracks).into_iter();
     let mut first = tracks.next().unwrap_or_default();
@@ -136,6 +137,12 @@ pub(crate) fn append(mut stored: Gpx, added: Gpx) -> Gpx {
         .into_iter()
         .chain(tracks.flat_map(|track| track.segments))
         .chain(added.tracks.into_iter().flat_map(|track| track.segments))
+        .chain(added.routes.into_iter().map(|route| {
+            let mut segment = TrackSegment::new();
+            segment.points = route.points;
+            segment
+        }))
+        .filter(|segment| !segment.points.is_empty())
         .collect();
     segments.sort_by_cached_key(|segment| {
         let time = segment

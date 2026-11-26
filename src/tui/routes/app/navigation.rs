@@ -23,6 +23,11 @@ impl App {
                 self.pane = Pane::Details;
                 return;
             }
+            // Esc clears a filter that Enter kept, as in the other tabs.
+            Action::Back if !self.filter.is_empty() => {
+                self.set_filter("");
+                return;
+            }
             _ => return,
         };
         self.select(target);
