@@ -1,5 +1,5 @@
-//! The SQLite store. It holds the closet, the lists, the places and the adventures, and writes
-//! every edit.
+//! The SQLite store. It holds the closet, the lists, the places, the adventures and their trips,
+//! and writes every edit.
 //!
 //! The `Store` keeps the path of the database file, not a connection. Each method opens its own
 //! connection. A method then needs only `&self`, a transaction needs no `&mut` borrow of shared
@@ -23,6 +23,7 @@ mod rows;
 mod schema;
 #[cfg(test)]
 mod tests;
+mod trips;
 
 use std::path::{Path, PathBuf};
 

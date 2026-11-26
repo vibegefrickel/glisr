@@ -185,7 +185,7 @@ fn a_click_on_a_tab_selects_it() {
     let transport = session.bar.areas[2];
     session.on_event(&click(transport.x + 1, transport.y));
     let screen = drawn(&mut session);
-    assert!(screen.contains("The Transport tab comes"), "{screen}");
+    assert!(screen.contains("transitous.org/sources"), "{screen}");
 }
 
 #[test]
@@ -208,12 +208,18 @@ fn the_routes_tab_takes_its_keys_and_its_filter_keeps_h_and_l() {
 }
 
 #[test]
-fn an_empty_tab_quits_with_q_and_ignores_other_keys() {
+fn the_transport_tab_takes_its_keys_and_quits_with_q() {
     let (_dir, mut session) = session();
     session.on_event(&shift('L'));
     session.on_event(&shift('L'));
     assert_eq!(session.bar.current, Tab::Transport);
+    let screen = drawn(&mut session);
+    assert!(screen.contains("No adventures yet."), "{screen}");
     assert!(!session.on_event(&key(KeyCode::Char('j'))));
+    session.on_event(&key(KeyCode::Char('?')));
+    session.on_event(&shift('L'));
+    assert_eq!(session.bar.current, Tab::Transport);
+    session.on_event(&key(KeyCode::Esc));
     assert!(!session.on_event(&mouse(MouseEventKind::ScrollDown)));
     let mut release = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);
     release.kind = KeyEventKind::Release;

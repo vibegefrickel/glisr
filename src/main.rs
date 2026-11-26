@@ -16,6 +16,7 @@ mod sky;
 mod store;
 mod totals;
 mod tracks;
+mod transit;
 mod tui;
 
 use std::{

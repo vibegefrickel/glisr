@@ -1,0 +1,80 @@
+{
+  "requestParameters": {},
+  "debugOutput": { "execute_time": 7 },
+  "from": { "name": "START", "lat": 51.2, "lon": 12.1, "level": 0.0, "vertexType": "NORMAL" },
+  "to": { "name": "END", "lat": 50.6, "lon": 10.9, "level": 0.0, "vertexType": "NORMAL" },
+  "direct": [],
+  "itineraries": [
+    {
+      "duration": 9000,
+      "startTime": "2026-05-18T04:50:00Z",
+      "endTime": "2026-05-18T07:20:00Z",
+      "transfers": 1,
+      "legs": [
+        {
+          "mode": "WALK",
+          "from": { "name": "START", "lat": 51.2, "lon": 12.1, "vertexType": "NORMAL" },
+          "to": { "name": "Ashford, Mill Lane", "lat": 51.201, "lon": 12.102, "description": "Ashford, Mill Lane Steig 1" },
+          "duration": 240,
+          "startTime": "2026-05-18T04:50:00Z",
+          "endTime": "2026-05-18T04:54:00Z",
+          "distance": 288.0,
+          "legGeometry": { "points": "_p~iF~ps|U_ulLnnqC", "precision": 6, "length": 2 },
+          "steps": []
+        },
+        {
+          "mode": "TRAM",
+          "from": { "name": "Ashford, Mill Lane", "description": "Ashford, Mill Lane Steig 1" },
+          "to": { "name": "Ashford Hbf", "description": "Ashford Hbf" },
+          "duration": 600,
+          "startTime": "2026-05-18T04:54:00Z",
+          "endTime": "2026-05-18T05:04:00Z",
+          "displayName": "4",
+          "routeShortName": "4",
+          "headsign": "Ashford Nord",
+          "agencyName": "Ashford Tramways",
+          "intermediateStops": []
+        },
+        {
+          "mode": "REGIONAL_RAIL",
+          "from": { "name": "Ashford Hbf", "track": "12" },
+          "to": { "name": "Fernhill", "track": "2" },
+          "duration": 7200,
+          "startTime": "2026-05-18T05:12:00Z",
+          "endTime": "2026-05-18T07:12:00Z",
+          "displayName": "RE 9",
+          "routeShortName": "RE9",
+          "headsign": "Fernhill"
+        },
+        {
+          "mode": "WALK",
+          "from": { "name": "Fernhill", "track": "2" },
+          "to": { "name": "END", "lat": 50.6, "lon": 10.9 },
+          "duration": 480,
+          "startTime": "2026-05-18T07:12:00Z",
+          "endTime": "2026-05-18T07:20:00Z"
+        }
+      ]
+    },
+    {
+      "duration": 8400,
+      "startTime": "2026-05-18T06:00:00Z",
+      "endTime": "2026-05-18T08:20:00Z",
+      "transfers": 0,
+      "legs": [
+        {
+          "mode": "BUS",
+          "from": { "name": "Ashford, Mill Lane", "description": "Steig 2" },
+          "to": { "name": "Fernhill, Ost" },
+          "duration": 8400,
+          "startTime": "2026-05-18T06:00:00Z",
+          "endTime": "2026-05-18T08:20:00Z",
+          "displayName": "312",
+          "routeShortName": "312"
+        }
+      ]
+    }
+  ],
+  "previousPageCursor": "EARLIER|1779080000",
+  "nextPageCursor": "LATER|1779080000"
+}

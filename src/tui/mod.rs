@@ -4,7 +4,6 @@
 //! terminal and starts the reader thread. The session runs the loop.
 
 pub(crate) mod clock;
-mod empty;
 mod gear;
 pub(crate) mod links;
 pub(crate) use tuilibr::frame;
@@ -13,6 +12,7 @@ pub(crate) mod pictures;
 mod routes;
 pub(crate) mod session;
 pub(crate) mod tabs;
+mod transport;
 mod weather;
 mod web;
 

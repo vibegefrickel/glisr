@@ -6,6 +6,7 @@ use crate::{
     map::{MapPicture, MapSpec},
     model::{AdventureId, Fetched, PlaceId, TrackDraft},
     tracks::{import::Prepared, shape::Shapes},
+    transit::{Found, Search},
 };
 
 /// The error is the text of the error chain (`{error:#}`), so a message can be cloned and shown.
@@ -41,6 +42,12 @@ pub(crate) enum Msg {
     ImportLoaded(Result<(Box<Prepared>, String), String>),
     /// The stats and the region of the track of `i` are ready, or the error.
     ImportDrafted(Result<Box<TrackDraft>, String>),
+    /// The search of `f` in the Transport tab ended: the itineraries of Transitous, or the
+    /// error. One search runs at a time.
+    TripsFound {
+        search: Box<Search>,
+        result: Result<Vec<Found>, String>,
+    },
 }
 
 #[cfg(test)]

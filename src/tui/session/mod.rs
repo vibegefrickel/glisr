@@ -7,6 +7,7 @@ pub(crate) mod gear;
 pub(crate) mod routes;
 #[cfg(test)]
 mod tests;
+pub(crate) mod transport;
 pub(crate) mod weather;
 
 use std::{
@@ -42,12 +43,13 @@ use crate::{
     tui::{
         Data,
         clock::Clock,
-        empty, frame,
+        frame,
         gear::draw as gear_draw,
         links::{self, Navigate},
         pictures::PictureCache,
         routes::draw as routes_draw,
         tabs::{Tab, TabBar},
+        transport::draw as transport_draw,
         weather::draw as weather_draw,
     },
 };
@@ -83,11 +85,10 @@ pub(crate) struct Session {
     bar: TabBar,
     gear: gear::Session,
     routes: routes::Session,
+    transport: transport::Session,
     weather: weather::Session,
     pictures: PictureCache,
     answer_keys: LateAnswerFilter,
-    /// The layout of the empty tab.
-    panes: frame::Panes,
 }
 
 impl Session {
@@ -105,6 +106,12 @@ impl Session {
         let mut session = Self {
             bar: TabBar::new(Tab::Weather),
             gear: gear::Session::new(config, library, store.clone()),
+            transport: transport::Session::new(
+                config,
+                store.clone(),
+                adventures.clone(),
+                tx.clone(),
+            ),
             routes: routes::Session::new(
                 config,
                 store.clone(),
@@ -115,24 +122,30 @@ impl Session {
             weather: weather::Session::new(config, paths, store, places, tx),
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
-            panes: frame::Panes::new(config.layout, true),
         };
         session.share_links();
         session
     }
 
     /// Hands each tab the view of the other tab: the Routes tab gets the packing lists with
-    /// their base weights, and the Gear tab gets the adventures with a list. Only the tab on the
-    /// screen edits, so a change of the tab is the moment to share.
+    /// their base weights, the Gear tab gets the adventures with a list, and the Transport tab
+    /// gets the adventures and the places. Only the tab on the screen edits, so a change of the
+    /// tab is the moment to share.
     fn share_links(&mut self) {
         self.routes.app.lists = links::packing_lists(&self.gear.app.library);
         self.gear.app.adventures = links::linked_adventures(&self.routes.app.adventures);
+        self.transport.share(
+            &self.routes.app.adventures,
+            &self.weather.app.places,
+            &self.routes.app.lists,
+        );
     }
 
     /// Changes the tab. The tab that goes away drops its pending first key of a pair.
     fn change_tab(&mut self, tab: Tab) {
         self.weather.left_tab();
         self.routes.left_tab();
+        self.transport.left_tab();
         self.gear.left_tab();
         self.bar.current = tab;
         self.share_links();
@@ -274,7 +287,9 @@ impl Session {
                         &clock,
                         bar,
                     ),
-                    Tab::Transport => empty::draw(frame, self.panes, bar, &clock),
+                    Tab::Transport => {
+                        transport_draw::draw(frame, &mut self.transport.app, &clock, bar);
+                    }
                 }
             })
             .context("draw the screen")?;
@@ -297,8 +312,8 @@ impl Session {
         changed
     }
 
-    /// The Routes tab takes the shapes, the imports and the maps of its tasks. The Weather tab
-    /// takes the other messages.
+    /// The Routes tab takes the shapes, the imports and the maps of its tasks, and the
+    /// Transport tab its searches. The Weather tab takes the other messages.
     fn on_message(&mut self, message: Msg) -> bool {
         match message {
             Msg::ShapesLoaded { .. } | Msg::ImportLoaded(_) | Msg::ImportDrafted(_) => {
@@ -307,6 +322,7 @@ impl Session {
             Msg::MapRendered { spec, result } => {
                 self.routes.map_rendered(spec, result, &mut self.pictures)
             }
+            Msg::TripsFound { .. } => self.transport.on_message(message),
             _ => self.weather.on_message(message),
         }
     }
@@ -343,7 +359,10 @@ impl Session {
             Tab::Weather => (self.weather.on_event(event), None),
             Tab::Gear => (self.gear.on_event(event), self.gear.take_navigation()),
             Tab::Routes => (self.routes.on_event(event), self.routes.take_navigation()),
-            Tab::Transport => (quits(event), None),
+            Tab::Transport => (
+                self.transport.on_event(event),
+                self.transport.take_navigation(),
+            ),
         };
         if let Some(request) = request {
             self.navigate(request);
@@ -358,7 +377,7 @@ impl Session {
             Tab::Weather => self.weather.takes_letters(),
             Tab::Gear => self.gear.takes_letters(),
             Tab::Routes => self.routes.takes_letters(),
-            Tab::Transport => false,
+            Tab::Transport => self.transport.takes_letters(),
         };
         if takes_letters {
             return None;
@@ -383,19 +402,6 @@ impl Session {
 fn is_plain(key: &KeyEvent) -> bool {
     !key.modifiers
         .intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
-}
-
-/// The keys of an empty tab: `q` and Ctrl-c quit.
-fn quits(event: &Event) -> bool {
-    let Event::Key(key) = event else {
-        return false;
-    };
-    key.kind != KeyEventKind::Release
-        && match key.code {
-            KeyCode::Char('q') => is_plain(key),
-            KeyCode::Char('c') => key.modifiers.contains(KeyModifiers::CONTROL),
-            _ => false,
-        }
 }
 
 /// The mouse events that the apps act on.

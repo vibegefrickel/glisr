@@ -12,6 +12,7 @@ mod migration;
 mod places;
 mod round_trip;
 mod rows;
+mod trips;
 
 use std::path::PathBuf;
 

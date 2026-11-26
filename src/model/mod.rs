@@ -1,8 +1,10 @@
 //! The shared types of glisr: the closet, the lists and the weights, the places with their
-//! forecasts in `weather`, and the adventures with their tracks in `route`. The types hold plain
-//! data. The store fills the `Library` and the TUI reads it.
+//! forecasts in `weather`, the adventures with their tracks in `route`, and their trips by
+//! public transport in `trip`. The types hold plain data. The store fills the `Library` and the
+//! TUI reads it.
 
 mod route;
+mod trip;
 mod weather;
 
 use std::fmt;
@@ -13,6 +15,7 @@ pub(crate) use route::{
     Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, KeepPlanned, MapLayer,
     NoteKind, Stats, Status, Track, TrackDraft, TrackKind, TrackSource,
 };
+pub(crate) use trip::{Direction, Itinerary, Leg, TransitStop, Trip, TripDraft};
 pub(crate) use weather::{
     Current, Day, Dropped, Fetched, Forecast, Hour, Place, PlaceId, with_region,
 };

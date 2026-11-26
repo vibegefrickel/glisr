@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 7;
+pub(super) const SCHEMA_VERSION: u32 = 8;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -49,6 +49,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 7 {
         migrate_to_v7(connection)?;
+    }
+    if current < 8 {
+        migrate_to_v8(connection)?;
     }
     Ok(())
 }
@@ -242,6 +245,30 @@ fn migrate_to_v7(connection: &mut Connection) -> Result<()> {
          CREATE INDEX adventures_list_idx ON adventures(list_id);
          CREATE INDEX adventure_links_adventure_idx ON adventure_links(adventure_id);
          PRAGMA user_version=7;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the trips of the Transport tab: at most one outbound trip and one return trip per
+/// adventure. `itinerary` holds the itinerary of Transitous as the received JSON.
+fn migrate_to_v8(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE trips (
+             id INTEGER PRIMARY KEY,
+             adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+             direction TEXT NOT NULL CHECK (direction IN ('outbound', 'return')),
+             origin TEXT NOT NULL,
+             destination TEXT NOT NULL,
+             departure TEXT NOT NULL,
+             arrival TEXT NOT NULL,
+             transfers INTEGER NOT NULL,
+             itinerary TEXT NOT NULL,
+             fetched_at TEXT NOT NULL,
+             UNIQUE (adventure_id, direction)
+         );
+         PRAGMA user_version=8;",
     )?;
     transaction.commit()?;
     Ok(())

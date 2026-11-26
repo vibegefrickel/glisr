@@ -12,6 +12,8 @@ lighterpack = "lighterpack"
 # The router of the hub plan and the German class "Nationales Naturmonument" of the BfN.
 brouter = "brouter"
 nationales = "nationales"
+# The origin parameter of a prefilled search of bahn.de (`soid=O%3D<name>`).
+soid = "soid"
 
 [files]
 extend-exclude = ["Cargo.lock", "target/**", "src/**/fixtures/**", "lists/**"]

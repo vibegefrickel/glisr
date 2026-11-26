@@ -187,3 +187,70 @@ async fn g_w_without_a_track_stays_in_the_routes_tab() {
     assert!(session.weather.app.places.is_empty());
     assert!(drawn(&mut session).contains("no start point"));
 }
+
+#[tokio::test]
+async fn the_transport_tab_gets_the_adventures_and_g_r_opens_one_in_the_routes_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_with(&dir, linked_adventures());
+    session.change_tab(Tab::Transport);
+    assert_eq!(session.transport.app.adventures.len(), 4);
+    assert!(drawn(&mut session).contains("Valley Walk"));
+    session.transport.app.select_adventure(AdventureId(1));
+    press(&mut session, "gr");
+    assert_eq!(session.bar.current, Tab::Routes);
+    assert_eq!(session.routes.app.selected().unwrap().id, AdventureId(1));
+    // A removal in the Routes tab reaches the Transport tab with the next tab change.
+    session.routes.app.adventures.remove(0);
+    session.change_tab(Tab::Transport);
+    assert_eq!(session.transport.app.adventures.len(), 3);
+}
+
+#[tokio::test]
+async fn the_answer_of_a_search_goes_to_the_transport_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_with(&dir, linked_adventures());
+    let search = crate::transit::Search {
+        adventure: AdventureId(1),
+        direction: crate::model::Direction::Outbound,
+        origin: "Ashford".to_owned(),
+        destination: "Example Village".to_owned(),
+        query: crate::transit::Query {
+            from: crate::model::Coordinate {
+                latitude: 51.0,
+                longitude: 12.0,
+            },
+            to: crate::model::Coordinate {
+                latitude: 50.0,
+                longitude: 10.0,
+            },
+            time: "2026-05-18T07:00:00Z".parse().unwrap(),
+            arrive_by: false,
+        },
+    };
+    session.transport.app.searching = Some(search.clone());
+    let message = Msg::TripsFound {
+        search: Box::new(search),
+        result: Err("no network".to_owned()),
+    };
+    assert!(session.on_message(message));
+    assert_eq!(session.transport.app.searching, None);
+    let error = session.transport.app.status.error.clone().unwrap();
+    assert!(error.contains("no network"), "{error}");
+}
+
+#[tokio::test]
+async fn g_p_of_the_transport_tab_opens_the_packing_list_in_the_gear_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_with(&dir, linked_adventures());
+    session.change_tab(Tab::Transport);
+    session.transport.app.select_adventure(AdventureId(1));
+    press(&mut session, "gp");
+    assert_eq!(session.bar.current, Tab::Gear);
+    assert_eq!(session.gear.app.selection(), Selection::List(ListId(1)));
+    // Without a link, `gp` stays in the tab and gives a message.
+    session.change_tab(Tab::Transport);
+    session.transport.app.select_adventure(AdventureId(2));
+    press(&mut session, "gp");
+    assert_eq!(session.bar.current, Tab::Transport);
+    assert!(drawn(&mut session).contains("No packing list. p in Routes links one."));
+}
