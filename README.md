@@ -73,7 +73,8 @@ install into another prefix. `just uninstall` removes the binary again.
 - `glisr route list` prints the adventures with the distance, the climb and the times.
 - `glisr route merge <from> <into>` merges one adventure into another: the tracks, the links,
   the notes and the dates. It asks `y` first. If both have a planned track, it asks which one
-  stays. Two tracked tracks join as segments of several days.
+  stays. Two tracked tracks join as segments of several days. In the Routes tab, `M` does the
+  same: it marks the selected adventure, `j` `k` pick the target and Enter asks.
 - `glisr paths` shows where glisr keeps its files.
 
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its

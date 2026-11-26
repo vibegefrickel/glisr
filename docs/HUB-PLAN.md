@@ -339,10 +339,15 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
 - **Header.** Row 1: the name and the status. Row 2: the dates, the region and the packing
   list with its base weight. Then one row of stats per track, with the protected sections of
   the track. Then the departures of the two trips. Then the legend and the view of `Tab`.
-- **`Tab`.** It cycles the view: both, planned, tracked, then both again. The view selects the
-  track that the map draws on top. The elevation profile, the areas and the POIs also use the
-  track of the view. If a tracked track exists, the view "both" uses it. A view without its
+- **`Tab`.** It works in both panes (the decision of the maintainer on 2026-11-26), because the
+  map shows beside the list. It cycles the view: both, planned, tracked, then both again. The
+  view selects the track that the map draws on top. The elevation profile, the areas and the
+  POIs also use the track of the view. If a tracked track exists, the view "both" uses it. A view without its
   track shows a note.
+- **`M`.** In the list, `M` marks the selected adventure with `» ` and shows the mode `MERGE`.
+  `j` and `k` pick the target, and Enter asks in the message row. If both have a planned track,
+  `y` keeps the one of the target and `o` the other one. The merge is the one of
+  `glisr route merge`.
 - **Map.** The box below the header. Its height is about half of the pane. A short pane drops
   the map before it drops the header. `ga` toggles the overlay of the protected areas.
 - **Below the map.** The attribution, the elevation profile, the protected areas, the POIs, the
@@ -372,7 +377,7 @@ other tabs. `o` holds the external websites.
 |---|---|---|
 | `H` `L` | all tabs | the previous or the next tab |
 | `s` `J` `K` | Weather | stars a place, moves it one step |
-| `Tab` | Routes, the right pane | the next view: both, planned, tracked |
+| `Tab` | Routes, both panes | the next view: both, planned, tracked |
 | `Tab` | Transport, the right pane | the other box: outbound, return |
 | `j` `k` | Routes, the right pane | the cursor in the part below the map |
 | `gm` | Routes | the next tile layer |
@@ -381,6 +386,7 @@ other tabs. `o` holds the external websites.
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
 | `gt` | Routes | opens the adventure in the Transport tab |
 | `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, a picker |
+| `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels |
 | `p` | Routes | the list picker for the packing list of the adventure |
 | `a` | Routes | a name prompt for a new adventure |
 | `R` | Routes | renames the adventure |

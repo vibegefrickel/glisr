@@ -167,9 +167,10 @@ src/tui/weather/   app/ (the state: the places, the navigation, the filter, the 
                    draw/ (places, weather, bands/ for the bands of 3 to 5 days, header/ with
                    the sun row, icon, status), mouse/, keys, format, help
 src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Tab`, the
-                   filter, the cache of the shapes of the last 8 adventures), draw/ (list,
-                   details with the header, map with the map box, the profile, the notes and
-                   the links, status), mouse, keys, format, help
+                   filter, the cache of the shapes of the last 8 adventures, merge.rs for the
+                   pick and the question of `M`), draw/ (list, details with the header, map
+                   with the map box, the profile, the notes and the links, status), mouse,
+                   keys, format, help
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
@@ -190,7 +191,9 @@ its line here.
   and stdout.
   Only `glisr paths` prints, with `#[expect(clippy::print_stdout, reason = "...")]`.
 - A background task never touches the app state. It sends a `Msg` to the loop. A test of the
-  network points the base URL of the session at the test server of `src/http/server.rs`.
+  network points the base URL of the session at the test server of `src/http/server.rs`. A
+  shape result of an adventure that a merge changed is old: the session drops it
+  (`App::stale`) and loads the shapes again.
 - The tab group takes 34 cells of the status bar. On a narrow screen, the right groups of the
   bar drop first. A test of a right group draws a screen of 140 cells or more.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a
