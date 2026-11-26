@@ -320,14 +320,9 @@ fn run_add(query: &[String], store: &Store) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Opens the database of the maintainer, and creates it when it is missing. The open that
-/// creates the places imports the places of wettr, then moves its other files one time.
+/// Opens the database of the maintainer, and creates it when it is missing.
 fn open_store(paths: &Paths) -> anyhow::Result<Store> {
-    let store = Store::open_with_places(paths.database_file(), || import::wettr::places(paths))?;
-    if store.created_places() {
-        import::wettr::move_files(paths);
-    }
-    Ok(store)
+    Store::open(paths.database_file())
 }
 
 #[cfg(test)]
@@ -504,29 +499,11 @@ mod tests {
     }
 
     #[test]
-    fn the_first_open_imports_the_places_of_wettr_and_moves_the_cache() {
+    fn the_first_open_creates_an_empty_store() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path());
-        std::fs::create_dir_all(&paths.wettr_config_dir).unwrap();
-        std::fs::write(
-            paths.wettr_places_file(),
-            "[[place]]\nlatitude = 51.33962\nlongitude = 12.37129\nfavorite = true\n",
-        )
-        .unwrap();
-        std::fs::create_dir_all(paths.wettr_forecast_dir()).unwrap();
-        std::fs::write(
-            paths.wettr_forecast_dir().join("51.3396_12.3713.json"),
-            "{}",
-        )
-        .unwrap();
-        let store = open_store(&paths).unwrap();
-        let places = store.places().unwrap();
-        assert_eq!(places.len(), 1);
-        assert!(places[0].starred);
-        assert!(paths.forecast_dir().join("51.3396_12.3713.json").exists());
-        store.save_places(&[]).unwrap();
-        // A second open keeps the store as it is.
         assert!(open_store(&paths).unwrap().places().unwrap().is_empty());
+        assert!(paths.database_file().exists());
         run(
             &Command::Weather {
                 command: WeatherCommand::List,
@@ -534,16 +511,5 @@ mod tests {
             &paths,
         )
         .unwrap();
-    }
-
-    #[test]
-    fn a_broken_places_file_of_wettr_stops_the_open_until_it_is_fixed() {
-        let dir = tempfile::tempdir().unwrap();
-        let paths = Paths::below(dir.path());
-        std::fs::create_dir_all(&paths.wettr_config_dir).unwrap();
-        std::fs::write(paths.wettr_places_file(), "[[place]]\nlatitude = 91.0\n").unwrap();
-        open_store(&paths).unwrap_err();
-        std::fs::write(paths.wettr_places_file(), "").unwrap();
-        assert!(open_store(&paths).unwrap().places().unwrap().is_empty());
     }
 }

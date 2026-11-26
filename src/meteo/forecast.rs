@@ -381,10 +381,7 @@ mod tests {
     }
 
     fn place(latitude: f64, longitude: f64) -> Place {
-        toml::from_str(&format!(
-            "latitude = {latitude:?}\nlongitude = {longitude:?}"
-        ))
-        .unwrap()
+        Place::at(latitude, longitude)
     }
 
     fn leipzig_and_lisboa() -> Vec<Place> {

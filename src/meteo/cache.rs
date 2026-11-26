@@ -72,7 +72,7 @@ mod tests {
     const LEIPZIG: &str = include_str!("../meteo/fixtures/leipzig.json");
 
     fn leipzig_place() -> Place {
-        toml::from_str("latitude = 51.34\nlongitude = 12.37").unwrap()
+        Place::at(51.34, 12.37)
     }
 
     /// The forecast of the fixture, through the same parse as the fetch.

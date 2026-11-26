@@ -255,7 +255,7 @@ fn a_version_4_file_keeps_every_list_and_gives_each_list_no_links() {
 }
 
 #[test]
-fn a_failed_seed_leaves_a_version_5_file_as_it_was_and_the_next_open_tries_again() {
+fn a_version_5_file_keeps_its_data_and_gets_an_empty_table_of_places() {
     let bench = Bench::new();
     bench.filled_category("Weekend", 2);
     let before = bench.library();
@@ -263,28 +263,10 @@ fn a_failed_seed_leaves_a_version_5_file_as_it_was_and_the_next_open_tries_again
         .unwrap()
         .execute_batch("DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; PRAGMA user_version=5;")
         .unwrap();
-    let error = Store::open_with_places(&bench.path, || anyhow::bail!("a bad places.toml"))
-        .err()
-        .unwrap();
-    assert!(
-        format!("{error:#}").contains("a bad places.toml"),
-        "{error:#}"
-    );
-    let connection = Connection::open(&bench.path).unwrap();
-    let version: u32 = connection
-        .query_row("PRAGMA user_version", [], |row| row.get(0))
-        .unwrap();
-    assert_eq!(version, 5);
-    let tables: i64 = connection
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE name = 'places'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(tables, 0);
-    let store = Store::open_with_places(&bench.path, || Ok(Vec::new())).unwrap();
+    let store = Store::open(&bench.path).unwrap();
     assert_eq!(store.load().unwrap(), before);
+    assert!(store.places().unwrap().is_empty());
+    assert!(store.adventures().unwrap().is_empty());
 }
 
 #[test]
@@ -305,7 +287,6 @@ fn a_version_6_file_keeps_its_places_and_gets_no_adventures() {
     assert_eq!(store.load().unwrap(), before);
     assert_eq!(store.places().unwrap(), [place]);
     assert!(store.adventures().unwrap().is_empty());
-    assert!(!store.created_places());
 }
 
 #[test]

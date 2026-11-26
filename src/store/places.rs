@@ -81,8 +81,8 @@ fn write(connection: &Connection, places: &[Place]) -> Result<()> {
     Ok(())
 }
 
-/// Inserts one place with its coordinates rounded to the 4 decimals of its id. The search, the
-/// reverse lookup and the wettr import all write through here, so the range check sits here.
+/// Inserts one place with its coordinates rounded to the 4 decimals of its id. The search and
+/// the reverse lookup write through here, so the range check sits here.
 pub(super) fn insert(connection: &Connection, place: &Place, position: u32) -> Result<()> {
     place.validate()?;
     let (latitude, longitude) = place.rounded();

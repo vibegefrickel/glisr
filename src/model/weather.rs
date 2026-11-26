@@ -26,8 +26,7 @@ impl std::fmt::Display for PlaceId {
 }
 
 /// One entry of the list. Its coordinates identify it, so a rename keeps the cache.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(from = "StoredPlace")]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Place {
     pub(crate) latitude: f64,
     pub(crate) longitude: f64,
@@ -35,39 +34,6 @@ pub(crate) struct Place {
     pub(crate) name: Option<String>,
     pub(crate) country: Option<String>,
     pub(crate) starred: bool,
-}
-
-/// A place as `places.toml` of wettr holds it. An older file has a `region` key, which joins the
-/// name. The key `favorite` is the star.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StoredPlace {
-    latitude: f64,
-    longitude: f64,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    region: Option<String>,
-    #[serde(default)]
-    country: Option<String>,
-    #[serde(default, rename = "favorite")]
-    starred: bool,
-}
-
-impl From<StoredPlace> for Place {
-    fn from(stored: StoredPlace) -> Self {
-        let name = match stored.name {
-            Some(name) if !name.is_empty() => Some(with_region(name, stored.region.as_deref())),
-            other => other,
-        };
-        Self {
-            latitude: stored.latitude,
-            longitude: stored.longitude,
-            name,
-            country: stored.country,
-            starred: stored.starred,
-        }
-    }
 }
 
 /// `name, region` as the search and Nominatim give them, or the name alone without a region.
@@ -247,64 +213,32 @@ pub(crate) struct Day {
 mod tests {
     use super::*;
 
-    fn parse(text: &str) -> anyhow::Result<Place> {
-        let place: Place = toml::from_str(text)?;
+    fn parse(latitude: f64, longitude: f64) -> anyhow::Result<Place> {
+        let place = Place::at(latitude, longitude);
         place.validate()?;
         Ok(place)
     }
 
     fn place(latitude: f64, longitude: f64) -> Place {
-        parse(&format!(
-            "latitude = {latitude:?}\nlongitude = {longitude:?}"
-        ))
-        .unwrap()
+        parse(latitude, longitude).unwrap()
     }
 
     #[test]
-    fn only_the_coordinates_are_required() {
-        let only = parse("latitude = 1.5\nlongitude = -2.5").unwrap();
+    fn a_place_at_coordinates_has_no_name_country_or_star() {
+        let only = place(1.5, -2.5);
         assert_eq!(only.name, None);
         assert_eq!(only.country, None);
         assert!(!only.starred);
     }
 
     #[test]
-    fn a_place_reads_all_keys() {
-        let leipzig = parse(
-            "latitude = 51.33962\nlongitude = 12.37129\nname = \"Leipzig, Saxony\"\n\
-             country = \"Germany\"\nfavorite = true",
-        )
-        .unwrap();
-        assert!((leipzig.latitude - 51.33962).abs() < 1e-9);
-        assert_eq!(leipzig.name.as_deref(), Some("Leipzig, Saxony"));
-        assert_eq!(leipzig.country.as_deref(), Some("Germany"));
-        assert!(leipzig.starred);
-    }
-
-    #[test]
-    fn an_old_region_key_joins_the_name() {
-        let read = |keys: &str| parse(&format!("latitude = 1.0\nlongitude = 1.0\n{keys}")).unwrap();
-        let joined = read("name = \"Leipzig\"\nregion = \"Saxony\"");
-        assert_eq!(joined.name.as_deref(), Some("Leipzig, Saxony"));
-        let empty = read("name = \"Leipzig\"\nregion = \"\"");
-        assert_eq!(empty.name.as_deref(), Some("Leipzig"));
-        assert_eq!(read("region = \"Saxony\"").name, None);
+    fn a_region_joins_the_name() {
         assert_eq!(
-            read("name = \"\"\nregion = \"Saxony\"").name.as_deref(),
-            Some("")
+            with_region("Leipzig".to_owned(), Some("Saxony")),
+            "Leipzig, Saxony"
         );
-    }
-
-    #[test]
-    fn a_place_without_a_coordinate_is_an_error() {
-        parse("latitude = 1.5").unwrap_err();
-        parse("longitude = 1.5").unwrap_err();
-        parse("name = \"A\"").unwrap_err();
-    }
-
-    #[test]
-    fn an_id_key_is_an_error() {
-        parse("id = \"a\"\nlatitude = 1.0\nlongitude = 1.0").unwrap_err();
+        assert_eq!(with_region("Leipzig".to_owned(), Some("")), "Leipzig");
+        assert_eq!(with_region("Leipzig".to_owned(), None), "Leipzig");
     }
 
     #[test]
@@ -347,8 +281,8 @@ mod tests {
 
     #[test]
     fn a_latitude_out_of_range_names_the_key_and_the_range() {
-        for value in ["91.0", "-90.5"] {
-            let error = parse(&format!("latitude = {value}\nlongitude = 0.0")).unwrap_err();
+        for value in [91.0, -90.5] {
+            let error = parse(value, 0.0).unwrap_err();
             let text = format!("{error:#}");
             assert!(text.contains("latitude must be from -90 to 90"), "{text}");
         }
@@ -356,8 +290,8 @@ mod tests {
 
     #[test]
     fn a_longitude_out_of_range_names_the_key_and_the_range() {
-        for value in ["180.5", "-181.0"] {
-            let error = parse(&format!("latitude = 0.0\nlongitude = {value}")).unwrap_err();
+        for value in [180.5, -181.0] {
+            let error = parse(0.0, value).unwrap_err();
             let text = format!("{error:#}");
             assert!(
                 text.contains("longitude must be from -180 to 180"),
@@ -368,7 +302,7 @@ mod tests {
 
     #[test]
     fn the_limits_are_valid() {
-        parse("latitude = 90.0\nlongitude = -180.0").unwrap();
-        parse("latitude = -90\nlongitude = 180").unwrap();
+        parse(90.0, -180.0).unwrap();
+        parse(-90.0, 180.0).unwrap();
     }
 }
