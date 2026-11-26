@@ -69,14 +69,16 @@ install into another prefix. `just uninstall` removes the binary again.
   `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
 - `glisr route import <file.gpx>... --planned|--tracked [--to ADVENTURE] [--name NAME]` imports
   GPX files as tracks, one after the other. Between two files, glisr waits 1.1 s, because
-  Nominatim allows one request a second. Give all files to one command, not to a shell loop. Without `--to`, a planned track makes a new adventure. A tracked track
-  first looks for a planned adventure with a start within 5 km and 3 days, and asks `y`. A
-  second tracked file for one adventure asks `y` and adds its segments, one per day. Points
-  without an elevation get it from Open-Meteo, and Nominatim gives the name of the start. The
-  link to the tour in an Outdooractive file goes into the links of the adventure. A tracked
-  file that the adventure has already (the same file name, or a segment with the same first time
-  stamp) adds nothing, and the command says so. A file that holds a stored day and a new day is
-  refused as a whole. Names lose their control characters.
+  Nominatim allows one request a second. Give all files to one command, not to a shell loop.
+  Without `--to`, a planned track makes a new adventure. A tracked track first looks for a planned
+  adventure with a start within 5 km and 3 days, and asks `y`. A second tracked file for one
+  adventure asks `y` and adds its segments, one per day. Points without an elevation get it from
+  Open-Meteo, and Nominatim gives the name of the start. The link to the tour in an Outdooractive
+  file goes into the links of the adventure. A tracked file adds only the days that the adventure
+  does not have: a segment with the same first time stamp as a stored segment is skipped, and
+  glisr names the skipped and the added days. A file whose segments are all in the track adds
+  nothing, and the command says so. For a file without time stamps, the same file name counts as
+  the same file. Names lose their control characters. In the Routes tab, `i` does the same.
 - `glisr route export <adventure> --planned|--tracked [--out FILE]` writes the GPX file of a
   track.
 - `glisr route list` prints the adventures with the distance, the climb and the times.

@@ -12,7 +12,7 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: feead71
+- Commit: 919bdec
 - Done: H4 (the links between the tabs), H5 (the edits, `i`, the links, `oa`, `ob`), and the
   map layers OSM Standard, basemap.de grey and CyclOSM with softened tiles. OpenTopoMap is
   gone. The view of `Tab` goes back to "both" on another adventure. Four workers, merged.
@@ -21,11 +21,11 @@ milestones H0 to H8.
 - Open (user): run `just install`, then try the keys of H3 to H5 in Ghostty. No test asked a
   real tile server, Open-Meteo or Nominatim. Do not go back to an older build: it cannot read
   the layer keys `osm` and `basemapde`.
-- Open (user): the map labels are small next to the font. Pick a scale up to ×2 (a softer
-  picture), a config key `map.scale`, or no change.
-- Open (user): review notes. A file with a stored day and a new day is refused as a whole.
-  The status hints of Routes do not name `p` and `g p` (Gear shows `g r` since 17ede2e). `ob` without a track takes coordinates only,
-  at a fixed zoom 12. `oa` cannot change a stored URL. `i` saves a track when the network fails.
+- Decided (2026-11-27), work in `areas`: a taller map, a right pane that scrolls, and the tile
+  map with the tracks at the place of the braille line (a fractional scale, bigger labels).
+- Decided (2026-11-27), work in `routes-polish`: `p` and `g p` in the Routes hints, the place
+  search and the route zoom of `ob`, `oA`, an unknown layer key reads as the default. `i`
+  saves a track when the network fails, as the CLI does.
 - Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
   the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
 - Open (agent): H6, the protected areas.
@@ -147,7 +147,10 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 - **Several days, one track.** If an adventure has a tracked track, the import of a second
   tracked GPX file asks `y` to append it. The append adds the tracks of the file as new segments
   and sorts the segments by their first timestamp. The stats cover all segments. The header
-  shows one day per segment. Without `y`, the import replaces nothing.
+  shows one day per segment. Without `y`, the import replaces nothing. The append skips each
+  segment with the first timestamp of a stored segment. A segment without a time is skipped
+  when the track has the file name. If no segment is new, the import refuses the file. The
+  question and the text after the save name the skipped and the added days. (2026-11-27)
 - **Suggest a planned adventure.** The import of a tracked track without `--to` looks for a
   planned adventure. The match needs a planned start point within 5 km and a start date within
   3 days of the first timestamp. One match asks `y` to attach the track. No match or no `y`

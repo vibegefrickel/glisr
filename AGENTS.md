@@ -99,7 +99,8 @@ config, data and state directories below one root.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
   pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`,
   `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`,
-  `tui/routes/dates`, `tui/routes/path`) reaches 90 % line coverage or more. The report of a worker gives the line coverage of each file that it changed.
+  `tui/routes/dates`, `tui/routes/path`, `tracks/import/days`) reaches 90 % line coverage or
+  more. The report of a worker gives the line coverage of each file that it changed.
 
 ## Layout
 
@@ -150,7 +151,8 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    `glisr route list` (list.rs), the URL of brouter-web (brouter.rs, pure),
                    the lines and the elevation series of the
                    Routes tab and their per-kind result `Shapes` (shape.rs), the adventure
-                   lookup and the stats summary (mod.rs),
+                   lookup and the stats summary (mod.rs), the days of an append
+                   (import/days.rs, pure),
                    fixtures/ with invented GPX files
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/map/           the tile map of the Routes tab: the tile math (tiles.rs, pure), the servers,
@@ -234,7 +236,7 @@ its line here.
   the session must call it too.
 - `i` runs one import at a time. Its network steps run in tasks, and the store write happens in
   the loop. Before the save, the session makes sure that the stored track still has the files
-  that the read saw. A test sets `Session::import_sites` to the test server and
+  and the GPX file that the read saw. A test sets `Session::import_sites` to the test server and
   `Session::zone` to UTC.
 - The tab group takes 34 cells of the status bar. On a narrow screen, the right groups of the
   bar drop first. A test of a right group draws a screen of 140 cells or more.
