@@ -12,7 +12,7 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: 919bdec
+- Commit: 3cbd2cd
 - Done: H4 (the links between the tabs), H5 (the edits, `i`, the links, `oa`, `ob`), and the
   map layers OSM Standard, basemap.de grey and CyclOSM with softened tiles. OpenTopoMap is
   gone. The view of `Tab` goes back to "both" on another adventure. Four workers, merged.
@@ -28,8 +28,10 @@ milestones H0 to H8.
   saves a track when the network fails, as the CLI does.
 - Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
   the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
-- Open (agent): H6, the protected areas.
-- Health: `just check` is green with 1224 tests. No worker is live.
+- Done: H8 (the Transport tab), except the departures in the Routes header and `gt`.
+- Open (agent): the worker `areas` (H6 and the map change), then `routes-polish`, the
+  departures and `gt`, H7.
+- Health: `just check` is green with 1326 tests.
 
 ## The workflow of the maintainer
 
@@ -274,7 +276,7 @@ CREATE TABLE adventure_links (             -- as list_links
     url TEXT NOT NULL,
     position INTEGER NOT NULL
 );
-CREATE TABLE areas (                       -- schema v8, one row per section of a track
+CREATE TABLE areas (                       -- schema v9, one row per section of a track
     id INTEGER PRIMARY KEY,
     track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
     source TEXT NOT NULL CHECK (source IN ('bfn', 'osm')),
@@ -297,7 +299,7 @@ CREATE TABLE pois (
     opening_hours TEXT,                    -- the OSM tag, as received
     fetched_at TEXT NOT NULL
 );
-CREATE TABLE trips (                       -- schema v9
+CREATE TABLE trips (                       -- schema v8
     id INTEGER PRIMARY KEY,
     adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
     direction TEXT NOT NULL CHECK (direction IN ('outbound', 'return')),
@@ -624,6 +626,67 @@ Decisions of the work:
 - Add `Enter` and `og` on a POI.
 
 ### H8: the Transport tab
+
+Status: done on 2026-11-27 except the departures in the Routes header and `gt`, which follow
+the merge of H6. The code is in `src/transit/`, `src/store/trips.rs`, `src/model/trip.rs`,
+`src/tui/transport/` and `src/tui/session/transport/`. Schema version 8 adds `trips`, because
+H8 merged before H6. Decisions of the work:
+
+- Home without a star: the prompt takes the name of a place of the Weather tab or `lat, lon`.
+  glisr does not store the typed home.
+- `Tab` changes the box in both panes. In the right pane, `j` selects the return box and `k`
+  the outbound box.
+- The prompt of `f` starts with the departure of the stored trip, else `d 7:00` (outbound) or
+  `d 15:00` (return). A search needs a track and the date of the box. One search runs at a time.
+- Results that arrive while a question or the help is open wait until it closes.
+- `gp` opens the packing list in Gear. The trips load again at each tab change.
+- `od` uses a format of bahn.de that comes from a forum and a third-party page, not from
+  official docs. l.de answers an automated read with 403 and has no known format for a
+  prefilled trip, so `ol` opens its trip planner page.
+
+Facts of the work (2026-11-27):
+
+Transitous, checked on 2026-11-27 with 5 requests by hand and the User-Agent
+`glisr/0.1.0 (https://github.com/vibegefrickel/glisr)`:
+
+- `GET https://api.transitous.org/api/v1/plan` takes `fromPlace=<lat>,<lon>`,
+  `toPlace=<lat>,<lon>`, `time=<RFC 3339>` (an offset such as `+01:00` works) and
+  `arriveBy=true|false`.
+- The answer has `itineraries`. An itinerary has `startTime`, `endTime`, `duration`, `transfers`
+  and `legs`. A leg has `mode` (`WALK`, `TRAM`, `BUS`, `REGIONAL_RAIL`, `HIGHSPEED_RAIL` and
+  others), `from` and `to` (`name`, `lat`, `lon`, `track`, `description`), `startTime`,
+  `endTime`, `displayName`, `routeShortName`, `headsign` and `agencyName`. The times are UTC.
+  The place of the search is `START` or `END`.
+- The DELFI feed has no `track` for most stations. The bay of a bus or a tram is in
+  `description`, for example `Steig 02` or `Eisenach, ZOB Steig 3B`. glisr shows `track`, else
+  the description without the stop name.
+- The LVB shows: Leipzig Hbf (51.3455, 12.3821) to Connewitzer Kreuz gives tram 11 of the
+  `Leipziger Verkehrsbetriebe` from `Leipzig, Hauptbahnhof (Tram/Bus)`.
+- The default walk at each end is 15 minutes. A trail start near Hörschel gave no result. With
+  `maxPostTransitTime=1800` it gave 6 itineraries. glisr sends `maxPreTransitTime=1800` and
+  `maxPostTransitTime=1800`.
+- One itinerary as JSON has 50 to 100 KB, because of `legGeometry`, `steps`,
+  `intermediateStops` and `alternatives`. glisr stores it as received, as the Data model says.
+- An arrival search (`arriveBy=true`) can give night itineraries with a long wait.
+
+bahn.de (a forum thread on ice-treff.de and an agent skill on browserless.io, not official
+documentation):
+
+- `https://www.bahn.de/buchung/fahrplan/suche#...` reads a prefilled search from the fragment.
+  `soid=O%3D<name>` and `zoid=O%3D<name>` find the stations by name. `hd=<local date and time>`
+  and `hza=D` search by the departure (`A` by the arrival).
+- `od` sends `sts=true&so=<from>&zo=<to>&kl=2&r=13:16:KLASSENLOS:1&soid=O%3D<from>&zoid=O%3D<to>&sot=ST&zot=ST&hd=<YYYY-MM-DDTHH:MM:SS>&hza=D&ar=false&s=true&d=false&hz=%5B%5D&fm=false&bp=false`.
+  From is the first train of the trip, to is the end of the last train. Without a train, the
+  rides count. Without a trip, `od` opens the empty search.
+- I did not open the URL in a browser. The maintainer must make sure that bahn.de finds the
+  DELFI names, for example `Leipzig Hbf`.
+
+l.de:
+
+- l.de answers an automated read with HTTP 403. I found no current format for a prefilled trip.
+  A search result from 2016 shows `l.de/verkehrsbetriebe/fahrplan/5,2,<base64 of a PHP array>`.
+  That format is old and not documented, so glisr does not use it.
+- `ol` opens `https://www.l.de/verkehrsbetriebe/fahren/`, the page with the trip planner.
 
 - Add the schema version 9 with `trips`.
 - Add the Transitous client with the User-Agent of glisr and a contact.

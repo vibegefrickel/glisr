@@ -10,8 +10,8 @@ glisr is an outdoor planning hub in the terminal, written in Rust. It has four t
 Routes, Transport and Gear. The Weather tab is wettr, folded into glisr: the Open-Meteo forecast
 of the places of the user. The Gear tab is lighterpack in the terminal: a gear closet and packing
 lists for hiking and bikepacking, with the weight totals and a bar chart per category. The Routes
-tab shows the adventures with their GPX tracks, read only. Transport shows an empty pane until
-the milestone H8.
+tab shows the adventures with their GPX tracks and edits them. The Transport tab
+searches the trips to the start and back with Transitous and stores them in the adventure.
 
 - The data lives in one SQLite file, `~/.local/share/glisr/glisr.sqlite3`. It is the only copy.
 - glisr imports and exports the CSV format of lighterpack.
@@ -99,8 +99,8 @@ config, data and state directories below one root.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
   pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`,
   `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`,
-  `tui/routes/dates`, `tui/routes/path`, `tracks/import/days`) reaches 90 % line coverage or
-  more. The report of a worker gives the line coverage of each file that it changed.
+  `tui/routes/dates`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
+  `transit/booking`, `tui/transport/when`) reaches 90 % line coverage or more. The report of a worker gives the line coverage of each file that it changed.
 
 ## Layout
 
@@ -116,16 +116,19 @@ src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, 
                    ItemDraft. weather.rs: PlaceId, Place, Forecast, Current (each value optional),
                    Hour, Day, and the fetch result Fetched with its Dropped places.
                    route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource,
-                   Stats, Coordinate, and the import targets AdventureTarget, TrackDraft
+                   Stats, Coordinate, and the import targets AdventureTarget, TrackDraft.
+                   trip.rs: Direction, TransitStop, Leg, Itinerary, Trip, TripDraft
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the
                    searches and the names of the Weather tab, `ShapesLoaded`,
-                   `MapRendered`, `ImportLoaded` and `ImportDrafted` of the Routes tab
+                   `MapRendered`, `ImportLoaded` and `ImportDrafted` of the Routes tab,
+                   `TripsFound` of the Transport tab
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
                    Library (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a
                    list and of an adventure (links.rs), the
                    edits with a new category or closet category in one transaction (drafts.rs),
-                   the places of the Weather tab (places.rs), the adventures and their tracks
+                   the places of the Weather tab (places.rs), the trips of the Transport tab
+                   (trips.rs), the adventures and their tracks
                    (adventures.rs), the edits of an adventure: the name, the dates, the notes,
                    the status, the Outdooractive page, the removal of an adventure or a track
                    (adventure_edits.rs), the dense positions
@@ -154,6 +157,9 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    lookup and the stats summary (mod.rs), the days of an append
                    (import/days.rs, pure),
                    fixtures/ with invented GPX files
+src/transit/       the plan request of Transitous (mod.rs), the read of an itinerary of
+                   MOTIS 2 (itinerary.rs, pure), the URLs of bahn.de and l.de (booking.rs,
+                   pure), fixtures/
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/map/           the tile map of the Routes tab: the tile math (tiles.rs, pure), the servers,
                    the URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM
@@ -165,7 +171,7 @@ src/chart/         pure and without ratatui: the weight bars of a list (bars.rs)
                    and the 256-color indexes (colors.rs) of the weather bands, the map of the
                    tracks in braille dots (track.rs) and the samples of the profile (profile.rs)
 src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the
-                   tab group of the bar), empty.rs (the screen of Transport),
+                   tab group of the bar),
                    links.rs (pure: the request `Navigate` of a tab for another tab, and the
                    packing lists and the linked adventures that the loop shares at each tab
                    change), picker.rs (the keys and the box of the picker of `PLAN.md`, for
@@ -205,6 +211,9 @@ src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Ta
                    the attribution, the profile, the notes and the links, status), mouse, keys,
                    format, help, dates.rs (the dates of `d`, pure), path.rs (the path of `i`
                    with `~`, quotes and backslashes, pure)
+src/tui/transport/ app/ (the state: the two groups, the boxes, the search, the picker of the
+                   results), draw/, format, help, keys, when.rs (the time of `f`, pure). The
+                   session is src/tui/session/transport/
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
@@ -231,6 +240,10 @@ its line here.
 - A tab asks for another tab only through `take_navigation()`. The loop owns the `TabBar` and
   calls `left_tab()` of the old tab. The adventures of the Routes tab can hold the id of a list
   that the Gear tab removed. Read a link only through `App::packing_list`.
+- Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
+  search sets `Session::site` to the test server and `App::zone` to UTC. The bar of the
+  Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or more. The
+  Transport tab reads a packing list only through `App::packing_list`, as the Routes tab does.
 - The view of `Tab` belongs to one adventure. Only `App::follow_selection` resets it. The session
   calls it after each event and each message. A new path that changes the selection outside
   the session must call it too.

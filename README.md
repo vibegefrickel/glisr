@@ -15,7 +15,11 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   planned and done, and `x` removes it or one track. The links below the map take the keys of the
   list links of Gear. `oa` opens the Outdooractive page, and `ob` opens brouter-web at the planned
   track.
-- **Transport** comes in a later release.
+- **Transport** searches the trip from home to the start of an adventure and back with
+  [Transitous](https://transitous.org/sources/) and stores both trips. Home is the first starred
+  place of the Weather tab. `f` searches the trip of the box (`d 7:00` departs, `a 10:00`
+  arrives), `x` removes it, `Tab` changes the box, `o d` opens bahn.de, `o l` opens l.de, `g r`
+  opens the adventure in Routes and `g p` its packing list. Transitous asks for light use.
 
 The tabs link to each other. In Routes, `p` picks the packing list of the adventure, `g p`
 opens that list in Gear, and `g w` opens the weather at the start point. If no place exists
@@ -25,7 +29,7 @@ glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need n
 login.
 
 **Status:** glisr is in development and has no release. The Weather tab, the Routes tab and the
-Gear tab work. Transport is empty.
+Gear tab work. The Transport tab works too.
 `docs/HUB-PLAN.md` holds the plan of the hub, `docs/PLAN.md` the plan of the Gear tab.
 
 ## Data
