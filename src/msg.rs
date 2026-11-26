@@ -4,15 +4,16 @@
 use crate::{
     geo::{reverse::ClosestName, search::Hit},
     map::{MapPicture, MapSpec},
-    model::{AdventureId, Forecast, PlaceId, TrackDraft},
+    model::{AdventureId, Fetched, PlaceId, TrackDraft},
     tracks::{import::Prepared, shape::Shapes},
 };
 
 /// The error is the text of the error chain (`{error:#}`), so a message can be cloned and shown.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Msg {
-    /// A fetch of all places ended: the forecasts in the order of the places, or the error.
-    ForecastsFetched(Result<Vec<(PlaceId, Forecast)>, String>),
+    /// A fetch of all places ended: the forecasts in the order of the places and the places that
+    /// dropped out, or the error.
+    ForecastsFetched(Result<Fetched, String>),
     /// The fetch of all places with this number ended, after its `ForecastsFetched`. The next
     /// fetch can start. The end of an older fetch changes nothing.
     FetchEnded(u64),

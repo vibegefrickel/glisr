@@ -84,10 +84,10 @@ mod tests {
         .await;
         let client = crate::http::http_client(Duration::from_secs(5)).unwrap();
         let places = [leipzig_place()];
-        let mut forecasts = crate::meteo::forecast::fetch(&client, server.base(), &places, 12)
+        let mut fetched = crate::meteo::forecast::fetch(&client, server.base(), &places, 12)
             .await
             .unwrap();
-        forecasts.remove(0).1
+        fetched.forecasts.remove(0).1
     }
 
     #[tokio::test]

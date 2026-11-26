@@ -55,11 +55,15 @@ fn the_name_comes_from_the_metadata_then_the_track() {
 fn a_name_loses_its_control_characters() {
     let mut gpx = parsed(DAY_ONE);
     gpx.metadata.as_mut().unwrap().name = Some("Bad\u{1b}[31m\nName".to_owned());
-    assert_eq!(name(&gpx).as_deref(), Some("Bad[31mName"));
+    assert_eq!(name(&gpx).as_deref(), Some("Bad [31m Name"));
     gpx.metadata.as_mut().unwrap().name = Some("\u{1b}\n".to_owned());
     assert_eq!(name(&gpx).as_deref(), Some("Day 1"));
     let text = include_str!("../fixtures/newline_name.gpx");
-    assert_eq!(name(&parsed(text)).as_deref(), Some("BadName"));
+    assert_eq!(name(&parsed(text)).as_deref(), Some("Bad Name"));
+    gpx.metadata.as_mut().unwrap().name = Some("Kelten\nErlebnisweg".to_owned());
+    assert_eq!(name(&gpx).as_deref(), Some("Kelten Erlebnisweg"));
+    gpx.metadata.as_mut().unwrap().name = Some(" \tA \r\n\u{a0} B\t ".to_owned());
+    assert_eq!(name(&gpx).as_deref(), Some("A B"));
 }
 
 #[test]

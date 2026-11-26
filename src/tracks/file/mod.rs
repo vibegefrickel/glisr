@@ -91,7 +91,8 @@ fn timestamp(time: gpx::Time) -> Option<Timestamp> {
 }
 
 /// The name in the metadata, else the name of the first track or route. The file is untrusted,
-/// so the name loses its control characters. A name that is empty after that counts as no name.
+/// so each run of control characters and white space becomes one space. A name that is empty
+/// after that counts as no name.
 pub(crate) fn name(gpx: &Gpx) -> Option<String> {
     let metadata = gpx
         .metadata
@@ -102,8 +103,17 @@ pub(crate) fn name(gpx: &Gpx) -> Option<String> {
     [metadata, track, route]
         .into_iter()
         .flatten()
-        .map(|name| crate::geo::plain(name).trim().to_owned())
+        .map(|name| one_line(&name))
         .find(|name| !name.is_empty())
+}
+
+/// The text on one line: each run of control characters and white space becomes one space.
+fn one_line(text: &str) -> String {
+    let is_gap = |character: char| character.is_control() || character.is_whitespace();
+    text.split(is_gap)
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// The page of the tour on outdooractive.com, from the `<link>` of the metadata, of the first

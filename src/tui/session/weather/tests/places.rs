@@ -310,10 +310,10 @@ fn a_forecast_of_a_removed_place_leaves_no_cache_file() {
     for id in [gone.id(), kept.id()] {
         cache::write(&session.paths, &id, &forecast).unwrap();
     }
-    let message = Msg::ForecastsFetched(Ok(vec![
-        (gone.id(), forecast.clone()),
-        (kept.id(), forecast.clone()),
-    ]));
+    let message = Msg::ForecastsFetched(Ok(Fetched {
+        forecasts: vec![(gone.id(), forecast.clone()), (kept.id(), forecast.clone())],
+        dropped: Vec::new(),
+    }));
     assert!(session.on_message(message));
     assert_eq!(cache::read(&session.paths, &gone.id()).unwrap(), None);
     assert!(cache::read(&session.paths, &kept.id()).unwrap().is_some());

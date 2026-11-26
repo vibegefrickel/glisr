@@ -81,10 +81,27 @@ fn the_entry_text_follows_the_frame_glyph_box() {
 }
 
 #[test]
+fn a_current_weather_without_values_still_draws() {
+    let mut app = app_in(FrameLayout::Maximal);
+    let id = app.selected_place().unwrap().id();
+    let current = &mut app.forecasts.get_mut(&id).unwrap().current;
+    current.temperature = None;
+    current.felt_temperature = None;
+    current.humidity = None;
+    current.weather_code = None;
+    current.is_day = None;
+    current.wind_speed = None;
+    current.wind_direction = None;
+    let terminal = drawn(&mut app, 80, 26);
+    let rain = cell(&terminal, 1, 1);
+    assert_eq!(rain.symbol(), "\u{e374}", "the unknown condition");
+}
+
+#[test]
 fn the_current_weather_picks_the_glyph_of_the_entry() {
     let mut app = app_in(FrameLayout::Maximal);
     let id = app.selected_place().unwrap().id();
-    app.forecasts.get_mut(&id).unwrap().current.is_day = false;
+    app.forecasts.get_mut(&id).unwrap().current.is_day = Some(false);
     let terminal = drawn(&mut app, 80, 26);
     let rain = cell(&terminal, 1, 1);
     assert_eq!(
@@ -93,7 +110,7 @@ fn the_current_weather_picks_the_glyph_of_the_entry() {
         "rain has one glyph by day and night"
     );
     let clear = app.forecasts.get_mut(&id).unwrap();
-    clear.current.weather_code = 0;
+    clear.current.weather_code = Some(0);
     let terminal = drawn(&mut app, 80, 26);
     let night = cell(&terminal, 1, 1);
     assert_eq!(night.symbol(), "\u{e32b}", "the clear night");

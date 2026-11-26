@@ -135,21 +135,37 @@ pub(crate) struct Forecast {
     pub(crate) days: Vec<Day>,
 }
 
-/// The weather now. Open-Meteo updates it every 15 minutes.
+/// A place that has no forecast in the answer of a fetch, and the short reason.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Dropped {
+    pub(crate) place: String,
+    pub(crate) reason: String,
+}
+
+/// The result of one fetch: the forecasts in the order of the places, and the places that
+/// dropped out.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Fetched {
+    pub(crate) forecasts: Vec<(PlaceId, Forecast)>,
+    pub(crate) dropped: Vec<Dropped>,
+}
+
+/// The weather now. Open-Meteo updates it every 15 minutes. Each value is `None` where
+/// Open-Meteo has no value for it, and the hour of the current time has none either.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Current {
     pub(crate) time: DateTime,
-    pub(crate) temperature: f64,
-    pub(crate) felt_temperature: f64,
+    pub(crate) temperature: Option<f64>,
+    pub(crate) felt_temperature: Option<f64>,
     /// In percent.
-    pub(crate) humidity: u8,
+    pub(crate) humidity: Option<u8>,
     /// The WMO weather code.
-    pub(crate) weather_code: u8,
-    pub(crate) is_day: bool,
+    pub(crate) weather_code: Option<u8>,
+    pub(crate) is_day: Option<bool>,
     /// In km/h.
-    pub(crate) wind_speed: f64,
+    pub(crate) wind_speed: Option<f64>,
     /// The direction that the wind comes from, in degrees.
-    pub(crate) wind_direction: u16,
+    pub(crate) wind_direction: Option<u16>,
     /// In km/h.
     pub(crate) wind_gusts: Option<f64>,
     /// In percent.
@@ -159,7 +175,7 @@ pub(crate) struct Current {
     /// The height of the 0 °C line, in metres above sea level.
     pub(crate) freezing_level: Option<f64>,
     /// In mm.
-    pub(crate) precipitation: f64,
+    pub(crate) precipitation: Option<f64>,
 }
 
 /// One hour of the forecast.

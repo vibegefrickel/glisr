@@ -10,7 +10,7 @@ use serde_json::Value;
 
 use crate::{
     http,
-    model::{Current, Day, Forecast, Hour, Place, PlaceId},
+    model::{Current, Day, Dropped, Fetched, Forecast, Hour, Place},
 };
 
 /// The base URL of the forecast API. The tests use the test server instead.
@@ -27,15 +27,15 @@ const DAILY: &str = "weather_code,temperature_2m_max,temperature_2m_min,precipit
 
 /// One request fetches all places. The answers come in the order of `places`. A failure of the
 /// request or of the structure of the answer is one error for all places. A place without a
-/// usable hour drops out alone.
+/// usable hour drops out alone and shows in `Fetched::dropped`.
 pub(crate) async fn fetch(
     client: &reqwest::Client,
     base: &str,
     places: &[Place],
     forecast_days: i64,
-) -> anyhow::Result<Vec<(PlaceId, Forecast)>> {
+) -> anyhow::Result<Fetched> {
     if places.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Fetched::default());
     }
     let latitudes = join(places, |place| place.latitude);
     let longitudes = join(places, |place| place.longitude);
@@ -63,30 +63,26 @@ pub(crate) async fn fetch(
             places.len()
         );
     }
-    keep_good_places(places, results)
+    Ok(keep_good_places(places, results))
 }
 
-/// A place with a bad forecast drops out and goes to the log. The other places keep theirs.
-/// When no place is left, the fetch fails with the error of the first place.
-fn keep_good_places(
-    places: &[Place],
-    results: Vec<anyhow::Result<Forecast>>,
-) -> anyhow::Result<Vec<(PlaceId, Forecast)>> {
-    let mut forecasts = Vec::with_capacity(places.len());
-    let mut first_error = None;
+/// A place with a bad forecast drops out and goes to the log and to `Fetched::dropped`. The
+/// other places keep theirs.
+fn keep_good_places(places: &[Place], results: Vec<anyhow::Result<Forecast>>) -> Fetched {
+    let mut fetched = Fetched::default();
     for (place, result) in places.iter().zip(results) {
         match result {
-            Ok(forecast) => forecasts.push((place.id(), forecast)),
+            Ok(forecast) => fetched.forecasts.push((place.id(), forecast)),
             Err(error) => {
                 tracing::warn!(error = format!("{error:#}"), id = %place.id(), "drop the place");
-                first_error.get_or_insert(error);
+                fetched.dropped.push(Dropped {
+                    place: place.short_name(),
+                    reason: error.root_cause().to_string(),
+                });
             }
         }
     }
-    match first_error {
-        Some(error) if forecasts.is_empty() => Err(error),
-        _ => Ok(forecasts),
-    }
+    fetched
 }
 
 /// The coordinates of all places as one comma separated list.
@@ -149,22 +145,23 @@ struct RawForecast {
     daily: RawDaily,
 }
 
+/// Open-Meteo can send `null` for each value. `current` then takes the value of the hour.
 #[derive(Debug, Deserialize)]
 struct RawCurrent {
     time: DateTime,
-    temperature_2m: f64,
-    apparent_temperature: f64,
-    relative_humidity_2m: u8,
-    weather_code: u8,
-    is_day: u8,
-    wind_speed_10m: f64,
-    wind_direction_10m: u16,
+    temperature_2m: Option<f64>,
+    apparent_temperature: Option<f64>,
+    relative_humidity_2m: Option<u8>,
+    weather_code: Option<u8>,
+    is_day: Option<u8>,
+    wind_speed_10m: Option<f64>,
+    wind_direction_10m: Option<u16>,
     wind_gusts_10m: Option<f64>,
     cloud_cover: Option<u8>,
     /// In metres.
     snow_depth: Option<f64>,
     freezing_level_height: Option<f64>,
-    precipitation: f64,
+    precipitation: Option<f64>,
 }
 
 /// Each column has one row for each hour. Open-Meteo can send `null` for a value. A column
@@ -233,23 +230,38 @@ fn sun_time(column: &[Option<String>], row: usize, name: &str) -> anyhow::Result
     }
 }
 
+/// The value of the current block, else the value of the hourly row of the current hour.
+fn or_hour<T: Copy>(value: Option<T>, column: &[Option<T>], row: Option<usize>) -> Option<T> {
+    value.or_else(|| row.and_then(|row| optional(column, row)))
+}
+
+impl RawCurrent {
+    /// A `null` loses only its value. The row of the current hour in `hourly` can stand in for
+    /// it. The humidity, the felt temperature and the snow values have no hourly column.
+    fn into_current(self, hourly: &RawHourly) -> Current {
+        let hour = self.time.date().at(self.time.hour(), 0, 0, 0);
+        let row = hourly.time.iter().position(|&time| time == hour);
+        Current {
+            time: self.time,
+            temperature: or_hour(self.temperature_2m, &hourly.temperature_2m, row),
+            felt_temperature: self.apparent_temperature,
+            humidity: self.relative_humidity_2m,
+            weather_code: or_hour(self.weather_code, &hourly.weather_code, row),
+            is_day: or_hour(self.is_day, &hourly.is_day, row).map(|flag| flag != 0),
+            wind_speed: or_hour(self.wind_speed_10m, &hourly.wind_speed_10m, row),
+            wind_direction: or_hour(self.wind_direction_10m, &hourly.wind_direction_10m, row),
+            wind_gusts: or_hour(self.wind_gusts_10m, &hourly.wind_gusts_10m, row),
+            cloud_cover: self.cloud_cover,
+            snow_depth: self.snow_depth.map(|metres| metres * 100.0),
+            freezing_level: self.freezing_level_height,
+            precipitation: or_hour(self.precipitation, &hourly.precipitation, row),
+        }
+    }
+}
+
 impl RawForecast {
     fn into_forecast(self, fetched_at: Timestamp, place: &str) -> anyhow::Result<Forecast> {
-        let current = Current {
-            time: self.current.time,
-            temperature: self.current.temperature_2m,
-            felt_temperature: self.current.apparent_temperature,
-            humidity: self.current.relative_humidity_2m,
-            weather_code: self.current.weather_code,
-            is_day: self.current.is_day != 0,
-            wind_speed: self.current.wind_speed_10m,
-            wind_direction: self.current.wind_direction_10m,
-            wind_gusts: self.current.wind_gusts_10m,
-            cloud_cover: self.current.cloud_cover,
-            snow_depth: self.current.snow_depth.map(|metres| metres * 100.0),
-            freezing_level: self.current.freezing_level_height,
-            precipitation: self.current.precipitation,
-        };
+        let current = self.current.into_current(&self.hourly);
         Ok(Forecast {
             timezone: self.timezone,
             utc_offset_seconds: self.utc_offset_seconds,
@@ -428,18 +440,95 @@ mod tests {
         let forecast = &parse(LEIPZIG).unwrap()[0];
         let current = &forecast.current;
         assert_eq!(current.time.to_string(), "2026-11-19T22:45:00");
-        assert!((current.temperature - 10.5).abs() < 1e-9);
-        assert!((current.felt_temperature - 7.1).abs() < 1e-9);
-        assert_eq!(current.humidity, 73);
-        assert_eq!(current.weather_code, 3);
-        assert!(!current.is_day);
-        assert!((current.wind_speed - 16.4).abs() < 1e-9);
-        assert_eq!(current.wind_direction, 237);
+        assert_eq!(current.temperature, Some(10.5));
+        assert_eq!(current.felt_temperature, Some(7.1));
+        assert_eq!(current.humidity, Some(73));
+        assert_eq!(current.weather_code, Some(3));
+        assert_eq!(current.is_day, Some(false));
+        assert_eq!(current.wind_speed, Some(16.4));
+        assert_eq!(current.wind_direction, Some(237));
         assert_eq!(current.wind_gusts, Some(39.6));
         assert_eq!(current.cloud_cover, Some(100));
         assert_eq!(current.snow_depth, Some(0.0));
         assert_eq!(current.freezing_level, Some(1600.0));
-        assert!(current.precipitation.abs() < 1e-9);
+        assert_eq!(current.precipitation, Some(0.0));
+    }
+
+    /// The fixture with a `null` in each listed field of `current`.
+    fn current_with_nulls(names: &[&str]) -> Current {
+        let mut forecasts = changed(|value| {
+            for name in names {
+                value["current"][name] = Value::Null;
+            }
+        })
+        .unwrap();
+        assert_twelve_full_days(&forecasts[0]);
+        forecasts.remove(0).current
+    }
+
+    #[test]
+    fn a_null_in_current_takes_the_value_of_the_current_hour() {
+        let current = current_with_nulls(&[
+            "temperature_2m",
+            "weather_code",
+            "is_day",
+            "wind_speed_10m",
+            "wind_direction_10m",
+            "wind_gusts_10m",
+            "precipitation",
+        ]);
+        assert_eq!(current.temperature, Some(10.5));
+        assert_eq!(current.weather_code, Some(61));
+        assert_eq!(current.is_day, Some(false));
+        assert_eq!(current.wind_speed, Some(14.2));
+        assert_eq!(current.wind_direction, Some(234));
+        assert_eq!(current.wind_gusts, Some(33.8));
+        assert_eq!(current.precipitation, Some(0.1));
+        assert_eq!(current.humidity, Some(73), "the other values stay");
+    }
+
+    #[test]
+    fn a_null_without_an_hourly_column_is_no_value() {
+        let current = current_with_nulls(&[
+            "apparent_temperature",
+            "relative_humidity_2m",
+            "cloud_cover",
+            "snow_depth",
+            "freezing_level_height",
+        ]);
+        assert_eq!(current.felt_temperature, None);
+        assert_eq!(current.humidity, None);
+        assert_eq!(current.cloud_cover, None);
+        assert_eq!(current.snow_depth, None);
+        assert_eq!(current.freezing_level, None);
+        assert_eq!(current.temperature, Some(10.5));
+    }
+
+    #[test]
+    fn a_null_in_current_and_in_its_hour_is_no_value() {
+        let current = {
+            let mut forecasts = changed(|value| {
+                value["current"]["wind_speed_10m"] = Value::Null;
+                value["current"]["weather_code"] = Value::Null;
+                value["hourly"]["wind_speed_10m"][22] = Value::Null;
+                value["hourly"]["weather_code"][22] = Value::Null;
+            })
+            .unwrap();
+            forecasts.remove(0).current
+        };
+        assert_eq!(current.wind_speed, None);
+        assert_eq!(current.weather_code, None);
+        assert_eq!(current.wind_direction, Some(237));
+    }
+
+    #[test]
+    fn a_current_hour_outside_the_hourly_rows_gives_no_stand_in() {
+        let forecasts = changed(|value| {
+            value["current"]["time"] = json!("2027-01-01T00:15");
+            value["current"]["temperature_2m"] = Value::Null;
+        })
+        .unwrap();
+        assert_eq!(forecasts[0].current.temperature, None);
     }
 
     #[test]
@@ -452,6 +541,10 @@ mod tests {
     #[test]
     fn a_missing_or_null_new_current_value_is_no_value() {
         let forecasts = changed(|value| {
+            value["hourly"]
+                .as_object_mut()
+                .unwrap()
+                .remove("wind_gusts_10m");
             let current = value["current"].as_object_mut().unwrap();
             current.remove("wind_gusts_10m");
             current.remove("cloud_cover");
@@ -670,7 +763,7 @@ mod tests {
     #[test]
     fn is_day_one_is_the_day() {
         let forecasts = changed(|value| value["current"]["is_day"] = json!(1)).unwrap();
-        assert!(forecasts[0].current.is_day);
+        assert_eq!(forecasts[0].current.is_day, Some(true));
     }
 
     #[test]
@@ -686,7 +779,9 @@ mod tests {
         let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG_LISBOA))]).await;
         let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
         let places = leipzig_and_lisboa();
-        let forecasts = fetch(&client, server.base(), &places, 12).await.unwrap();
+        let fetched = fetch(&client, server.base(), &places, 12).await.unwrap();
+        let forecasts = &fetched.forecasts;
+        assert!(fetched.dropped.is_empty());
         let ids: Vec<_> = forecasts.iter().map(|(id, _)| id.to_string()).collect();
         assert_eq!(ids, ["51.3400_12.3700", "38.7200_-9.1400"]);
         assert_eq!(forecasts[1].1.timezone, "Europe/Lisbon");
@@ -712,11 +807,11 @@ mod tests {
     async fn fetch_of_one_place_parses_the_object() {
         let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG))]).await;
         let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
-        let forecasts = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
+        let fetched = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
             .await
             .unwrap();
-        assert_eq!(forecasts.len(), 1);
-        assert_twelve_full_days(&forecasts[0].1);
+        assert_eq!(fetched.forecasts.len(), 1);
+        assert_twelve_full_days(&fetched.forecasts[0].1);
     }
 
     #[tokio::test]
@@ -727,6 +822,7 @@ mod tests {
             fetch(&client, server.base(), &[], 12)
                 .await
                 .unwrap()
+                .forecasts
                 .is_empty()
         );
         assert!(server.requests().is_empty());
@@ -761,16 +857,29 @@ mod tests {
         }
         let server = Server::start(vec![("/v1/forecast", Reply::ok(value.to_string()))]).await;
         let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
-        let forecasts = fetch(&client, server.base(), &leipzig_and_lisboa(), 12)
+        let fetched = fetch(&client, server.base(), &leipzig_and_lisboa(), 12)
             .await
             .unwrap();
-        let ids: Vec<_> = forecasts.iter().map(|(id, _)| id.to_string()).collect();
+        let ids: Vec<_> = fetched
+            .forecasts
+            .iter()
+            .map(|(id, _)| id.to_string())
+            .collect();
         assert_eq!(ids, ["51.3400_12.3700"]);
-        assert_twelve_full_days(&forecasts[0].1);
+        assert_twelve_full_days(&fetched.forecasts[0].1);
+        assert_eq!(fetched.dropped.len(), 1);
+        assert_eq!(fetched.dropped[0].place, "38.7200, -9.1400");
+        assert!(
+            fetched.dropped[0]
+                .reason
+                .starts_with("no day with a usable hour is left"),
+            "{}",
+            fetched.dropped[0].reason
+        );
     }
 
     #[tokio::test]
-    async fn fetch_of_a_single_place_without_a_usable_hour_is_an_error() {
+    async fn fetch_of_a_single_place_without_a_usable_hour_drops_it() {
         let mut value: Value = serde_json::from_str(LEIPZIG).unwrap();
         let rows = value["hourly"]["time"].as_array().map_or(0, Vec::len);
         for row in 0..rows {
@@ -778,9 +887,15 @@ mod tests {
         }
         let server = Server::start(vec![("/v1/forecast", Reply::ok(value.to_string()))]).await;
         let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
-        let error = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
+        let fetched = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
             .await
-            .unwrap_err();
-        assert!(format!("{error:#}").contains("no day with a usable hour"));
+            .unwrap();
+        assert!(fetched.forecasts.is_empty());
+        assert_eq!(fetched.dropped.len(), 1);
+        assert!(
+            fetched.dropped[0]
+                .reason
+                .contains("no day with a usable hour")
+        );
     }
 }

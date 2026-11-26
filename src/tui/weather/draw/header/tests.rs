@@ -2,7 +2,7 @@
 
 use super::{rows::*, *};
 use crate::{
-    model::Forecast,
+    model::{Current, Forecast},
     tui::weather::app::tests::{forecast, now, place},
 };
 
@@ -114,6 +114,37 @@ fn a_thin_snow_cover_shows_no_depth_of_0_cm() {
     thin.current.snow_depth = Some(0.5);
     let rows = full_rows(&leipzig(), &thin, now());
     assert!(rows[2].parts.contains(&"snow depth 1 cm".to_owned()));
+}
+
+/// The current weather without any value.
+fn without_current_values() -> Forecast {
+    let mut empty = forecast(3);
+    let time = empty.current.time;
+    empty.current = Current {
+        time,
+        temperature: None,
+        felt_temperature: None,
+        humidity: None,
+        weather_code: None,
+        is_day: None,
+        wind_speed: None,
+        wind_direction: None,
+        wind_gusts: None,
+        cloud_cover: None,
+        snow_depth: None,
+        freezing_level: None,
+        precipitation: None,
+    };
+    empty
+}
+
+#[test]
+fn a_current_weather_without_values_has_no_parts() {
+    let rows = full_rows(&leipzig(), &without_current_values(), now());
+    assert!(rows[1].parts.is_empty(), "{:?}", rows[1].parts);
+    let short = short_row(&leipzig(), Some(&without_current_values()), now());
+    assert!(!short.parts.iter().any(|part| part.contains("km/h")));
+    assert!(!short.parts.iter().any(|part| part.contains('°')));
 }
 
 /// A forecast without any of the optional values of Open-Meteo.

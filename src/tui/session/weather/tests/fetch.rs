@@ -13,13 +13,14 @@ async fn the_fetch_sends_the_forecasts_and_writes_the_cache() {
     session.start_fetch();
     session.start_fetch();
     let message = next(&mut messages).await;
-    let Msg::ForecastsFetched(Ok(forecasts)) = &message else {
+    let Msg::ForecastsFetched(Ok(fetched)) = &message else {
         panic!("{message:?}");
     };
-    assert_eq!(forecasts.len(), 1);
+    assert_eq!(fetched.forecasts.len(), 1);
+    assert!(fetched.dropped.is_empty());
     assert_eq!(server.requests().len(), 1, "one fetch at a time");
     let cached = cache::read(&session.paths, &place.id()).unwrap().unwrap();
-    assert_eq!(cached, forecasts[0].1);
+    assert_eq!(cached, fetched.forecasts[0].1);
     assert!(session.on_message(message));
     assert_eq!(session.app.forecast(&place), Some(&cached));
 }
@@ -39,6 +40,54 @@ async fn a_failed_fetch_shows_the_error() {
     assert!(session.on_message(message));
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("Open-Meteo did not answer: "), "{error}");
+}
+
+#[tokio::test]
+async fn a_dropped_place_shows_in_the_message_row_until_the_next_good_fetch() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = wired(dir.path(), vec![fixture_place()]);
+    let dropped = |place: &str| Dropped {
+        place: place.to_owned(),
+        reason: "no value".to_owned(),
+    };
+    let one = Fetched {
+        forecasts: Vec::new(),
+        dropped: vec![dropped("Leipzig")],
+    };
+    assert!(session.on_message(Msg::ForecastsFetched(Ok(one))));
+    assert_eq!(
+        session.app.status.error.as_deref(),
+        Some("No new forecast for Leipzig: no value. The forecast stays as it was.")
+    );
+    let two = Fetched {
+        forecasts: Vec::new(),
+        dropped: vec![dropped("Leipzig"), dropped("Lisboa")],
+    };
+    session.on_message(Msg::ForecastsFetched(Ok(two)));
+    let text = session.app.status.error.clone().unwrap();
+    assert!(text.starts_with("No new forecast for 2 places: "), "{text}");
+    session.on_message(Msg::ForecastsFetched(Ok(Fetched::default())));
+    assert_eq!(session.app.status.error, None);
+}
+
+#[tokio::test]
+async fn a_dropped_place_keeps_its_old_forecast() {
+    let dir = tempfile::tempdir().unwrap();
+    let place = fixture_place();
+    let (mut session, _messages) = wired(dir.path(), vec![place.clone()]);
+    let old = crate::tui::weather::app::tests::forecast(2);
+    session.app.merge_forecasts(vec![(place.id(), old.clone())]);
+    let fetched = Fetched {
+        forecasts: Vec::new(),
+        dropped: vec![Dropped {
+            place: "Leipzig".to_owned(),
+            reason: "no value".to_owned(),
+        }],
+    };
+    session.on_message(Msg::ForecastsFetched(Ok(fetched)));
+    assert_eq!(session.app.forecast(&place), Some(&old));
+    let text = session.app.status.error.clone().unwrap();
+    assert!(text.ends_with("The forecast stays as it was."), "{text}");
 }
 
 #[tokio::test]
@@ -177,12 +226,12 @@ async fn the_next_good_fetch_clears_the_fetch_error_only() {
     let (mut session, _messages) = wired(dir.path(), vec![fixture_place()]);
     session.on_message(Msg::ForecastsFetched(Err("timeout".to_owned())));
     assert!(session.app.status.error.is_some());
-    session.on_message(Msg::ForecastsFetched(Ok(Vec::new())));
+    session.on_message(Msg::ForecastsFetched(Ok(Fetched::default())));
     assert_eq!(session.app.status.error, None);
     // Another error stays: the good fetch did not set it.
     session.on_message(Msg::ForecastsFetched(Err("timeout".to_owned())));
     session.app.status.error = Some("the file is read-only".to_owned());
-    session.on_message(Msg::ForecastsFetched(Ok(Vec::new())));
+    session.on_message(Msg::ForecastsFetched(Ok(Fetched::default())));
     assert_eq!(
         session.app.status.error.as_deref(),
         Some("the file is read-only")

@@ -6,7 +6,6 @@ use ratatui::{Frame, layout::Rect, text::Span};
 use tuilibr::cells;
 
 use crate::{
-    meteo::codes::condition,
     model::Place,
     tui::pictures::PictureCache,
     tui::weather::{
@@ -122,10 +121,7 @@ fn draw_place_entry(
     };
     let forecast = app.forecast(place);
     let current = forecast.map(|forecast| &forecast.current);
-    let mut icon = weather_icon(
-        pictures,
-        current.map(|current| (condition(current.weather_code), current.is_day)),
-    );
+    let mut icon = weather_icon(pictures, current.map(format::current_condition));
     let selected = index == app.place_cursor;
     let focused = app.pane == Pane::Places;
     // The text starts one column after the box, as in `frame::draw_entry`.
@@ -142,11 +138,15 @@ fn draw_place_entry(
     let secondary = frame::secondary(selected, focused);
     let today = forecast.and_then(|forecast| forecast.days.get(format::today_index(forecast, now)));
     let temperatures = current.map(|current| {
-        let temperature = format::temperature(current.temperature);
-        today.map_or_else(
-            || temperature.clone(),
-            |day| format!("{temperature}  {}", format::day_temperatures(day)),
-        )
+        let temperature = current.temperature.map(format::temperature);
+        match (temperature, today) {
+            (Some(temperature), Some(day)) => {
+                format!("{temperature}  {}", format::day_temperatures(day))
+            }
+            (Some(temperature), None) => temperature,
+            (None, Some(day)) => format::day_temperatures(day),
+            (None, None) => String::new(),
+        }
     });
     let today = today.map(format::day_rain);
     let view = EntryView {

@@ -13,7 +13,8 @@ use tuilibr::{
 
 use crate::{
     chart::axis::wind_arrow,
-    model::{Day, Forecast},
+    meteo::codes::{Condition, condition},
+    model::{Current, Day, Dropped, Forecast},
 };
 
 /// The glyph and the empty cell of its slot, so no text starts in the cell after the glyph.
@@ -34,6 +35,29 @@ pub(crate) fn temperature(celsius: f64) -> String {
     } else {
         format!("{rounded}°")
     }
+}
+
+/// The temperature of the current weather with its unit, `+11°C`, or `None` without a value.
+pub(crate) fn current_temperature(celsius: Option<f64>) -> Option<String> {
+    celsius.map(|celsius| format!("{}C", temperature(celsius)))
+}
+
+/// The wind of the current weather as a range up to the gusts. Without the speed or the
+/// direction, the result is `None`.
+pub(crate) fn current_wind(current: &Current, with_gusts: bool) -> Option<String> {
+    let (speed, from) = current.wind_speed.zip(current.wind_direction)?;
+    Some(if with_gusts {
+        wind_with_gusts(speed, from, current.wind_gusts)
+    } else {
+        wind(speed, from)
+    })
+}
+
+/// The condition and the daylight of the current weather, for the picture. A missing code gives
+/// the unknown condition, and a missing daylight flag gives the day.
+pub(crate) fn current_condition(current: &Current) -> (Condition, bool) {
+    let code = current.weather_code.unwrap_or(u8::MAX);
+    (condition(code), current.is_day.unwrap_or(true))
 }
 
 /// A rain amount of the bar scale: whole millimetres without decimals, `4 mm`, `0.5 mm`.
@@ -191,6 +215,30 @@ pub(crate) fn fetch_error(error: &str, fetched_at: Option<Timestamp>, zone: &Tim
     format!("Open-Meteo did not answer: {error}. The forecast is from {time}.")
 }
 
+/// The message of the places that dropped out of a fetch, or `None` when no place dropped out.
+/// One place gives its name and its reason. Several places give the count, the names and the
+/// first reason. The old forecast of a place stays, and the message says so.
+pub(crate) fn dropped(dropped: &[Dropped]) -> Option<String> {
+    let reason = |text: &str| text.trim_end_matches('.').to_owned();
+    match dropped {
+        [] => None,
+        [one] => Some(format!(
+            "No new forecast for {}: {}. The forecast stays as it was.",
+            one.place,
+            reason(&one.reason)
+        )),
+        [first, ..] => {
+            let names: Vec<&str> = dropped.iter().map(|one| one.place.as_str()).collect();
+            Some(format!(
+                "No new forecast for {} places: {}. First reason: {}. The forecasts stay as they were.",
+                dropped.len(),
+                names.join(", "),
+                reason(&first.reason)
+            ))
+        }
+    }
+}
+
 /// The weekday, the day and the month in English: `Thu 19 Nov`.
 pub(crate) fn date(date: Date) -> String {
     date.strftime("%a %-d %b").to_string()
@@ -235,6 +283,62 @@ mod tests {
     use jiff::civil::date as civil_date;
 
     use super::*;
+
+    fn dropped_place(place: &str, reason: &str) -> Dropped {
+        Dropped {
+            place: place.to_owned(),
+            reason: reason.to_owned(),
+        }
+    }
+
+    #[test]
+    fn no_dropped_place_gives_no_message() {
+        assert_eq!(dropped(&[]), None);
+    }
+
+    #[test]
+    fn one_dropped_place_gives_its_name_and_its_reason() {
+        let text = dropped(&[dropped_place("Leipzig", "no day with a usable hour.")]);
+        assert_eq!(
+            text.as_deref(),
+            Some(
+                "No new forecast for Leipzig: no day with a usable hour. The forecast stays as it was."
+            )
+        );
+    }
+
+    #[test]
+    fn several_dropped_places_give_one_message_with_the_count() {
+        let text = dropped(&[
+            dropped_place("Leipzig", "no value"),
+            dropped_place("Lisboa", "other"),
+        ]);
+        assert_eq!(
+            text.as_deref(),
+            Some(
+                "No new forecast for 2 places: Leipzig, Lisboa. First reason: no value. The forecasts stay as they were."
+            )
+        );
+    }
+
+    #[test]
+    fn the_current_values_without_data_have_no_text() {
+        let mut current = crate::tui::weather::app::tests::forecast(1).current;
+        assert_eq!(current_temperature(Some(11.2)).as_deref(), Some("+11°C"));
+        assert_eq!(current_temperature(None), None);
+        assert_eq!(current_wind(&current, false).as_deref(), Some("↙ 15 km/h"));
+        assert_eq!(
+            current_wind(&current, true).as_deref(),
+            Some("↙ 15—40 km/h")
+        );
+        current.wind_direction = None;
+        assert_eq!(current_wind(&current, true), None);
+        current.weather_code = None;
+        current.is_day = None;
+        let (unknown, is_day) = current_condition(&current);
+        assert_eq!(unknown.text, "Unknown weather");
+        assert!(is_day);
+    }
 
     #[test]
     fn the_day_offset_counts_from_today_and_skips_the_past_and_the_end() {

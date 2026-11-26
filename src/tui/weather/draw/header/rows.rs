@@ -8,7 +8,7 @@ use super::{
 };
 use crate::{
     meteo::codes::condition,
-    model::{Day, Forecast, Place},
+    model::{Current, Day, Forecast, Place},
     tui::weather::{draw::weather::place_title, format},
 };
 
@@ -37,38 +37,38 @@ pub(super) fn short_row(place: &Place, forecast: Option<&Forecast>, now: Timesta
         return Row::plain(vec![coordinates, "no forecast yet".to_owned()]);
     };
     let current = &forecast.current;
-    let mut parts = vec![
-        condition(current.weather_code).text.to_owned(),
-        format!("{}C", format::temperature(current.temperature)),
-    ];
+    let mut parts = condition_and_temperature(current);
     parts.extend(today(forecast, now).map(format::header_rain));
-    parts.push(format::wind_with_gusts(
-        current.wind_speed,
-        current.wind_direction,
-        current.wind_gusts,
-    ));
+    parts.extend(format::current_wind(current, true));
     parts.push(updated(forecast, now));
     Row::plain(parts)
+}
+
+/// The text of the condition and the temperature. A missing value leaves out its part.
+fn condition_and_temperature(current: &Current) -> Vec<String> {
+    let text = current
+        .weather_code
+        .map(|code| condition(code).text.to_owned());
+    text.into_iter()
+        .chain(format::current_temperature(current.temperature))
+        .collect()
 }
 
 /// `Slight rain · +11°C · feels like +8°C · ↙ 15—40 km/h · 78% humidity · 90% clouds`.
 /// The wind comes before the humidity, so a pane of 120 columns keeps it.
 fn current_parts(forecast: &Forecast) -> Vec<String> {
     let current = &forecast.current;
-    let mut parts = vec![
-        condition(current.weather_code).text.to_owned(),
-        format!("{}C", format::temperature(current.temperature)),
-        format!(
-            "feels like {}C",
-            format::temperature(current.felt_temperature)
-        ),
-        format::wind_with_gusts(
-            current.wind_speed,
-            current.wind_direction,
-            current.wind_gusts,
-        ),
-        format!("{}% humidity", current.humidity),
-    ];
+    let mut parts = condition_and_temperature(current);
+    parts.extend(
+        format::current_temperature(current.felt_temperature)
+            .map(|felt| format!("feels like {felt}")),
+    );
+    parts.extend(format::current_wind(current, true));
+    parts.extend(
+        current
+            .humidity
+            .map(|humidity| format!("{humidity}% humidity")),
+    );
     parts.extend(current.cloud_cover.map(|cover| format!("{cover}% clouds")));
     parts
 }

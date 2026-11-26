@@ -19,12 +19,12 @@ use rows::{full_rows, short_row};
 use tuilibr::cells;
 
 use crate::{
-    meteo::codes::condition,
     model::Place,
     tui::pictures::PictureCache,
     tui::weather::{
         app::{App, Pane},
         draw::{bands::SMALLEST_ROWS, icon::weather_icon, weather::place_title},
+        format,
         frame::{self, HEADER_ROWS, display_width, lines::rule, truncate_width},
     },
 };
@@ -132,8 +132,7 @@ fn draw_full_header(
     now: Timestamp,
 ) -> Option<Rect> {
     let forecast = app.forecast(place)?;
-    let current = condition(forecast.current.weather_code);
-    let mut icon = weather_icon(pictures, Some((current, forecast.current.is_day)));
+    let mut icon = weather_icon(pictures, Some(format::current_condition(&forecast.current)));
     let draw = if app.pane == Pane::Places {
         frame::draw_dimmed_header
     } else {

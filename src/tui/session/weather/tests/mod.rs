@@ -5,7 +5,10 @@ use std::{path::Path, time::Duration};
 use crossterm::event::{KeyEvent, MouseEvent, MouseEventKind};
 
 use super::*;
-use crate::tui::weather::app::tests::place;
+use crate::{
+    model::{Dropped, Fetched},
+    tui::weather::app::tests::place,
+};
 
 mod events;
 mod fetch;

@@ -38,11 +38,19 @@ impl Session {
     /// not draw.
     pub(crate) fn on_message(&mut self, message: Msg) -> bool {
         match message {
-            Msg::ForecastsFetched(Ok(forecasts)) => {
-                tracing::info!(places = forecasts.len(), "the forecasts arrived");
-                self.merge_known(forecasts);
+            Msg::ForecastsFetched(Ok(fetched)) => {
+                tracing::info!(
+                    places = fetched.forecasts.len(),
+                    dropped = fetched.dropped.len(),
+                    "the forecasts arrived"
+                );
+                self.merge_known(fetched.forecasts);
                 self.app.scroll_to_wanted_day(Timestamp::now());
                 self.clear_fetch_error();
+                if let Some(text) = format::dropped(&fetched.dropped) {
+                    self.fetch_error = Some(text.clone());
+                    self.app.status.error = Some(text);
+                }
             }
             Msg::ForecastsFetched(Err(error)) => {
                 tracing::warn!(%error, "the fetch failed");

@@ -13,7 +13,9 @@ pub(crate) use route::{
     Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, KeepPlanned, MapLayer,
     NoteKind, Stats, Status, Track, TrackDraft, TrackKind, TrackSource,
 };
-pub(crate) use weather::{Current, Day, Forecast, Hour, Place, PlaceId, with_region};
+pub(crate) use weather::{
+    Current, Day, Dropped, Fetched, Forecast, Hour, Place, PlaceId, with_region,
+};
 
 /// The id of an item in the closet, as SQLite gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

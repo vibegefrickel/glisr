@@ -16,7 +16,6 @@ use ratatui::{
 use tuilibr::time;
 
 use crate::{
-    meteo::codes::condition,
     model::Forecast,
     tui::weather::{
         app::{App, Mode, Overlay, remove_question},
@@ -133,17 +132,25 @@ const fn mode_color(mode: Mode) -> Color {
 /// `<icon>  Light rain`, `+11°C`, `feels like +8°C`, `<icon>  78%`, `↙ 15 km/h`.
 fn current_weather(forecast: &Forecast) -> Vec<String> {
     let current = &forecast.current;
-    let weather = condition(current.weather_code);
-    vec![
-        format::with_glyph(weather.glyph(current.is_day), weather.text),
-        format!("{}C", format::temperature(current.temperature)),
-        format!(
-            "feels like {}C",
-            format::temperature(current.felt_temperature)
-        ),
-        format::with_glyph(HUMIDITY, &format!("{}%", current.humidity)),
-        format::wind(current.wind_speed, current.wind_direction),
-    ]
+    let (weather, is_day) = format::current_condition(current);
+    let mut parts = Vec::with_capacity(5);
+    parts.extend(
+        current
+            .weather_code
+            .map(|_| format::with_glyph(weather.glyph(is_day), weather.text)),
+    );
+    parts.extend(format::current_temperature(current.temperature));
+    parts.extend(
+        format::current_temperature(current.felt_temperature)
+            .map(|felt| format!("feels like {felt}")),
+    );
+    parts.extend(
+        current
+            .humidity
+            .map(|humidity| format::with_glyph(HUMIDITY, &format!("{humidity}%"))),
+    );
+    parts.extend(format::current_wind(current, false));
+    parts
 }
 
 /// The right edge: the name of the place and the day range.
