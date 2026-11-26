@@ -5,6 +5,7 @@ mod import;
 mod links;
 mod map;
 mod planners;
+mod view;
 
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent};
 
@@ -171,7 +172,7 @@ async fn an_adventure_without_tracks_has_empty_shapes_at_once() {
     let id = session.app.selected().unwrap().id;
     session.app.shapes.remove(&id);
     session.app.adventures[1].tracks.clear();
-    session.load_shapes();
+    session.follow_selection();
     assert_eq!(session.app.shapes[&id], Shapes::default());
     assert!(session.app.loading.is_empty());
 }

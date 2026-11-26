@@ -80,7 +80,7 @@ pub(crate) fn draw(
         entries: Vec::new(),
     };
     let group_rule = list::draw_list(frame, app, panes.list);
-    let header_rule = details::draw_details(frame, app, pictures, panes.details);
+    let header_rule = details::draw_details(frame, app, pictures, clock, panes.details);
     let buffer = frame.buffer_mut();
     let inactive = match app.pane {
         Pane::Adventures => panes.details,

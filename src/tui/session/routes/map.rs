@@ -18,7 +18,7 @@ use crate::{
         MapPicture, MapSpec, cache,
         fetch::TileFetch,
         layer::Sources,
-        render::{self, TrackLine},
+        render::{self, Look, TrackLine},
     },
     msg::Msg,
     tui::{pictures::PictureCache, routes::draw::track_color},
@@ -36,6 +36,8 @@ pub(crate) struct MapTiles {
     pub(crate) dir: PathBuf,
     /// The cap of the cache in bytes, from `map.cache_mib`.
     pub(crate) cap: u64,
+    /// How the render softens the tiles, from `map.saturation` and `map.fade`.
+    pub(crate) look: Look,
 }
 
 impl Session {
@@ -124,9 +126,10 @@ async fn picture(
         return (Err(error), downloaded);
     }
     let frame = spec.frame;
+    let look = tiles.look;
     let missing = fetched.errors.len();
     let result = tokio::task::spawn_blocking(move || MapPicture {
-        bitmap: Bitmap::Rgb(render::render(&frame, &fetched.arrived, &tracks)),
+        bitmap: Bitmap::Rgb(render::render(&frame, &fetched.arrived, &tracks, look)),
         missing,
     })
     .await

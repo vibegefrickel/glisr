@@ -224,7 +224,7 @@ fn the_notes_and_the_links_load_in_their_order() {
 }
 
 #[test]
-fn gm_stores_the_map_layer_and_a_new_adventure_starts_on_opentopomap() {
+fn gm_stores_the_map_layer_and_a_new_adventure_starts_on_osm_standard() {
     let bench = Bench::new();
     let id = bench
         .store
@@ -232,8 +232,13 @@ fn gm_stores_the_map_layer_and_a_new_adventure_starts_on_opentopomap() {
         .unwrap();
     assert_eq!(
         bench.store.adventures().unwrap()[0].map_layer,
-        MapLayer::OpenTopoMap
+        MapLayer::OsmStandard
     );
+    let stored: String = rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .query_row("SELECT map_layer FROM adventures", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(stored, "osm");
     bench.store.set_map_layer(id, MapLayer::CyclOsm).unwrap();
     assert_eq!(
         bench.store.adventures().unwrap()[0].map_layer,
@@ -244,6 +249,26 @@ fn gm_stores_the_map_layer_and_a_new_adventure_starts_on_opentopomap() {
         .set_map_layer(AdventureId(id.0 + 1), MapLayer::CyclOsm)
         .unwrap_err();
     assert!(error.to_string().contains("does not exist"), "{error}");
+}
+
+#[test]
+fn an_adventure_on_the_retired_opentopomap_reads_as_osm_standard() {
+    let bench = Bench::new();
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute(
+            "UPDATE adventures SET map_layer = 'opentopomap' WHERE id = ?1",
+            [id.0],
+        )
+        .unwrap();
+    assert_eq!(
+        bench.store.adventures().unwrap()[0].map_layer,
+        MapLayer::OsmStandard
+    );
 }
 
 #[test]

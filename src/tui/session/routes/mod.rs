@@ -89,6 +89,7 @@ impl Session {
                 sources: Sources::default(),
                 dir: tiles_dir,
                 cap: config.map.cache_bytes(),
+                look: config.map.look(),
             },
             navigation: None,
             open_url: web::open_in_browser,
@@ -103,7 +104,7 @@ impl Session {
             .app
             .brouter_profile
             .clone_from(&config.routes.brouter_profile);
-        session.load_shapes();
+        session.follow_selection();
         session
     }
 
@@ -130,7 +131,7 @@ impl Session {
     /// `gr` of the Gear tab: selects the adventure and loads its shapes.
     pub(crate) fn open_adventure(&mut self, id: AdventureId) {
         self.app.open_adventure(id);
-        self.load_shapes();
+        self.follow_selection();
         // `open_adventure` closes every dialog, also the question of a running import.
         self.offer_question();
     }
@@ -143,7 +144,7 @@ impl Session {
     /// When the user quits, the result is `true`.
     pub(crate) fn on_event(&mut self, event: &Event) -> bool {
         let quit = self.handle(event);
-        self.load_shapes();
+        self.follow_selection();
         self.offer_question();
         quit
     }
@@ -294,9 +295,11 @@ impl Session {
         }
     }
 
-    /// Starts the load of the shapes of the selected adventure, if the app has none and no task
-    /// loads them. The task sends `Msg::ShapesLoaded`.
-    fn load_shapes(&mut self) {
+    /// Follows the selected adventure after each change: the view of `Tab` goes back to "both"
+    /// for another adventure, and the load of its shapes starts, if the app has none and no
+    /// task loads them. The task sends `Msg::ShapesLoaded`.
+    fn follow_selection(&mut self) {
+        self.app.follow_selection();
         let Some(adventure) = self.app.selected() else {
             return;
         };
@@ -338,7 +341,7 @@ impl Session {
         // A merge changed the tracks while the task ran, so the result is old.
         if self.app.stale.remove(&id) {
             self.app.loading.remove(&id);
-            self.load_shapes();
+            self.follow_selection();
             return true;
         }
         let selected = self
@@ -356,7 +359,7 @@ impl Session {
         }
         self.app.store_shapes(id, shapes);
         // A late result can push the selected adventure out of the cache.
-        self.load_shapes();
+        self.follow_selection();
         true
     }
 }

@@ -161,35 +161,46 @@ pub(crate) struct Adventure {
     pub(crate) list_id: Option<ListId>,
 }
 
-/// The tile layer of the map: OpenTopoMap for hiking, CyclOSM for bikepacking.
+/// The tile layer of the map: OSM Standard by default, basemap.de grey for Germany, CyclOSM for
+/// bikepacking.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) enum MapLayer {
     #[default]
-    OpenTopoMap,
+    OsmStandard,
+    BasemapDe,
     CyclOsm,
 }
 
 impl MapLayer {
     /// Every layer, in the order of `gm`.
-    pub(crate) const ALL: [Self; 2] = [Self::OpenTopoMap, Self::CyclOsm];
+    pub(crate) const ALL: [Self; 3] = [Self::OsmStandard, Self::BasemapDe, Self::CyclOsm];
+
+    /// The keys of the layers that glisr does not show anymore. The store reads such a key as
+    /// the default layer, and the trim of the tile cache erases their directories.
+    pub(crate) const RETIRED_KEYS: [&str; 1] = ["opentopomap"];
 
     /// Gives the stable key of the store, which is also the directory of the tile cache.
     pub(crate) const fn key(self) -> &'static str {
         match self {
-            Self::OpenTopoMap => "opentopomap",
+            Self::OsmStandard => "osm",
+            Self::BasemapDe => "basemapde",
             Self::CyclOsm => "cyclosm",
         }
     }
 
-    /// Finds the layer of a store key.
+    /// Finds the layer of a store key. A retired key gives the default layer.
     pub(crate) fn from_key(key: &str) -> Option<Self> {
+        if Self::RETIRED_KEYS.contains(&key) {
+            return Some(Self::default());
+        }
         Self::ALL.into_iter().find(|layer| layer.key() == key)
     }
 
     /// The name in the texts of the screen.
     pub(crate) const fn name(self) -> &'static str {
         match self {
-            Self::OpenTopoMap => "OpenTopoMap",
+            Self::OsmStandard => "OSM Standard",
+            Self::BasemapDe => "basemap.de grey",
             Self::CyclOsm => "CyclOSM",
         }
     }
@@ -197,8 +208,9 @@ impl MapLayer {
     /// `gm`: the next layer, then the first one again.
     pub(crate) const fn next(self) -> Self {
         match self {
-            Self::OpenTopoMap => Self::CyclOsm,
-            Self::CyclOsm => Self::OpenTopoMap,
+            Self::OsmStandard => Self::BasemapDe,
+            Self::BasemapDe => Self::CyclOsm,
+            Self::CyclOsm => Self::OsmStandard,
         }
     }
 }
@@ -270,11 +282,27 @@ mod tests {
     fn a_map_layer_reads_its_own_key_and_gm_cycles_the_layers() {
         for layer in MapLayer::ALL {
             assert_eq!(MapLayer::from_key(layer.key()), Some(layer));
-            assert_eq!(layer.next().next(), layer);
+            assert_eq!(layer.next().next().next(), layer);
             assert_ne!(layer.next(), layer);
             assert!(!layer.name().is_empty());
         }
+        let cycle: Vec<MapLayer> =
+            std::iter::successors(Some(MapLayer::default()), |layer| Some(layer.next()))
+                .take(3)
+                .collect();
+        assert_eq!(cycle, MapLayer::ALL);
         assert_eq!(MapLayer::from_key("satellite"), None);
-        assert_eq!(MapLayer::default(), MapLayer::OpenTopoMap);
+        assert_eq!(MapLayer::default(), MapLayer::OsmStandard);
+    }
+
+    #[test]
+    fn a_retired_layer_reads_as_the_default_layer() {
+        assert_eq!(
+            MapLayer::from_key("opentopomap"),
+            Some(MapLayer::OsmStandard)
+        );
+        for key in MapLayer::RETIRED_KEYS {
+            assert!(MapLayer::ALL.iter().all(|layer| layer.key() != key));
+        }
     }
 }

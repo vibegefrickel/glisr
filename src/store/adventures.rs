@@ -206,12 +206,19 @@ fn merge_fields(connection: &Connection, merge: &AdventureMerge) -> Result<()> {
     Ok(())
 }
 
-/// A new adventure with the status `planned` and no dates.
+/// A new adventure with the status `planned`, the default map layer and no dates. The column
+/// default of `map_layer` names a retired layer, so the insert writes the layer.
 pub(super) fn insert_adventure(connection: &Connection, name: &str) -> Result<AdventureId> {
     let time = now();
     connection.execute(
-        "INSERT INTO adventures (name, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
-        (name, Status::Planned.key(), &time),
+        "INSERT INTO adventures (name, status, map_layer, created_at, updated_at)
+         VALUES (?1, ?2, ?3, ?4, ?4)",
+        (
+            name,
+            Status::Planned.key(),
+            MapLayer::default().key(),
+            &time,
+        ),
     )?;
     Ok(AdventureId(connection.last_insert_rowid()))
 }

@@ -3,7 +3,7 @@
 use tuilibr::frame::scroll_to_show;
 
 use crate::tui::routes::{
-    app::{App, Command, Pane},
+    app::{App, Command, Pane, View},
     keys::Action,
 };
 
@@ -55,6 +55,17 @@ impl App {
             _ => {}
         }
         None
+    }
+
+    /// The one place of the rule of `Tab`: when the selected adventure changes, the view goes
+    /// back to "both". The session calls it after each event and each message, so every path
+    /// counts: a key, a click, the filter, `gr`, a merge, a removal and a new adventure.
+    pub(crate) fn follow_selection(&mut self) {
+        let selected = self.selected().map(|adventure| adventure.id);
+        if selected != self.view_adventure {
+            self.view_adventure = selected;
+            self.view = View::Both;
+        }
     }
 
     /// Selects the entry `index`. A new adventure shows its details from the top.

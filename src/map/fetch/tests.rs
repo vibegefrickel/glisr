@@ -15,7 +15,7 @@ const TILE: TileId = TileId {
 };
 
 /// The path of `TILE` below the test server.
-const PATH: &str = "/opentopomap/12/2170/1386.png";
+const PATH: &str = "/osm/12/2170/1386.png";
 
 fn now() -> Timestamp {
     "2026-11-26T10:00:00Z".parse().unwrap()
@@ -58,14 +58,14 @@ async fn a_missing_tile_downloads_one_time_and_then_comes_from_the_cache() {
     .await;
     let first = fetch(server.base(), dir.path());
     let fetched = first
-        .tile(MapLayer::OpenTopoMap, TILE, now())
+        .tile(MapLayer::OsmStandard, TILE, now())
         .await
         .unwrap();
     assert_eq!(fetched.bytes, png("tile"));
     assert!(fetched.downloaded);
     let again = fetch(server.base(), dir.path());
     let cached = again
-        .tile(MapLayer::OpenTopoMap, TILE, now())
+        .tile(MapLayer::OsmStandard, TILE, now())
         .await
         .unwrap();
     assert_eq!(cached.bytes, png("tile"));
@@ -78,25 +78,33 @@ async fn a_missing_tile_downloads_one_time_and_then_comes_from_the_cache() {
 
 #[tokio::test]
 async fn an_expired_tile_asks_with_its_validators_and_keeps_the_file_on_304() {
+    for layer in MapLayer::ALL {
+        asks_with_the_validators(layer).await;
+    }
+}
+
+/// The cache headers and the conditional requests of the OSMF policy, for every layer.
+async fn asks_with_the_validators(layer: MapLayer) {
+    let path = format!("/{}/12/2170/1386.png", layer.key());
     let dir = tempfile::tempdir().unwrap();
     let first = Server::start(vec![(
-        PATH,
+        path.as_str(),
         Reply::ok(png("tile"))
             .header("ETag", "\"v1\"")
             .header("Last-Modified", "Wed, 25 Nov 2026 10:00:00 GMT"),
     )])
     .await;
     fetch(first.base(), dir.path())
-        .tile(MapLayer::OpenTopoMap, TILE, now())
+        .tile(layer, TILE, now())
         .await
         .unwrap();
     let second = Server::start(vec![(
-        PATH,
+        path.as_str(),
         Reply::status(304).header("Cache-Control", "max-age=86400"),
     )])
     .await;
     let fetched = fetch(second.base(), dir.path())
-        .tile(MapLayer::OpenTopoMap, TILE, later())
+        .tile(layer, TILE, later())
         .await
         .unwrap();
     assert_eq!(fetched.bytes, png("tile"));
@@ -109,11 +117,11 @@ async fn an_expired_tile_asks_with_its_validators_and_keeps_the_file_on_304() {
     );
     // The 304 gave a day of freshness, so the next view asks nothing.
     fetch(second.base(), dir.path())
-        .tile(MapLayer::OpenTopoMap, TILE, later())
+        .tile(layer, TILE, later())
         .await
         .unwrap();
     assert_eq!(second.requests().len(), 1);
-    let meta = cache::read(&TileFiles::of(dir.path(), MapLayer::OpenTopoMap, TILE))
+    let meta = cache::read(&TileFiles::of(dir.path(), layer, TILE))
         .unwrap()
         .unwrap()
         .meta
@@ -126,18 +134,18 @@ async fn without_an_answer_an_expired_tile_stands_in_and_a_missing_one_is_an_err
     let dir = tempfile::tempdir().unwrap();
     let good = Server::start(vec![(PATH, Reply::ok(png("tile")))]).await;
     fetch(good.base(), dir.path())
-        .tile(MapLayer::OpenTopoMap, TILE, now())
+        .tile(MapLayer::OsmStandard, TILE, now())
         .await
         .unwrap();
     let broken = Server::start(vec![("/", Reply::status(500))]).await;
     let fetch = fetch(broken.base(), dir.path());
     let fetched = fetch
-        .tile(MapLayer::OpenTopoMap, TILE, later())
+        .tile(MapLayer::OsmStandard, TILE, later())
         .await
         .unwrap();
     assert_eq!(fetched.bytes, png("tile"));
     let error = fetch
-        .tile(MapLayer::OpenTopoMap, other(1), later())
+        .tile(MapLayer::OsmStandard, other(1), later())
         .await
         .unwrap_err();
     assert!(
@@ -162,11 +170,11 @@ async fn after_a_failed_connection_the_other_tiles_skip_the_network() {
         etag: None,
         last_modified: None,
     };
-    let files = TileFiles::of(dir.path(), MapLayer::OpenTopoMap, TILE);
+    let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
     cache::write(&files, b"old tile", &old).unwrap();
     let fetch = fetch(&closed_base().await, dir.path());
     let error = fetch
-        .tile(MapLayer::OpenTopoMap, other(1), later())
+        .tile(MapLayer::OsmStandard, other(1), later())
         .await
         .unwrap_err();
     assert!(
@@ -174,12 +182,12 @@ async fn after_a_failed_connection_the_other_tiles_skip_the_network() {
         "{error:#}"
     );
     let fetched = fetch
-        .tile(MapLayer::OpenTopoMap, TILE, later())
+        .tile(MapLayer::OsmStandard, TILE, later())
         .await
         .unwrap();
     assert_eq!(fetched.bytes, b"old tile");
     let error = fetch
-        .tile(MapLayer::OpenTopoMap, other(2), later())
+        .tile(MapLayer::OsmStandard, other(2), later())
         .await
         .unwrap_err();
     assert!(error.to_string().contains("no connection"), "{error}");
@@ -189,8 +197,8 @@ async fn after_a_failed_connection_the_other_tiles_skip_the_network() {
 async fn all_the_tiles_of_a_picture_count_the_downloads_and_the_errors() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(vec![
-        ("/opentopomap/12/1/1386.png", Reply::ok(png("one"))),
-        ("/opentopomap/12/2/1386.png", Reply::ok(png("two!"))),
+        ("/osm/12/1/1386.png", Reply::ok(png("one"))),
+        ("/osm/12/2/1386.png", Reply::ok(png("two!"))),
     ])
     .await;
     let placed: Vec<Placed> = (1..=3)
@@ -201,14 +209,14 @@ async fn all_the_tiles_of_a_picture_count_the_downloads_and_the_errors() {
         })
         .collect();
     let tiles = fetch(server.base(), dir.path())
-        .all(MapLayer::OpenTopoMap, &placed, now())
+        .all(MapLayer::OsmStandard, &placed, now())
         .await;
     assert_eq!(tiles.arrived.len(), 2);
     assert_eq!(tiles.downloaded, 8 + 3 + 8 + 4);
     assert_eq!(tiles.errors.len(), 1);
     assert!(tiles.errors[0].contains("404"), "{}", tiles.errors[0]);
     let again = fetch(server.base(), dir.path())
-        .all(MapLayer::OpenTopoMap, &placed[..2], now())
+        .all(MapLayer::OsmStandard, &placed[..2], now())
         .await;
     assert_eq!(again.downloaded, 0);
     assert_eq!(server.requests().len(), 3);
@@ -220,10 +228,10 @@ async fn an_answer_that_is_no_png_does_not_go_into_the_cache() {
     let portal = Server::start(vec![("/", Reply::ok("<html>Log in to the Wi-Fi</html>"))]).await;
     let fetch = fetch(portal.base(), dir.path());
     let error = fetch
-        .tile(MapLayer::OpenTopoMap, TILE, now())
+        .tile(MapLayer::OsmStandard, TILE, now())
         .await
         .unwrap_err();
     assert!(error.to_string().contains("no PNG picture"), "{error}");
-    let files = TileFiles::of(dir.path(), MapLayer::OpenTopoMap, TILE);
+    let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
     assert_eq!(cache::read(&files).unwrap(), None);
 }

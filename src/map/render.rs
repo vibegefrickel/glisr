@@ -1,8 +1,8 @@
-//! The picture of the map, pure: the tiles side by side, and the tracks over them with
-//! anti-aliasing. The track of the view gets a white edge and the marks of its start and its
-//! end. A dim track has no edge.
+//! The picture of the map, pure: the tiles side by side, softened toward a pale grey, and the
+//! tracks over them with anti-aliasing. The track of the view gets a white edge and the marks of
+//! its start and its end. A dim track has no edge.
 
-use image::{ImageFormat, Rgb, RgbImage, imageops};
+use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, imageops};
 use tiny_skia::{
     Color, FillRule, IntSize, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke,
     Transform,
@@ -11,7 +11,7 @@ use tiny_skia::{
 use super::tiles::{MapFrame, Placed};
 use crate::model::Coordinate;
 
-/// The colour under a tile that is missing or does not decode.
+/// The colour under a tile that is missing, does not decode or is transparent.
 const BACKGROUND: [u8; 3] = [0xe8, 0xe6, 0xe1];
 
 /// The white of the edges and the marks.
@@ -28,6 +28,36 @@ const DIM_ALPHA: u8 = 140;
 /// The radius of the marks of the start and the end.
 const MARK_RADIUS: f32 = 5.5;
 
+/// How much colour the tiles keep, so the tracks stand out from the map.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Look {
+    /// The share of the colour that stays, from 0.0 (grey) to 1.0 (the colours of the server).
+    pub(crate) saturation: f64,
+    /// The blend toward white, from 0.0 (the tiles of the server) to 1.0 (white).
+    pub(crate) fade: f64,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            saturation: 0.45,
+            fade: 0.35,
+        }
+    }
+}
+
+/// The colour of one pixel of a tile with `look`: first toward its grey (Rec. 709 luma), then
+/// toward white.
+pub(crate) fn soften([red, green, blue]: [u8; 3], look: Look) -> [u8; 3] {
+    let channels = [red, green, blue].map(f64::from);
+    let grey = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    channels.map(|channel| {
+        let colour = grey + look.saturation * (channel - grey);
+        let faded = colour + look.fade * (255.0 - colour);
+        u8::try_from(tuilibr::cells::round_to_u16(faded.clamp(0.0, 255.0))).unwrap_or(u8::MAX)
+    })
+}
+
 /// One track over the map.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TrackLine {
@@ -40,22 +70,35 @@ pub(crate) struct TrackLine {
     pub(crate) marked: bool,
 }
 
-/// The picture of `frame`: the tiles at their places, then the tracks in their order, so the
-/// last track is on top.
+/// The picture of `frame`: the tiles at their places, softened with `look`, then the tracks in
+/// their order, so the last track is on top. The tracks keep their colours.
 pub(crate) fn render(
     frame: &MapFrame,
     tiles: &[(Placed, Vec<u8>)],
     tracks: &[TrackLine],
+    look: Look,
 ) -> RgbImage {
-    let mut picture = RgbImage::from_pixel(frame.width, frame.height, Rgb(BACKGROUND));
-    for (placed, bytes) in tiles {
-        match image::load_from_memory_with_format(bytes, ImageFormat::Png) {
-            Ok(tile) => imageops::replace(&mut picture, &tile.to_rgb8(), placed.left, placed.top),
-            Err(error) => tracing::warn!(%error, tile = ?placed.tile, "decode a map tile"),
-        }
+    let mut picture = place_tiles(frame, tiles);
+    for pixel in picture.pixels_mut() {
+        pixel.0 = soften(pixel.0, look);
     }
     draw_tracks(&mut picture, frame, tracks);
     picture
+}
+
+/// The tiles at their places over the background. A transparent pixel of a tile shows the
+/// background: basemap.de sends transparent tiles outside Germany.
+fn place_tiles(frame: &MapFrame, tiles: &[(Placed, Vec<u8>)]) -> RgbImage {
+    let [red, green, blue] = BACKGROUND;
+    let mut canvas =
+        RgbaImage::from_pixel(frame.width, frame.height, Rgba([red, green, blue, 0xff]));
+    for (placed, bytes) in tiles {
+        match image::load_from_memory_with_format(bytes, ImageFormat::Png) {
+            Ok(tile) => imageops::overlay(&mut canvas, &tile.to_rgba8(), placed.left, placed.top),
+            Err(error) => tracing::warn!(%error, tile = ?placed.tile, "decode a map tile"),
+        }
+    }
+    DynamicImage::ImageRgba8(canvas).to_rgb8()
 }
 
 /// Draws the tracks on a copy with alpha and writes the result back. The picture is opaque, so
@@ -193,6 +236,12 @@ mod tests {
     const GREEN: [u8; 3] = [20, 160, 40];
     const BLUE: [u8; 3] = [0, 0, 238];
 
+    /// The look that keeps the tiles of the server.
+    const PLAIN: Look = Look {
+        saturation: 1.0,
+        fade: 0.0,
+    };
+
     /// A frame of 64 × 32 pixels at zoom 10.
     fn frame() -> MapFrame {
         MapFrame {
@@ -219,6 +268,16 @@ mod tests {
             latitude,
             longitude,
         }
+    }
+
+    /// A tile of one colour with the alpha `alpha`, as basemap.de sends it outside Germany.
+    fn rgba_png(color: [u8; 3], alpha: u8) -> Vec<u8> {
+        let [red, green, blue] = color;
+        let tile = RgbaImage::from_pixel(256, 256, Rgba([red, green, blue, alpha]));
+        let mut bytes = Vec::new();
+        tile.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+            .unwrap();
+        bytes
     }
 
     fn png(color: [u8; 3]) -> Vec<u8> {
@@ -268,7 +327,7 @@ mod tests {
             (placed(-250, -10), png(GREEN)),
             (placed(40, 0), b"no png".to_vec()),
         ];
-        let picture = render(&frame(), &tiles, &[]);
+        let picture = render(&frame(), &tiles, &[], PLAIN);
         assert_eq!(picture.dimensions(), (64, 32));
         assert_eq!(pixel(&picture, 3, 20), GREEN);
         assert_eq!(pixel(&picture, 10, 20), BACKGROUND);
@@ -278,12 +337,12 @@ mod tests {
     #[test]
     fn a_bright_track_draws_on_a_white_edge_and_a_dim_one_lets_the_map_show() {
         let tiles = [(placed(-100, -100), png(GREEN))];
-        let bright = render(&frame(), &tiles, &[track(true, false)]);
+        let bright = render(&frame(), &tiles, &[track(true, false)], PLAIN);
         assert!(near(pixel(&bright, 32, 16), BLUE));
         let edge = pixel(&bright, 32, 13);
         assert!(edge.iter().all(|&channel| channel > 200), "{edge:?}");
         assert_eq!(pixel(&bright, 32, 5), GREEN);
-        let dim = render(&frame(), &tiles, &[track(false, false)]);
+        let dim = render(&frame(), &tiles, &[track(false, false)], PLAIN);
         let middle = pixel(&dim, 32, 16);
         assert_ne!(middle, BLUE);
         assert_ne!(middle, GREEN);
@@ -293,7 +352,7 @@ mod tests {
     #[test]
     fn the_track_of_the_view_marks_its_start_and_its_end() {
         let tiles = [(placed(-100, -100), png(GREEN))];
-        let picture = render(&frame(), &tiles, &[track(true, true)]);
+        let picture = render(&frame(), &tiles, &[track(true, true)], PLAIN);
         assert!(near(pixel(&picture, 8, 16), WHITE));
         assert!(near(pixel(&picture, 56, 16), BLUE));
         let ring = pixel(&picture, 56, 21);
@@ -307,12 +366,73 @@ mod tests {
             lines: vec![vec![at(32.0, 16.0)], Vec::new()],
             ..track(true, false)
         };
-        let picture = render(&frame(), &tiles, &[lonely]);
+        let picture = render(&frame(), &tiles, &[lonely], PLAIN);
         assert_eq!(pixel(&picture, 32, 16), GREEN);
         let empty = MapFrame {
             width: 0,
             ..frame()
         };
-        assert_eq!(render(&empty, &tiles, &[track(true, true)]).width(), 0);
+        assert_eq!(
+            render(&empty, &tiles, &[track(true, true)], PLAIN).width(),
+            0
+        );
+    }
+
+    #[test]
+    fn a_grey_pixel_stays_grey() {
+        for value in [0, 90, 200, 255] {
+            let [red, green, blue] = soften([value; 3], Look::default());
+            assert_eq!(red, green);
+            assert_eq!(green, blue);
+        }
+        let colourless = Look {
+            saturation: 0.0,
+            fade: 0.0,
+        };
+        let [red, green, blue] = soften(GREEN, colourless);
+        assert_eq!((red, green), (green, blue));
+    }
+
+    #[test]
+    fn a_full_fade_gives_white_and_the_plain_look_keeps_the_colour() {
+        let white = Look {
+            saturation: 1.0,
+            fade: 1.0,
+        };
+        for colour in [GREEN, BLUE, [0; 3], BACKGROUND] {
+            assert_eq!(soften(colour, white), WHITE);
+            assert_eq!(soften(colour, PLAIN), colour);
+        }
+    }
+
+    #[test]
+    fn the_default_look_takes_the_colour_out_and_fades_it() {
+        assert_eq!(soften([255, 0, 0], Look::default()), [183, 109, 109]);
+        assert_eq!(soften([0; 3], Look::default()), [89; 3]);
+        assert_eq!(soften(WHITE, Look::default()), WHITE);
+    }
+
+    #[test]
+    fn the_tiles_soften_and_the_tracks_keep_their_colours() {
+        let tiles = [(placed(-100, -100), png(GREEN))];
+        let picture = render(&frame(), &tiles, &[track(true, false)], Look::default());
+        assert_eq!(pixel(&picture, 32, 5), soften(GREEN, Look::default()));
+        assert!(near(pixel(&picture, 32, 16), BLUE));
+    }
+
+    #[test]
+    fn a_transparent_tile_shows_the_background_and_not_black() {
+        let tiles = [(placed(-100, -100), rgba_png([0; 3], 0))];
+        let picture = render(&frame(), &tiles, &[], Look::default());
+        assert_eq!(pixel(&picture, 32, 16), soften(BACKGROUND, Look::default()));
+        let half = [(placed(-100, -100), rgba_png([0; 3], 128))];
+        let blended = pixel(&render(&frame(), &half, &[], PLAIN), 32, 16);
+        assert!(
+            blended
+                .iter()
+                .zip(BACKGROUND)
+                .all(|(&channel, background)| channel > 90 && channel < background),
+            "{blended:?}"
+        );
     }
 }

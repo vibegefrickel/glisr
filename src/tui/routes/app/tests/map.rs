@@ -12,7 +12,7 @@ use crate::{
 fn spec(adventure: i64) -> MapSpec {
     MapSpec {
         adventure: AdventureId(adventure),
-        layer: MapLayer::OpenTopoMap,
+        layer: MapLayer::OsmStandard,
         frame: MapFrame {
             zoom: 12,
             left: 0,

@@ -39,13 +39,15 @@ use crate::{
 const PROFILE_ROWS: usize = 4;
 
 /// Draws the box and the tracks in it. An area of fewer than 3 rows draws nothing. With
-/// pictures, the last row of the area holds the attribution.
+/// pictures, the last row of the area holds the attribution. `year` is the year of the data of
+/// basemap.de in its attribution.
 pub(super) fn draw_map(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
     adventure: &Adventure,
     area: Rect,
+    year: i16,
 ) {
     if area.height < 3 || area.width < 3 {
         return;
@@ -84,7 +86,7 @@ pub(super) fn draw_map(
                 strokes: strokes.clone(),
             });
         if let Some(spec) = spec
-            && draw_tiles(frame, app, pictures, spec, (inner, credit))
+            && draw_tiles(frame, app, pictures, spec, (inner, credit, year))
         {
             return;
         }
@@ -122,13 +124,13 @@ fn draw_tiles(
     app: &mut App,
     pictures: &mut PictureCache,
     spec: MapSpec,
-    (inner, credit): (Rect, Rect),
+    (inner, credit, year): (Rect, Rect, i16),
 ) -> bool {
     let layer = spec.layer;
     let width = usize::from(credit.width.saturating_sub(1));
     let shown = app.map.shown.as_ref() == Some(&spec) && pictures.place_map(inner);
     let text = if shown {
-        layer::attribution(layer, width).to_owned()
+        layer::attribution(layer, width, year)
     } else if let Some(error) = app.map.error_of(&spec) {
         format!("The {} tiles do not load: {error}", layer.name())
     } else {

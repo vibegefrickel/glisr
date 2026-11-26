@@ -6,7 +6,10 @@ use anyhow::{Context, bail};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tuilibr::frame::Layout;
 
-use crate::paths::Paths;
+use crate::{map::render::Look, paths::Paths};
+
+/// The range of `map.saturation` and `map.fade`.
+const SHARE: std::ops::RangeInclusive<f64> = 0.0..=1.0;
 
 /// The limit of Open-Meteo for the length of the forecast.
 const FORECAST_DAYS: std::ops::RangeInclusive<i64> = 1..=16;
@@ -29,17 +32,26 @@ pub(crate) struct Config {
 }
 
 /// The table `[map]` of `config.toml`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct MapConfig {
     /// The cap of the tile cache in MiB. Above it, glisr erases the tiles with the oldest access
     /// time.
     pub(crate) cache_mib: u64,
+    /// The share of the colour that the tiles keep, from 0.0 (grey) to 1.0 (all colours).
+    pub(crate) saturation: f64,
+    /// The blend of the tiles toward white, from 0.0 (no blend) to 1.0 (white).
+    pub(crate) fade: f64,
 }
 
 impl Default for MapConfig {
     fn default() -> Self {
-        Self { cache_mib: 500 }
+        let look = Look::default();
+        Self {
+            cache_mib: 500,
+            saturation: look.saturation,
+            fade: look.fade,
+        }
     }
 }
 
@@ -47,6 +59,27 @@ impl MapConfig {
     /// The cap of the tile cache in bytes.
     pub(crate) const fn cache_bytes(self) -> u64 {
         self.cache_mib.saturating_mul(1 << 20)
+    }
+
+    /// How the render softens the tiles.
+    pub(crate) const fn look(self) -> Look {
+        Look {
+            saturation: self.saturation,
+            fade: self.fade,
+        }
+    }
+
+    /// An error names the key and the allowed range.
+    fn validate(self) -> anyhow::Result<()> {
+        if self.cache_mib == 0 {
+            bail!("map.cache_mib must be 1 or more, but it is 0");
+        }
+        for (key, value) in [("saturation", self.saturation), ("fade", self.fade)] {
+            if !SHARE.contains(&value) {
+                bail!("map.{key} must be from 0.0 to 1.0, but it is {value}");
+            }
+        }
+        Ok(())
     }
 }
 
@@ -100,9 +133,7 @@ impl Config {
 
     /// An error names the key and the allowed range.
     fn validate(&self) -> anyhow::Result<()> {
-        if self.map.cache_mib == 0 {
-            bail!("map.cache_mib must be 1 or more, but it is 0");
-        }
+        self.map.validate()?;
         let profile = &self.routes.brouter_profile;
         let plain =
             |character: char| character.is_ascii_alphanumeric() || "-_.".contains(character);
@@ -225,6 +256,36 @@ mod tests {
         let error = load_config("[map]\ncache_mib = 0\n").unwrap_err();
         assert!(format!("{error:#}").contains("map.cache_mib"), "{error:#}");
         load_config("[map]\nzoom = 3\n").unwrap_err();
+    }
+
+    #[test]
+    fn config_reads_the_look_of_the_tiles() {
+        let default = load_config("").unwrap().map;
+        assert_eq!(default.look(), Look::default());
+        let map = load_config("[map]\nsaturation = 1\nfade = 0.0\n")
+            .unwrap()
+            .map;
+        assert_eq!(
+            map.look(),
+            Look {
+                saturation: 1.0,
+                fade: 0.0
+            }
+        );
+        for (key, value) in [
+            ("saturation", "1.5"),
+            ("saturation", "-0.1"),
+            ("fade", "2"),
+            ("fade", "nan"),
+        ] {
+            let error = load_config(&format!("[map]\n{key} = {value}\n")).unwrap_err();
+            let text = format!("{error:#}");
+            assert!(
+                text.contains(&format!("map.{key} must be from 0.0 to 1.0")),
+                "{text}"
+            );
+        }
+        load_config("[map]\nfade = \"soft\"\n").unwrap_err();
     }
 
     #[test]

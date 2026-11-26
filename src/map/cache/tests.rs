@@ -32,7 +32,7 @@ fn entry(name: &str, bytes: u64, seconds: u64) -> Entry {
 
 /// Writes a tile of `bytes` bytes and sets its access time to `seconds` after the epoch.
 fn tile_on_disk(dir: &Path, y: u32, bytes: usize, seconds: u64) -> TileFiles {
-    let files = TileFiles::of(dir, MapLayer::OpenTopoMap, TileId { y, ..TILE });
+    let files = TileFiles::of(dir, MapLayer::OsmStandard, TileId { y, ..TILE });
     write(&files, &vec![7; bytes], &meta("2026-12-03T10:00:00Z")).unwrap();
     let time = SystemTime::UNIX_EPOCH + Duration::from_secs(seconds);
     for path in [&files.picture, &files.meta] {
@@ -89,7 +89,7 @@ fn an_expires_that_does_not_parse_means_already_expired() {
 #[test]
 fn a_written_tile_reads_back_fresh_until_its_expiry() {
     let dir = tempfile::tempdir().unwrap();
-    let files = TileFiles::of(dir.path(), MapLayer::OpenTopoMap, TILE);
+    let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
     assert_eq!(read(&files).unwrap(), None);
     write(&files, b"png", &meta("2026-11-27T10:00:00Z")).unwrap();
     let cached = read(&files).unwrap().unwrap();
@@ -107,7 +107,7 @@ fn a_written_tile_reads_back_fresh_until_its_expiry() {
 #[test]
 fn a_tile_without_its_meta_file_counts_as_expired() {
     let dir = tempfile::tempdir().unwrap();
-    let files = TileFiles::of(dir.path(), MapLayer::OpenTopoMap, TILE);
+    let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
     write(&files, b"png", &meta("2026-11-27T10:00:00Z")).unwrap();
     fs::write(&files.meta, "{").unwrap();
     let cached = read(&files).unwrap().unwrap();
@@ -165,4 +165,30 @@ fn a_missing_cache_directory_is_empty() {
     let missing = dir.path().join("tiles");
     assert!(scan(&missing).unwrap().is_empty());
     assert_eq!(trim(&missing, 0).unwrap(), Trimmed::default());
+}
+
+#[test]
+fn a_file_that_goes_away_during_the_scan_is_skipped() {
+    let dir = tempfile::tempdir().unwrap();
+    let gone = fs::metadata(dir.path().join("gone.png"));
+    assert!(unless_gone(gone).unwrap().is_none());
+    assert_eq!(unless_gone(Ok(3)).unwrap(), Some(3));
+    let denied = io::Error::from(io::ErrorKind::PermissionDenied);
+    assert_eq!(
+        unless_gone::<()>(Err(denied)).unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+}
+
+#[test]
+fn the_trim_erases_the_directories_of_the_retired_layers() {
+    let dir = tempfile::tempdir().unwrap();
+    let kept = tile_on_disk(dir.path(), 1, 100, 1000);
+    let retired = dir.path().join("opentopomap/12/2170");
+    fs::create_dir_all(&retired).unwrap();
+    fs::write(retired.join("1386.png"), b"old").unwrap();
+    assert_eq!(trim(dir.path(), u64::MAX).unwrap(), Trimmed::default());
+    assert!(!dir.path().join("opentopomap").exists());
+    assert!(kept.picture.exists() && kept.meta.exists());
+    assert_eq!(scan(dir.path()).unwrap().len(), 1);
 }

@@ -52,7 +52,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("/ esc", "filter name, town / clear"),
                 ("tab", "view both/planned/tracked"),
                 ("M", "merge into another"),
-                ("g m", "map: OpenTopoMap/CyclOSM"),
+                ("g m", "map: OSM/basemap/CyclOSM"),
             ],
         ),
         (
@@ -108,7 +108,7 @@ mod tests {
         let text = frame::buffer::joined(terminal.backend().buffer());
         assert!(text.contains("Routes keys"), "{text}");
         assert!(text.contains("view both/planned/tracked"), "{text}");
-        assert!(text.contains("map: OpenTopoMap/CyclOSM"), "{text}");
+        assert!(text.contains("map: OSM/basemap/CyclOSM"), "{text}");
         assert!(text.contains("pick the packing list"), "{text}");
         assert!(text.contains("weather at the start"), "{text}");
         assert!(text.contains("brouter / Outdooractive"), "{text}");

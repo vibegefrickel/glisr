@@ -51,11 +51,11 @@ fn until_the_picture_comes_the_braille_map_shows_and_the_app_asks_for_it() {
     let mut app = on_ridge();
     let mut pictures = kitty();
     let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
-    assert!(screen(&terminal).contains("Loading the OpenTopoMap tiles…"));
+    assert!(screen(&terminal).contains("Loading the OSM Standard tiles…"));
     let spec = app.map.wanted.clone().unwrap();
     let cells = Rect::new(0, 0, 100, 34);
     assert!(has_dots(&terminal, cells));
-    assert_eq!(spec.layer, MapLayer::OpenTopoMap);
+    assert_eq!(spec.layer, MapLayer::OsmStandard);
     let last = spec.strokes.last().unwrap();
     assert_eq!(last.kind, TrackKind::Tracked);
     assert!(last.bright && last.marked);
@@ -77,7 +77,7 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
         (spec.frame.width, spec.frame.height)
     );
     let text = screen(&terminal);
-    assert!(text.contains("© OpenTopoMap (CC-BY-SA)"), "{text}");
+    assert!(text.contains("© OpenStreetMap contributors"), "{text}");
     assert!(!has_dots(&terminal, cells));
     assert_eq!(app.map.wanted.as_ref(), Some(&spec));
     assert_eq!(app.map.next_load(Instant::now()), None);
@@ -89,6 +89,27 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
     let planned = app.map.wanted.clone().unwrap();
     assert_eq!(planned.strokes.last().unwrap().kind, TrackKind::Planned);
     assert!(!planned.strokes[0].bright);
+}
+
+#[test]
+fn basemap_de_names_the_bkg_with_the_year_of_the_clock() {
+    let mut app = on_ridge();
+    let id = app.selected().unwrap().id;
+    for adventure in &mut app.adventures {
+        if adventure.id == id {
+            adventure.map_layer = MapLayer::BasemapDe;
+        }
+    }
+    let mut pictures = kitty();
+    let spec = wanted(&mut app, &mut pictures);
+    assert_eq!(spec.layer, MapLayer::BasemapDe);
+    rendered(&mut app, &mut pictures, &spec);
+    pictures.flush(&mut Vec::new()).unwrap();
+    let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    assert!(
+        text.contains("© GeoBasis-DE / BKG (1970) CC BY 4.0, modified"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -106,7 +127,7 @@ fn a_failed_picture_says_why_and_keeps_the_braille_map() {
     let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
     let text = screen(&terminal);
     assert!(
-        text.contains("The OpenTopoMap tiles do not load: request a tile"),
+        text.contains("The OSM Standard tiles do not load: request a tile"),
         "{text}"
     );
     assert!(!dot_colors(&terminal).is_empty());
@@ -131,6 +152,6 @@ fn without_pictures_the_box_takes_the_whole_area_and_asks_for_nothing() {
     let terminal = drawn(&mut app, 100, 34);
     let text = screen(&terminal);
     assert!(!text.contains("OpenStreetMap"), "{text}");
-    assert!(!text.contains("Loading the OpenTopoMap"), "{text}");
+    assert!(!text.contains("Loading the OSM Standard"), "{text}");
     assert_eq!(app.map.wanted, None);
 }

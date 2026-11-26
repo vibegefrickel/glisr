@@ -14,6 +14,7 @@ use tuilibr::frame::scroll_to_show;
 use crate::{
     model::{Adventure, TrackKind},
     tui::{
+        clock::Clock,
         frame::{self, lines::rule, spread},
         pictures::PictureCache,
         routes::{
@@ -27,11 +28,13 @@ use crate::{
 /// The map needs its two border rows and three rows of dots.
 const MAP_MIN_ROWS: u16 = 5;
 
-/// Draws the pane and returns the row of the rule under the header, if it shows.
+/// Draws the pane and returns the row of the rule under the header, if it shows. The year of
+/// `clock` goes into the attribution of basemap.de.
 pub(super) fn draw_details(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
+    clock: &Clock,
     area: Rect,
 ) -> Option<u16> {
     let text_area = Rect {
@@ -86,6 +89,7 @@ pub(super) fn draw_details(
             height: map_rows,
             ..rest
         },
+        clock.zone.to_datetime(clock.now).year(),
     );
     let below = Rect {
         y: rest.y + map_rows,

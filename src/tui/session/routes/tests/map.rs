@@ -90,7 +90,7 @@ async fn map_result(
 #[tokio::test]
 async fn the_map_task_fetches_the_tiles_one_time_and_the_picture_goes_into_the_store() {
     let dir = tempfile::tempdir().unwrap();
-    let server = Server::start(vec![("/opentopomap/", Reply::ok(tile()))]).await;
+    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
     draw_and_load(&mut session, &mut pictures);
@@ -103,7 +103,7 @@ async fn the_map_task_fetches_the_tiles_one_time_and_the_picture_goes_into_the_s
     assert_eq!(session.app.map.loading, None);
     let requests = server.requests().len();
     assert_eq!(requests, spec.frame.tiles().len());
-    assert!(dir.path().join("tiles/opentopomap").is_dir());
+    assert!(dir.path().join("tiles/osm").is_dir());
     // The same picture again takes every tile from the cache.
     session.app.map.shown = None;
     draw_and_load(&mut session, &mut pictures);
@@ -138,20 +138,22 @@ async fn gm_stores_the_next_layer_and_keeps_the_cursor() {
     session.on_event(&key(KeyCode::Char('g')));
     session.on_event(&key(KeyCode::Char('m')));
     assert_eq!(session.app.selected().unwrap().id, ridge);
-    assert_eq!(session.app.selected().unwrap().map_layer, MapLayer::CyclOsm);
-    assert_eq!(session.app.status.text, "map: CyclOSM");
+    assert_eq!(
+        session.app.selected().unwrap().map_layer,
+        MapLayer::BasemapDe
+    );
+    assert_eq!(session.app.status.text, "map: basemap.de grey");
     let stored = session.store.adventures().unwrap();
     let stored = stored
         .iter()
         .find(|adventure| adventure.id == ridge)
         .unwrap();
-    assert_eq!(stored.map_layer, MapLayer::CyclOsm);
-    session.on_event(&key(KeyCode::Char('g')));
-    session.on_event(&key(KeyCode::Char('m')));
-    assert_eq!(
-        session.app.selected().unwrap().map_layer,
-        MapLayer::OpenTopoMap
-    );
+    assert_eq!(stored.map_layer, MapLayer::BasemapDe);
+    for next in [MapLayer::CyclOsm, MapLayer::OsmStandard] {
+        session.on_event(&key(KeyCode::Char('g')));
+        session.on_event(&key(KeyCode::Char('m')));
+        assert_eq!(session.app.selected().unwrap().map_layer, next);
+    }
     // An adventure that left the store keeps its layer, and the message row says why.
     rusqlite::Connection::open(Paths::below(dir.path()).database_file())
         .unwrap()
@@ -169,10 +171,13 @@ async fn gm_stores_the_next_layer_and_keeps_the_cursor() {
 #[tokio::test]
 async fn after_a_download_the_cache_keeps_its_cap() {
     let dir = tempfile::tempdir().unwrap();
-    let server = Server::start(vec![("/opentopomap/", Reply::ok(tile()))]).await;
+    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     // A cap of one byte keeps no tile, but the picture still comes.
     session.tiles.cap = 1;
+    let retired = dir.path().join("tiles/opentopomap/12/2170");
+    std::fs::create_dir_all(&retired).unwrap();
+    std::fs::write(retired.join("1386.png"), tile()).unwrap();
     let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
     draw_and_load(&mut session, &mut pictures);
     let (_, size) = map_result(&mut session, &mut messages, &mut pictures).await;
@@ -187,4 +192,5 @@ async fn after_a_download_the_cache_keeps_its_cap() {
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    assert!(!dir.path().join("tiles/opentopomap").exists());
 }

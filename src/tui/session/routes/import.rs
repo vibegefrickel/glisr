@@ -209,7 +209,7 @@ impl Session {
             Ok(adventures) => {
                 let text = imported_text(&adventures, &pending, &draft);
                 self.app.imported(adventures, pending.id, text);
-                self.load_shapes();
+                self.follow_selection();
             }
             Err(error) => {
                 tracing::warn!(error = %error, "load the adventures after an import");

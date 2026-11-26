@@ -156,20 +156,31 @@ pub(crate) fn over_cap(mut entries: Vec<Entry>, cap: u64) -> Vec<Entry> {
         .collect()
 }
 
+/// `None` for a file or a directory that went away. A trim or an atomic write can remove a file
+/// between the read of its directory and the read of its metadata.
+fn unless_gone<T>(result: io::Result<T>) -> io::Result<Option<T>> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// The tiles below `dir`. The files of one tile share their path without the extension. The
-/// newest access time of the files counts.
+/// newest access time of the files counts. A file that goes away during the scan is not part
+/// of the result.
 pub(crate) fn scan(dir: &Path) -> io::Result<Vec<Entry>> {
     let mut tiles: std::collections::BTreeMap<PathBuf, Entry> = std::collections::BTreeMap::new();
     let mut pending = vec![dir.to_path_buf()];
     while let Some(next) = pending.pop() {
-        let listing = match fs::read_dir(&next) {
-            Ok(listing) => listing,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(error),
+        let Some(listing) = unless_gone(fs::read_dir(&next))? else {
+            continue;
         };
         for item in listing {
             let item = item?;
-            let metadata = item.metadata()?;
+            let Some(metadata) = unless_gone(item.metadata())? else {
+                continue;
+            };
             let path = item.path();
             if metadata.is_dir() {
                 pending.push(path);
@@ -199,17 +210,16 @@ pub(crate) struct Trimmed {
     pub(crate) bytes: u64,
 }
 
-/// Erases the tiles with the oldest access time until the cache fits `cap` bytes. A file that
-/// is gone already counts as erased.
+/// Erases the directories of the retired layers, then the tiles with the oldest access time
+/// until the cache fits `cap` bytes. A file that is gone already counts as erased.
 pub(crate) fn trim(dir: &Path, cap: u64) -> io::Result<Trimmed> {
+    for key in MapLayer::RETIRED_KEYS {
+        unless_gone(fs::remove_dir_all(dir.join(key)))?;
+    }
     let mut trimmed = Trimmed::default();
     for entry in over_cap(scan(dir)?, cap) {
         for file in &entry.files {
-            match fs::remove_file(file) {
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-                Err(error) => return Err(error),
-            }
+            unless_gone(fs::remove_file(file))?;
         }
         trimmed.tiles += 1;
         trimmed.bytes += entry.bytes;

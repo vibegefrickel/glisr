@@ -193,7 +193,11 @@ pub(crate) struct App {
     /// the session drops it.
     pub(crate) stale: HashSet<AdventureId>,
     pub(crate) pane: Pane,
+    /// The view of `Tab`. It belongs to `view_adventure`, and another adventure starts with
+    /// the view "both".
     pub(crate) view: View,
+    /// The adventure of `view`. `follow_selection` resets the view when the selection changes.
+    pub(crate) view_adventure: Option<AdventureId>,
     /// The indices into `adventures` in the order of the list: the planned group first, then
     /// the done group. The filter narrows it.
     pub(crate) order: Vec<usize>,
@@ -244,6 +248,7 @@ impl App {
             stale: HashSet::new(),
             pane: Pane::Adventures,
             view: View::Both,
+            view_adventure: None,
             order: Vec::new(),
             planned: 0,
             cursor: 0,

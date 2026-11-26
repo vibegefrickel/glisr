@@ -150,6 +150,23 @@ fn the_view_cycles_and_picks_the_top_track() {
 }
 
 #[test]
+fn another_selected_adventure_starts_with_the_view_both() {
+    let mut app = app();
+    app.follow_selection();
+    app.apply(Action::NextView);
+    app.follow_selection();
+    assert_eq!(app.view, View::Planned);
+    app.select(1);
+    app.follow_selection();
+    assert_eq!(app.view, View::Both);
+    app.apply(Action::NextView);
+    app.select(0);
+    app.select(1);
+    app.follow_selection();
+    assert_eq!(app.view, View::Planned, "the same adventure keeps its view");
+}
+
+#[test]
 fn the_help_the_layout_and_the_list_keys() {
     let mut app = app();
     app.apply(Action::Help);
