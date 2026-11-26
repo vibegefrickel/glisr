@@ -429,7 +429,9 @@ Status: done on 2026-11-25. The code is in `src/tracks/`, `src/store/adventures.
 dates of a planned adventure, so the match of a tracked track works only after H5 adds `d`.
 A second planned file for one adventure asks `y` and replaces the first. The crate `gpx` drops
 the `<extensions>` of a file, so the import keeps the original bytes unless it fills
-elevations or appends segments.
+elevations or appends segments. After H1, `glisr route merge <from> <into>` joins two
+adventures in one transaction (`src/tracks/merge/`, `Store::merge_adventures`), because the
+first import made one adventure per file. H5 adds the key `M` for it.
 
 - Add the schema version 7 with `adventures`, `tracks` and `adventure_links`.
 - Add the crates `gpx` and `geo`.

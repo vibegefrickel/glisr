@@ -105,9 +105,10 @@ config, data and state directories below one root.
 
 ```
 src/main.rs        clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
-                   `glisr weather list`, `glisr weather add`, `glisr route import`, `glisr route
-                   export`, `glisr route list`, `glisr paths`, logging, the TLS
-                   provider, the tokio runtime, the open of the store with the move of wettr
+                   `glisr weather list`, `glisr weather add`, `glisr route import`,
+                   `glisr route export`, `glisr route list`, `glisr route merge`,
+                   `glisr paths`, logging, the TLS provider, the tokio runtime, the open of
+                   the store with the move of wettr
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`, and the
                    old directories of wettr
 src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, Link, Category,
@@ -139,6 +140,7 @@ src/meteo/         the forecast request and its parse (forecast.rs), the WMO cod
 src/tracks/        the GPX file: the read, the points, the elevations, the append and the write
                    (file/), the stats (stats/, pure), the Elevation API of Open-Meteo
                    (elevation.rs), the match with a planned adventure (matching.rs, pure),
+                   the merge of two adventures (merge/, with the pure plan in plan.rs),
                    `glisr route import` (import/), `glisr route export` (export.rs),
                    `glisr route list` (list.rs), the lines and the elevation series of the
                    Routes tab (shape.rs), the adventure lookup and the stats summary (mod.rs),
@@ -184,7 +186,8 @@ its line here.
 - The TUI owns stdout. Never print in the TUI code. Use `tracing`. The commands `glisr list`,
   `glisr import`, `glisr export`, `glisr weather list`, `glisr route export` and
   `glisr route list` write to the `Write` that `run` takes from stdout, so the tests read their
-  output. `glisr weather add` and `glisr route import` ask on stdin and stdout.
+  output. `glisr weather add`, `glisr route import` and `glisr route merge` ask on stdin
+  and stdout.
   Only `glisr paths` prints, with `#[expect(clippy::print_stdout, reason = "...")]`.
 - A background task never touches the app state. It sends a `Msg` to the loop. A test of the
   network points the base URL of the session at the test server of `src/http/server.rs`.
