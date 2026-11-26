@@ -12,25 +12,23 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-26
-- Commit: 9206e1e
-- Done: the H0 review fixes and H1 are in `9d43842`, H2 (the Routes tab) in `9206e1e`.
-- Done (uncommitted): three fixes of the review of H1 and H2. An append keeps the route points
-  of the added file. An elevation of `NaN` or `inf` counts as missing. Esc in the Routes list
-  clears a kept filter.
-- Open (user): try the Routes tab in Ghostty with the real tracks.
-- Open (user): decide on the review notes of H1 and H2:
-  - Before an append, compare the new file with the files of the track. Two imports of one
-    file double the distance and the times.
-  - Make `--name` conflict with `--to`, and strip control characters from GPX names.
-  - Load a big GPX file in a task. A file of 200k points blocks the loop for 0.8 s.
-  - Show "does not load" instead of "no elevations" for a broken file.
-  - Give `Tab` to the right pane only, as the Keys table says, or change the table.
-- Open (user): the three review notes of H0, the request to tuilibr about wettr, the keys of
-  Routes and Transport, the short tabs, and the Gear items of `PLAN.md` stay open.
-- Open (agent): H3, the tile map. It starts with a read of the tile policies of OpenTopoMap and
-  of CyclOSM.
-- Health: `just check` is green with 987 tests. The review found 3 issues (fixed), 5
-  suggestions and 7 notes. No worker is live.
+- Commit: 98aff41
+- Done: seven workers, all merged: `glisr route merge` and `M` in the Routes tab, the refusal of
+  duplicate GPX files, the background load of the shapes, the `null` values of Open-Meteo, the
+  removal of the wettr fold, and H3 (the tile map with OpenTopoMap and CyclOSM, `gm`).
+- Done: 104 GPX files of `_srcs/` are in the real database. The backup from before is
+  `~/.local/share/glisr/glisr-backup-before-routes-2026-11-26.sqlite3`.
+- Open (user): run glisr in Ghostty: the tile map, `gm`, `M`. No test asked a real tile server.
+- Open (user): decide on review notes. A file with a stored day and a new day is refused as a
+  whole. A removed line break leaves no space in a name. A dropped place of Open-Meteo shows no
+  error, and a `null` in the current weather still fails the fetch. The config key `map` has
+  only `cache_mib`, not the layers and the colours.
+- Open (user): the request to tuilibr about wettr, the keys of Transport, the short tabs, the
+  Gear items of `PLAN.md`, and the delete of the database backup when the data looks right.
+- Open (agent): merge the trips of several days and the pairs of a planned route and its
+  recording, with `M` or `glisr route merge`, if the maintainer wants help. Then H4.
+- Health: `just check` is green with 1085 tests. The pre-reviews found 2 issues (fixed), 11
+  suggestions (fixed) and 12 notes. No worker is live.
 
 ## The workflow of the maintainer
 
