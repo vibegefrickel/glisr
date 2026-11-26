@@ -55,8 +55,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             &[
                 ("B ^b", "boxes / hide the lists"),
                 ("H L q ^c", "tab left / right, quit"),
-                ("wheel", "scroll under the pointer"),
-                ("click", "select an entry, focus"),
+                ("mouse", "wheel scroll, click focus"),
             ],
         ),
     ],
@@ -118,11 +117,11 @@ mod tests {
 
     #[test]
     fn a_narrow_screen_gets_one_column() {
-        let text = rows(50, 42).join("\n");
+        let text = rows(50, 41).join("\n");
         for line in [
             "left / right pane",
             "next measure / row order",
-            "select an entry",
+            "click focus",
             "merge into another item",
             "form: save",
         ] {

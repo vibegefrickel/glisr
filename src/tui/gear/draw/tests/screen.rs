@@ -278,3 +278,44 @@ fn the_bar_shows_the_selected_list_with_its_kind() {
         shown(&terminal)
     );
 }
+
+fn linked(list: ListId) -> Vec<crate::tui::links::LinkedAdventure> {
+    vec![crate::tui::links::LinkedAdventure {
+        id: crate::model::AdventureId(1),
+        name: "Ridge Trail".to_owned(),
+        status: crate::model::Status::Done,
+        list,
+    }]
+}
+
+#[test]
+fn the_hint_names_g_r_after_help_for_a_list_with_an_adventure() {
+    let mut app = app_on(Selection::List(ListId(1)));
+    app.pane = Pane::Lists;
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(!row_of(&terminal, 25).contains("g r"));
+    app.adventures = linked(ListId(1));
+    let terminal = drawn(&mut app, 80, 26);
+    assert_eq!(
+        row_of(&terminal, 25).trim(),
+        "R rename · e describe · s star · x remove · ? help · g r adventure"
+    );
+}
+
+#[test]
+fn the_hint_names_g_r_for_the_row_of_the_lists_table() {
+    let mut app = content_app(Selection::Lists);
+    app.adventures = linked(ListId(1));
+    let terminal = drawn(&mut app, 120, 26);
+    let row = row_of(&terminal, 25);
+    assert!(row.contains("? help · g r adventure"), "{row}");
+}
+
+#[test]
+fn a_narrow_row_drops_g_r_and_keeps_help() {
+    let mut app = content_app(Selection::List(ListId(1)));
+    app.adventures = linked(ListId(1));
+    let terminal = drawn(&mut app, 80, 26);
+    let row = row_of(&terminal, 25);
+    assert!(row.trim().ends_with("? help"), "{row}");
+}

@@ -48,6 +48,12 @@ impl App {
         }
     }
 
+    /// `true` when `gr` has an adventure to open, for the hint of the message row.
+    pub(crate) fn has_adventure(&self) -> bool {
+        self.cursor_list()
+            .is_some_and(|list| !adventures_of(&self.adventures, list).is_empty())
+    }
+
     /// The list of `gr`: the row under the cursor of the lists table, as for Enter, else the
     /// list of the left pane.
     fn cursor_list(&self) -> Option<ListId> {

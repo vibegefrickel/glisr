@@ -120,8 +120,9 @@ const fn drafting(app: &App) -> bool {
 
 /// The rows of the message row at `width`: 1, or the wrapped rows of a draft.
 pub(super) fn message_rows(app: &App, width: u16) -> u16 {
-    let hint = hint(app);
-    frame::omnibox_rows(&message_view(app, &hint), width.saturating_sub(1))
+    let width = width.saturating_sub(1);
+    let hint = hint(app, width);
+    frame::omnibox_rows(&message_view(app, &hint), width)
 }
 
 /// The message row goes through the shared omnibox. It shows the typed filter, the error in
@@ -133,7 +134,7 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
         area.width.saturating_sub(1),
         area.height,
     );
-    let hint = hint(app);
+    let hint = hint(app, inset.width);
     frame::draw_omnibox(frame, inset, &message_view(app, &hint));
 }
 
@@ -185,8 +186,23 @@ fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
     }
 }
 
-/// The main keys of the pane with the focus and its view. `?` shows every key.
-fn hint(app: &App) -> String {
+/// The main keys of the pane with the focus and its view. `?` shows every key. `g r` comes
+/// last and only when the row has room, so a narrow row never cuts `? help`.
+fn hint(app: &App, width: u16) -> String {
+    let mut text = pane_hint(app);
+    if app.has_adventure()
+        && text.chars().count() + GO_ROUTES_HINT.chars().count() <= usize::from(width)
+    {
+        text.push_str(GO_ROUTES_HINT);
+    }
+    text
+}
+
+/// The hint of `gr`, for a list with an adventure.
+const GO_ROUTES_HINT: &str = " · g r adventure";
+
+/// The hint of the pane without the entries that depend on the data.
+fn pane_hint(app: &App) -> String {
     match (app.pane, app.selection()) {
         (Pane::Lists, Selection::List(_)) => {
             "R rename · e describe · s star · x remove · ? help".to_owned()
