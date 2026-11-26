@@ -26,7 +26,7 @@ impl Store {
         let mut links = read_links(&connection, Links::Adventures)?;
         let mut statement = connection.prepare(
             "SELECT id, name, status, start_date, end_date, region, notes, post_notes, map_layer,
-                    list_id
+                    list_id, outdooractive_url
              FROM adventures ORDER BY id",
         )?;
         let mut adventures = Vec::new();
@@ -48,6 +48,7 @@ impl Store {
                 notes: row.get(6)?,
                 post_notes: row.get(7)?,
                 links: links.remove(&id.0).unwrap_or_default(),
+                outdooractive_url: row.get(10)?,
                 tracks: own,
                 map_layer: MapLayer::from_key(&layer)
                     .with_context(|| format!("the adventure {} has the map layer {layer}", id.0))?,
@@ -206,7 +207,7 @@ fn merge_fields(connection: &Connection, merge: &AdventureMerge) -> Result<()> {
 }
 
 /// A new adventure with the status `planned` and no dates.
-fn insert_adventure(connection: &Connection, name: &str) -> Result<AdventureId> {
+pub(super) fn insert_adventure(connection: &Connection, name: &str) -> Result<AdventureId> {
     let time = now();
     connection.execute(
         "INSERT INTO adventures (name, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)",
@@ -216,7 +217,7 @@ fn insert_adventure(connection: &Connection, name: &str) -> Result<AdventureId> 
 }
 
 /// An id that the user typed can name an adventure that another process removed.
-fn ensure_adventure(connection: &Connection, id: AdventureId) -> Result<()> {
+pub(super) fn ensure_adventure(connection: &Connection, id: AdventureId) -> Result<()> {
     let known: Option<i64> = connection
         .query_row("SELECT id FROM adventures WHERE id = ?1", [id.0], |row| {
             row.get(0)

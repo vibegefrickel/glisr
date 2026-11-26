@@ -1,0 +1,102 @@
+//! The edits of the Routes tab on an adventure: the new adventure, the name, the dates, the
+//! notes, the status, the Outdooractive page, and the removal of an adventure or of one track.
+//! Each edit is one transaction and stamps `updated_at`.
+
+use anyhow::Result;
+use jiff::civil::Date;
+use rusqlite::Connection;
+
+use super::{
+    Store,
+    adventures::{ensure_adventure, insert_adventure},
+    expect_changed, now,
+};
+use crate::model::{AdventureId, NoteKind, Status, TrackKind};
+
+impl Store {
+    /// `a`: a new adventure with the status `planned`, no dates and no tracks.
+    pub(crate) fn add_adventure(&self, name: &str) -> Result<AdventureId> {
+        self.edit(|connection| insert_adventure(connection, name))
+    }
+
+    /// `R`: the new name of the adventure.
+    pub(crate) fn rename_adventure(&self, id: AdventureId, name: &str) -> Result<()> {
+        self.edit(|connection| set(connection, id, "name = ?2", name))
+    }
+
+    /// `d`: the first and the last day of the adventure, or no dates with `None`.
+    pub(crate) fn set_dates(&self, id: AdventureId, days: Option<(Date, Date)>) -> Result<()> {
+        let (start, end) = days.map_or((None, None), |(start, end)| {
+            (Some(start.to_string()), Some(end.to_string()))
+        });
+        self.edit(|connection| {
+            let changed = connection.execute(
+                "UPDATE adventures SET start_date = ?2, end_date = ?3, updated_at = ?4
+                 WHERE id = ?1",
+                (id.0, start, end, now()),
+            )?;
+            expect_changed(changed, &format!("the adventure {}", id.0))
+        })
+    }
+
+    /// `e`: the notes before or after the trip.
+    pub(crate) fn set_notes(&self, id: AdventureId, kind: NoteKind, text: &str) -> Result<()> {
+        let column = match kind {
+            NoteKind::Before => "notes = ?2",
+            NoteKind::After => "post_notes = ?2",
+        };
+        self.edit(|connection| set(connection, id, column, text))
+    }
+
+    /// `D`: `planned` or `done`.
+    pub(crate) fn set_status(&self, id: AdventureId, status: Status) -> Result<()> {
+        self.edit(|connection| set(connection, id, "status = ?2", status.key()))
+    }
+
+    /// `oa`: the page of the planned tour on outdooractive.com. The caller checks the URL.
+    pub(crate) fn set_outdooractive_url(&self, id: AdventureId, url: &str) -> Result<()> {
+        self.edit(|connection| set(connection, id, "outdooractive_url = ?2", url))
+    }
+
+    /// `x`: removes the adventure. Its tracks and its links go with it.
+    pub(crate) fn remove_adventure(&self, id: AdventureId) -> Result<()> {
+        self.edit(|connection| {
+            let changed = connection.execute("DELETE FROM adventures WHERE id = ?1", [id.0])?;
+            expect_changed(changed, &format!("the adventure {}", id.0))
+        })
+    }
+
+    /// `x` in the view of one track: removes that track. The adventure keeps its other track.
+    pub(crate) fn remove_track(&self, id: AdventureId, kind: TrackKind) -> Result<()> {
+        self.edit(|connection| {
+            ensure_adventure(connection, id)?;
+            let changed = connection.execute(
+                "DELETE FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+                (id.0, kind.key()),
+            )?;
+            expect_changed(
+                changed,
+                &format!("the {} track of the adventure {}", kind.key(), id.0),
+            )?;
+            touch(connection, id)
+        })
+    }
+}
+
+/// Sets one text column of the adventure with `assignment`, which uses `?2` for `value`.
+fn set(connection: &Connection, id: AdventureId, assignment: &str, value: &str) -> Result<()> {
+    let changed = connection.execute(
+        &format!("UPDATE adventures SET {assignment}, updated_at = ?3 WHERE id = ?1"),
+        (id.0, value, now()),
+    )?;
+    expect_changed(changed, &format!("the adventure {}", id.0))
+}
+
+/// Stamps `updated_at` of the adventure.
+fn touch(connection: &Connection, id: AdventureId) -> Result<()> {
+    connection.execute(
+        "UPDATE adventures SET updated_at = ?2 WHERE id = ?1",
+        (id.0, now()),
+    )?;
+    Ok(())
+}

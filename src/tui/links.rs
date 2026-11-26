@@ -143,6 +143,7 @@ mod tests {
             notes: String::new(),
             post_notes: String::new(),
             links: Vec::new(),
+            outdooractive_url: None,
             tracks: Vec::new(),
             map_layer: MapLayer::default(),
             list_id: list.map(ListId),

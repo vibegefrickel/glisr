@@ -38,14 +38,43 @@ pub(crate) enum Action {
     OpenList,
     /// `gw`: opens the start point in the Weather tab.
     OpenWeather,
+    /// `a`: a new adventure, or a new link on a link line.
+    Add,
+    /// `R`: renames the adventure.
+    Rename,
+    /// `d`: the prompt for the dates of the adventure.
+    Dates,
+    /// `e`: the draft of the notes, or the prompt of the link on a link line.
+    Edit,
+    /// `D`: toggles `planned` and `done`.
+    ToggleStatus,
+    /// `x`: removes the adventure, its track or the link after `y`.
+    Remove,
+    /// `J`: moves the link one step down.
+    MoveDown,
+    /// `K`: moves the link one step up.
+    MoveUp,
+    /// `oa`: opens the page of the tour on Outdooractive.
+    OpenOutdooractive,
+    /// `ob`: opens brouter-web.
+    OpenBrouter,
     Back,
     Quit,
 }
 
-/// Holds the first `g` of `g g`, `g m`, `g p` and `g w`, because one key event alone cannot tell it.
+/// The first key of a pair, because one key event alone cannot tell `g g` from `g m`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pending {
+    /// `g g`, `g m`, `g p` and `g w`.
+    G,
+    /// `o a` and `o b`.
+    O,
+}
+
+/// Holds the first key of a pair.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
-    pending_g: bool,
+    pending: Option<Pending>,
 }
 
 impl KeyMap {
@@ -59,20 +88,23 @@ impl KeyMap {
         if key.kind == KeyEventKind::Release {
             return None;
         }
-        let pending_g = std::mem::take(&mut self.pending_g);
+        let pending = self.pending.take();
         if frame::is_list_key(&key) {
             return Some(Action::ToggleList);
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return control_action(key.code);
         }
+        if let Some(action) = pending.and_then(|pending| pair_action(pending, key.code)) {
+            return Some(action);
+        }
         let action = match key.code {
-            KeyCode::Char('g') if pending_g => Action::First,
-            KeyCode::Char('m') if pending_g => Action::NextLayer,
-            KeyCode::Char('p') if pending_g => Action::OpenList,
-            KeyCode::Char('w') if pending_g => Action::OpenWeather,
             KeyCode::Char('g') => {
-                self.pending_g = true;
+                self.pending = Some(Pending::G);
+                return None;
+            }
+            KeyCode::Char('o') => {
+                self.pending = Some(Pending::O);
                 return None;
             }
             KeyCode::Char('j') | KeyCode::Down => Action::Down,
@@ -89,12 +121,33 @@ impl KeyMap {
             KeyCode::Char('?') => Action::Help,
             KeyCode::Char('M') => Action::Merge,
             KeyCode::Char('p') => Action::PackingList,
+            KeyCode::Char('a') => Action::Add,
+            KeyCode::Char('R') => Action::Rename,
+            KeyCode::Char('d') => Action::Dates,
+            KeyCode::Char('e') => Action::Edit,
+            KeyCode::Char('D') => Action::ToggleStatus,
+            KeyCode::Char('x') => Action::Remove,
+            KeyCode::Char('J') => Action::MoveDown,
+            KeyCode::Char('K') => Action::MoveUp,
             KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,
             _ => return None,
         };
         Some(action)
+    }
+}
+
+/// The second key of a pair. A second key without a meaning in the pair keeps its own meaning.
+const fn pair_action(pending: Pending, code: KeyCode) -> Option<Action> {
+    match (pending, code) {
+        (Pending::G, KeyCode::Char('g')) => Some(Action::First),
+        (Pending::G, KeyCode::Char('m')) => Some(Action::NextLayer),
+        (Pending::G, KeyCode::Char('p')) => Some(Action::OpenList),
+        (Pending::G, KeyCode::Char('w')) => Some(Action::OpenWeather),
+        (Pending::O, KeyCode::Char('a')) => Some(Action::OpenOutdooractive),
+        (Pending::O, KeyCode::Char('b')) => Some(Action::OpenBrouter),
+        _ => None,
     }
 }
 
@@ -135,6 +188,14 @@ mod tests {
             (KeyCode::Char('B'), Action::ToggleLayout),
             (KeyCode::Esc, Action::Back),
             (KeyCode::Char('q'), Action::Quit),
+            (KeyCode::Char('a'), Action::Add),
+            (KeyCode::Char('R'), Action::Rename),
+            (KeyCode::Char('d'), Action::Dates),
+            (KeyCode::Char('e'), Action::Edit),
+            (KeyCode::Char('D'), Action::ToggleStatus),
+            (KeyCode::Char('x'), Action::Remove),
+            (KeyCode::Char('J'), Action::MoveDown),
+            (KeyCode::Char('K'), Action::MoveUp),
         ] {
             assert_eq!(
                 press(&mut map, code, KeyModifiers::NONE),
@@ -201,6 +262,33 @@ mod tests {
         assert_eq!(
             press(&mut map, KeyCode::Char('w'), KeyModifiers::NONE),
             None
+        );
+    }
+
+    #[test]
+    fn o_a_and_o_b_open_the_planners_and_another_second_key_keeps_its_meaning() {
+        let mut map = KeyMap::default();
+        assert_eq!(
+            press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE),
+            None
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
+            Some(Action::OpenOutdooractive)
+        );
+        press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('b'), KeyModifiers::NONE),
+            Some(Action::OpenBrouter)
+        );
+        press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('j'), KeyModifiers::NONE),
+            Some(Action::Down)
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
+            Some(Action::Add)
         );
     }
 

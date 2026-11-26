@@ -227,38 +227,51 @@ fn bounds(adventure: &Adventure) -> Option<(Coordinate, Coordinate)> {
         )
 }
 
-/// The lines below the map in `width` columns.
-pub(super) fn below_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
+/// The lines below the map in `width` columns, and the line of each stop of the cursor, in the
+/// order of `stops`: the heading of the notes, of the post-trip notes and of the links, then
+/// each link.
+pub(super) fn below_lines(
+    app: &App,
+    adventure: &Adventure,
+    width: usize,
+) -> (Vec<Line<'static>>, Vec<usize>) {
     let mut lines = profile_lines(app, adventure, width);
+    let mut stops = Vec::new();
+    let links: Vec<Line<'static>> = adventure
+        .links
+        .iter()
+        .map(|link| {
+            Line::from(vec![
+                Span::raw(format!("{}  ", link.shown_label())),
+                Span::styled(link.url.clone(), frame::note()),
+            ])
+        })
+        .collect();
     let sections = [
-        ("Notes", text_lines(&adventure.notes, width)),
-        ("Post-trip notes", text_lines(&adventure.post_notes, width)),
+        ("Notes", text_lines(&adventure.notes, width), false),
         (
-            "Links",
-            adventure
-                .links
-                .iter()
-                .map(|link| {
-                    Line::from(vec![
-                        Span::raw(format!("{}  ", link.shown_label())),
-                        Span::styled(link.url.clone(), frame::note()),
-                    ])
-                })
-                .collect(),
+            "Post-trip notes",
+            text_lines(&adventure.post_notes, width),
+            false,
         ),
+        ("Links", links, true),
     ];
-    for (title, body) in sections {
+    for (title, body, each_line_stops) in sections {
         if !lines.is_empty() {
             lines.push(Line::default());
         }
+        stops.push(lines.len());
         lines.push(Line::from(Span::styled(title, frame::heading())));
         if body.is_empty() {
             lines.push(Line::from(Span::styled("none", frame::note())));
-        } else {
-            lines.extend(body);
+            continue;
         }
+        if each_line_stops {
+            stops.extend(lines.len()..lines.len() + body.len());
+        }
+        lines.extend(body);
     }
-    lines
+    (lines, stops)
 }
 
 /// The heading of the profile with the heights, and the braille curve of the track of the view.

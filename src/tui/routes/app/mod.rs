@@ -2,6 +2,10 @@
 //! the tests drive it with plain values. A background task loads the shapes of the tracks, and
 //! the session hands them in.
 
+mod details;
+mod dialog;
+mod editor;
+mod edits;
 mod links;
 mod lists;
 mod map;
@@ -16,6 +20,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
+    config::RoutesConfig,
     model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind},
     tracks::shape::Shapes,
     tui::{
@@ -25,6 +30,8 @@ use crate::{
     },
 };
 
+pub(crate) use details::Stop;
+pub(crate) use dialog::{Edit, Prompt, Question, remove_question};
 pub(crate) use links::{LIST_PICKER_TITLE, ListPicker};
 pub(crate) use lists::Line;
 pub(crate) use map::MapState;
@@ -66,7 +73,7 @@ impl View {
 }
 
 /// Work that the app state cannot do itself. The session runs it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
     Quit,
     /// Merges `from` into `into`. `keep` picks the planned track if both have one.
@@ -89,6 +96,10 @@ pub(crate) enum Command {
     OpenList(ListId),
     /// `gw`: the loop opens the start point of the adventure in the Weather tab.
     OpenWeather(AdventureId),
+    /// A write of the store, then the load of the adventures.
+    Edit(Edit),
+    /// Opens a web URL in the browser: a link, Outdooractive or brouter-web.
+    Open(String),
 }
 
 /// What takes the keys before the panes.
@@ -104,6 +115,10 @@ pub(crate) enum Overlay {
     MergeAsk(MergeAsk),
     /// `p`: the picker of the packing list over the details.
     ListPicker(ListPicker),
+    /// A prompt or the draft of the notes in the message row.
+    Prompt(Prompt),
+    /// A question before a removal waits for `y` or Esc.
+    Question(Question),
 }
 
 /// The mode of the status bar, as in vim.
@@ -114,6 +129,10 @@ pub(crate) enum Mode {
     Merge,
     Pick,
     Help,
+    /// The user types into a prompt or the draft of the notes.
+    Edit,
+    /// A question waits for `y` or Esc.
+    Confirm,
 }
 
 impl Mode {
@@ -125,6 +144,8 @@ impl Mode {
             Self::Merge => "MERGE",
             Self::Pick => "PICK",
             Self::Help => "HELP",
+            Self::Edit => "EDIT",
+            Self::Confirm => "CONFIRM",
         }
     }
 }
@@ -177,6 +198,10 @@ pub(crate) struct App {
     /// The lines below the map that the last draw had room for, and the lines of that part.
     pub(crate) detail_rows: usize,
     pub(crate) detail_lines: usize,
+    /// The stop of the cursor in the part below the map, an index into `stops`.
+    pub(crate) detail_cursor: usize,
+    /// `true` after a move of the cursor of the details, so the next draw scrolls to show it.
+    pub(crate) detail_follow: bool,
     pub(crate) status: Status,
     pub(crate) overlay: Option<Overlay>,
     /// The `/` filter. The list shows only the adventures whose name or region contains it.
@@ -188,6 +213,8 @@ pub(crate) struct App {
     pub(crate) map: MapState,
     /// The packing lists of the Gear tab with their base weights. The loop hands them in.
     pub(crate) lists: Vec<PackingList>,
+    /// The profile of brouter-web for `ob`, from the config.
+    pub(crate) brouter_profile: String,
 }
 
 impl App {
@@ -209,6 +236,8 @@ impl App {
             detail_scroll: 0,
             detail_rows: 1,
             detail_lines: 0,
+            detail_cursor: 0,
+            detail_follow: false,
             status: Status::default(),
             overlay: None,
             filter: TextField::default(),
@@ -216,6 +245,7 @@ impl App {
             panes: Panes::new(layout, true),
             map: MapState::default(),
             lists: Vec::new(),
+            brouter_profile: RoutesConfig::default().brouter_profile,
         };
         app.refresh_order();
         app
@@ -261,6 +291,8 @@ impl App {
             Some(Overlay::Merge(_) | Overlay::MergeAsk(_)) => Mode::Merge,
             Some(Overlay::ListPicker(_)) => Mode::Pick,
             Some(Overlay::Help) => Mode::Help,
+            Some(Overlay::Prompt(_)) => Mode::Edit,
+            Some(Overlay::Question(_)) => Mode::Confirm,
         }
     }
 
@@ -312,15 +344,26 @@ impl App {
             Action::NextView => {
                 self.view = self.view.next();
                 self.detail_scroll = 0;
+                self.detail_follow = true;
             }
             Action::Quit => return Some(Command::Quit),
             Action::NextLayer => return self.next_layer(),
             Action::PackingList => self.open_list_picker(),
             Action::OpenList => return self.open_list(),
             Action::OpenWeather => return self.open_weather(),
+            Action::Add
+            | Action::Rename
+            | Action::Dates
+            | Action::Edit
+            | Action::ToggleStatus
+            | Action::Remove
+            | Action::MoveDown
+            | Action::MoveUp
+            | Action::OpenOutdooractive
+            | Action::OpenBrouter => return self.edit_key(action),
             _ => match self.pane {
                 Pane::Adventures => self.apply_adventures(action),
-                Pane::Details => self.apply_details(action),
+                Pane::Details => return self.apply_details(action),
             },
         }
         None
@@ -353,10 +396,11 @@ impl App {
     }
 
     /// The text of the filter changed, so the order, the cursor and the scroll start again.
-    fn filter_changed(&mut self) {
+    pub(super) fn filter_changed(&mut self) {
         self.refresh_order();
         self.cursor = 0;
         self.scroll = 0;
         self.detail_scroll = 0;
+        self.detail_cursor = 0;
     }
 }

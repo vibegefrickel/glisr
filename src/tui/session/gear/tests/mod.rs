@@ -1,7 +1,7 @@
 //! The session of the Gear tab on plain events. No test touches the terminal. `editor.rs` holds
 //! the tests of Ctrl-G. The tests of the loop are in the tests of the shared session.
 
-use std::ops::ControlFlow;
+use std::{io, ops::ControlFlow};
 
 use crossterm::event::{KeyEvent, MouseEvent, MouseEventKind};
 use ratatui::{

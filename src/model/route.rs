@@ -126,6 +126,15 @@ pub(crate) struct Track {
     pub(crate) stats: Stats,
 }
 
+/// The two texts of an adventure that the user writes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NoteKind {
+    /// The notes before the trip.
+    Before,
+    /// The notes after the trip.
+    After,
+}
+
 /// One entry of the Routes tab.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Adventure {
@@ -142,6 +151,8 @@ pub(crate) struct Adventure {
     pub(crate) post_notes: String,
     /// The links to the pages of other services, in their order.
     pub(crate) links: Vec<Link>,
+    /// The page of the planned tour on outdooractive.com. `oa` opens it.
+    pub(crate) outdooractive_url: Option<String>,
     /// The planned track first, then the tracked track.
     pub(crate) tracks: Vec<Track>,
     /// The tile layer of the map. `gm` cycles it.

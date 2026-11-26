@@ -1,0 +1,244 @@
+//! The edits of the Routes tab: a new adventure, the name, the dates, the notes, the status,
+//! the Outdooractive page, the removals and the links of an adventure. Each edit stamps
+//! `updated_at`.
+
+use jiff::civil::date;
+
+use super::{
+    Bench,
+    adventures::{draft, stats},
+};
+use crate::model::{Adventure, AdventureId, AdventureTarget, NoteKind, Status, TrackKind};
+
+/// An old stamp, so a test sees that an edit moves it on.
+const OLD: &str = "2000-01-01T00:00:00Z";
+
+impl Bench {
+    /// The adventure `id` as the store gives it.
+    fn adventure(&self, id: AdventureId) -> Adventure {
+        self.store
+            .adventures()
+            .unwrap()
+            .into_iter()
+            .find(|adventure| adventure.id == id)
+            .unwrap()
+    }
+
+    /// Sets `updated_at` back to `OLD`.
+    fn age(&self, id: AdventureId) {
+        rusqlite::Connection::open(&self.path)
+            .unwrap()
+            .execute(
+                "UPDATE adventures SET updated_at = ?2 WHERE id = ?1",
+                (id.0, OLD),
+            )
+            .unwrap();
+    }
+
+    /// `true` when an edit moved `updated_at` on from `OLD`, and sets it back.
+    fn touched(&self, id: AdventureId) -> bool {
+        let stamp: String = rusqlite::Connection::open(&self.path)
+            .unwrap()
+            .query_row(
+                "SELECT updated_at FROM adventures WHERE id = ?1",
+                [id.0],
+                |row| row.get(0),
+            )
+            .unwrap();
+        self.age(id);
+        stamp != OLD
+    }
+
+    /// An adventure with both tracks.
+    fn both_tracks(&self, name: &str) -> AdventureId {
+        let id = self
+            .store
+            .save_track(
+                &AdventureTarget::New(name.to_owned()),
+                &draft(TrackKind::Planned, 5000),
+            )
+            .unwrap();
+        self.store
+            .save_track(
+                &AdventureTarget::Existing(id),
+                &draft(TrackKind::Tracked, 6000),
+            )
+            .unwrap();
+        self.age(id);
+        id
+    }
+}
+
+#[test]
+fn add_makes_a_planned_adventure_without_dates_and_tracks() {
+    let bench = Bench::new();
+    let id = bench.store.add_adventure("Coast walk").unwrap();
+    let adventure = bench.adventure(id);
+    assert_eq!(adventure.name, "Coast walk");
+    assert_eq!(adventure.status, Status::Planned);
+    assert_eq!((adventure.start_date, adventure.end_date), (None, None));
+    assert!(adventure.tracks.is_empty());
+    assert_eq!(adventure.outdooractive_url, None);
+}
+
+#[test]
+fn the_fields_change_and_each_edit_stamps_updated_at() {
+    let bench = Bench::new();
+    let id = bench.store.add_adventure("Coast walk").unwrap();
+    bench.age(id);
+    bench.store.rename_adventure(id, "Coast trail").unwrap();
+    assert!(bench.touched(id));
+    let days = (date(2026, 5, 18), date(2026, 5, 20));
+    bench.store.set_dates(id, Some(days)).unwrap();
+    assert!(bench.touched(id));
+    bench
+        .store
+        .set_notes(id, NoteKind::Before, "Water at km 12.")
+        .unwrap();
+    assert!(bench.touched(id));
+    bench
+        .store
+        .set_notes(id, NoteKind::After, "Windy.\nGood.")
+        .unwrap();
+    assert!(bench.touched(id));
+    bench.store.set_status(id, Status::Done).unwrap();
+    assert!(bench.touched(id));
+    let url = "https://www.outdooractive.com/en/route/1";
+    bench.store.set_outdooractive_url(id, url).unwrap();
+    assert!(bench.touched(id));
+    let adventure = bench.adventure(id);
+    assert_eq!(adventure.name, "Coast trail");
+    assert_eq!(
+        (adventure.start_date, adventure.end_date),
+        (Some(days.0), Some(days.1))
+    );
+    assert_eq!(adventure.notes, "Water at km 12.");
+    assert_eq!(adventure.post_notes, "Windy.\nGood.");
+    assert_eq!(adventure.status, Status::Done);
+    assert_eq!(adventure.outdooractive_url.as_deref(), Some(url));
+    bench.store.set_dates(id, None).unwrap();
+    let adventure = bench.adventure(id);
+    assert_eq!((adventure.start_date, adventure.end_date), (None, None));
+}
+
+#[test]
+fn an_edit_of_an_unknown_adventure_is_an_error() {
+    let bench = Bench::new();
+    let gone = AdventureId(99);
+    let error = bench.store.rename_adventure(gone, "x").unwrap_err();
+    assert_eq!(error.to_string(), "the adventure 99 does not exist");
+    bench.store.set_dates(gone, None).unwrap_err();
+    bench.store.remove_adventure(gone).unwrap_err();
+    bench
+        .store
+        .remove_track(gone, TrackKind::Planned)
+        .unwrap_err();
+    bench
+        .store
+        .add_adventure_link(gone, "", "https://a.example")
+        .unwrap_err();
+}
+
+#[test]
+fn remove_takes_the_adventure_with_its_tracks_and_links() {
+    let bench = Bench::new();
+    let ridge = bench.both_tracks("Ridge");
+    let coast = bench.store.add_adventure("Coast").unwrap();
+    bench
+        .store
+        .add_adventure_link(ridge, "Hut", "https://hut.example")
+        .unwrap();
+    bench.store.remove_adventure(ridge).unwrap();
+    let adventures = bench.store.adventures().unwrap();
+    assert_eq!(adventures.len(), 1);
+    assert_eq!(adventures[0].id, coast);
+    assert_eq!(
+        bench.store.track_file(ridge, TrackKind::Planned).unwrap(),
+        None
+    );
+    let links: i64 = rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .query_row("SELECT COUNT(*) FROM adventure_links", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(links, 0);
+}
+
+#[test]
+fn remove_track_keeps_the_other_track() {
+    let bench = Bench::new();
+    let ridge = bench.both_tracks("Ridge");
+    bench.store.remove_track(ridge, TrackKind::Tracked).unwrap();
+    assert!(bench.touched(ridge));
+    let adventure = bench.adventure(ridge);
+    assert_eq!(adventure.tracks.len(), 1);
+    assert_eq!(adventure.tracks[0].kind, TrackKind::Planned);
+    assert_eq!(adventure.tracks[0].stats, stats(5000));
+    let error = bench
+        .store
+        .remove_track(ridge, TrackKind::Tracked)
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the tracked track of the adventure {} does not exist",
+            ridge.0
+        )
+    );
+}
+
+#[test]
+fn the_links_of_an_adventure_add_update_move_and_go_away() {
+    let bench = Bench::new();
+    let ridge = bench.store.add_adventure("Ridge").unwrap();
+    let coast = bench.store.add_adventure("Coast").unwrap();
+    bench.age(ridge);
+    let hut = bench
+        .store
+        .add_adventure_link(ridge, "Hut", "https://hut.example")
+        .unwrap();
+    assert!(bench.touched(ridge));
+    let train = bench
+        .store
+        .add_adventure_link(ridge, "", "https://train.example")
+        .unwrap();
+    bench
+        .store
+        .add_adventure_link(coast, "Ferry", "https://ferry.example")
+        .unwrap();
+    bench.age(ridge);
+    bench
+        .store
+        .update_adventure_link(train, "Train", "https://rail.example")
+        .unwrap();
+    assert!(bench.touched(ridge));
+    bench.store.reorder_adventure_link(train, 0).unwrap();
+    assert!(bench.touched(ridge));
+    let shown = |bench: &Bench| -> Vec<(String, String, u32)> {
+        bench
+            .adventure(ridge)
+            .links
+            .iter()
+            .map(|link| (link.label.clone(), link.url.clone(), link.position))
+            .collect()
+    };
+    assert_eq!(
+        shown(&bench),
+        [
+            ("Train".to_owned(), "https://rail.example".to_owned(), 0),
+            ("Hut".to_owned(), "https://hut.example".to_owned(), 1),
+        ]
+    );
+    bench.store.remove_adventure_link(train).unwrap();
+    assert!(bench.touched(ridge));
+    assert_eq!(
+        shown(&bench),
+        [("Hut".to_owned(), "https://hut.example".to_owned(), 0)]
+    );
+    assert_eq!(bench.adventure(coast).links.len(), 1);
+    bench.store.remove_adventure_link(train).unwrap_err();
+    bench
+        .store
+        .update_adventure_link(train, "", "https://a.example")
+        .unwrap_err();
+    assert_eq!(bench.adventure(ridge).links[0].id, hut);
+}

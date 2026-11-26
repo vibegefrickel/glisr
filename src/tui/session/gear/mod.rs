@@ -6,11 +6,6 @@ mod editor;
 #[cfg(test)]
 pub(crate) mod tests;
 
-use std::{
-    io,
-    process::{self, Stdio},
-};
-
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use tuilibr::text_field::editor::{Edited, edit_text};
 
@@ -20,11 +15,12 @@ use crate::{
     store::Store,
     tui::{
         gear::{
-            app::{App, Command, is_web_url},
+            app::{App, Command},
             keys::KeyMap,
         },
         links::Navigate,
         session::mouse_acts,
+        web::{self, OpenUrl},
     },
 };
 
@@ -35,7 +31,7 @@ pub(crate) struct Session {
     keys: KeyMap,
     store: Store,
     /// Opens the URL of a link. The tests put a function here that opens no browser.
-    open_url: fn(&str) -> io::Result<()>,
+    open_url: OpenUrl,
     /// Ctrl-G in a text field asks for the editor. The loop opens it after the key.
     editor_pending: bool,
     /// Edits a text in the editor of the user. The tests put a function here that starts no
@@ -52,7 +48,7 @@ impl Session {
             app: App::new(library, config.layout),
             keys: KeyMap::default(),
             store,
-            open_url: open_in_browser,
+            open_url: web::open_in_browser,
             editor_pending: false,
             edit_text: |text, multi_line| edit_text(text, multi_line),
             navigation: None,
@@ -151,35 +147,9 @@ impl Session {
 
     /// Opens the web URL of a link. A failure shows in the message row.
     fn open(&mut self, url: &str) {
-        let result = if is_web_url(url) {
-            (self.open_url)(url)
-        } else {
-            Err(io::Error::other(
-                "only a URL with https:// or http:// opens",
-            ))
-        };
-        match result {
-            Ok(()) => format!("opened {url}").clone_into(&mut self.app.status.text),
-            Err(error) => {
-                tracing::warn!("open {url} failed: {error}");
-                self.app.status.error = Some(format!("cannot open {url}: {error}"));
-            }
+        match web::open(self.open_url, url) {
+            Ok(text) => self.app.status.text = text,
+            Err(error) => self.app.status.error = Some(error),
         }
-    }
-}
-
-/// Opens `url` with the macOS command `open`, so the default browser shows it. The TUI owns the
-/// terminal, so `open` gets no standard streams.
-fn open_in_browser(url: &str) -> io::Result<()> {
-    let status = process::Command::new("open")
-        .arg(url)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(format!("open ended with {status}")))
     }
 }

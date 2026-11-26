@@ -3,6 +3,8 @@
 //! time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file. After
 //! a draw that missed the map picture, a second task draws it (`map`).
 
+mod edit;
+mod editor;
 mod map;
 #[cfg(test)]
 mod tests;
@@ -15,6 +17,10 @@ use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use jiff::tz::TimeZone;
 use tokio::sync::mpsc;
+use tuilibr::text_field::{
+    Edit as TextEdit, edit_for_key,
+    editor::{Edited, edit_text},
+};
 
 use crate::{
     config::Config,
@@ -33,6 +39,7 @@ use crate::{
             keys::KeyMap,
         },
         session::mouse_acts,
+        web::{self, OpenUrl},
     },
 };
 
@@ -46,6 +53,13 @@ pub(crate) struct Session {
     tiles: MapTiles,
     /// `gp` and `gw` ask the loop for another tab. The loop takes the request after the key.
     navigation: Option<Navigate>,
+    /// Opens a URL in the browser. The tests put a function here that opens no browser.
+    open_url: OpenUrl,
+    /// Ctrl-G in a text field asks for the editor. The loop opens it after the key.
+    editor_pending: bool,
+    /// Edits a text in the editor of the user. The tests put a function here that starts no
+    /// editor.
+    edit_text: fn(&str, bool) -> Edited,
 }
 
 impl Session {
@@ -69,18 +83,31 @@ impl Session {
                 cap: config.map.cache_bytes(),
             },
             navigation: None,
+            open_url: web::open_in_browser,
+            editor_pending: false,
+            edit_text: |text, multi_line| edit_text(text, multi_line),
         };
+        session
+            .app
+            .brouter_profile
+            .clone_from(&config.routes.brouter_profile);
         session.load_shapes();
         session
     }
 
-    /// `true` while the filter, the help, a merge or the picker takes the keys, so `H` and `L`
-    /// stay in the tab.
+    /// `true` while the filter, the help, a merge, the picker or a dialog takes the keys, so
+    /// `H` and `L` stay in the tab.
     pub(crate) fn takes_letters(&self) -> bool {
         self.app.filtering()
             || self.app.waits_for_a_key()
             || self.app.merging()
             || self.app.list_picker().is_some()
+            || self.app.in_dialog()
+    }
+
+    /// `true` once after Ctrl-G in a text field, so the loop lends the terminal to the editor.
+    pub(crate) const fn take_editor_pending(&mut self) -> bool {
+        std::mem::replace(&mut self.editor_pending, false)
     }
 
     /// The request of the last key for another tab, one time.
@@ -109,9 +136,13 @@ impl Session {
     fn handle(&mut self, event: &Event) -> bool {
         let key = match event {
             Event::Key(key) => key,
-            // A pointer move carries no action and keeps the text on the screen. The picker
-            // keeps the list under it still.
-            Event::Mouse(mouse) if mouse_acts(mouse.kind) && self.app.list_picker().is_none() => {
+            // A pointer move carries no action and keeps the text on the screen. The picker and
+            // a dialog keep the list under them still.
+            Event::Mouse(mouse)
+                if mouse_acts(mouse.kind)
+                    && self.app.list_picker().is_none()
+                    && !self.app.in_dialog() =>
+            {
                 self.app.mouse(*mouse);
                 return false;
             }
@@ -125,6 +156,11 @@ impl Session {
             return true;
         }
         self.app.status.clear();
+        // Ctrl-G in a text field opens the editor after this key.
+        if edit_for_key(key) == Some(TextEdit::OpenEditor) && self.app.editor_text().is_some() {
+            self.editor_pending = true;
+            return false;
+        }
         // The filter input takes the letters, so `q` and `j` go into the text.
         if self.app.filtering() {
             self.app.filter_key(*key);
@@ -138,6 +174,11 @@ impl Session {
         // The picker of `p` takes every key: the letters go into its filter.
         if self.app.list_picker().is_some() {
             let command = self.app.list_picker_key(key);
+            return self.run(command);
+        }
+        // A prompt or a question takes every key, so its letters never reach the key map.
+        if self.app.in_dialog() {
+            let command = self.app.dialog_key(key);
             return self.run(command);
         }
         // The question of a merge takes `y`, `o` and Esc, and keeps every other key out.
@@ -163,6 +204,8 @@ impl Session {
             Some(Command::OpenWeather(id)) => {
                 self.navigation = self.app.adventure_by_id(id).and_then(weather_request);
             }
+            Some(Command::Edit(edit)) => self.edit(&edit),
+            Some(Command::Open(url)) => self.open(&url),
             None => {}
         }
         false

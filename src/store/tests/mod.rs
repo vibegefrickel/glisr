@@ -1,6 +1,7 @@
 //! The tests of the store. Each test opens its own database below a `tempfile::tempdir()`. The
 //! gear is invented.
 
+mod adventure_edits;
 mod adventures;
 mod closet;
 mod drafts;

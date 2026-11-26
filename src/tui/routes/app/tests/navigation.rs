@@ -1,4 +1,4 @@
-//! The cursor in the list, the focus and the scroll below the map.
+//! The cursor in the list, the focus, and the cursor and the scroll below the map.
 
 use super::*;
 
@@ -48,24 +48,45 @@ fn enter_gives_the_details_the_focus_and_esc_takes_it_back() {
 }
 
 #[test]
-fn the_details_scroll_within_their_lines() {
+fn the_cursor_of_the_details_moves_over_the_stops_and_ctrl_d_scrolls_the_lines() {
     let mut app = app();
+    // Ridge Trail: the notes, the post-trip notes, the heading of the links and one link.
+    app.select(2);
     app.pane = Pane::Details;
     app.detail_rows = 4;
     app.detail_lines = 10;
+    assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::Before)));
     app.apply(Action::Down);
-    assert_eq!(app.detail_scroll, 1);
+    assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::After)));
+    assert!(app.detail_follow, "the next draw scrolls to the cursor");
     app.apply(Action::Last);
-    assert_eq!(app.detail_scroll, 6);
+    assert_eq!(app.detail_stop(), Some(Stop::Link(LinkId(1))));
+    app.apply(Action::Down);
+    assert_eq!(app.detail_cursor, 3, "the cursor stays on the last stop");
+    app.apply(Action::Up);
+    assert_eq!(app.detail_stop(), Some(Stop::Links));
+    app.apply(Action::First);
+    assert_eq!(app.detail_cursor, 0);
+    app.detail_follow = false;
     app.apply(Action::HalfPageDown);
-    assert_eq!(app.detail_scroll, 6);
+    assert_eq!(app.detail_scroll, 2);
+    app.apply(Action::HalfPageDown);
+    app.apply(Action::HalfPageDown);
+    assert_eq!(app.detail_scroll, 6, "the scroll stops at the last line");
     app.apply(Action::HalfPageUp);
     assert_eq!(app.detail_scroll, 4);
-    app.apply(Action::Up);
-    app.apply(Action::First);
-    assert_eq!(app.detail_scroll, 0);
+    assert!(
+        !app.detail_follow,
+        "a scroll keeps the lines where they are"
+    );
+    // Enter on a heading does nothing.
     app.apply(Action::Enter);
     assert_eq!(app.pane, Pane::Details);
+    // A new adventure starts its details at the top.
+    app.select(0);
+    assert_eq!((app.detail_cursor, app.detail_scroll), (0, 0));
+    app.pane = Pane::Adventures;
+    assert_eq!(app.detail_stop(), None, "the list has no stop");
 }
 
 #[test]

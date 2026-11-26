@@ -1,0 +1,207 @@
+//! The edits of an adventure: `a` adds one, `R` renames it, `d` sets its dates, `e` drafts its
+//! notes, `D` toggles its status, and `x` removes it or the track of the view after `y`. `oa`
+//! and `ob` open the planners. After the store writes an edit, the app takes the new adventures
+//! and puts the cursor on the edited one.
+
+use crate::{
+    model::{Adventure, AdventureId, NoteKind, Status, TrackKind},
+    tracks::brouter,
+    tui::routes::{
+        app::{
+            App, Command, View,
+            dialog::{Edit, PromptKind},
+        },
+        dates,
+        keys::Action,
+    },
+};
+
+impl App {
+    /// A key of an edit or of a planner. In the details, a key on a link line or on the heading
+    /// of the notes works there first.
+    pub(super) fn edit_key(&mut self, action: Action) -> Option<Command> {
+        if self.detail_takes(action) {
+            return self.detail_key(action);
+        }
+        if action == Action::Add {
+            self.prompt(PromptKind::NewAdventure, "");
+            return None;
+        }
+        let adventure = self.selected()?.clone();
+        let id = adventure.id;
+        match action {
+            Action::Rename => self.prompt(PromptKind::Rename(id), &adventure.name),
+            Action::Dates => {
+                let text = dates::text(adventure.start_date, adventure.end_date);
+                self.prompt(PromptKind::Dates(id), &text);
+            }
+            Action::Edit => {
+                let note = if self.view == View::Tracked {
+                    NoteKind::After
+                } else {
+                    NoteKind::Before
+                };
+                self.note_prompt(id, note);
+            }
+            Action::ToggleStatus => {
+                let status = match adventure.status {
+                    Status::Planned => Status::Done,
+                    Status::Done => Status::Planned,
+                };
+                return Some(Command::Edit(Edit::Status(id, status)));
+            }
+            Action::Remove => self.ask_remove(&adventure),
+            Action::OpenOutdooractive => return self.open_outdooractive(&adventure),
+            Action::OpenBrouter => return self.open_brouter(&adventure),
+            _ => {}
+        }
+        None
+    }
+
+    /// Opens the draft of the notes before or after the trip with the stored text.
+    pub(super) fn note_prompt(&mut self, id: AdventureId, note: NoteKind) {
+        let Some(adventure) = self.adventure_by_id(id) else {
+            return;
+        };
+        let text = match note {
+            NoteKind::Before => adventure.notes.clone(),
+            NoteKind::After => adventure.post_notes.clone(),
+        };
+        self.prompt(PromptKind::Notes(id, note), &text);
+    }
+
+    /// `x`: the view "both" removes the adventure. The view of one track removes that track.
+    fn ask_remove(&mut self, adventure: &Adventure) {
+        let kind = match self.view {
+            View::Both => {
+                self.ask(
+                    format!(
+                        "remove the adventure \"{}\" with its tracks",
+                        adventure.name
+                    ),
+                    Edit::RemoveAdventure(adventure.id),
+                );
+                return;
+            }
+            View::Planned => TrackKind::Planned,
+            View::Tracked => TrackKind::Tracked,
+        };
+        if adventure.track(kind).is_none() {
+            self.status.text = format!("No {} track to remove.", kind.key());
+            return;
+        }
+        self.ask(
+            format!("remove the {} track of \"{}\"", kind.key(), adventure.name),
+            Edit::RemoveTrack(adventure.id, kind),
+        );
+    }
+
+    /// `oa`: opens the stored page. Without a page, a prompt asks for it.
+    fn open_outdooractive(&mut self, adventure: &Adventure) -> Option<Command> {
+        if let Some(url) = &adventure.outdooractive_url {
+            return Some(Command::Open(url.clone()));
+        }
+        self.prompt(PromptKind::Outdooractive(adventure.id), "");
+        None
+    }
+
+    /// `ob`: opens brouter-web at the tracks of the adventure. Without a track, a prompt asks
+    /// for the coordinates.
+    fn open_brouter(&mut self, adventure: &Adventure) -> Option<Command> {
+        if let Some(url) = brouter::of_adventure(adventure, &self.brouter_profile) {
+            return Some(Command::Open(url));
+        }
+        self.prompt(PromptKind::Brouter, "");
+        None
+    }
+
+    /// The store wrote `edit`, and `adventures` is the new state. `added` is the id of a new
+    /// adventure. The cursor goes to the edited adventure. After a removal, the cursor stays on
+    /// the same row, so it lands on a neighbour.
+    pub(crate) fn edited(
+        &mut self,
+        adventures: Vec<Adventure>,
+        edit: &Edit,
+        added: Option<AdventureId>,
+    ) {
+        let previous = self.selected().map(|adventure| adventure.id);
+        let (detail_cursor, detail_scroll) = (self.detail_cursor, self.detail_scroll);
+        let old_name = edit
+            .adventure()
+            .and_then(|id| self.adventure_by_id(id))
+            .map_or_else(String::new, |adventure| adventure.name.clone());
+        self.adventures = adventures;
+        if let Edit::RemoveAdventure(id) | Edit::RemoveTrack(id, _) = *edit {
+            self.drop_shapes(id);
+            self.map.shown = None;
+            self.map.failed = None;
+        }
+        self.refresh_order();
+        match edit.adventure().or(added) {
+            Some(id) if self.adventure_by_id(id).is_some() => {
+                self.reveal(id);
+                // A new place in the order is still the same adventure, so the details stay.
+                if previous == Some(id) {
+                    self.detail_cursor = detail_cursor;
+                    self.detail_scroll = detail_scroll;
+                } else {
+                    self.focus_adventures();
+                }
+            }
+            _ => {
+                // The removed adventure leaves its row to the next one, or to the one before it.
+                self.detail_cursor = 0;
+                self.detail_scroll = 0;
+                let cursor = self.cursor;
+                self.select(cursor);
+                self.focus_adventures();
+            }
+        }
+        match *edit {
+            Edit::AddLink(..) => self.move_detail_cursor(usize::MAX),
+            Edit::UpdateLink(_, link, _) | Edit::ReorderLink(_, link, _) => self.show_link(link),
+            Edit::RemoveLink(..) => self.move_detail_cursor(self.detail_cursor),
+            _ => {}
+        }
+        self.status.text = self.edit_notice(edit, &old_name);
+    }
+
+    /// Puts the cursor on `id`. A filter that hides the adventure clears.
+    fn reveal(&mut self, id: AdventureId) {
+        if !self.show(id) {
+            self.set_filter("");
+            self.show(id);
+        }
+    }
+
+    /// The notice of the message row after an edit.
+    fn edit_notice(&self, edit: &Edit, old_name: &str) -> String {
+        let name = |id| {
+            self.adventure_by_id(id)
+                .map_or_else(String::new, |adventure| adventure.name.clone())
+        };
+        match edit {
+            Edit::AddAdventure(name) => format!("added \"{name}\""),
+            Edit::Rename(_, name) => format!("renamed \"{old_name}\" to \"{name}\""),
+            Edit::Dates(id, _) => {
+                let adventure = self.adventure_by_id(*id);
+                let dates = adventure.map_or_else(String::new, |adventure| {
+                    crate::tui::routes::format::dates(adventure.start_date, adventure.end_date)
+                });
+                format!("dates: {dates}")
+            }
+            Edit::Notes(_, NoteKind::Before, _) => "notes saved".to_owned(),
+            Edit::Notes(_, NoteKind::After, _) => "post-trip notes saved".to_owned(),
+            Edit::Status(id, status) => format!("\"{}\" is {}", name(*id), status.key()),
+            Edit::Outdooractive(..) => "outdooractive link saved".to_owned(),
+            Edit::RemoveAdventure(_) => format!("removed \"{old_name}\""),
+            Edit::RemoveTrack(_, kind) => {
+                format!("removed the {} track of \"{old_name}\"", kind.key())
+            }
+            Edit::AddLink(..) => "link added".to_owned(),
+            Edit::UpdateLink(..) => "link saved".to_owned(),
+            Edit::ReorderLink(..) => "link moved".to_owned(),
+            Edit::RemoveLink(..) => "link removed".to_owned(),
+        }
+    }
+}

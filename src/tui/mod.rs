@@ -14,6 +14,7 @@ mod routes;
 pub(crate) mod session;
 pub(crate) mod tabs;
 mod weather;
+mod web;
 
 use std::{io, sync::Arc};
 

@@ -1,5 +1,6 @@
 //! The screen of the Routes tab on a test terminal.
 
+mod edits;
 mod links;
 mod merge;
 mod mouse;
@@ -217,10 +218,7 @@ fn a_track_that_does_not_load_shows_its_error_in_the_map_and_the_profile() {
 fn an_empty_store_and_a_filter_without_a_match_show_a_note() {
     let mut empty = App::new(Vec::new(), frame::Layout::Maximal);
     let text = screen(&drawn(&mut empty, 100, 20));
-    assert!(
-        text.contains("No adventures yet. `glisr route import"),
-        "{text}"
-    );
+    assert!(text.contains("No adventures yet. a adds one"), "{text}");
     let mut app = app();
     app.set_filter("nothing");
     let text = screen(&drawn(&mut app, 100, 20));

@@ -1,0 +1,351 @@
+//! The keys `a`, `R`, `d`, `e`, `D` and `x` through the store, the questions before a removal,
+//! the prompts with a bad text, and Ctrl-G in the draft of the notes.
+
+use std::cell::RefCell;
+
+use crossterm::event::{KeyEvent, KeyModifiers};
+use jiff::civil::date;
+use ratatui::{Terminal, backend::TestBackend};
+use tuilibr::text_field::editor::{Edited, EditorError};
+
+use super::{key, session};
+use crate::{
+    model::{Adventure, AdventureId, Status, TrackKind},
+    tui::{
+        routes::app::{Mode, Overlay, View},
+        session::{
+            gear::tests::lend_in_place,
+            routes::{KeyCode, Session},
+        },
+    },
+};
+
+/// Types `text` as single keys.
+pub(super) fn type_text(session: &mut Session, text: &str) {
+    for character in text.chars() {
+        assert!(!session.on_event(&key(KeyCode::Char(character))));
+    }
+}
+
+/// Types `text` and presses Enter.
+pub(super) fn answer(session: &mut Session, text: &str) {
+    type_text(session, text);
+    assert!(!session.on_event(&key(KeyCode::Enter)));
+}
+
+/// The adventure `id` as the store gives it.
+pub(super) fn stored(session: &Session, id: AdventureId) -> Option<Adventure> {
+    session
+        .store
+        .adventures()
+        .unwrap()
+        .into_iter()
+        .find(|adventure| adventure.id == id)
+}
+
+/// The text of the open prompt.
+pub(super) fn prompt_text(session: &Session) -> String {
+    match &session.app.overlay {
+        Some(Overlay::Prompt(prompt)) => prompt.field.text().to_owned(),
+        other => panic!("no prompt: {other:?}"),
+    }
+}
+
+/// Clears the text of the prompt.
+fn clear_prompt(session: &mut Session) {
+    let control_u = KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL);
+    session.on_event(&crossterm::event::Event::Key(control_u));
+}
+
+/// The session on "Ridge", the adventure with both tracks.
+fn on_ridge(dir: &tempfile::TempDir) -> (Session, AdventureId) {
+    let (mut session, _messages) = session(dir);
+    type_text(&mut session, "j");
+    let ridge = session.app.selected().unwrap().id;
+    assert_eq!(session.app.selected().unwrap().name, "Ridge");
+    (session, ridge)
+}
+
+#[tokio::test]
+async fn a_adds_a_planned_adventure_and_selects_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    type_text(&mut session, "la");
+    assert_eq!(session.app.mode(), Mode::Edit);
+    assert!(session.takes_letters(), "the prompt keeps H and L");
+    answer(&mut session, "Coast Walk");
+    let selected = session.app.selected().unwrap().clone();
+    assert_eq!(selected.name, "Coast Walk");
+    assert_eq!(selected.status, Status::Planned);
+    assert!(selected.tracks.is_empty());
+    assert_eq!(session.app.pane, crate::tui::routes::app::Pane::Adventures);
+    assert_eq!(session.app.status.text, "added \"Coast Walk\"");
+    assert_eq!(session.store.adventures().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn an_empty_name_and_esc_add_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    type_text(&mut session, "a");
+    answer(&mut session, "   ");
+    assert_eq!(
+        session.app.status.error.as_deref(),
+        Some("the name is empty")
+    );
+    assert_eq!(session.app.overlay, None);
+    type_text(&mut session, "aCoast");
+    // The wheel over the list during the prompt keeps the selection.
+    let area = ratatui::layout::Rect::new(0, 0, 30, 30);
+    session.app.mouse.layout.screen = area;
+    session.app.mouse.layout.adventures = area;
+    let wheel = crossterm::event::MouseEvent {
+        kind: crossterm::event::MouseEventKind::ScrollDown,
+        column: 5,
+        row: 5,
+        modifiers: KeyModifiers::NONE,
+    };
+    session.on_event(&crossterm::event::Event::Mouse(wheel));
+    assert_eq!(session.app.cursor, 0);
+    session.on_event(&key(KeyCode::Esc));
+    // Without the prompt, the same wheel moves the cursor.
+    session.on_event(&crossterm::event::Event::Mouse(wheel));
+    assert_eq!(session.app.cursor, 1);
+    assert_eq!(session.store.adventures().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn capital_r_renames_and_keeps_the_cursor_on_the_adventure() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    type_text(&mut session, "R");
+    assert_eq!(prompt_text(&session), "Ridge");
+    answer(&mut session, " East");
+    assert_eq!(stored(&session, ridge).unwrap().name, "Ridge East");
+    assert_eq!(session.app.selected().unwrap().id, ridge);
+    assert_eq!(
+        session.app.status.text,
+        "renamed \"Ridge\" to \"Ridge East\""
+    );
+}
+
+#[tokio::test]
+async fn d_sets_one_day_a_range_and_the_empty_text_removes_the_dates() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    let broken = session.app.selected().unwrap().id;
+    type_text(&mut session, "d");
+    assert_eq!(prompt_text(&session), "");
+    answer(&mut session, "18.5.2026");
+    let adventure = stored(&session, broken).unwrap();
+    let may = date(2026, 5, 18);
+    assert_eq!(
+        (adventure.start_date, adventure.end_date),
+        (Some(may), Some(may))
+    );
+    assert_eq!(session.app.status.text, "dates: 18 May 2026");
+    type_text(&mut session, "d");
+    assert_eq!(prompt_text(&session), "18.5.2026");
+    answer(&mut session, "-20.5.2026");
+    let adventure = stored(&session, broken).unwrap();
+    assert_eq!(adventure.end_date, Some(date(2026, 5, 20)));
+    type_text(&mut session, "d");
+    clear_prompt(&mut session);
+    answer(&mut session, "");
+    let adventure = stored(&session, broken).unwrap();
+    assert_eq!((adventure.start_date, adventure.end_date), (None, None));
+    assert_eq!(session.app.status.text, "dates: no date");
+}
+
+#[tokio::test]
+async fn d_with_a_bad_text_or_a_reversed_range_shows_the_error_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    let broken = session.app.selected().unwrap().id;
+    type_text(&mut session, "d");
+    answer(&mut session, "tomorrow");
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("is no date"), "{error}");
+    type_text(&mut session, "d");
+    answer(&mut session, "20.5.2026-18.5.2026");
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("comes before"), "{error}");
+    assert_eq!(stored(&session, broken).unwrap().start_date, None);
+}
+
+#[tokio::test]
+async fn e_drafts_the_notes_and_the_view_tracked_drafts_the_post_trip_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    type_text(&mut session, "e");
+    type_text(&mut session, "Water");
+    let alt_enter = KeyEvent::new(KeyCode::Enter, KeyModifiers::ALT);
+    session.on_event(&crossterm::event::Event::Key(alt_enter));
+    answer(&mut session, "at the hut");
+    assert_eq!(stored(&session, ridge).unwrap().notes, "Water\nat the hut");
+    assert_eq!(session.app.status.text, "notes saved");
+    // Tab twice: the view "tracked".
+    session.on_event(&key(KeyCode::Tab));
+    session.on_event(&key(KeyCode::Tab));
+    assert_eq!(session.app.view, View::Tracked);
+    type_text(&mut session, "e");
+    assert_eq!(prompt_text(&session), "");
+    answer(&mut session, "Windy");
+    let adventure = stored(&session, ridge).unwrap();
+    assert_eq!(adventure.post_notes, "Windy");
+    assert_eq!(adventure.notes, "Water\nat the hut");
+    assert_eq!(session.app.status.text, "post-trip notes saved");
+}
+
+thread_local! {
+    /// The texts and the line flags of the fake editor.
+    static CALLS: RefCell<Vec<(String, bool)>> = const { RefCell::new(Vec::new()) };
+}
+
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the editor of the session returns a result"
+)]
+fn add_line(text: &str, multi_line: bool) -> Edited {
+    CALLS.with(|calls| calls.borrow_mut().push((text.to_owned(), multi_line)));
+    Ok(format!("{text}\nDay 2"))
+}
+
+/// The fake editor that fails.
+fn fail(_text: &str, _multi_line: bool) -> Edited {
+    Err(EditorError::NoEditor)
+}
+
+/// Ctrl-G, then the editor as the loop runs it.
+fn run_editor(session: &mut Session, editor: fn(&str, bool) -> Edited) {
+    session.edit_text = editor;
+    let control_g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    assert!(!session.on_event(&crossterm::event::Event::Key(control_g)));
+    assert!(session.take_editor_pending(), "Ctrl-G asks for the editor");
+    assert!(!session.take_editor_pending(), "one time");
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    session.run_editor(&mut terminal, &mut lend_in_place);
+}
+
+#[tokio::test]
+async fn ctrl_g_edits_the_draft_of_the_notes_and_a_failed_editor_keeps_the_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    type_text(&mut session, "eDay 1");
+    run_editor(&mut session, add_line);
+    CALLS.with(|calls| assert_eq!(*calls.borrow(), [("Day 1".to_owned(), true)]));
+    assert_eq!(prompt_text(&session), "Day 1\nDay 2");
+    run_editor(&mut session, fail);
+    assert_eq!(prompt_text(&session), "Day 1\nDay 2");
+    assert!(session.app.status.error.is_some());
+    session.on_event(&key(KeyCode::Enter));
+    assert_eq!(stored(&session, ridge).unwrap().notes, "Day 1\nDay 2");
+    // Without a text field, Ctrl-G asks for nothing.
+    let control_g = KeyEvent::new(KeyCode::Char('g'), KeyModifiers::CONTROL);
+    session.on_event(&crossterm::event::Event::Key(control_g));
+    assert!(!session.take_editor_pending());
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    session.run_editor(&mut terminal, &mut lend_in_place);
+}
+
+#[tokio::test]
+async fn ctrl_g_edits_the_filter_and_the_one_line_prompt() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    type_text(&mut session, "/");
+    run_editor(&mut session, |_, _| Ok("ridge".to_owned()));
+    assert_eq!(session.app.filter.text(), "ridge");
+    assert_eq!(session.app.selected().unwrap().name, "Ridge");
+    session.on_event(&key(KeyCode::Esc));
+    type_text(&mut session, "R");
+    run_editor(&mut session, |_, multi_line| {
+        assert!(!multi_line);
+        Ok("Ridge North".to_owned())
+    });
+    assert_eq!(prompt_text(&session), "Ridge North");
+}
+
+#[tokio::test]
+async fn capital_d_toggles_planned_and_done() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    type_text(&mut session, "D");
+    assert_eq!(stored(&session, ridge).unwrap().status, Status::Planned);
+    assert_eq!(
+        session.app.selected().unwrap().id,
+        ridge,
+        "the cursor follows"
+    );
+    assert_eq!(session.app.status.text, "\"Ridge\" is planned");
+    type_text(&mut session, "D");
+    assert_eq!(stored(&session, ridge).unwrap().status, Status::Done);
+}
+
+#[tokio::test]
+async fn x_asks_and_y_removes_the_adventure_and_the_cursor_lands_on_a_neighbour() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    let broken = session.app.selected().unwrap().id;
+    type_text(&mut session, "x");
+    assert_eq!(session.app.mode(), Mode::Confirm);
+    // Every other key keeps the question.
+    type_text(&mut session, "j");
+    assert_eq!(session.app.mode(), Mode::Confirm);
+    session.on_event(&key(KeyCode::Esc));
+    assert_eq!(session.app.overlay, None);
+    assert!(
+        stored(&session, broken).is_some(),
+        "Esc keeps the adventure"
+    );
+    type_text(&mut session, "xy");
+    assert_eq!(stored(&session, broken), None);
+    assert_eq!(session.app.selected().unwrap().name, "Ridge");
+    assert!(!session.app.shapes.contains_key(&broken));
+    assert_eq!(session.app.status.text, "removed \"Broken\"");
+    // The last adventure goes, and the list is empty.
+    type_text(&mut session, "xy");
+    assert!(session.app.adventures.is_empty());
+    assert_eq!(session.app.selected(), None);
+}
+
+#[tokio::test]
+async fn x_in_the_view_of_a_track_removes_only_that_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    session.app.map.shown = None;
+    session.on_event(&key(KeyCode::Tab));
+    assert_eq!(session.app.view, View::Planned);
+    type_text(&mut session, "x");
+    match &session.app.overlay {
+        Some(Overlay::Question(question)) => {
+            assert_eq!(question.text, "remove the planned track of \"Ridge\"");
+        }
+        other => panic!("no question: {other:?}"),
+    }
+    type_text(&mut session, "y");
+    let adventure = stored(&session, ridge).unwrap();
+    assert_eq!(adventure.tracks.len(), 1);
+    assert_eq!(adventure.tracks[0].kind, TrackKind::Tracked);
+    assert_eq!(session.app.selected().unwrap().id, ridge);
+    assert_eq!(
+        session.app.status.text,
+        "removed the planned track of \"Ridge\""
+    );
+    // The view has no planned track anymore.
+    type_text(&mut session, "x");
+    assert_eq!(session.app.overlay, None);
+    assert_eq!(session.app.status.text, "No planned track to remove.");
+}
+
+#[tokio::test]
+async fn an_edit_that_the_store_refuses_shows_the_error_and_keeps_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    // Another process removes the adventure while the tab shows it.
+    session.store.remove_adventure(ridge).unwrap();
+    type_text(&mut session, "R");
+    answer(&mut session, "x");
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.starts_with("The edit failed: "), "{error}");
+    assert_eq!(session.app.adventures.len(), 2, "the list stays");
+}

@@ -12,19 +12,19 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             "Move",
             &[
                 ("j k", "next / previous"),
-                ("h l", "list / details"),
+                ("l enter", "show the details"),
+                ("h esc", "back to the list"),
                 ("g g  G", "first / last"),
                 ("ctrl+d u", "half a page down / up"),
-                ("enter", "show the details"),
-                ("esc", "back to the list"),
+                ("wheel", "scroll under the pointer"),
+                ("click", "select an adventure"),
             ],
         ),
         (
             "glisr",
             &[
                 ("H L", "previous / next tab"),
-                ("B", "maximal (default)/minimal"),
-                ("ctrl+b", "hide / show the list"),
+                ("B ctrl+b", "layout / hide the list"),
                 ("?", "this help"),
                 ("q ctrl+c", "quit"),
             ],
@@ -42,21 +42,27 @@ const COLUMNS: [&[Section<'static>]; 2] = [
         (
             "Routes",
             &[
+                ("a R", "add / rename"),
+                ("d", "dates 18.5.2026-20.5.2026"),
+                ("e", "notes, tracked: post-trip"),
+                ("D", "toggle planned / done"),
+                ("x", "remove, a view: its track"),
+                ("o b  o a", "brouter / Outdooractive"),
                 ("/ esc", "filter name, town / clear"),
                 ("tab", "view both/planned/tracked"),
                 ("M", "merge into another"),
                 ("g m", "map: OpenTopoMap/CyclOSM"),
-                ("j k", "scroll below the map"),
             ],
         ),
         (
-            "Mouse",
+            "Below the map",
             &[
-                ("wheel", "scroll under the pointer"),
-                ("click", "select an adventure"),
+                ("j k", "cursor on notes, links"),
+                ("a e x", "add / edit / remove link"),
+                ("J K", "move the link"),
+                ("enter", "open the link"),
             ],
         ),
-        ("Import", &[("shell", "glisr route import FILE")]),
     ],
 ];
 /// The column of the keys, then of the descriptions.
@@ -104,5 +110,8 @@ mod tests {
         assert!(text.contains("map: OpenTopoMap/CyclOSM"), "{text}");
         assert!(text.contains("pick the packing list"), "{text}");
         assert!(text.contains("weather at the start"), "{text}");
+        assert!(text.contains("brouter / Outdooractive"), "{text}");
+        assert!(text.contains("add / edit / remove link"), "{text}");
+        assert!(text.contains("toggle planned / done"), "{text}");
     }
 }

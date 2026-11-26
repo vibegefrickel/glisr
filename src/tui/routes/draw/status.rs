@@ -1,18 +1,36 @@
-//! The two bottom rows: the status bar with the mode, the tabs and the name of the selected
-//! adventure, and the message row with the filter input, an error or a notice.
+//! The bottom rows: the status bar with the mode, the tabs and the name of the selected
+//! adventure, and the message row with the filter input, a prompt, a question, an error, a
+//! notice or the hint of the keys. The draft of the notes grows over more rows.
 
-use ratatui::{Frame, layout::Rect, style::Color, text::Span};
+use ratatui::{
+    Frame,
+    layout::Rect,
+    style::{Color, Style},
+    text::Span,
+};
 use tuilibr::time;
 
-use crate::tui::{
-    clock::Clock,
-    frame::{self, BarView, ModeView, OmniboxView, Tone, truncate_width},
-    routes::app::{App, Mode, Overlay, merge_answer_count, merge_answers, merge_question},
-    tabs::TabBar,
+use crate::{
+    model::Status,
+    tui::{
+        clock::Clock,
+        frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
+        routes::app::{
+            App, Mode, Overlay, Pane, Stop, merge_answer_count, merge_answers, merge_question,
+            remove_question,
+        },
+        tabs::TabBar,
+    },
 };
 
 /// How many cells of the name the right edge shows.
 const NAME_CELLS: usize = 30;
+/// The prompt of the first row of a draft and the indent of the rows below it, as in schnattr.
+const DRAFT_PROMPT: &str = "❯ ";
+/// The keys of a draft, in the middle of the bar while the draft is open.
+const DRAFT_KEYS: &str = "enter save · ⌥enter newline · ^g editor · esc cancel";
+/// The keys of a one-line prompt, at the right of the message row.
+const PROMPT_KEYS: &str = "enter save · ^g editor · esc cancel";
 
 /// The bar, left to right: the mode block, the tabs, and the name of the selected adventure.
 pub(super) fn draw_bar(
@@ -33,7 +51,15 @@ pub(super) fn draw_bar(
             color: mode_color(mode),
         },
         left: tabs.spans(),
-        middle: Vec::new(),
+        middle: if drafting(app) {
+            vec![BarText {
+                parts: vec![DRAFT_KEYS.to_owned()],
+                style: Style::new(),
+                keep_end: false,
+            }]
+        } else {
+            Vec::new()
+        },
         right,
         time: time::bar_time(&clock.now.to_zoned_datetime(clock.zone.clone())),
         icons: Vec::new(),
@@ -42,8 +68,8 @@ pub(super) fn draw_bar(
     tabs.take_areas(areas);
 }
 
-/// The message row goes through the shared omnibox: the typed filter, an error in red or a
-/// notice.
+/// The message row goes through the shared omnibox: the pick and the question of a merge, else
+/// the view of `message_view`.
 pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let inset = Rect::new(
         area.x + 1,
@@ -88,27 +114,84 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
             &answers[..count],
             ask.both_planned,
         ))
-    } else if app.filtering() {
-        OmniboxView::Typed {
+    } else {
+        let hint = hint(app);
+        frame::draw_omnibox(frame, inset, &message_view(app, &hint));
+        return;
+    };
+    frame::draw_omnibox(frame, inset, &view);
+}
+
+/// `true` while the multi-line draft of the notes is open.
+const fn drafting(app: &App) -> bool {
+    matches!(&app.overlay, Some(Overlay::Prompt(prompt)) if prompt.kind.multi_line())
+}
+
+/// The rows of the message row at `width`: 1, or the wrapped rows of a draft.
+pub(super) fn message_rows(app: &App, width: u16) -> u16 {
+    if app.merging() || app.merge_asks() {
+        return 1;
+    }
+    let hint = hint(app);
+    frame::omnibox_rows(&message_view(app, &hint), width.saturating_sub(1))
+}
+
+/// What the message row shows outside a merge, in this order: the filter, a draft or a prompt, a
+/// question, an error, a notice, else `hint`.
+fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
+    let status = |text, tone| OmniboxView::Status {
+        text,
+        tone,
+        keep_end: false,
+    };
+    match &app.overlay {
+        Some(Overlay::Filter) => OmniboxView::Typed {
             prompt: Span::raw("/"),
             field: &app.filter,
             right: None,
             cursor: true,
-        }
-    } else if let Some(error) = &app.status.error {
-        OmniboxView::Status {
-            text: error,
-            tone: Tone::Alert,
-            keep_end: false,
-        }
-    } else {
-        OmniboxView::Status {
-            text: &app.status.text,
-            tone: Tone::Note,
-            keep_end: false,
-        }
+        },
+        Some(Overlay::Prompt(prompt)) if prompt.kind.multi_line() => OmniboxView::Draft {
+            prompt: Span::raw(DRAFT_PROMPT),
+            field: &prompt.field,
+            cursor: true,
+        },
+        Some(Overlay::Prompt(prompt)) => OmniboxView::Typed {
+            prompt: Span::raw(prompt.kind.label()),
+            field: &prompt.field,
+            right: Some(Span::raw(PROMPT_KEYS)),
+            cursor: true,
+        },
+        Some(Overlay::Question(question)) => OmniboxView::Question(remove_question(&question.text)),
+        _ => match &app.status.error {
+            Some(error) => status(error, Tone::Alert),
+            None if !app.status.text.is_empty() => status(&app.status.text, Tone::Note),
+            None => status(hint, Tone::Note),
+        },
+    }
+}
+
+/// The main keys of the pane with the focus and the line under the cursor. `?` shows every key.
+fn hint(app: &App) -> String {
+    let Some(adventure) = app.selected() else {
+        return "a add an adventure · / filter · ? help".to_owned();
     };
-    frame::draw_omnibox(frame, inset, &view);
+    let status = match adventure.status {
+        Status::Planned => "D done",
+        Status::Done => "D planned",
+    };
+    match app.detail_stop() {
+        Some(Stop::Links | Stop::Link(_)) => {
+            "a add link · e edit · x remove · J K move · enter open · ? help".to_owned()
+        }
+        Some(Stop::Notes(_)) => {
+            format!("e edit · d dates · {status} · ob brouter-web · oa outdooractive · ? help")
+        }
+        None if app.pane == Pane::Adventures => format!(
+            "a add · R rename · d dates · e notes · {status} · x remove · ob brouter-web · oa outdooractive · ? help"
+        ),
+        None => "? help".to_owned(),
+    }
 }
 
 /// The colour of the mode block names the mode without the text, as in the Weather tab.
@@ -116,8 +199,9 @@ const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,
         Mode::Filter => Color::Blue,
-        Mode::Merge => Color::Yellow,
+        Mode::Merge | Mode::Confirm => Color::Yellow,
         Mode::Pick => Color::Magenta,
         Mode::Help => Color::LightCyan,
+        Mode::Edit => Color::Green,
     }
 }

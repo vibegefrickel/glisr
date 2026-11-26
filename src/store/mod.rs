@@ -9,6 +9,7 @@
 //! Each edit is one method and one transaction. The store does not keep a `Library`. `load`
 //! reads the whole database, and the caller calls it again after an edit.
 
+mod adventure_edits;
 mod adventures;
 mod drafts;
 mod import;

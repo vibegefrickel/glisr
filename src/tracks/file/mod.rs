@@ -120,7 +120,7 @@ pub(crate) fn outdooractive_link(gpx: &Gpx) -> Option<String> {
 }
 
 /// The URL in `href`, if it is a page of outdooractive.com.
-fn outdooractive_url(href: &str) -> Option<String> {
+pub(crate) fn outdooractive_url(href: &str) -> Option<String> {
     let url = reqwest::Url::parse(href.trim()).ok()?;
     let host = url.host_str()?;
     let on_site = host == "outdooractive.com" || host.ends_with(".outdooractive.com");

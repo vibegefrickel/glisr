@@ -1,6 +1,7 @@
 //! The tests of the state of the Routes tab, and the invented adventures that the draw tests and
 //! the session tests share.
 
+mod edits;
 mod links;
 mod lists;
 mod map;
@@ -11,7 +12,7 @@ use jiff::civil::{Date, date};
 
 use super::*;
 use crate::{
-    model::{Coordinate, Link, LinkId, Stats, Status, Track},
+    model::{Coordinate, Link, LinkId, NoteKind, Stats, Status, Track},
     tracks::shape::Shape,
 };
 
@@ -71,6 +72,7 @@ fn adventure(
         notes: String::new(),
         post_notes: String::new(),
         links: Vec::new(),
+        outdooractive_url: None,
         map_layer: MapLayer::default(),
         list_id: None,
         tracks: Vec::new(),

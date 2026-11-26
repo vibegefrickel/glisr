@@ -1,9 +1,9 @@
-//! The moves of the cursor in the list and the scroll of the part below the map.
+//! The moves of the cursor in the list and in the part below the map.
 
 use tuilibr::frame::scroll_to_show;
 
 use crate::tui::routes::{
-    app::{App, Pane},
+    app::{App, Command, Pane},
     keys::Action,
 };
 
@@ -37,23 +37,24 @@ impl App {
         self.select(target);
     }
 
-    /// The keys of the details: the part below the map scrolls. The header and the map stay.
-    pub(super) fn apply_details(&mut self, action: Action) {
+    /// The keys of the details: `j` and `k` move the cursor over the stops below the map, and
+    /// the draw scrolls to show it. `Ctrl-d` and `Ctrl-u` scroll the lines, so a long note
+    /// shows in full. The header and the map stay. Enter on a link opens it.
+    pub(super) fn apply_details(&mut self, action: Action) -> Option<Command> {
         let last = self.detail_lines.saturating_sub(self.detail_rows);
         let half = (self.detail_rows / 2).max(1);
-        self.detail_scroll = match action {
-            Action::Down => (self.detail_scroll + 1).min(last),
-            Action::Up => self.detail_scroll.saturating_sub(1),
-            Action::First => 0,
-            Action::Last => last,
-            Action::HalfPageDown => (self.detail_scroll + half).min(last),
-            Action::HalfPageUp => self.detail_scroll.saturating_sub(half),
-            Action::Left | Action::Back => {
-                self.focus_adventures();
-                return;
-            }
-            _ => return,
-        };
+        match action {
+            Action::Down => self.move_detail_cursor(self.detail_cursor + 1),
+            Action::Up => self.move_detail_cursor(self.detail_cursor.saturating_sub(1)),
+            Action::First => self.move_detail_cursor(0),
+            Action::Last => self.move_detail_cursor(usize::MAX),
+            Action::HalfPageDown => self.detail_scroll = (self.detail_scroll + half).min(last),
+            Action::HalfPageUp => self.detail_scroll = self.detail_scroll.saturating_sub(half),
+            Action::Enter if self.detail_takes(action) => return self.detail_key(action),
+            Action::Left | Action::Back => self.focus_adventures(),
+            _ => {}
+        }
+        None
     }
 
     /// Selects the entry `index`. A new adventure shows its details from the top.
@@ -62,6 +63,7 @@ impl App {
         if index != self.cursor {
             self.cursor = index;
             self.detail_scroll = 0;
+            self.detail_cursor = 0;
         }
         self.keep_cursor_visible();
     }

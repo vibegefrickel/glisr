@@ -4,6 +4,7 @@
 //! and the commands `glisr route import`, `glisr route export`, `glisr route merge` and
 //! `glisr route list`.
 
+pub(crate) mod brouter;
 pub(crate) mod elevation;
 pub(crate) mod export;
 pub(crate) mod file;

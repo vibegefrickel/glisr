@@ -10,7 +10,7 @@ mod moves;
 
 use tuilibr::text_field::TextField;
 
-pub(crate) use links::{LinkDraft, is_web_url};
+pub(crate) use crate::tui::web::LinkDraft;
 
 use crate::{
     model::{

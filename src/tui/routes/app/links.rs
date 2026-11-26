@@ -176,6 +176,7 @@ impl App {
             self.show(id);
         }
         self.detail_scroll = 0;
+        self.detail_cursor = 0;
         self.focus_adventures();
     }
 }

@@ -64,10 +64,12 @@ pub(crate) fn draw(
 ) {
     // Each draw asks again for the map that it misses.
     app.map.wanted = None;
+    let message_rows =
+        status::message_rows(app, frame.area().width).clamp(1, (frame.area().height / 3).max(1));
     let [main, bar, message] = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
-        Constraint::Length(1),
+        Constraint::Length(message_rows),
     ])
     .areas(frame.area());
     let panes = draw_panes(frame.buffer_mut(), app, main);

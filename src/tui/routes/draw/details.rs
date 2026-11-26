@@ -9,13 +9,15 @@ use ratatui::{
     widgets::Paragraph,
 };
 
+use tuilibr::frame::scroll_to_show;
+
 use crate::{
     model::{Adventure, TrackKind},
     tui::{
         frame::{self, lines::rule, spread},
         pictures::PictureCache,
         routes::{
-            app::App,
+            app::{App, Pane},
             draw::{PLANNED_COLOR, TRACKED_COLOR, map},
             format,
         },
@@ -40,7 +42,7 @@ pub(super) fn draw_details(
     let Some(adventure) = app.selected().cloned() else {
         app.detail_lines = 0;
         let text = if app.adventures.is_empty() {
-            "No adventures yet. `glisr route import <file.gpx> --planned` adds one."
+            "No adventures yet. a adds one, and `glisr route import <file.gpx> --planned` adds one with a track."
         } else {
             "No adventure matches the filter. Esc clears it."
         };
@@ -146,15 +148,31 @@ fn legend(app: &App, adventure: &Adventure, width: usize) -> Line<'static> {
     spread(left, right, width)
 }
 
-/// The part below the map: the profile, the notes, the post-trip notes and the links. It
-/// scrolls when the details have the focus.
+/// The part below the map: the profile, the notes, the post-trip notes and the links. With the
+/// focus, the line of the cursor shows the selection, and a move of the cursor scrolls to it.
 fn draw_below(frame: &mut Frame<'_>, app: &mut App, adventure: &Adventure, area: Rect) {
-    let lines = map::below_lines(app, adventure, usize::from(area.width));
+    let (mut lines, stops) = map::below_lines(app, adventure, usize::from(area.width));
     app.detail_rows = usize::from(area.height).max(1);
     app.detail_lines = lines.len();
+    app.detail_cursor = app.detail_cursor.min(stops.len().saturating_sub(1));
+    let cursor_line = stops.get(app.detail_cursor).copied();
+    if std::mem::take(&mut app.detail_follow)
+        && let Some(line) = cursor_line
+    {
+        // The first stop also shows the profile above it, if the room allows.
+        if app.detail_cursor == 0 {
+            app.detail_scroll = 0;
+        }
+        app.detail_scroll = scroll_to_show(app.detail_scroll, line, app.detail_rows);
+    }
     app.detail_scroll = app
         .detail_scroll
         .min(lines.len().saturating_sub(app.detail_rows));
+    if app.pane == Pane::Details
+        && let Some(line) = cursor_line.and_then(|line| lines.get_mut(line))
+    {
+        line.style = frame::selection();
+    }
     let visible: Vec<Line<'static>> = lines
         .into_iter()
         .skip(app.detail_scroll)

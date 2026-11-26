@@ -83,6 +83,16 @@ impl App {
         if self.merging() && pane != Pane::Adventures {
             return;
         }
+        // The wheel scrolls the lines below the map and leaves the cursor of the details.
+        if pane == Pane::Details {
+            let last = self.detail_lines.saturating_sub(self.detail_rows);
+            self.detail_scroll = if action == Action::Down {
+                (self.detail_scroll + 1).min(last)
+            } else {
+                self.detail_scroll.saturating_sub(1)
+            };
+            return;
+        }
         let focus = std::mem::replace(&mut self.pane, pane);
         self.apply(action);
         self.pane = focus;

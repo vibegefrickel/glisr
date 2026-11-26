@@ -9,7 +9,7 @@ use crate::model::{
     TrackDraft, TrackKind, TrackSource,
 };
 
-fn stats(distance_m: u32) -> Stats {
+pub(super) fn stats(distance_m: u32) -> Stats {
     let at = |latitude| Coordinate {
         latitude,
         longitude: 10.3,
@@ -29,7 +29,7 @@ fn stats(distance_m: u32) -> Stats {
     }
 }
 
-fn draft(kind: TrackKind, distance_m: u32) -> TrackDraft {
+pub(super) fn draft(kind: TrackKind, distance_m: u32) -> TrackDraft {
     TrackDraft {
         kind,
         source: TrackSource::Brouter,

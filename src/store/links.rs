@@ -1,61 +1,178 @@
-//! The edits of the links of a list.
+//! The edits of the links of a list and of an adventure. Both tables have the same columns, so
+//! one set of statements serves both. An edit of an adventure link also stamps `updated_at` of
+//! its adventure.
 
 use anyhow::Result;
 use rusqlite::Connection;
 
-use super::positions::LINKS;
-use super::{Store, ensure_exists, expect_changed, lookup};
-use crate::model::{LinkId, ListId};
+use super::positions::{ADVENTURE_LINKS, LINKS, Siblings};
+use super::{Store, ensure_exists, expect_changed, lookup, now};
+use crate::model::{AdventureId, LinkId, ListId};
+
+/// A table of links: the table, the column of the owner and the order of the links.
+#[derive(Debug, Clone, Copy)]
+struct LinkTable {
+    table: &'static str,
+    owner_table: &'static str,
+    owner_column: &'static str,
+    owner: &'static str,
+    siblings: Siblings,
+}
+
+/// The links of the lists of the Gear tab.
+const LIST_LINKS: LinkTable = LinkTable {
+    table: "list_links",
+    owner_table: "lists",
+    owner_column: "list_id",
+    owner: "list",
+    siblings: LINKS,
+};
+
+/// The links of the adventures of the Routes tab.
+const ADVENTURE_LINK_TABLE: LinkTable = LinkTable {
+    table: "adventure_links",
+    owner_table: "adventures",
+    owner_column: "adventure_id",
+    owner: "the adventure",
+    siblings: ADVENTURE_LINKS,
+};
 
 impl Store {
     /// Adds a link at the end of the links of a list.
     pub(crate) fn add_link(&self, list: ListId, label: &str, url: &str) -> Result<LinkId> {
-        self.edit(|connection| {
-            ensure_exists(connection, "lists", list.0, "list")?;
-            let position = LINKS.next_position(connection, Some(list.0))?;
-            connection.execute(
-                "INSERT INTO list_links (list_id, position, label, url) VALUES (?1, ?2, ?3, ?4)",
-                (list.0, position, label, url),
-            )?;
-            Ok(LinkId(connection.last_insert_rowid()))
-        })
+        self.edit(|connection| insert(connection, LIST_LINKS, list.0, label, url))
     }
 
     /// Sets the label and the URL of a link, so the maintainer can fix a typo.
     pub(crate) fn update_link(&self, id: LinkId, label: &str, url: &str) -> Result<()> {
-        self.edit(|connection| {
-            let changed = connection.execute(
-                "UPDATE list_links SET label = ?1, url = ?2 WHERE id = ?3",
-                (label, url, id.0),
-            )?;
-            expect_changed(changed, &format!("link {}", id.0))
-        })
+        self.edit(|connection| update(connection, LIST_LINKS, id, label, url))
     }
 
     /// Moves a link to a new position inside its list and renumbers the others.
     pub(crate) fn reorder_link(&self, id: LinkId, position: u32) -> Result<()> {
-        self.edit(|connection| {
-            let list = link_list(connection, id)?;
-            LINKS.place(connection, Some(list), id.0, position)
-        })
+        self.edit(|connection| place(connection, LIST_LINKS, id, position).map(drop))
     }
 
     /// Removes a link and closes the gap in the order of its list.
     pub(crate) fn remove_link(&self, id: LinkId) -> Result<()> {
+        self.edit(|connection| remove(connection, LIST_LINKS, id).map(drop))
+    }
+
+    /// Adds a link at the end of the links of an adventure.
+    pub(crate) fn add_adventure_link(
+        &self,
+        adventure: AdventureId,
+        label: &str,
+        url: &str,
+    ) -> Result<LinkId> {
         self.edit(|connection| {
-            let list = link_list(connection, id)?;
-            connection.execute("DELETE FROM list_links WHERE id = ?1", [id.0])?;
-            LINKS.compact(connection, Some(list))
+            let id = insert(connection, ADVENTURE_LINK_TABLE, adventure.0, label, url)?;
+            touch(connection, adventure.0)?;
+            Ok(id)
+        })
+    }
+
+    /// Sets the label and the URL of a link of an adventure.
+    pub(crate) fn update_adventure_link(&self, id: LinkId, label: &str, url: &str) -> Result<()> {
+        self.edit(|connection| {
+            update(connection, ADVENTURE_LINK_TABLE, id, label, url)?;
+            touch(connection, owner(connection, ADVENTURE_LINK_TABLE, id)?)
+        })
+    }
+
+    /// Moves a link of an adventure to a new position and renumbers the others.
+    pub(crate) fn reorder_adventure_link(&self, id: LinkId, position: u32) -> Result<()> {
+        self.edit(|connection| {
+            let adventure = place(connection, ADVENTURE_LINK_TABLE, id, position)?;
+            touch(connection, adventure)
+        })
+    }
+
+    /// Removes a link of an adventure and closes the gap in the order of its links.
+    pub(crate) fn remove_adventure_link(&self, id: LinkId) -> Result<()> {
+        self.edit(|connection| {
+            let adventure = remove(connection, ADVENTURE_LINK_TABLE, id)?;
+            touch(connection, adventure)
         })
     }
 }
 
-/// Finds the list of a link, because the order of the links is per list.
-fn link_list(connection: &Connection, id: LinkId) -> Result<i64> {
+/// Inserts a link after the last link of its owner.
+fn insert(
+    connection: &Connection,
+    links: LinkTable,
+    owner: i64,
+    label: &str,
+    url: &str,
+) -> Result<LinkId> {
+    ensure_exists(connection, links.owner_table, owner, links.owner)?;
+    let position = links.siblings.next_position(connection, Some(owner))?;
+    connection.execute(
+        &format!(
+            "INSERT INTO {} ({}, position, label, url) VALUES (?1, ?2, ?3, ?4)",
+            links.table, links.owner_column
+        ),
+        (owner, position, label, url),
+    )?;
+    Ok(LinkId(connection.last_insert_rowid()))
+}
+
+/// Sets the label and the URL of a link.
+fn update(
+    connection: &Connection,
+    links: LinkTable,
+    id: LinkId,
+    label: &str,
+    url: &str,
+) -> Result<()> {
+    let changed = connection.execute(
+        &format!(
+            "UPDATE {} SET label = ?1, url = ?2 WHERE id = ?3",
+            links.table
+        ),
+        (label, url, id.0),
+    )?;
+    expect_changed(changed, &format!("link {}", id.0))
+}
+
+/// Moves a link inside the links of its owner and returns the owner.
+fn place(connection: &Connection, links: LinkTable, id: LinkId, position: u32) -> Result<i64> {
+    let owner = owner(connection, links, id)?;
+    links
+        .siblings
+        .place(connection, Some(owner), id.0, position)?;
+    Ok(owner)
+}
+
+/// Removes a link, closes the gap and returns the owner.
+fn remove(connection: &Connection, links: LinkTable, id: LinkId) -> Result<i64> {
+    let owner = owner(connection, links, id)?;
+    connection.execute(
+        &format!("DELETE FROM {} WHERE id = ?1", links.table),
+        [id.0],
+    )?;
+    links.siblings.compact(connection, Some(owner))?;
+    Ok(owner)
+}
+
+/// Finds the owner of a link, because the order of the links is per owner.
+fn owner(connection: &Connection, links: LinkTable, id: LinkId) -> Result<i64> {
     lookup(
         connection,
-        "SELECT list_id FROM list_links WHERE id = ?1",
+        &format!(
+            "SELECT {} FROM {} WHERE id = ?1",
+            links.owner_column, links.table
+        ),
         id.0,
         "link",
     )
+}
+
+/// A link edit changes its adventure, so `updated_at` moves on.
+fn touch(connection: &Connection, adventure: i64) -> Result<()> {
+    connection.execute(
+        "UPDATE adventures SET updated_at = ?2 WHERE id = ?1",
+        (adventure, now()),
+    )?;
+    Ok(())
 }

@@ -24,6 +24,8 @@ pub(crate) struct Config {
     pub(crate) forecast_days: i64,
     /// The tile map of the Routes tab.
     pub(crate) map: MapConfig,
+    /// The planning links of the Routes tab.
+    pub(crate) routes: RoutesConfig,
 }
 
 /// The table `[map]` of `config.toml`.
@@ -48,6 +50,23 @@ impl MapConfig {
     }
 }
 
+/// The table `[routes]` of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct RoutesConfig {
+    /// The profile of brouter-web that `ob` selects, for example `hiking-mountain` or
+    /// `trekking`.
+    pub(crate) brouter_profile: String,
+}
+
+impl Default for RoutesConfig {
+    fn default() -> Self {
+        Self {
+            brouter_profile: "hiking-mountain".to_owned(),
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -55,6 +74,7 @@ impl Default for Config {
             pictures: true,
             forecast_days: 12,
             map: MapConfig::default(),
+            routes: RoutesConfig::default(),
         }
     }
 }
@@ -82,6 +102,14 @@ impl Config {
     fn validate(&self) -> anyhow::Result<()> {
         if self.map.cache_mib == 0 {
             bail!("map.cache_mib must be 1 or more, but it is 0");
+        }
+        let profile = &self.routes.brouter_profile;
+        let plain =
+            |character: char| character.is_ascii_alphanumeric() || "-_.".contains(character);
+        if profile.is_empty() || !profile.chars().all(plain) {
+            bail!(
+                "routes.brouter_profile must be a profile name of letters, digits, `-`, `_` and `.`, but it is \"{profile}\""
+            );
         }
         if FORECAST_DAYS.contains(&self.forecast_days) {
             return Ok(());
@@ -197,6 +225,25 @@ mod tests {
         let error = load_config("[map]\ncache_mib = 0\n").unwrap_err();
         assert!(format!("{error:#}").contains("map.cache_mib"), "{error:#}");
         load_config("[map]\nzoom = 3\n").unwrap_err();
+    }
+
+    #[test]
+    fn config_reads_the_profile_of_brouter_web() {
+        let default = load_config("").unwrap().routes;
+        assert_eq!(default.brouter_profile, "hiking-mountain");
+        let routes = load_config("[routes]\nbrouter_profile = \"trekking\"\n")
+            .unwrap()
+            .routes;
+        assert_eq!(routes.brouter_profile, "trekking");
+        for bad in ["", "hiking mountain", "a&b=c"] {
+            let text = format!("[routes]\nbrouter_profile = \"{bad}\"\n");
+            let error = load_config(&text).unwrap_err();
+            assert!(
+                format!("{error:#}").contains("routes.brouter_profile"),
+                "{error:#}"
+            );
+        }
+        load_config("[routes]\nprofile = \"trekking\"\n").unwrap_err();
     }
 
     #[test]

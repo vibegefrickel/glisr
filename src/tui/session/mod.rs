@@ -216,13 +216,35 @@ impl Session {
                 return Ok(());
             };
             changed = draw;
-            if self.gear.take_editor_pending() {
-                self.gear.run_editor(terminal, lend);
-                // The editor drew over the screen, so every picture goes out again.
-                self.pictures.cleared();
+            if self.run_editors(terminal, lend) {
                 changed = true;
             }
         }
+    }
+
+    /// Opens the editor of Ctrl-G for the tab that asked for it. When an editor ran, the result
+    /// is `true`.
+    fn run_editors<B: PictureOutput>(
+        &mut self,
+        terminal: &mut Terminal<B>,
+        lend: &mut impl FnMut(
+            &mut Terminal<B>,
+            &mut dyn FnMut() -> Edited,
+        ) -> Result<Edited, LendError<Edited>>,
+    ) -> bool {
+        let gear = self.gear.take_editor_pending();
+        let routes = self.routes.take_editor_pending();
+        if gear {
+            self.gear.run_editor(terminal, lend);
+        }
+        if routes {
+            self.routes.run_editor(terminal, lend);
+        }
+        if gear || routes {
+            // The editor drew over the screen, so every picture goes out again.
+            self.pictures.cleared();
+        }
+        gear || routes
     }
 
     /// Draws the text of the current tab first, then places the pictures on their cells.
