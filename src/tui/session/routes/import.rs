@@ -3,7 +3,11 @@
 //! calculates the stats and asks Nominatim for the name of the start. Then the loop writes the
 //! track through the store. One import runs at a time.
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    path::PathBuf,
+    time::Duration,
+};
 
 use anyhow::{Context, Result};
 
@@ -42,13 +46,23 @@ pub(super) struct Pending {
     kind: TrackKind,
     /// The notes of the elevations, for the text after the save.
     notes: String,
+    /// The days that a second tracked file skips and adds, for the text after the save.
+    days: Option<String>,
     /// The question of the import. It opens again after another key or `gr` closed it.
     question: Option<String>,
     /// The track that waits for the answer to the question.
     waiting: Option<Prepared>,
-    /// The files of the stored track of the kind when the file loaded. The save goes on only
-    /// if the store still has them, so a removal or a merge in between does not get lost.
-    seen: Option<Vec<String>>,
+    /// The stored track of the kind when the file loaded. The save goes on only if the store
+    /// still has it, so a removal, a merge or a second import in between does not get lost.
+    seen: Option<Seen>,
+}
+
+/// The stored track of the kind at one moment: its files and a hash of its GPX file. An append
+/// of a known file name keeps the files, so only the hash shows it.
+#[derive(Debug, PartialEq, Eq)]
+struct Seen {
+    file_names: Vec<String>,
+    file_hash: Option<u64>,
 }
 
 impl Session {
@@ -63,6 +77,7 @@ impl Session {
             id,
             kind,
             notes: String::new(),
+            days: None,
             question: None,
             waiting: None,
             seen: None,
@@ -100,8 +115,8 @@ impl Session {
         let joined = result.and_then(|(prepared, notes)| {
             pending.notes = notes;
             let adventure = stored_adventure(&self.store, id)?;
-            pending.seen = file_names(&adventure, kind);
-            import::join(&self.store, Some(&adventure), kind, *prepared)
+            pending.seen = seen(&self.store, &adventure, kind)?;
+            import::join(&self.store, Some(&adventure), kind, &self.zone, *prepared)
                 .map_err(|error| format!("{error:#}"))
         });
         match joined {
@@ -154,9 +169,10 @@ impl Session {
     /// Starts the task that calculates the stats and asks for the name of the start. The task
     /// sends `Msg::ImportDrafted`.
     fn start_draft(&mut self, prepared: Prepared) {
-        let Some(pending) = &self.import else {
+        let Some(pending) = self.import.as_mut() else {
             return;
         };
+        pending.days = prepared.note().map(str::to_owned);
         let kind = pending.kind;
         let adventure = match stored_adventure(&self.store, pending.id) {
             Ok(adventure) => adventure,
@@ -221,12 +237,14 @@ impl Session {
         true
     }
 
-    /// `Ok` when the stored track of the kind still has the files that the read of the file
-    /// saw. A removal or a merge in between makes the joined file old.
+    /// `Ok` when the stored track of the kind still has the files and the GPX file that the
+    /// read of the file saw. A removal, a merge or a second import in between makes the joined
+    /// file old.
     fn unchanged(&self, pending: &Pending) -> Result<(), String> {
-        let adventure = stored_adventure(&self.store, pending.id)
-            .map_err(|error| format!("The import failed: {error}"))?;
-        if file_names(&adventure, pending.kind) == pending.seen {
+        let failed = |error| format!("The import failed: {error}");
+        let adventure = stored_adventure(&self.store, pending.id).map_err(failed)?;
+        let now = seen(&self.store, &adventure, pending.kind).map_err(failed)?;
+        if now == pending.seen {
             return Ok(());
         }
         Err(format!(
@@ -257,9 +275,26 @@ const fn services<'a>(
     }
 }
 
-/// The files of the track of `kind`, or `None` without that track.
-fn file_names(adventure: &Adventure, kind: TrackKind) -> Option<Vec<String>> {
-    adventure.track(kind).map(|track| track.file_names.clone())
+/// The files and the hash of the GPX file of the track of `kind`, or `None` without that track.
+fn seen(
+    store: &crate::store::Store,
+    adventure: &Adventure,
+    kind: TrackKind,
+) -> Result<Option<Seen>, String> {
+    let Some(track) = adventure.track(kind) else {
+        return Ok(None);
+    };
+    let file = store
+        .track_file(adventure.id, kind)
+        .map_err(|error| format!("{error:#}"))?;
+    Ok(Some(Seen {
+        file_names: track.file_names.clone(),
+        file_hash: file.map(|bytes| {
+            let mut hasher = DefaultHasher::new();
+            bytes.hash(&mut hasher);
+            hasher.finish()
+        }),
+    }))
 }
 
 /// The adventure `id` as the store has it now. The user can remove it while a task runs.
@@ -273,8 +308,8 @@ fn stored_adventure(store: &crate::store::Store, id: AdventureId) -> Result<Adve
     found.map_err(|error| format!("{error:#}"))
 }
 
-/// The notice after the save: the track, the adventure, the stats and the notes of the
-/// elevations.
+/// The notice after the save: the track, the adventure, the stats, the days that the file
+/// skipped and added, and the notes of the elevations.
 fn imported_text(adventures: &[Adventure], pending: &Pending, draft: &TrackDraft) -> String {
     let name = adventures
         .iter()
@@ -285,9 +320,12 @@ fn imported_text(adventures: &[Adventure], pending: &Pending, draft: &TrackDraft
         pending.kind.key(),
         summary(&draft.stats)
     );
-    if !pending.notes.is_empty() {
-        text.push_str(" · ");
-        text.push_str(&pending.notes);
+    let days = pending.days.as_deref().unwrap_or_default();
+    for note in [days, pending.notes.as_str()] {
+        if !note.is_empty() {
+            text.push_str(" · ");
+            text.push_str(note);
+        }
     }
     text
 }

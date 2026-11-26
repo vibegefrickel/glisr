@@ -6,6 +6,8 @@
 //! answer them. The Routes tab runs the same steps, `load`, `join` and `draft`, and asks the
 //! question of `join` in its message row.
 
+mod days;
+
 use std::{
     io::{BufRead, Write},
     path::{Path, PathBuf},
@@ -16,6 +18,7 @@ use anyhow::{Context, Result};
 use gpx::Gpx;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 
+use self::days::Days;
 use super::{Point, elevation, file, find_adventure, matching::planned_match, stats, summary};
 use crate::{
     geo::reverse,
@@ -58,6 +61,15 @@ pub(crate) struct Prepared {
     file_names: Vec<String>,
     /// The Outdooractive page of the imported file, not of a stored file that it joins.
     link: Option<String>,
+    /// The days that a second tracked file skips and adds, for the text after the save.
+    note: Option<String>,
+}
+
+impl Prepared {
+    /// The days that the import skips and adds, for the text after the save.
+    pub(crate) fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
 }
 
 /// Imports `files` one after the other, with the pause between two files. A file that fails
@@ -113,13 +125,14 @@ pub(crate) async fn import(
         AdventureTarget::Existing(id) => adventures.iter().find(|adventure| adventure.id == *id),
         AdventureTarget::New(_) => None,
     };
-    let Some(prepared) = join_track(store, existing, request.kind, prepared, input, output)? else {
+    let Some(prepared) = join_track(store, existing, request, prepared, input, output)? else {
         writeln!(output, "Nothing imported.")?;
         return Ok(None);
     };
+    let note = prepared.note.clone();
     let draft = draft(services, existing, request.kind, request.zone, prepared).await?;
     let id = store.save_track(&target, &draft)?;
-    report(&target, id, &draft, output)?;
+    report(&target, id, &draft, note.as_deref(), output)?;
     Ok(Some(id))
 }
 
@@ -139,6 +152,7 @@ pub(crate) async fn load(
         gpx,
         bytes,
         file_names: vec![file_name(file)],
+        note: None,
     })
 }
 
@@ -261,12 +275,12 @@ pub(crate) enum Join {
 fn join_track(
     store: &Store,
     existing: Option<&Adventure>,
-    kind: TrackKind,
+    request: &Request<'_>,
     prepared: Prepared,
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) -> Result<Option<Prepared>> {
-    match join(store, existing, kind, prepared)? {
+    match join(store, existing, request.kind, request.zone, prepared)? {
         Join::Ready(prepared) => Ok(Some(prepared)),
         Join::Duplicate(text) => {
             // The caller ends the line with "Nothing imported."
@@ -278,11 +292,12 @@ fn join_track(
 }
 
 /// The question that a track of the same kind needs, and the track after a `y`. The store gives
-/// the stored file of a tracked track.
+/// the stored file of a tracked track. The days of the question are in `zone`.
 pub(crate) fn join(
     store: &Store,
     existing: Option<&Adventure>,
     kind: TrackKind,
+    zone: &TimeZone,
     prepared: Prepared,
 ) -> Result<Join> {
     let Some((adventure, track)) =
@@ -298,48 +313,60 @@ pub(crate) fn join(
         .track_file(adventure.id, kind)?
         .context("the tracked track has no GPX file")?;
     let stored = file::read(&stored)?;
-    if is_duplicate(track, &stored, &prepared) {
+    let known = Known::new(track, &stored, &prepared);
+    let (skipped, added): (Vec<_>, Vec<_>) = file::starts(&prepared.gpx)
+        .into_iter()
+        .partition(|start| known.has(*start));
+    let file_name = &prepared.file_names[0];
+    if added.is_empty() {
         return Ok(Join::Duplicate(format!(
-            "\"{}\" has the segments of {} already.",
-            adventure.name, prepared.file_names[0]
+            "\"{}\" has the segments of {file_name} already.",
+            adventure.name
         )));
     }
-    let question = format!(
-        "\"{}\" has a tracked track. Add the segments of {}?",
-        adventure.name, prepared.file_names[0]
-    );
-    let gpx = file::append(stored, prepared.gpx);
+    let days = Days::new(&skipped, &added, zone);
+    let question = days.question(&adventure.name, file_name);
+    let new_segments = file::retain_lines(prepared.gpx, |start| !known.has(start));
+    let gpx = file::append(stored, new_segments);
     let mut file_names = track.file_names.clone();
-    file_names.extend(prepared.file_names);
+    for name in prepared.file_names {
+        if !file_names.contains(&name) {
+            file_names.push(name);
+        }
+    }
     let prepared = Prepared {
         bytes: file::write(&gpx)?,
         gpx,
         file_names,
         link: prepared.link,
+        note: days.note(),
     };
     Ok(Join::Ask { question, prepared })
 }
 
-/// Whether the file is in the track already: its name is known, or one of its segments starts
-/// at the time stamp of a stored segment.
-fn is_duplicate(track: &Track, stored: &Gpx, prepared: &Prepared) -> bool {
-    if prepared
-        .file_names
-        .iter()
-        .any(|name| track.file_names.contains(name))
-    {
-        return true;
+/// What the stored track has already: the first times of its segments, and whether it has the
+/// name of the file.
+struct Known {
+    starts: Vec<Timestamp>,
+    file_name: bool,
+}
+
+impl Known {
+    fn new(track: &Track, stored: &Gpx, prepared: &Prepared) -> Self {
+        Self {
+            starts: file::starts(stored).into_iter().flatten().collect(),
+            file_name: prepared
+                .file_names
+                .iter()
+                .any(|name| track.file_names.contains(name)),
+        }
     }
-    let starts = |gpx: &Gpx| -> Vec<Timestamp> {
-        file::segments(gpx)
-            .iter()
-            .filter_map(|segment| segment.first()?.time)
-            .collect()
-    };
-    let known = starts(stored);
-    starts(&prepared.gpx)
-        .iter()
-        .any(|start| known.contains(start))
+
+    /// Whether the track has a segment of the file: a segment with the same first time. A
+    /// segment without a time is known when the track has the name of the file.
+    fn has(&self, start: Option<Timestamp>) -> bool {
+        start.map_or(self.file_name, |start| self.starts.contains(&start))
+    }
 }
 
 /// The stats, the days and the region of the track. The days of a tracked track are in `zone`.
@@ -410,11 +437,13 @@ fn ask(question: &str, input: &mut impl BufRead, output: &mut impl Write) -> Res
     Ok(line.trim().eq_ignore_ascii_case("y"))
 }
 
-/// The report on stdout: the adventure and the stats.
+/// The report on stdout: the adventure, the stats and the days that a second tracked file
+/// skipped and added.
 fn report(
     target: &AdventureTarget,
     id: AdventureId,
     draft: &TrackDraft,
+    note: Option<&str>,
     output: &mut impl Write,
 ) -> Result<()> {
     let adventure = match target {
@@ -431,6 +460,9 @@ fn report(
         draft.kind.key()
     )?;
     writeln!(output, "  {}", summary(&draft.stats))?;
+    if let Some(note) = note {
+        writeln!(output, "  {note}")?;
+    }
     Ok(())
 }
 

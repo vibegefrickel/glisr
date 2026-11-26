@@ -237,7 +237,7 @@ async fn a_second_tracked_file_adds_its_segments_after_y() {
     bench.import('t', "tracked_day2.gpx").await;
     assert_eq!(
         bench.question(),
-        "\"Coast\" has a tracked track. Add the segments of tracked_day2.gpx?"
+        "\"Coast\" has a tracked track. Add 2026-05-19 from tracked_day2.gpx?"
     );
     bench.answer(KeyCode::Char('y')).await;
     assert_eq!(
@@ -279,6 +279,50 @@ async fn the_same_tracked_file_two_times_is_refused() {
     );
     assert_eq!(bench.coast(), before);
     assert_eq!(bench.session.app.importing, None);
+}
+
+#[tokio::test]
+async fn a_file_with_a_known_day_and_a_new_day_adds_the_new_day() {
+    let mut bench = Bench::plain().await;
+    bench.import('t', "tracked_day1.gpx").await;
+    bench.import('t', "tracked_days.gpx").await;
+    assert_eq!(
+        bench.question(),
+        "\"Coast\" has 2026-05-18 already. Add 2026-05-19 from tracked_days.gpx?"
+    );
+    bench.answer(KeyCode::Char('y')).await;
+    assert_eq!(
+        bench.file_names(TrackKind::Tracked),
+        ["tracked_day1.gpx", "tracked_days.gpx"]
+    );
+    let stored = bench
+        .session
+        .store
+        .track_file(AdventureId(1), TrackKind::Tracked)
+        .unwrap()
+        .unwrap();
+    assert_eq!(file::segments(&file::read(&stored).unwrap()).len(), 2);
+    let text = &bench.session.app.status.text;
+    assert!(
+        text.contains(" · Skipped 2026-05-18 (already in the track). Added 2026-05-19."),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn a_file_with_only_known_days_is_refused() {
+    let mut bench = Bench::plain().await;
+    bench.import('t', "tracked_day1.gpx").await;
+    bench.import('t', "tracked_day2.gpx").await;
+    bench.answer(KeyCode::Char('y')).await;
+    let before = bench.coast();
+    bench.import('t', "tracked_days.gpx").await;
+    assert_eq!(bench.session.app.overlay, None, "a duplicate asks nothing");
+    assert_eq!(
+        bench.error(),
+        "\"Coast\" has the segments of tracked_days.gpx already. Nothing imported."
+    );
+    assert_eq!(bench.coast(), before);
 }
 
 #[tokio::test]
@@ -401,7 +445,7 @@ async fn a_track_that_a_removal_changed_during_the_import_stays_as_it_is() {
     assert!(bench.coast().track(TrackKind::Tracked).is_none());
     assert_eq!(
         bench.question(),
-        "\"Coast\" has a tracked track. Add the segments of tracked_day2.gpx?"
+        "\"Coast\" has a tracked track. Add 2026-05-19 from tracked_day2.gpx?"
     );
     bench.answer(KeyCode::Char('y')).await;
     assert_eq!(
@@ -410,4 +454,30 @@ async fn a_track_that_a_removal_changed_during_the_import_stays_as_it_is() {
     );
     assert!(bench.coast().track(TrackKind::Tracked).is_none());
     assert_eq!(bench.session.app.importing, None);
+}
+
+#[tokio::test]
+async fn a_second_import_with_the_same_file_names_during_the_question_stops_the_save() {
+    let mut bench = Bench::plain().await;
+    bench.import('t', "tracked_day1.gpx").await;
+    bench.import('t', "tracked_day2.gpx").await;
+    assert!(bench.question().contains("Add 2026-05-19"));
+    // A second import in another terminal changes the GPX file, but not the file names.
+    let copy = std::fs::read(fixture("tracked_copy.gpx")).unwrap();
+    let mut other = draft(TrackKind::Tracked, &copy);
+    other.file_names = vec!["tracked_day1.gpx".to_owned()];
+    let target = AdventureTarget::Existing(AdventureId(1));
+    bench.session.store.save_track(&target, &other).unwrap();
+    bench.answer(KeyCode::Char('y')).await;
+    assert_eq!(
+        bench.error(),
+        "The tracked track of \"Coast\" changed during the import. Nothing imported."
+    );
+    let stored = bench
+        .session
+        .store
+        .track_file(AdventureId(1), TrackKind::Tracked)
+        .unwrap()
+        .unwrap();
+    assert_eq!(stored, copy);
 }

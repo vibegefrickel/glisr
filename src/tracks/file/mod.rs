@@ -160,6 +160,28 @@ pub(crate) fn fill_elevations(gpx: &mut Gpx, elevations: &[f64]) {
     }
 }
 
+/// The time of the first point of each line, in the order of `segments`. The import compares
+/// them with the stored segments to find the days that a track has already.
+pub(crate) fn starts(gpx: &Gpx) -> Vec<Option<Timestamp>> {
+    lines(gpx).map(first_time).collect()
+}
+
+/// The time of the first point of a line.
+fn first_time(points: &[Waypoint]) -> Option<Timestamp> {
+    points.first()?.time.and_then(timestamp)
+}
+
+/// Keeps the lines whose first time `keep` accepts. The import drops the segments that the
+/// stored track has already. An empty line goes too.
+pub(crate) fn retain_lines(mut gpx: Gpx, mut keep: impl FnMut(Option<Timestamp>) -> bool) -> Gpx {
+    let mut wanted = |points: &[Waypoint]| !points.is_empty() && keep(first_time(points));
+    for track in &mut gpx.tracks {
+        track.segments.retain(|segment| wanted(&segment.points));
+    }
+    gpx.routes.retain(|route| wanted(&route.points));
+    gpx
+}
+
 /// The tracks and the routes of `added` join the first track of `stored` as segments. The
 /// segments then sort by their first timestamp, and a segment without a time goes last.
 pub(crate) fn append(mut stored: Gpx, added: Gpx) -> Gpx {

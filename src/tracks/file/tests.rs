@@ -5,6 +5,7 @@ use super::*;
 const PLANNED: &str = include_str!("../fixtures/planned.gpx");
 const DAY_ONE: &str = include_str!("../fixtures/tracked_day1.gpx");
 const DAY_TWO: &str = include_str!("../fixtures/tracked_day2.gpx");
+const DAYS: &str = include_str!("../fixtures/tracked_days.gpx");
 const NO_ELEVATION: &str = include_str!("../fixtures/no_elevation.gpx");
 
 fn parsed(text: &str) -> Gpx {
@@ -124,6 +125,27 @@ fn an_append_keeps_the_route_points_of_the_added_file() {
     assert_eq!(segments.len(), 2);
     assert_eq!(segments[1].len(), 3);
     assert_eq!(segments[1][0].coordinate.latitude, 47.5);
+}
+
+#[test]
+fn the_starts_give_the_first_time_of_each_line() {
+    let first: Timestamp = "2026-05-18T07:00:00Z".parse().unwrap();
+    let second: Timestamp = "2026-05-19T06:30:00Z".parse().unwrap();
+    assert_eq!(starts(&parsed(DAYS)), [Some(first), Some(second)]);
+    assert_eq!(starts(&parsed(NO_ELEVATION)), [None]);
+}
+
+#[test]
+fn retain_lines_keeps_the_segments_and_routes_that_the_test_accepts() {
+    let first: Timestamp = "2026-05-18T07:00:00Z".parse().unwrap();
+    let kept = retain_lines(parsed(DAYS), |start| start != Some(first));
+    let segments = segments(&kept);
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0][0].coordinate.latitude, 50.915);
+    let route = retain_lines(parsed(NO_ELEVATION), |start| start.is_none());
+    assert_eq!(starts(&route), [None]);
+    let none = retain_lines(parsed(NO_ELEVATION), |_| false);
+    assert!(starts(&none).is_empty());
 }
 
 #[test]
