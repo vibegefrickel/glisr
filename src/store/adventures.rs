@@ -8,14 +8,14 @@ use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, Row};
 
 use super::{
-    Store,
+    Store, expect_changed,
     load::{Links, read_links},
     now,
     positions::ADVENTURE_LINKS,
 };
 use crate::model::{
-    Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, Stats, Status, Track,
-    TrackDraft, TrackKind,
+    Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, MapLayer, Stats, Status,
+    Track, TrackDraft, TrackKind,
 };
 
 impl Store {
@@ -25,7 +25,7 @@ impl Store {
         let mut tracks = read_tracks(&connection)?;
         let mut links = read_links(&connection, Links::Adventures)?;
         let mut statement = connection.prepare(
-            "SELECT id, name, status, start_date, end_date, region, notes, post_notes
+            "SELECT id, name, status, start_date, end_date, region, notes, post_notes, map_layer
              FROM adventures ORDER BY id",
         )?;
         let mut adventures = Vec::new();
@@ -33,6 +33,7 @@ impl Store {
         while let Some(row) = cursor.next()? {
             let id = AdventureId(row.get(0)?);
             let status: String = row.get(2)?;
+            let layer: String = row.get(8)?;
             let mut own = tracks.remove(&id).unwrap_or_default();
             own.sort_by_key(|track| track.kind == TrackKind::Tracked);
             adventures.push(Adventure {
@@ -47,9 +48,21 @@ impl Store {
                 post_notes: row.get(7)?,
                 links: links.remove(&id.0).unwrap_or_default(),
                 tracks: own,
+                map_layer: MapLayer::from_key(&layer)
+                    .with_context(|| format!("the adventure {} has the map layer {layer}", id.0))?,
             });
         }
         Ok(adventures)
+    }
+
+    /// `gm`: stores the tile layer of the map of the adventure.
+    pub(crate) fn set_map_layer(&self, id: AdventureId, layer: MapLayer) -> Result<()> {
+        let connection = self.connect()?;
+        let changed = connection.execute(
+            "UPDATE adventures SET map_layer = ?2, updated_at = ?3 WHERE id = ?1",
+            (id.0, layer.key(), now()),
+        )?;
+        expect_changed(changed, &format!("the adventure {}", id.0))
     }
 
     /// The GPX file of the track of `kind`, if the adventure has one.

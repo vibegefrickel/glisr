@@ -59,6 +59,7 @@ mod tests {
             notes: String::new(),
             post_notes: String::new(),
             links: Vec::new(),
+            map_layer: crate::model::MapLayer::default(),
             tracks: vec![Track {
                 kind: TrackKind::Planned,
                 file_names: vec!["trip.gpx".to_owned()],

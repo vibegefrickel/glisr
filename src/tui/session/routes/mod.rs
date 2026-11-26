@@ -1,9 +1,15 @@
 //! The session of the Routes tab: the app state, the key map and the store. After each event,
 //! the session starts a task, one at a time, that loads the shapes of the tracks of the selected adventure, one
-//! time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file.
+//! time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file. After
+//! a draw that missed the map picture, a second task draws it (`map`).
 
+mod map;
 #[cfg(test)]
 mod tests;
+
+pub(crate) use map::MapTiles;
+
+use std::path::PathBuf;
 
 use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
@@ -12,7 +18,8 @@ use tokio::sync::mpsc;
 
 use crate::{
     config::Config,
-    model::{Adventure, AdventureId, KeepPlanned, TrackKind},
+    map::layer::Sources,
+    model::{Adventure, AdventureId, KeepPlanned, MapLayer, TrackKind},
     msg::Msg,
     store::Store,
     tracks::{
@@ -34,21 +41,30 @@ pub(crate) struct Session {
     tx: mpsc::UnboundedSender<Msg>,
     pub(crate) app: App,
     keys: KeyMap,
+    /// The servers and the cache of the map tiles.
+    tiles: MapTiles,
 }
 
 impl Session {
     /// The tab starts with the adventures of the store and the shapes of the first one.
+    /// `tiles_dir` is the tile cache.
     pub(crate) fn new(
         config: &Config,
         store: Store,
         adventures: Vec<Adventure>,
         tx: mpsc::UnboundedSender<Msg>,
+        tiles_dir: PathBuf,
     ) -> Self {
         let mut session = Self {
             store,
             tx,
             app: App::new(adventures, config.layout),
             keys: KeyMap::default(),
+            tiles: MapTiles {
+                sources: Sources::default(),
+                dir: tiles_dir,
+                cap: config.map.cache_bytes(),
+            },
         };
         session.load_shapes();
         session
@@ -117,9 +133,26 @@ impl Session {
         match command {
             Some(Command::Quit) => return true,
             Some(Command::Merge { from, into, keep }) => self.merge(from, into, keep),
+            Some(Command::SetLayer { id, layer }) => self.set_layer(id, layer),
             None => {}
         }
         false
+    }
+
+    /// `gm`: stores the next layer, then loads the adventures again. An error shows in the
+    /// message row and changes nothing.
+    fn set_layer(&mut self, id: AdventureId, layer: MapLayer) {
+        let stored = self
+            .store
+            .set_map_layer(id, layer)
+            .and_then(|()| self.store.adventures());
+        match stored {
+            Ok(adventures) => self.app.layer_stored(adventures, id),
+            Err(error) => {
+                tracing::warn!(error = %error, "store the map layer");
+                self.app.status.error = Some(format!("The map layer does not change: {error:#}"));
+            }
+        }
     }
 
     /// The same merge as `glisr route merge`. The adventures load again from the store and the
@@ -137,6 +170,9 @@ impl Session {
             self.app.status.error = Some(format!("The merge failed: {error:#}"));
             return;
         }
+        // The tracks of both adventures changed, so their map draws again.
+        self.app.map.shown = None;
+        self.app.map.failed = None;
         // The store has merged. A reload error must not say that the merge failed.
         match self.store.adventures() {
             Ok(adventures) => {

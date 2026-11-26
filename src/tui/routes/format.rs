@@ -125,6 +125,7 @@ mod tests {
             notes: String::new(),
             post_notes: String::new(),
             links: Vec::new(),
+            map_layer: crate::model::MapLayer::default(),
             tracks: vec![
                 track(TrackKind::Planned, 60_000),
                 track(TrackKind::Tracked, 62_149),

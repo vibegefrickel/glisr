@@ -1,0 +1,150 @@
+//! The task of the tile map: the fetch of the tiles of the box through the cache, the picture
+//! with the tracks, and then the trim of the cache to its cap. One task runs at a time. The
+//! task sends `Msg::MapRendered` before the trim, and the session puts the picture into the
+//! shared picture store.
+
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+
+use jiff::Timestamp;
+use tuilibr::{pictures::shape::copies::Bitmap, terminal::Palette};
+
+use super::Session;
+use crate::{
+    http,
+    map::{
+        MapPicture, MapSpec, cache,
+        fetch::TileFetch,
+        layer::Sources,
+        render::{self, TrackLine},
+    },
+    msg::Msg,
+    tui::{pictures::PictureCache, routes::draw::track_color},
+};
+
+/// The wait for one tile. A slow tile server leaves the braille map on the screen meanwhile.
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Where the tiles come from and where they stay.
+#[derive(Debug, Clone)]
+pub(crate) struct MapTiles {
+    /// The URL templates of the servers. A test points them at a local server.
+    pub(crate) sources: Sources,
+    /// The tile cache, `~/.cache/glisr/tiles`.
+    pub(crate) dir: PathBuf,
+    /// The cap of the cache in bytes, from `map.cache_mib`.
+    pub(crate) cap: u64,
+}
+
+impl Session {
+    /// Starts the task of the map that the last draw wanted. `palette` gives the colours of the
+    /// tracks, so the picture matches the braille map and the legend.
+    pub(crate) fn load_map(&mut self, palette: Palette) {
+        let Some(spec) = self.app.map.next_load(Instant::now()).cloned() else {
+            return;
+        };
+        let Some(shapes) = self.app.shapes.get(&spec.adventure) else {
+            return;
+        };
+        let tracks: Vec<TrackLine> = spec
+            .strokes
+            .iter()
+            .filter_map(|stroke| {
+                let shape = shapes.get(stroke.kind)?;
+                Some(TrackLine {
+                    lines: shape.lines.clone(),
+                    color: palette.rgb(track_color(stroke.kind)),
+                    bright: stroke.bright,
+                    marked: stroke.marked,
+                })
+            })
+            .collect();
+        self.app.map.loading = Some(spec.clone());
+        let tiles = self.tiles.clone();
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            let (result, downloaded) = picture(&tiles, &spec, tracks).await;
+            if let Err(error) = &result {
+                tracing::warn!(error, adventure = spec.adventure.0, "draw the map");
+            }
+            if tx.send(Msg::MapRendered { spec, result }).is_err() {
+                tracing::debug!("the loop ended before the map arrived");
+            }
+            // The trim scans the whole cache, so it runs after the picture went out.
+            if downloaded > 0 {
+                trim(tiles).await;
+            }
+        });
+    }
+
+    /// A map task ended. The picture goes into the store, or the map keeps the braille dots and
+    /// the error shows below the box.
+    pub(crate) fn map_rendered(
+        &mut self,
+        spec: MapSpec,
+        result: Result<MapPicture, String>,
+        pictures: &mut PictureCache,
+    ) -> bool {
+        let result = result.map(|picture| {
+            pictures.insert_map(picture.bitmap);
+            picture.missing
+        });
+        self.app.map.rendered(spec, result, Instant::now());
+        true
+    }
+}
+
+/// The tiles of `spec` from the cache or the servers, then the picture, and the bytes that came
+/// from the servers. A picture with no tile at all is an error. A missing tile leaves a gap.
+async fn picture(
+    tiles: &MapTiles,
+    spec: &MapSpec,
+    tracks: Vec<TrackLine>,
+) -> (Result<MapPicture, String>, u64) {
+    let client = match http::http_client(TIMEOUT) {
+        Ok(client) => client,
+        Err(error) => return (Err(format!("{error:#}")), 0),
+    };
+    let fetch = TileFetch::new(client, tiles.sources.clone(), tiles.dir.clone());
+    let fetched = fetch
+        .all(spec.layer, &spec.frame.tiles(), Timestamp::now())
+        .await;
+    let downloaded = fetched.downloaded;
+    if let Some(error) = fetched.errors.first() {
+        tracing::warn!(error, missing = fetched.errors.len(), "fetch the map tiles");
+    }
+    if fetched.arrived.is_empty() {
+        let error = fetched
+            .errors
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| "the map has no tile".to_owned());
+        return (Err(error), downloaded);
+    }
+    let frame = spec.frame;
+    let missing = fetched.errors.len();
+    let result = tokio::task::spawn_blocking(move || MapPicture {
+        bitmap: Bitmap::Rgb(render::render(&frame, &fetched.arrived, &tracks)),
+        missing,
+    })
+    .await
+    .map_err(|error| format!("draw the map: {error}"));
+    (result, downloaded)
+}
+
+/// Erases the tiles with the oldest access time until the cache fits its cap.
+async fn trim(tiles: MapTiles) {
+    let trimmed = tokio::task::spawn_blocking(move || cache::trim(&tiles.dir, tiles.cap)).await;
+    match trimmed {
+        Ok(Ok(trimmed)) if trimmed.tiles > 0 => tracing::info!(
+            tiles = trimmed.tiles,
+            bytes = trimmed.bytes,
+            "the tile cache erased its oldest tiles"
+        ),
+        Ok(Ok(_)) => {}
+        Ok(Err(error)) => tracing::warn!(%error, "trim the tile cache"),
+        Err(error) => tracing::warn!(%error, "the trim of the tile cache stopped"),
+    }
+}

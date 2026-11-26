@@ -2,6 +2,7 @@
 //! the session tests share.
 
 mod lists;
+mod map;
 mod merge;
 mod navigation;
 
@@ -69,6 +70,7 @@ fn adventure(
         notes: String::new(),
         post_notes: String::new(),
         links: Vec::new(),
+        map_layer: MapLayer::default(),
         tracks: Vec::new(),
     }
 }

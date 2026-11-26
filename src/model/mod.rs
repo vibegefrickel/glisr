@@ -10,8 +10,8 @@ use std::iter::Sum;
 use std::ops::Mul;
 
 pub(crate) use route::{
-    Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, KeepPlanned, Stats,
-    Status, Track, TrackDraft, TrackKind, TrackSource,
+    Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, KeepPlanned, MapLayer,
+    Stats, Status, Track, TrackDraft, TrackKind, TrackSource,
 };
 pub(crate) use weather::{Current, Day, Forecast, Hour, Place, PlaceId, with_region};
 

@@ -3,6 +3,7 @@
 //! the session hands them in.
 
 mod lists;
+mod map;
 mod merge;
 mod navigation;
 #[cfg(test)]
@@ -14,7 +15,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
-    model::{Adventure, AdventureId, KeepPlanned, TrackKind},
+    model::{Adventure, AdventureId, KeepPlanned, MapLayer, TrackKind},
     tracks::shape::Shapes,
     tui::{
         frame::{Layout, Panes},
@@ -23,6 +24,7 @@ use crate::{
 };
 
 pub(crate) use lists::Line;
+pub(crate) use map::MapState;
 pub(crate) use merge::{MergeAsk, merge_answer_count, merge_answers, merge_question};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,6 +71,11 @@ pub(crate) enum Command {
         from: AdventureId,
         into: AdventureId,
         keep: KeepPlanned,
+    },
+    /// `gm`: stores `layer` as the tile layer of `id`.
+    SetLayer {
+        id: AdventureId,
+        layer: MapLayer,
     },
 }
 
@@ -161,6 +168,8 @@ pub(crate) struct App {
     pub(crate) mouse: MouseState,
     /// The layout of this run: the config value at the start, then `B` and `Ctrl-B`.
     pub(crate) panes: Panes,
+    /// The tile map of the details pane.
+    pub(crate) map: MapState,
 }
 
 impl App {
@@ -187,6 +196,7 @@ impl App {
             filter: TextField::default(),
             mouse: MouseState::default(),
             panes: Panes::new(layout, true),
+            map: MapState::default(),
         };
         app.refresh_order();
         app
@@ -284,6 +294,7 @@ impl App {
                 self.detail_scroll = 0;
             }
             Action::Quit => return Some(Command::Quit),
+            Action::NextLayer => return self.next_layer(),
             _ => match self.pane {
                 Pane::Adventures => self.apply_adventures(action),
                 Pane::Details => self.apply_details(action),

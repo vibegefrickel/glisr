@@ -7,6 +7,7 @@ mod config;
 mod geo;
 mod http;
 mod import;
+mod map;
 mod meteo;
 mod model;
 mod msg;

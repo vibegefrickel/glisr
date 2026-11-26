@@ -5,8 +5,8 @@ use jiff::civil::date;
 
 use super::Bench;
 use crate::model::{
-    AdventureId, AdventureMerge, AdventureTarget, Coordinate, Stats, Status, TrackDraft, TrackKind,
-    TrackSource,
+    AdventureId, AdventureMerge, AdventureTarget, Coordinate, MapLayer, Stats, Status, TrackDraft,
+    TrackKind, TrackSource,
 };
 
 fn stats(distance_m: u32) -> Stats {
@@ -184,6 +184,47 @@ fn the_notes_and_the_links_load_in_their_order() {
         urls,
         ["https://example.org/hut", "https://example.org/tour"]
     );
+}
+
+#[test]
+fn gm_stores_the_map_layer_and_a_new_adventure_starts_on_opentopomap() {
+    let bench = Bench::new();
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    assert_eq!(
+        bench.store.adventures().unwrap()[0].map_layer,
+        MapLayer::OpenTopoMap
+    );
+    bench.store.set_map_layer(id, MapLayer::CyclOsm).unwrap();
+    assert_eq!(
+        bench.store.adventures().unwrap()[0].map_layer,
+        MapLayer::CyclOsm
+    );
+    let error = bench
+        .store
+        .set_map_layer(AdventureId(id.0 + 1), MapLayer::CyclOsm)
+        .unwrap_err();
+    assert!(error.to_string().contains("does not exist"), "{error}");
+}
+
+#[test]
+fn an_unknown_map_layer_in_the_file_is_an_error() {
+    let bench = Bench::new();
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute(
+            "UPDATE adventures SET map_layer = 'satellite' WHERE id = ?1",
+            [id.0],
+        )
+        .unwrap();
+    let error = bench.store.adventures().unwrap_err();
+    assert!(error.to_string().contains("satellite"), "{error}");
 }
 
 /// The Outdooractive page of the adventure, which the model does not load before H5.

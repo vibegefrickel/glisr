@@ -3,6 +3,7 @@
 
 use crate::{
     geo::{reverse::ClosestName, search::Hit},
+    map::{MapPicture, MapSpec},
     model::{AdventureId, Forecast, PlaceId},
     tracks::shape::Shapes,
 };
@@ -28,6 +29,12 @@ pub(crate) enum Msg {
     /// The load of the GPX files of the adventure `id` ended: the shapes, and the error of each
     /// track that does not load. The adventure can be out of view by now.
     ShapesLoaded { id: AdventureId, shapes: Shapes },
+    /// The task of the map picture of `spec` ended: the picture with the tiles and the tracks,
+    /// or the error when no tile came.
+    MapRendered {
+        spec: MapSpec,
+        result: Result<MapPicture, String>,
+    },
 }
 
 #[cfg(test)]

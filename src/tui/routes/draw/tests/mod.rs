@@ -2,9 +2,11 @@
 
 mod merge;
 mod mouse;
+mod tiles;
 
 use jiff::{Timestamp, tz::TimeZone};
 use ratatui::{Terminal, backend::TestBackend, style::Color};
+use tuilibr::terminal::start::Start;
 
 use super::*;
 use crate::tracks::shape::Shapes;
@@ -16,8 +18,19 @@ use crate::tui::{
     tabs::Tab,
 };
 
-/// Draws `app` on a terminal of `width` × `height` cells.
+/// Draws `app` on a terminal of `width` × `height` cells without pictures.
 fn drawn(app: &mut App, width: u16, height: u16) -> Terminal<TestBackend> {
+    let mut pictures = PictureCache::new(Start::without_kitty(), true);
+    drawn_with(app, &mut pictures, width, height)
+}
+
+/// Draws `app` on a terminal of `width` × `height` cells with `pictures`.
+fn drawn_with(
+    app: &mut App,
+    pictures: &mut PictureCache,
+    width: u16,
+    height: u16,
+) -> Terminal<TestBackend> {
     let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     let clock = Clock {
         now: Timestamp::UNIX_EPOCH,
@@ -25,7 +38,7 @@ fn drawn(app: &mut App, width: u16, height: u16) -> Terminal<TestBackend> {
     };
     let mut tabs = TabBar::new(Tab::Routes);
     terminal
-        .draw(|frame| draw(frame, app, &clock, &mut tabs))
+        .draw(|frame| draw(frame, app, pictures, &clock, &mut tabs))
         .unwrap();
     terminal
 }
@@ -191,10 +204,7 @@ fn a_track_that_does_not_load_shows_its_error_in_the_map_and_the_profile() {
     let mut app = app();
     let id = app.selected().unwrap().id;
     let mut shapes = Shapes::default();
-    shapes.set(
-        crate::model::TrackKind::Planned,
-        Err("no GPX root".to_owned()),
-    );
+    shapes.set(TrackKind::Planned, Err("no GPX root".to_owned()));
     app.store_shapes(id, shapes);
     let text = screen(&drawn(&mut app, 100, 34));
     let expected = "The planned track does not load: no GPX root";

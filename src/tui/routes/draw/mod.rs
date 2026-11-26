@@ -14,21 +14,33 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
 };
 
-use crate::tui::{
-    clock::Clock,
-    frame,
-    routes::{
-        app::{App, Mode, Pane},
-        help,
-        mouse::ScreenLayout,
+use crate::{
+    model::TrackKind,
+    tui::{
+        clock::Clock,
+        frame,
+        pictures::PictureCache,
+        routes::{
+            app::{App, Mode, Pane},
+            help,
+            mouse::ScreenLayout,
+        },
+        tabs::TabBar,
     },
-    tabs::TabBar,
 };
 
 /// The colour of the planned track, from the terminal palette.
 const PLANNED_COLOR: ratatui::style::Color = ratatui::style::Color::Blue;
 /// The colour of the tracked track, from the terminal palette.
 const TRACKED_COLOR: ratatui::style::Color = ratatui::style::Color::Red;
+
+/// The colour of a track, in the braille map and in the picture of the tiles.
+pub(crate) const fn track_color(kind: TrackKind) -> ratatui::style::Color {
+    match kind {
+        TrackKind::Planned => PLANNED_COLOR,
+        TrackKind::Tracked => TRACKED_COLOR,
+    }
+}
 
 /// The list pane and the details pane, and what frames them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,7 +54,15 @@ struct Panes {
 
 /// One frame. The scroll and the mouse depend on the terminal size, so the draw stores the
 /// visible rows and the screen areas in the app.
-pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &mut TabBar) {
+pub(crate) fn draw(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    clock: &Clock,
+    tabs: &mut TabBar,
+) {
+    // Each draw asks again for the map that it misses.
+    app.map.wanted = None;
     let [main, bar, message] = Layout::vertical([
         Constraint::Min(0),
         Constraint::Length(1),
@@ -57,7 +77,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &m
         entries: Vec::new(),
     };
     let group_rule = list::draw_list(frame, app, panes.list);
-    let header_rule = details::draw_details(frame, app, panes.details);
+    let header_rule = details::draw_details(frame, app, pictures, panes.details);
     let buffer = frame.buffer_mut();
     let inactive = match app.pane {
         Pane::Adventures => panes.details,
@@ -68,6 +88,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &m
     status::draw_bar(frame, app, bar, clock, tabs);
     status::draw_message(frame, app, message);
     if app.mode() == Mode::Help {
+        pictures.hide();
         help::draw(frame);
     }
 }

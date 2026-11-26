@@ -4,16 +4,19 @@
 use ratatui::style::Color;
 use tuilibr::{
     frame::Glyph,
-    icons::{Icon, IconKey, IconPicture, Look, Weight},
+    icons::{Icon, IconPicture, Look, Weight},
 };
 
-use crate::{meteo::codes::Condition, tui::pictures::PictureCache};
+use crate::{
+    meteo::codes::Condition,
+    tui::pictures::{PictureCache, PictureKey},
+};
 
 /// The icon of one condition. `None` means no forecast yet: no picture and no glyph.
 pub(super) fn weather_icon(
     pictures: &mut PictureCache,
     condition: Option<(Condition, bool)>,
-) -> IconPicture<'_, IconKey> {
+) -> IconPicture<'_, PictureKey> {
     let (icon, tint, glyph) = condition.map_or(
         (Icon::Question, Color::Gray, None),
         |(condition, is_day)| {

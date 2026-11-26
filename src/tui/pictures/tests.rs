@@ -35,13 +35,15 @@ fn cache() -> PictureCache {
 fn loaded(key: IconKey) -> PictureCache {
     let mut cache = cache();
     let bitmap = key.render().unwrap();
-    cache.store().insert(key, bitmap);
+    cache.store().insert(key.into(), bitmap);
     cache
 }
 
 /// Places `key` on 4 x 2 cells and flushes the frame.
 fn flush(cache: &mut PictureCache, key: IconKey) -> String {
-    cache.store().place(&key, Rect::new(1, 0, 4, 2));
+    cache
+        .store()
+        .place(&PictureKey::from(key), Rect::new(1, 0, 4, 2));
     let mut out = Vec::new();
     cache.flush(&mut out).unwrap();
     String::from_utf8(out).unwrap()
@@ -181,5 +183,28 @@ fn the_end_deletes_every_picture() {
     flush(&mut cache, key());
     let mut out = Vec::new();
     cache.delete_all(&mut out).unwrap();
+    assert!(String::from_utf8(out).unwrap().contains("d=I"));
+}
+
+#[test]
+fn a_new_map_replaces_the_old_one_beside_the_icons() {
+    let mut cache = loaded(key());
+    let cells = Rect::new(0, 4, 10, 3);
+    assert!(!cache.place_map(cells));
+    let map = |shade| Bitmap::Rgb(image::RgbImage::from_pixel(80, 48, image::Rgb([shade; 3])));
+    cache.insert_map(map(10));
+    assert!(cache.place_map(cells));
+    cache
+        .store()
+        .place(&PictureKey::from(key()), Rect::new(1, 0, 4, 2));
+    assert_eq!(cache.placed_map(), Some(cells));
+    assert_eq!(cache.placed().len(), 1);
+    let mut out = Vec::new();
+    cache.flush(&mut out).unwrap();
+    cache.insert_map(map(20));
+    assert!(cache.place_map(cells));
+    let mut out = Vec::new();
+    cache.flush(&mut out).unwrap();
+    // The first map leaves the terminal.
     assert!(String::from_utf8(out).unwrap().contains("d=I"));
 }

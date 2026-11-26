@@ -1,0 +1,136 @@
+//! The tile map in a terminal with the Kitty graphics protocol: the braille map until the
+//! picture comes, the picture on the box, the attribution and the error below the box.
+
+use std::time::Instant;
+
+use image::RgbImage;
+use tuilibr::{frame::CellSize, pictures::shape::copies::Bitmap};
+
+use super::*;
+use crate::{map::MapSpec, model::MapLayer};
+
+/// The cells of the tests: 8 × 16 pixels.
+const CELL: CellSize = CellSize {
+    width: 8,
+    height: 16,
+};
+
+fn kitty() -> PictureCache {
+    PictureCache::new(Start::for_kitty(CELL), true)
+}
+
+/// Draws the ridge one time and gives the spec of the picture that the draw asks for.
+fn wanted(app: &mut App, pictures: &mut PictureCache) -> MapSpec {
+    drawn_with(app, pictures, 100, 34);
+    app.map.wanted.clone().unwrap()
+}
+
+/// The task of `spec` ended with a picture.
+fn rendered(app: &mut App, pictures: &mut PictureCache, spec: &MapSpec) {
+    pictures.insert_map(Bitmap::Rgb(RgbImage::new(
+        spec.frame.width,
+        spec.frame.height,
+    )));
+    app.map.rendered(spec.clone(), Ok(0), Instant::now());
+}
+
+/// `true` when a braille dot shows in `area`. The profile below the map has dots too.
+fn has_dots(terminal: &Terminal<TestBackend>, area: Rect) -> bool {
+    let buffer = terminal.backend().buffer();
+    area.positions().any(|position| {
+        buffer[position]
+            .symbol()
+            .chars()
+            .next()
+            .is_some_and(|character| ('\u{2801}'..='\u{28ff}').contains(&character))
+    })
+}
+
+#[test]
+fn until_the_picture_comes_the_braille_map_shows_and_the_app_asks_for_it() {
+    let mut app = on_ridge();
+    let mut pictures = kitty();
+    let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
+    assert!(screen(&terminal).contains("Loading the OpenTopoMap tiles…"));
+    let spec = app.map.wanted.clone().unwrap();
+    let cells = Rect::new(0, 0, 100, 34);
+    assert!(has_dots(&terminal, cells));
+    assert_eq!(spec.layer, MapLayer::OpenTopoMap);
+    let last = spec.strokes.last().unwrap();
+    assert_eq!(last.kind, TrackKind::Tracked);
+    assert!(last.bright && last.marked);
+    assert_eq!(app.map.next_load(Instant::now()), Some(&spec));
+    assert_eq!(pictures.placed_map(), None);
+}
+
+#[test]
+fn the_picture_fills_the_box_and_the_attribution_shows_below() {
+    let mut app = on_ridge();
+    let mut pictures = kitty();
+    let spec = wanted(&mut app, &mut pictures);
+    rendered(&mut app, &mut pictures, &spec);
+    pictures.flush(&mut Vec::new()).unwrap();
+    let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
+    let cells = pictures.placed_map().unwrap();
+    assert_eq!(
+        (u32::from(cells.width) * 8, u32::from(cells.height) * 16),
+        (spec.frame.width, spec.frame.height)
+    );
+    let text = screen(&terminal);
+    assert!(text.contains("© OpenTopoMap (CC-BY-SA)"), "{text}");
+    assert!(!has_dots(&terminal, cells));
+    assert_eq!(app.map.wanted.as_ref(), Some(&spec));
+    assert_eq!(app.map.next_load(Instant::now()), None);
+    // Another view is another picture, so the braille map shows until it comes.
+    app.apply(Action::NextView);
+    pictures.flush(&mut Vec::new()).unwrap();
+    drawn_with(&mut app, &mut pictures, 100, 34);
+    assert_eq!(pictures.placed_map(), None);
+    let planned = app.map.wanted.clone().unwrap();
+    assert_eq!(planned.strokes.last().unwrap().kind, TrackKind::Planned);
+    assert!(!planned.strokes[0].bright);
+}
+
+#[test]
+fn a_failed_picture_says_why_and_keeps_the_braille_map() {
+    let mut app = on_ridge();
+    let mut pictures = kitty();
+    let spec = wanted(&mut app, &mut pictures);
+    app.map.loading = Some(spec.clone());
+    app.map.rendered(
+        spec,
+        Err("request a tile: HTTP status 503".to_owned()),
+        Instant::now(),
+    );
+    assert_eq!(app.map.loading, None);
+    let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
+    let text = screen(&terminal);
+    assert!(
+        text.contains("The OpenTopoMap tiles do not load: request a tile"),
+        "{text}"
+    );
+    assert!(!dot_colors(&terminal).is_empty());
+    assert_eq!(app.map.next_load(Instant::now()), None);
+}
+
+#[test]
+fn the_help_hides_the_picture() {
+    let mut app = on_ridge();
+    let mut pictures = kitty();
+    let spec = wanted(&mut app, &mut pictures);
+    rendered(&mut app, &mut pictures, &spec);
+    pictures.flush(&mut Vec::new()).unwrap();
+    app.apply(Action::Help);
+    drawn_with(&mut app, &mut pictures, 100, 34);
+    assert_eq!(pictures.placed_map(), None);
+}
+
+#[test]
+fn without_pictures_the_box_takes_the_whole_area_and_asks_for_nothing() {
+    let mut app = on_ridge();
+    let terminal = drawn(&mut app, 100, 34);
+    let text = screen(&terminal);
+    assert!(!text.contains("OpenStreetMap"), "{text}");
+    assert!(!text.contains("Loading the OpenTopoMap"), "{text}");
+    assert_eq!(app.map.wanted, None);
+}

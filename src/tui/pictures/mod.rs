@@ -1,31 +1,49 @@
-//! The icon pictures in the terminal. `IconPicture` renders an icon on the draw thread, so glisr
-//! needs no decode task. The Kitty store of tuilibr holds the copies and their placements. The
-//! tabs share one cache.
+//! The pictures in the terminal: the icons and the map of the Routes tab. `IconPicture` renders
+//! an icon on the draw thread, so glisr needs no decode task. A task of the Routes tab draws the
+//! map, and the session inserts it. The Kitty store of tuilibr holds the copies and their
+//! placements. The tabs share one cache, so the Kitty ids never collide.
 
 #[cfg(test)]
 mod tests;
 
 use std::io;
 
-#[cfg(test)]
 use ratatui::layout::Rect;
 use tuilibr::{
     frame::CellSize,
     icons::{Icon, IconKey, IconPicture, Look},
-    pictures::kitty::{
-        answers::Answer,
-        store::{AnswerNote, PictureStore},
+    pictures::{
+        kitty::{
+            answers::Answer,
+            store::{AnswerNote, PictureStore},
+        },
+        shape::copies::Bitmap,
     },
     terminal::{Palette, start::Start},
 };
 
-/// The rendered icon copies, their Kitty ids and their placements in the frame that glisr draws.
+/// The key of a picture in the store.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) enum PictureKey {
+    Icon(IconKey),
+    /// The one map picture. A new map replaces the old one, so the store holds one map at most.
+    Map,
+}
+
+impl From<IconKey> for PictureKey {
+    fn from(key: IconKey) -> Self {
+        Self::Icon(key)
+    }
+}
+
+/// The rendered icon copies and the map, their Kitty ids and their placements in the frame that
+/// glisr draws.
 #[derive(Debug)]
 pub(crate) struct PictureCache {
     cell: CellSize,
     palette: Palette,
     shows_pictures: bool,
-    store: PictureStore<IconKey>,
+    store: PictureStore<PictureKey>,
 }
 
 impl PictureCache {
@@ -58,14 +76,28 @@ impl PictureCache {
     }
 
     /// The shared store, for the synchronous render of `IconPicture`.
-    pub(crate) const fn store(&mut self) -> &mut PictureStore<IconKey> {
+    pub(crate) const fn store(&mut self) -> &mut PictureStore<PictureKey> {
         &mut self.store
     }
 
     /// The icon adapter for `icon` in `look`.
-    pub(crate) fn icon(&mut self, icon: Icon, look: Look) -> IconPicture<'_, IconKey> {
+    pub(crate) fn icon(&mut self, icon: Icon, look: Look) -> IconPicture<'_, PictureKey> {
         IconPicture::new(&mut self.store, self.cell, self.palette, icon, look)
             .with_pictures(self.shows_pictures)
+    }
+
+    /// Keeps a new map picture. The old map leaves the store and the terminal.
+    pub(crate) fn insert_map(&mut self, bitmap: Bitmap) {
+        self.store.insert(PictureKey::Map, bitmap);
+    }
+
+    /// Places the map picture on `cells`. `false` when the store has no map.
+    pub(crate) fn place_map(&mut self, cells: Rect) -> bool {
+        if self.store.get(&PictureKey::Map).is_none() {
+            return false;
+        }
+        self.store.place(&PictureKey::Map, cells);
+        true
     }
 
     /// Sends the placements of the drawn frame after `terminal.draw`.
@@ -122,9 +154,25 @@ impl PictureCache {
         self.store.delete_all(out)
     }
 
-    /// The copies and their cells in the frame that the TUI draws now, for the draw tests.
+    /// The icon copies and their cells in the frame that the TUI draws now, for the draw tests.
     #[cfg(test)]
     pub(crate) fn placed(&self) -> Vec<(IconKey, Rect)> {
-        self.store.placed()
+        self.store
+            .placed()
+            .into_iter()
+            .filter_map(|(key, cells)| match key {
+                PictureKey::Icon(key) => Some((key, cells)),
+                PictureKey::Map => None,
+            })
+            .collect()
+    }
+
+    /// The cells of the map in the frame that the TUI draws now, for the draw tests.
+    #[cfg(test)]
+    pub(crate) fn placed_map(&self) -> Option<Rect> {
+        self.store
+            .placed()
+            .into_iter()
+            .find_map(|(key, cells)| (key == PictureKey::Map).then_some(cells))
     }
 }

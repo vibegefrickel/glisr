@@ -59,8 +59,10 @@ impl Session {
                 self.fetch = None;
                 self.app.fetching = false;
             }
-            // The Routes tab takes `ShapesLoaded`.
-            Msg::FetchEnded(_) | Msg::ShapesLoaded { .. } => return false,
+            // The Routes tab takes `ShapesLoaded` and `MapRendered`.
+            Msg::FetchEnded(_) | Msg::ShapesLoaded { .. } | Msg::MapRendered { .. } => {
+                return false;
+            }
             Msg::SearchFinished { query, result } => {
                 return self.app.search_finished(&query, result);
             }

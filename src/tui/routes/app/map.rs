@@ -1,0 +1,118 @@
+//! The state of the tile map: the spec of the picture in the store, the spec that a task draws,
+//! the spec that failed, and the spec that the last draw wanted. A spec changes with the
+//! adventure, the layer, the view and the size of the box, so each change draws a new picture.
+//!
+//! A picture that failed, and a picture with gaps of tiles that did not load, load again after
+//! `RETRY`. The loop draws at each full minute, so a network that returns fills the map.
+
+use std::time::{Duration, Instant};
+
+use crate::{
+    map::MapSpec,
+    model::{Adventure, AdventureId},
+    tui::routes::app::{App, Command},
+};
+
+/// The wait before a failed picture or a picture with gaps loads again. One try a minute asks
+/// the servers only for the tiles of the box on the screen.
+pub(crate) const RETRY: Duration = Duration::from_secs(60);
+
+/// A picture that did not come: its spec, the error and the time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Failed {
+    pub(crate) spec: MapSpec,
+    pub(crate) error: String,
+    pub(crate) at: Instant,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct MapState {
+    /// The spec of the map picture in the store.
+    pub(crate) shown: Option<MapSpec>,
+    /// The time when the shown picture came with gaps. `None` for a whole picture.
+    pub(crate) gaps_at: Option<Instant>,
+    /// The spec of the picture that a task draws now. One task runs at a time.
+    pub(crate) loading: Option<MapSpec>,
+    /// The last picture that did not come. Without a shown picture, the map shows the braille
+    /// dots and the error.
+    pub(crate) failed: Option<Failed>,
+    /// The spec that the last draw showed or wanted.
+    pub(crate) wanted: Option<MapSpec>,
+}
+
+impl MapState {
+    /// The spec of the next task at `now`: the wanted spec, while no task runs. A whole picture
+    /// in the store needs no task. A failed picture and a picture with gaps wait for `RETRY`.
+    pub(crate) fn next_load(&self, now: Instant) -> Option<&MapSpec> {
+        let wanted = self.wanted.as_ref()?;
+        if self.loading.is_some() {
+            return None;
+        }
+        let waits = |at: Instant| now.saturating_duration_since(at) < RETRY;
+        if self
+            .failed
+            .as_ref()
+            .is_some_and(|failed| &failed.spec == wanted && waits(failed.at))
+        {
+            return None;
+        }
+        if self.shown.as_ref() == Some(wanted) && self.gaps_at.is_none_or(waits) {
+            return None;
+        }
+        Some(wanted)
+    }
+
+    /// A task ended at `now`. `Ok` gives the number of the tiles that did not load, and means
+    /// that the session put the picture of `spec` into the store. After an error, an older
+    /// picture of the same spec stays.
+    pub(crate) fn rendered(&mut self, spec: MapSpec, result: Result<usize, String>, now: Instant) {
+        if self.loading.as_ref() == Some(&spec) {
+            self.loading = None;
+        }
+        match result {
+            Ok(missing) => {
+                if self.error_of(&spec).is_some() {
+                    self.failed = None;
+                }
+                self.shown = Some(spec);
+                self.gaps_at = (missing > 0).then_some(now);
+            }
+            Err(error) => {
+                self.failed = Some(Failed {
+                    spec,
+                    error,
+                    at: now,
+                });
+            }
+        }
+    }
+
+    /// The error of `spec`, if its last picture did not come.
+    pub(crate) fn error_of(&self, spec: &MapSpec) -> Option<&str> {
+        self.failed
+            .as_ref()
+            .filter(|failed| &failed.spec == spec)
+            .map(|failed| failed.error.as_str())
+    }
+}
+
+impl App {
+    /// `gm`: asks the session to store the next layer of the selected adventure.
+    pub(crate) fn next_layer(&self) -> Option<Command> {
+        let adventure = self.selected()?;
+        Some(Command::SetLayer {
+            id: adventure.id,
+            layer: adventure.map_layer.next(),
+        })
+    }
+
+    /// The store keeps the new layer of `id`. The adventures load again, and the cursor stays.
+    pub(crate) fn layer_stored(&mut self, adventures: Vec<Adventure>, id: AdventureId) {
+        self.adventures = adventures;
+        self.refresh_order();
+        self.show(id);
+        if let Some(adventure) = self.adventure_by_id(id) {
+            self.status.text = format!("map: {}", adventure.map_layer.name());
+        }
+    }
+}

@@ -13,6 +13,7 @@ use crate::{
     model::{Adventure, TrackKind},
     tui::{
         frame::{self, lines::rule, spread},
+        pictures::PictureCache,
         routes::{
             app::App,
             draw::{PLANNED_COLOR, TRACKED_COLOR, map},
@@ -25,7 +26,12 @@ use crate::{
 const MAP_MIN_ROWS: u16 = 5;
 
 /// Draws the pane and returns the row of the rule under the header, if it shows.
-pub(super) fn draw_details(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Option<u16> {
+pub(super) fn draw_details(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    area: Rect,
+) -> Option<u16> {
     let text_area = Rect {
         x: area.x.saturating_add(1).min(area.right()),
         width: area.width.saturating_sub(2),
@@ -72,6 +78,7 @@ pub(super) fn draw_details(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> 
     map::draw_map(
         frame,
         app,
+        pictures,
         &adventure,
         Rect {
             height: map_rows,

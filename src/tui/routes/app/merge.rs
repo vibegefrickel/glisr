@@ -175,7 +175,7 @@ impl App {
     }
 
     /// Puts the cursor on the adventure `id`, if the list shows it.
-    fn show(&mut self, id: AdventureId) -> bool {
+    pub(super) fn show(&mut self, id: AdventureId) -> bool {
         let Some(index) = (0..self.order.len()).find(|&index| {
             self.adventure_at(index)
                 .is_some_and(|adventure| adventure.id == id)

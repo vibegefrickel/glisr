@@ -1,13 +1,13 @@
 //! `KindIcon`: the Phosphor icon of a list kind or of a fixed entry in its picture box.
 
-use tuilibr::icons::{IconKey, IconPicture, Look};
+use tuilibr::icons::{IconPicture, Look};
 
 use crate::{
     model::ListKind,
     tui::gear::{
         colors::{FIXED_ENTRY, kind_color},
         format::{CLOSET, LISTS, kind_icon},
-        pictures::PictureCache,
+        pictures::{PictureCache, PictureKey},
     },
 };
 
@@ -37,7 +37,7 @@ impl KindIcon {
     }
 
     /// The frame adapter for this entry or header.
-    pub(super) fn picture(self, pictures: &mut PictureCache) -> IconPicture<'_, IconKey> {
+    pub(super) fn picture(self, pictures: &mut PictureCache) -> IconPicture<'_, PictureKey> {
         match self {
             Self::List(kind) => pictures.icon(kind_icon(kind), Look::badge(kind_color(kind))),
             Self::Closet => pictures.icon(CLOSET, Look::badge(FIXED_ENTRY)),
@@ -50,6 +50,7 @@ impl KindIcon {
 mod tests {
     use tuilibr::{
         frame::Glyph,
+        icons::IconKey,
         terminal::{Palette, start::Start},
     };
 

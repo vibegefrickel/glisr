@@ -1,5 +1,7 @@
 //! The session of the Routes tab on a temporary store with the invented GPX fixtures.
 
+mod map;
+
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent};
 
 use std::time::Duration;
@@ -12,8 +14,8 @@ use crate::{
     tui::routes::app::Mode,
 };
 
-const PLANNED: &str = include_str!("../../../tracks/fixtures/planned.gpx");
-const DAY_ONE: &str = include_str!("../../../tracks/fixtures/tracked_day1.gpx");
+const PLANNED: &str = include_str!("../../../../tracks/fixtures/planned.gpx");
+const DAY_ONE: &str = include_str!("../../../../tracks/fixtures/tracked_day1.gpx");
 
 /// A track draft of a fixture, with its stats.
 fn draft(kind: TrackKind, gpx: &[u8]) -> TrackDraft {
@@ -54,7 +56,13 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>) {
     let adventures = store.adventures().unwrap();
     let (tx, messages) = mpsc::unbounded_channel();
     (
-        Session::new(&Config::default(), store, adventures, tx),
+        Session::new(
+            &Config::default(),
+            store,
+            adventures,
+            tx,
+            dir.path().join("tiles"),
+        ),
         messages,
     )
 }

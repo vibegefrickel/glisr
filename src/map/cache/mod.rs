@@ -1,0 +1,218 @@
+//! The tile cache on the disk: `<layer>/<z>/<x>/<y>.png`, and beside it `<y>.json` with the
+//! expiry and the validators of the server. A fresh tile needs no request. An expired tile asks
+//! the server with `If-None-Match` or `If-Modified-Since`.
+//!
+//! The cache has a cap. Above it, `trim` erases the tiles with the oldest access time. A read
+//! of a tile sets its access time, because a file system can skip that update.
+
+#[cfg(test)]
+mod tests;
+
+use std::{
+    fs::{self, File, FileTimes},
+    io,
+    path::{Path, PathBuf},
+    time::SystemTime,
+};
+
+use jiff::{SignedDuration, Timestamp};
+use serde::{Deserialize, Serialize};
+
+use super::tiles::TileId;
+use crate::model::MapLayer;
+
+/// The time that a tile stays fresh when the server gives no expiry. The OSMF tile policy asks
+/// for 7 days at least.
+const DEFAULT_LIFETIME: SignedDuration = SignedDuration::from_hours(7 * 24);
+
+/// The two files of one tile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct TileFiles {
+    pub(crate) picture: PathBuf,
+    pub(crate) meta: PathBuf,
+}
+
+impl TileFiles {
+    /// The files of `tile` of `layer` below `dir`.
+    pub(crate) fn of(dir: &Path, layer: MapLayer, tile: TileId) -> Self {
+        let column = dir
+            .join(layer.key())
+            .join(tile.zoom.to_string())
+            .join(tile.x.to_string());
+        Self {
+            picture: column.join(format!("{}.png", tile.y)),
+            meta: column.join(format!("{}.json", tile.y)),
+        }
+    }
+}
+
+/// What the server said about a tile: until when it is fresh, and its validators.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Meta {
+    pub(crate) expires: Timestamp,
+    pub(crate) etag: Option<String>,
+    pub(crate) last_modified: Option<String>,
+}
+
+/// A tile of the cache.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Cached {
+    pub(crate) bytes: Vec<u8>,
+    /// `None` when the meta file is missing or does not parse. Then the tile counts as expired.
+    pub(crate) meta: Option<Meta>,
+}
+
+impl Cached {
+    /// `true` while the expiry of the server lies after `now`.
+    pub(crate) fn is_fresh(&self, now: Timestamp) -> bool {
+        self.meta.as_ref().is_some_and(|meta| meta.expires > now)
+    }
+}
+
+/// The end of the freshness of an answer at `now`. `Cache-Control: max-age` comes first, then
+/// `Expires`. `no-cache`, `no-store` and an `Expires` that does not parse end it at once.
+/// Without both headers, a tile stays fresh for 7 days.
+pub(crate) fn expiry(
+    now: Timestamp,
+    cache_control: Option<&str>,
+    expires: Option<&str>,
+) -> Timestamp {
+    let directives = cache_control.unwrap_or_default().split(',').map(str::trim);
+    let mut max_age = None;
+    for directive in directives {
+        let lower = directive.to_ascii_lowercase();
+        if lower == "no-cache" || lower == "no-store" {
+            return now;
+        }
+        if let Some(seconds) = lower.strip_prefix("max-age=") {
+            max_age = seconds.trim_matches('"').parse::<i64>().ok();
+        }
+    }
+    if let Some(seconds) = max_age {
+        return now
+            .saturating_add(SignedDuration::from_secs(seconds.max(0)))
+            .unwrap_or(now);
+    }
+    // RFC 9111 (5.3): an `Expires` that does not parse, such as `0`, means "already expired".
+    let Some(text) = expires else {
+        return now.saturating_add(DEFAULT_LIFETIME).unwrap_or(now);
+    };
+    jiff::fmt::rfc2822::parse(text.trim()).map_or(now, |zoned| zoned.timestamp())
+}
+
+/// Reads a tile of the cache and sets its access time. `None` when the picture is missing.
+pub(crate) fn read(files: &TileFiles) -> io::Result<Option<Cached>> {
+    let bytes = match fs::read(&files.picture) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let meta = fs::read(&files.meta)
+        .ok()
+        .and_then(|text| serde_json::from_slice(&text).ok());
+    touch(&files.picture)?;
+    Ok(Some(Cached { bytes, meta }))
+}
+
+/// Writes the picture and the meta file of a tile. A new picture replaces the old one whole.
+pub(crate) fn write(files: &TileFiles, bytes: &[u8], meta: &Meta) -> io::Result<()> {
+    if let Some(column) = files.picture.parent() {
+        fs::create_dir_all(column)?;
+    }
+    tuilibr::files::write_atomic_unsynced(&files.picture, bytes, None)?;
+    write_meta(files, meta)
+}
+
+/// Writes only the meta file, after the server answered `304 Not Modified`.
+pub(crate) fn write_meta(files: &TileFiles, meta: &Meta) -> io::Result<()> {
+    let text = serde_json::to_vec(meta).map_err(io::Error::other)?;
+    tuilibr::files::write_atomic_unsynced(&files.meta, &text, None)
+}
+
+/// Sets the access time of `path` to now.
+fn touch(path: &Path) -> io::Result<()> {
+    File::open(path)?.set_times(FileTimes::new().set_accessed(SystemTime::now()))
+}
+
+/// One tile on the disk for the cap: its files, their bytes and the last access.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Entry {
+    pub(crate) files: Vec<PathBuf>,
+    pub(crate) bytes: u64,
+    pub(crate) accessed: SystemTime,
+}
+
+/// The entries to erase so the rest fits `cap` bytes: the oldest access time first.
+pub(crate) fn over_cap(mut entries: Vec<Entry>, cap: u64) -> Vec<Entry> {
+    let mut total: u64 = entries.iter().map(|entry| entry.bytes).sum();
+    entries.sort_by_key(|entry| entry.accessed);
+    entries
+        .into_iter()
+        .take_while(|entry| {
+            let erase = total > cap;
+            total = total.saturating_sub(entry.bytes);
+            erase
+        })
+        .collect()
+}
+
+/// The tiles below `dir`. The files of one tile share their path without the extension. The
+/// newest access time of the files counts.
+pub(crate) fn scan(dir: &Path) -> io::Result<Vec<Entry>> {
+    let mut tiles: std::collections::BTreeMap<PathBuf, Entry> = std::collections::BTreeMap::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        let listing = match fs::read_dir(&next) {
+            Ok(listing) => listing,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error),
+        };
+        for item in listing {
+            let item = item?;
+            let metadata = item.metadata()?;
+            let path = item.path();
+            if metadata.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let accessed = metadata
+                .accessed()
+                .or_else(|_| metadata.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            let entry = tiles.entry(path.with_extension("")).or_insert(Entry {
+                files: Vec::new(),
+                bytes: 0,
+                accessed,
+            });
+            entry.files.push(path);
+            entry.bytes += metadata.len();
+            entry.accessed = entry.accessed.max(accessed);
+        }
+    }
+    Ok(tiles.into_values().collect())
+}
+
+/// What `trim` erased.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Trimmed {
+    pub(crate) tiles: usize,
+    pub(crate) bytes: u64,
+}
+
+/// Erases the tiles with the oldest access time until the cache fits `cap` bytes. A file that
+/// is gone already counts as erased.
+pub(crate) fn trim(dir: &Path, cap: u64) -> io::Result<Trimmed> {
+    let mut trimmed = Trimmed::default();
+    for entry in over_cap(scan(dir)?, cap) {
+        for file in &entry.files {
+            match fs::remove_file(file) {
+                Ok(()) => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => return Err(error),
+            }
+        }
+        trimmed.tiles += 1;
+        trimmed.bytes += entry.bytes;
+    }
+    Ok(trimmed)
+}

@@ -30,11 +30,13 @@ pub(crate) enum Action {
     NextView,
     /// `M`: merges the selected adventure into another one.
     Merge,
+    /// `gm`: the next tile layer of the map.
+    NextLayer,
     Back,
     Quit,
 }
 
-/// Holds the first `g` of `g g`, because one key event alone cannot tell it.
+/// Holds the first `g` of `g g` and `g m`, because one key event alone cannot tell it.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
     pending_g: bool,
@@ -60,6 +62,7 @@ impl KeyMap {
         }
         let action = match key.code {
             KeyCode::Char('g') if pending_g => Action::First,
+            KeyCode::Char('m') if pending_g => Action::NextLayer,
             KeyCode::Char('g') => {
                 self.pending_g = true;
                 return None;
@@ -151,6 +154,20 @@ mod tests {
         map.reset();
         assert_eq!(
             press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
+            None
+        );
+    }
+
+    #[test]
+    fn g_m_gives_the_next_layer_and_a_lone_m_gives_nothing() {
+        let mut map = KeyMap::default();
+        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('m'), KeyModifiers::NONE),
+            Some(Action::NextLayer)
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('m'), KeyModifiers::NONE),
             None
         );
     }

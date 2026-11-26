@@ -103,7 +103,13 @@ impl Session {
         Self {
             bar: TabBar::new(Tab::Weather),
             gear: gear::Session::new(config, library, store.clone()),
-            routes: routes::Session::new(config, store.clone(), adventures, tx.clone()),
+            routes: routes::Session::new(
+                config,
+                store.clone(),
+                adventures,
+                tx.clone(),
+                paths.tiles_dir(),
+            ),
             weather: weather::Session::new(config, paths, store, places, tx),
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
@@ -200,11 +206,21 @@ impl Session {
                     Tab::Gear => {
                         gear_draw::draw(frame, &mut self.gear.app, &mut self.pictures, &clock, bar);
                     }
-                    Tab::Routes => routes_draw::draw(frame, &mut self.routes.app, &clock, bar),
+                    Tab::Routes => routes_draw::draw(
+                        frame,
+                        &mut self.routes.app,
+                        &mut self.pictures,
+                        &clock,
+                        bar,
+                    ),
                     Tab::Transport => empty::draw(frame, self.panes, bar, &clock),
                 }
             })
             .context("draw the screen")?;
+        // A draw of the Routes tab that missed the map picture starts its task.
+        if self.bar.current == Tab::Routes {
+            self.routes.load_map(self.pictures.palette());
+        }
         terminal
             .backend_mut()
             .flush_pictures(&mut self.pictures)
@@ -220,10 +236,14 @@ impl Session {
         changed
     }
 
-    /// The Routes tab takes the shapes of its tasks. The Weather tab takes the other messages.
+    /// The Routes tab takes the shapes and the maps of its tasks. The Weather tab takes the other
+    /// messages.
     fn on_message(&mut self, message: Msg) -> bool {
         match message {
             Msg::ShapesLoaded { .. } => self.routes.on_message(message),
+            Msg::MapRendered { spec, result } => {
+                self.routes.map_rendered(spec, result, &mut self.pictures)
+            }
             _ => self.weather.on_message(message),
         }
     }

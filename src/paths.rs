@@ -70,6 +70,11 @@ impl Paths {
         self.cache_dir.join("forecast")
     }
 
+    /// The map tiles, `<layer>/<z>/<x>/<y>.png`.
+    pub(crate) fn tiles_dir(&self) -> PathBuf {
+        self.cache_dir.join("tiles")
+    }
+
     /// The output of `glisr paths`.
     #[expect(
         clippy::print_stdout,
@@ -79,6 +84,7 @@ impl Paths {
         println!("config    {}", self.config_file().display());
         println!("database  {}", self.database_file().display());
         println!("forecast  {}", self.forecast_dir().display());
+        println!("tiles     {}", self.tiles_dir().display());
         println!("log       {}", self.log_file().display());
     }
 }
@@ -118,6 +124,10 @@ mod tests {
         assert_eq!(
             paths.forecast_dir(),
             PathBuf::from("/home/hiker/.cache/glisr/forecast")
+        );
+        assert_eq!(
+            paths.tiles_dir(),
+            PathBuf::from("/home/hiker/.cache/glisr/tiles")
         );
     }
 

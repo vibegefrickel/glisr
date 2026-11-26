@@ -20,6 +20,8 @@ pub(crate) struct Reply {
     cut_after: Option<usize>,
     /// The server waits this long before it answers.
     delay: Option<Duration>,
+    /// More header lines, for the cache headers of a tile.
+    headers: Vec<(String, String)>,
 }
 
 impl Reply {
@@ -33,6 +35,7 @@ impl Reply {
             body: Vec::new(),
             cut_after: None,
             delay: None,
+            headers: Vec::new(),
         }
     }
 
@@ -53,9 +56,20 @@ impl Reply {
         self
     }
 
+    /// One more header line in the answer.
+    pub(crate) fn header(mut self, name: &str, value: &str) -> Self {
+        self.headers.push((name.to_owned(), value.to_owned()));
+        self
+    }
+
     fn head(&self) -> Vec<u8> {
+        let extra: String = self
+            .headers
+            .iter()
+            .flat_map(|(name, value)| [name.as_str(), ": ", value.as_str(), "\r\n"])
+            .collect();
         format!(
-            "HTTP/1.1 {} Reply\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+            "HTTP/1.1 {} Reply\r\nContent-Length: {}\r\n{extra}Connection: close\r\n\r\n",
             self.status,
             self.body.len()
         )
@@ -68,6 +82,7 @@ impl Reply {
 pub(crate) struct Server {
     base: String,
     requests: Arc<Mutex<Vec<String>>>,
+    heads: Arc<Mutex<Vec<String>>>,
     task: JoinHandle<()>,
 }
 
@@ -80,15 +95,17 @@ impl Server {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
-        let seen = Arc::clone(&requests);
+        let heads = Arc::new(Mutex::new(Vec::new()));
+        let seen = (Arc::clone(&requests), Arc::clone(&heads));
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
-                tokio::spawn(answer(stream, routes.clone(), Arc::clone(&seen)));
+                tokio::spawn(answer(stream, routes.clone(), seen.clone()));
             }
         });
         Self {
             base,
             requests,
+            heads,
             task,
         }
     }
@@ -102,6 +119,11 @@ impl Server {
     pub(crate) fn requests(&self) -> Vec<String> {
         self.requests.lock().unwrap().clone()
     }
+
+    /// The whole heads of the requests in arrival order, with the header lines in lower case.
+    pub(crate) fn heads(&self) -> Vec<String> {
+        self.heads.lock().unwrap().clone()
+    }
 }
 
 impl Drop for Server {
@@ -110,10 +132,13 @@ impl Drop for Server {
     }
 }
 
+/// The request targets or the request heads that the server saw.
+type Seen = Arc<Mutex<Vec<String>>>;
+
 async fn answer(
     mut stream: TcpStream,
     routes: Vec<(String, Reply)>,
-    requests: Arc<Mutex<Vec<String>>>,
+    (requests, heads): (Seen, Seen),
 ) {
     let mut request = Vec::new();
     let mut buffer = [0_u8; 1024];
@@ -134,6 +159,7 @@ async fn answer(
         .find(|(pattern, _)| target.contains(pattern.as_str()))
         .map_or_else(|| Reply::status(404), |(_, reply)| reply.clone());
     requests.lock().unwrap().push(target);
+    heads.lock().unwrap().push(text.to_lowercase());
     if let Some(delay) = reply.delay {
         tokio::time::sleep(delay).await;
     }

@@ -144,6 +144,50 @@ pub(crate) struct Adventure {
     pub(crate) links: Vec<Link>,
     /// The planned track first, then the tracked track.
     pub(crate) tracks: Vec<Track>,
+    /// The tile layer of the map. `gm` cycles it.
+    pub(crate) map_layer: MapLayer,
+}
+
+/// The tile layer of the map: OpenTopoMap for hiking, CyclOSM for bikepacking.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub(crate) enum MapLayer {
+    #[default]
+    OpenTopoMap,
+    CyclOsm,
+}
+
+impl MapLayer {
+    /// Every layer, in the order of `gm`.
+    pub(crate) const ALL: [Self; 2] = [Self::OpenTopoMap, Self::CyclOsm];
+
+    /// Gives the stable key of the store, which is also the directory of the tile cache.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::OpenTopoMap => "opentopomap",
+            Self::CyclOsm => "cyclosm",
+        }
+    }
+
+    /// Finds the layer of a store key.
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|layer| layer.key() == key)
+    }
+
+    /// The name in the texts of the screen.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::OpenTopoMap => "OpenTopoMap",
+            Self::CyclOsm => "CyclOSM",
+        }
+    }
+
+    /// `gm`: the next layer, then the first one again.
+    pub(crate) const fn next(self) -> Self {
+        match self {
+            Self::OpenTopoMap => Self::CyclOsm,
+            Self::CyclOsm => Self::OpenTopoMap,
+        }
+    }
 }
 
 impl Adventure {
@@ -203,4 +247,21 @@ pub(crate) struct AdventureMerge {
     pub(crate) start_date: Option<Date>,
     pub(crate) end_date: Option<Date>,
     pub(crate) status: Status,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_map_layer_reads_its_own_key_and_gm_cycles_the_layers() {
+        for layer in MapLayer::ALL {
+            assert_eq!(MapLayer::from_key(layer.key()), Some(layer));
+            assert_eq!(layer.next().next(), layer);
+            assert_ne!(layer.next(), layer);
+            assert!(!layer.name().is_empty());
+        }
+        assert_eq!(MapLayer::from_key("satellite"), None);
+        assert_eq!(MapLayer::default(), MapLayer::OpenTopoMap);
+    }
 }

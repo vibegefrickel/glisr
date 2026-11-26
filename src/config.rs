@@ -22,6 +22,30 @@ pub(crate) struct Config {
     pub(crate) pictures: bool,
     /// The length of the forecast of the Weather tab in days, from 1 to 16.
     pub(crate) forecast_days: i64,
+    /// The tile map of the Routes tab.
+    pub(crate) map: MapConfig,
+}
+
+/// The table `[map]` of `config.toml`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct MapConfig {
+    /// The cap of the tile cache in MiB. Above it, glisr erases the tiles with the oldest access
+    /// time.
+    pub(crate) cache_mib: u64,
+}
+
+impl Default for MapConfig {
+    fn default() -> Self {
+        Self { cache_mib: 500 }
+    }
+}
+
+impl MapConfig {
+    /// The cap of the tile cache in bytes.
+    pub(crate) const fn cache_bytes(self) -> u64 {
+        self.cache_mib.saturating_mul(1 << 20)
+    }
 }
 
 impl Default for Config {
@@ -30,6 +54,7 @@ impl Default for Config {
             layout: Layout::default(),
             pictures: true,
             forecast_days: 12,
+            map: MapConfig::default(),
         }
     }
 }
@@ -55,6 +80,9 @@ impl Config {
 
     /// An error names the key and the allowed range.
     fn validate(&self) -> anyhow::Result<()> {
+        if self.map.cache_mib == 0 {
+            bail!("map.cache_mib must be 1 or more, but it is 0");
+        }
         if FORECAST_DAYS.contains(&self.forecast_days) {
             return Ok(());
         }
@@ -157,6 +185,18 @@ mod tests {
             16
         );
         load_config("forecast_days = 2.5\n").unwrap_err();
+    }
+
+    #[test]
+    fn config_reads_the_cap_of_the_tile_cache() {
+        let default = load_config("").unwrap().map;
+        assert_eq!(default.cache_mib, 500);
+        assert_eq!(default.cache_bytes(), 500 * 1024 * 1024);
+        let map = load_config("[map]\ncache_mib = 20\n").unwrap().map;
+        assert_eq!(map.cache_bytes(), 20 * 1024 * 1024);
+        let error = load_config("[map]\ncache_mib = 0\n").unwrap_err();
+        assert!(format!("{error:#}").contains("map.cache_mib"), "{error:#}");
+        load_config("[map]\nzoom = 3\n").unwrap_err();
     }
 
     #[test]
