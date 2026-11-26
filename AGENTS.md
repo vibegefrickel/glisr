@@ -112,7 +112,8 @@ src/main.rs        clap: `glisr` (the TUI), `glisr import`, `glisr export`, `gli
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
 src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, Link, Category,
                    Row, Flags, Measure, Totals, and the edit targets RowPlace, ClosetPlace,
-                   ItemDraft. weather.rs: PlaceId, Place, Forecast, Current, Hour, Day.
+                   ItemDraft. weather.rs: PlaceId, Place, Forecast, Current (each value optional),
+                   Hour, Day, and the fetch result Fetched with its Dropped places.
                    route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource,
                    Stats, Coordinate, and the import targets AdventureTarget, TrackDraft
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the

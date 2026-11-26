@@ -23,10 +23,8 @@ milestones H0 to H8.
   the layer keys `osm` and `basemapde`.
 - Open (user): the map labels are small next to the font. Pick a scale up to ×2 (a softer
   picture), a config key `map.scale`, or no change.
-- Open (user): review notes. A file with a stored day and a new day is refused as a whole. A
-  removed line break leaves no space in a name. A dropped place of Open-Meteo shows no error.
-  A `null` in the current weather fails the fetch. The Gear help needs 42 rows in one column.
-  The status hints do not name the keys of H4. `ob` without a track takes coordinates only,
+- Open (user): review notes. A file with a stored day and a new day is refused as a whole.
+  The Gear help needs 42 rows in one column. The status hints do not name the keys of H4. `ob` without a track takes coordinates only,
   at a fixed zoom 12. `oa` cannot change a stored URL. `i` saves a track when the network fails.
 - Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
   the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
@@ -138,6 +136,10 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
   one store, the CLI and the TUI no longer lose a place, and H4 can add a place in a transaction.
 - **Weather keys.** The Weather tab takes the keys of glisr: `s` stars a place, `J` and `K` move
   it. The keys `f`, `gj` and `gk` of wettr go away.
+- **Gaps in the forecast.** A `null` of Open-Meteo drops only its value: an hour or a day with
+  a `null` drops out, and a `null` in the current weather takes the value of the current hour
+  or shows no value. A place without a new forecast keeps its old one, and the message row
+  says `No new forecast for <place>: <reason>. The forecast stays as it was.` (2026-11-27)
 - **The tracks live in SQLite.** The GPX file of a track goes into a BLOB column. The SQLite
   file stays the only copy of the data. `glisr route export` writes the GPX file again. The TUI
   loads the BLOB only for the selected adventure.
