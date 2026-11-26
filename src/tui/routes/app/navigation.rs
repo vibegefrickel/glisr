@@ -19,6 +19,10 @@ impl App {
             Action::Last => last,
             Action::HalfPageDown => (self.cursor + half).min(last),
             Action::HalfPageUp => self.cursor.saturating_sub(half),
+            Action::Merge => {
+                self.start_merge();
+                return;
+            }
             Action::Right | Action::Enter if !self.order.is_empty() => {
                 self.pane = Pane::Details;
                 return;

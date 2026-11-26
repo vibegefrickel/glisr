@@ -7,7 +7,7 @@ use tuilibr::time;
 use crate::tui::{
     clock::Clock,
     frame::{self, BarView, ModeView, OmniboxView, Tone, truncate_width},
-    routes::app::{App, Mode},
+    routes::app::{App, Mode, Overlay, merge_answer_count, merge_answers, merge_question},
     tabs::TabBar,
 };
 
@@ -51,7 +51,44 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
         area.width.saturating_sub(1),
         area.height,
     );
-    let view = if app.filtering() {
+    let pick;
+    let question;
+    let answers;
+    let labels;
+    let view = if let Some(Overlay::Merge(from)) = app.overlay {
+        let name = app
+            .adventure_by_id(from)
+            .map_or("", |from| from.name.as_str());
+        pick = format!("merge \"{name}\" into: j k pick · enter · esc cancels");
+        OmniboxView::Status {
+            text: &pick,
+            tone: Tone::Note,
+            keep_end: false,
+        }
+    } else if let Some(Overlay::MergeAsk(ask)) = app.overlay {
+        let name = |id| {
+            app.adventure_by_id(id)
+                .map_or("", |found| found.name.as_str())
+        };
+        let (from, into) = (name(ask.from), name(ask.into));
+        question = format!("Merge \"{from}\" into \"{into}\"? \"{from}\" goes away.");
+        labels = [
+            format!("keep the planned track of \"{into}\""),
+            format!("keep the one of \"{from}\""),
+        ];
+        let texts = if ask.both_planned {
+            [labels[0].as_str(), labels[1].as_str()]
+        } else {
+            ["merge", ""]
+        };
+        answers = merge_answers(texts);
+        let count = merge_answer_count(ask.both_planned);
+        OmniboxView::Question(merge_question(
+            &question,
+            &answers[..count],
+            ask.both_planned,
+        ))
+    } else if app.filtering() {
         OmniboxView::Typed {
             prompt: Span::raw("/"),
             field: &app.filter,
@@ -79,6 +116,7 @@ const fn mode_color(mode: Mode) -> Color {
     match mode {
         Mode::Normal => Color::Red,
         Mode::Filter => Color::Blue,
+        Mode::Merge => Color::Yellow,
         Mode::Help => Color::LightCyan,
     }
 }

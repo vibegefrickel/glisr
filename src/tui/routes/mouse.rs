@@ -49,9 +49,9 @@ pub(crate) struct MouseState {
 
 impl App {
     /// A mouse event does what the keys do. While the help waits, a click closes it. While the
-    /// filter waits, the mouse does nothing.
+    /// filter or the question of a merge waits, the mouse does nothing.
     pub(crate) fn mouse(&mut self, event: MouseEvent) {
-        if self.filtering() {
+        if self.filtering() || self.merge_asks() {
             return;
         }
         self.status.clear();
@@ -79,6 +79,10 @@ impl App {
         let Some(pane) = self.mouse.layout.pane(position) else {
             return;
         };
+        // The pick of a merge moves the cursor of the list only.
+        if self.merging() && pane != Pane::Adventures {
+            return;
+        }
         let focus = std::mem::replace(&mut self.pane, pane);
         self.apply(action);
         self.pane = focus;
@@ -95,7 +99,8 @@ impl App {
         {
             self.focus_adventures();
             self.select(index);
-        } else if let Some(pane) = self.mouse.layout.pane(position) {
+        } else if let Some(pane) = self.mouse.layout.pane(position).filter(|_| !self.merging()) {
+            // The pick of a merge keeps the focus on the list.
             self.pane = pane;
         }
     }

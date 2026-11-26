@@ -100,7 +100,13 @@ fn draw_entry_row(frame: &mut Frame<'_>, app: &App, index: usize, part: u16, are
         (true, false) => frame::unfocused_selection(),
     };
     let text = if part == 0 {
-        Span::raw(adventure.name.clone())
+        // The adventure that a merge takes away keeps a mark, so the user sees what goes.
+        let mark = if app.merge_from() == Some(adventure.id) {
+            "» "
+        } else {
+            ""
+        };
+        Span::raw(format!("{mark}{}", adventure.name))
     } else {
         Span::styled(
             format::second_row(adventure),

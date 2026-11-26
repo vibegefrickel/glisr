@@ -28,6 +28,8 @@ pub(crate) enum Action {
     ToggleList,
     /// `Tab`: the next view of the tracks: both, planned, tracked.
     NextView,
+    /// `M`: merges the selected adventure into another one.
+    Merge,
     Back,
     Quit,
 }
@@ -74,6 +76,7 @@ impl KeyMap {
             KeyCode::Tab => Action::NextView,
             KeyCode::Char('/') => Action::Filter,
             KeyCode::Char('?') => Action::Help,
+            KeyCode::Char('M') => Action::Merge,
             KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,

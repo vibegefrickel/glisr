@@ -1,5 +1,6 @@
 //! The screen of the Routes tab on a test terminal.
 
+mod merge;
 mod mouse;
 
 use jiff::{Timestamp, tz::TimeZone};

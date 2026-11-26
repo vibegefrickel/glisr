@@ -7,15 +7,16 @@ mod tests;
 
 use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use jiff::tz::TimeZone;
 use tokio::sync::mpsc;
 
 use crate::{
     config::Config,
-    model::{Adventure, AdventureId, TrackKind},
+    model::{Adventure, AdventureId, KeepPlanned, TrackKind},
     msg::Msg,
     store::Store,
     tracks::{
-        file,
+        file, merge,
         shape::{Shape, Shapes},
     },
     tui::{
@@ -53,9 +54,10 @@ impl Session {
         session
     }
 
-    /// `true` while the filter or the help takes the keys, so `H` and `L` stay in the tab.
+    /// `true` while the filter, the help or a merge takes the keys, so `H` and `L` stay in the
+    /// tab.
     pub(crate) fn takes_letters(&self) -> bool {
-        self.app.filtering() || self.app.waits_for_a_key()
+        self.app.filtering() || self.app.waits_for_a_key() || self.app.merging()
     }
 
     /// The tab goes away: a pending first key of a pair drops.
@@ -98,10 +100,57 @@ impl Session {
             self.app.overlay = None;
             return false;
         }
+        // The question of a merge takes `y`, `o` and Esc, and keeps every other key out.
+        if self.app.merge_asks() {
+            let command = self.app.merge_key(key);
+            return self.run(command);
+        }
         let Some(action) = self.keys.action(*key) else {
             return false;
         };
-        self.app.apply(action) == Some(Command::Quit)
+        let command = self.app.apply(action);
+        self.run(command)
+    }
+
+    /// Runs the work that the app asked for. When the user quits, the result is `true`.
+    fn run(&mut self, command: Option<Command>) -> bool {
+        match command {
+            Some(Command::Quit) => return true,
+            Some(Command::Merge { from, into, keep }) => self.merge(from, into, keep),
+            None => {}
+        }
+        false
+    }
+
+    /// The same merge as `glisr route merge`. The adventures load again from the store and the
+    /// cursor goes to `into`. An error shows in the message row and changes nothing.
+    fn merge(&mut self, from: AdventureId, into: AdventureId, keep: KeepPlanned) {
+        let (Some(source), Some(target)) = (
+            self.app.adventure_by_id(from).cloned(),
+            self.app.adventure_by_id(into).cloned(),
+        ) else {
+            return;
+        };
+        let zone = TimeZone::system();
+        if let Err(error) = merge::merge(&self.store, &source, &target, keep, &zone) {
+            tracing::warn!(error = %error, "merge adventures");
+            self.app.status.error = Some(format!("The merge failed: {error:#}"));
+            return;
+        }
+        // The store has merged. A reload error must not say that the merge failed.
+        match self.store.adventures() {
+            Ok(adventures) => {
+                self.app.merged(adventures, from, into);
+                self.app.status.text =
+                    format!("merged \"{}\" into \"{}\"", source.name, target.name);
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "load the adventures after a merge");
+                self.app.overlay = None;
+                self.app.status.error =
+                    Some(format!("Merged, but the list does not load: {error:#}"));
+            }
+        }
     }
 
     /// Starts the load of the shapes of the selected adventure, if the app has none and no task
@@ -142,6 +191,12 @@ impl Session {
         let Msg::ShapesLoaded { id, shapes } = message else {
             return false;
         };
+        // A merge changed the tracks while the task ran, so the result is old.
+        if self.app.stale.remove(&id) {
+            self.app.loading.remove(&id);
+            self.load_shapes();
+            return true;
+        }
         let selected = self
             .app
             .selected()

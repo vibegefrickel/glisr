@@ -3,6 +3,7 @@
 //! the session hands them in.
 
 mod lists;
+mod merge;
 mod navigation;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -13,7 +14,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
-    model::{Adventure, AdventureId, TrackKind},
+    model::{Adventure, AdventureId, KeepPlanned, TrackKind},
     tracks::shape::Shapes,
     tui::{
         frame::{Layout, Panes},
@@ -22,6 +23,7 @@ use crate::{
 };
 
 pub(crate) use lists::Line;
+pub(crate) use merge::{MergeAsk, merge_answer_count, merge_answers, merge_question};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
@@ -62,6 +64,12 @@ impl View {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Command {
     Quit,
+    /// Merges `from` into `into`. `keep` picks the planned track if both have one.
+    Merge {
+        from: AdventureId,
+        into: AdventureId,
+        keep: KeepPlanned,
+    },
 }
 
 /// What takes the keys before the panes.
@@ -71,6 +79,10 @@ pub(crate) enum Overlay {
     Filter,
     /// The help screen.
     Help,
+    /// `M`: the user picks the adventure that takes the selected one (`from`).
+    Merge(AdventureId),
+    /// The question of the merge waits for `y`, `o` or Esc.
+    MergeAsk(MergeAsk),
 }
 
 /// The mode of the status bar, as in vim.
@@ -78,6 +90,7 @@ pub(crate) enum Overlay {
 pub(crate) enum Mode {
     Normal,
     Filter,
+    Merge,
     Help,
 }
 
@@ -87,6 +100,7 @@ impl Mode {
         match self {
             Self::Normal => "NORMAL",
             Self::Filter => "FILTER",
+            Self::Merge => "MERGE",
             Self::Help => "HELP",
         }
     }
@@ -119,6 +133,9 @@ pub(crate) struct App {
     shape_order: VecDeque<AdventureId>,
     /// The adventures whose shapes a background task loads now.
     pub(crate) loading: HashSet<AdventureId>,
+    /// The adventures in `loading` whose task started before a merge. The result is old, so
+    /// the session drops it.
+    pub(crate) stale: HashSet<AdventureId>,
     pub(crate) pane: Pane,
     pub(crate) view: View,
     /// The indices into `adventures` in the order of the list: the planned group first, then
@@ -154,6 +171,7 @@ impl App {
             shapes: HashMap::new(),
             shape_order: VecDeque::new(),
             loading: HashSet::new(),
+            stale: HashSet::new(),
             pane: Pane::Adventures,
             view: View::Both,
             order: Vec::new(),
@@ -187,6 +205,16 @@ impl App {
         }
     }
 
+    /// Drops the shapes of an adventure whose tracks changed. A task that still loads them has
+    /// an old result, so the adventure becomes stale.
+    pub(crate) fn drop_shapes(&mut self, id: AdventureId) {
+        self.shapes.remove(&id);
+        self.shape_order.retain(|known| *known != id);
+        if self.loading.contains(&id) {
+            self.stale.insert(id);
+        }
+    }
+
     /// Marks the shapes of a selected adventure as the newest, so the cache drops the adventure
     /// that the user left longest ago.
     pub(crate) fn touch_shapes(&mut self, id: AdventureId) {
@@ -201,6 +229,7 @@ impl App {
         match self.overlay {
             None => Mode::Normal,
             Some(Overlay::Filter) => Mode::Filter,
+            Some(Overlay::Merge(_) | Overlay::MergeAsk(_)) => Mode::Merge,
             Some(Overlay::Help) => Mode::Help,
         }
     }
@@ -234,6 +263,9 @@ impl App {
 
     /// Gives the action its meaning in the current pane.
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
+        if let Some(Overlay::Merge(from)) = self.overlay {
+            return self.pick_key(from, action);
+        }
         match action {
             Action::Help => self.overlay = Some(Overlay::Help),
             Action::ToggleLayout => self.panes.toggle_layout(),

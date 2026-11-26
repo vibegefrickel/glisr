@@ -2,6 +2,7 @@
 //! the session tests share.
 
 mod lists;
+mod merge;
 mod navigation;
 
 use jiff::civil::{Date, date};
