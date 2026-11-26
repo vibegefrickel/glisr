@@ -117,6 +117,7 @@ const fn mode_color(mode: Mode) -> Color {
         Mode::Normal => Color::Red,
         Mode::Filter => Color::Blue,
         Mode::Merge => Color::Yellow,
+        Mode::Pick => Color::Magenta,
         Mode::Help => Color::LightCyan,
     }
 }

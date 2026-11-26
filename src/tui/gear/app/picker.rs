@@ -1,24 +1,28 @@
 //! The picker over the right pane: a filter line and the choices that match it. The item picker
-//! of a list, the category picker of a row and the closet category pickers of the closet and of
-//! the item form use it.
+//! of a list, the category picker of a row, the closet category pickers of the closet and of
+//! the item form, and the adventure picker of `gr` use it. The keys and the look come from
+//! `tui::picker`.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tuilibr::text_field::{TextField, line_edit_for_key};
+use crossterm::event::KeyEvent;
+use tuilibr::text_field::TextField;
 
 use crate::{
-    model::{CategoryId, ClosetCategoryId, ClosetPlace, ItemId, ListId, ListKind, RowId},
-    tui::gear::{
-        app::{
-            App, Command, Overlay,
-            edit::{Edit, row_place},
-            form::{FormPurpose, ItemForm},
+    model::{
+        AdventureId, CategoryId, ClosetCategoryId, ClosetPlace, ItemId, ListId, ListKind, RowId,
+    },
+    tui::{
+        gear::{
+            app::{
+                App, Command, Overlay,
+                edit::{Edit, row_place},
+                form::{FormPurpose, ItemForm},
+            },
+            format::kind_glyph,
         },
-        format::kind_glyph,
+        links::adventures_of,
+        picker::{self, PickerKey, picker_key},
     },
 };
-
-/// The picker shows at most this many choices. The filter narrows a longer list.
-pub(crate) const PICKER_ROWS: usize = 10;
 
 /// What the picker picks, and what the choice then does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +49,8 @@ pub(crate) enum PickerKind {
     FormCategory,
     /// `i` on a list: the kind of the list.
     Kind(ListId),
+    /// `gr` on a list with several adventures: the adventure that the Routes tab opens.
+    Adventure(ListId),
 }
 
 /// One choice of the picker.
@@ -58,16 +64,11 @@ pub(crate) enum Pick {
     /// The last choice of the form picker: a new closet category with the typed name.
     NewClosetCategory(String),
     Kind(ListKind),
+    Adventure(AdventureId),
 }
 
-/// A choice with its texts for the draw.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct PickerChoice {
-    pub(crate) label: String,
-    /// The weight of an item, at the right edge. Empty for the other choices.
-    pub(crate) detail: String,
-    pub(crate) pick: Pick,
-}
+/// A choice with its texts for the draw. The detail of an item is its weight.
+pub(crate) type PickerChoice = picker::PickerChoice<Pick>;
 
 /// The open picker.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,13 +98,8 @@ impl Picker {
             PickerKind::MergeItem(_) => "Merge the item into",
             PickerKind::FormCategory => "Closet category",
             PickerKind::Kind(_) => "List kind",
+            PickerKind::Adventure(_) => "Open the adventure",
         }
-    }
-
-    /// The first choice on the screen when `rows` choices fit, so that the cursor stays in the
-    /// rows of the box. A short pane gives the box fewer than `PICKER_ROWS` rows.
-    pub(crate) const fn scroll(&self, rows: usize) -> usize {
-        self.cursor.saturating_sub(rows.saturating_sub(1))
     }
 }
 
@@ -149,7 +145,7 @@ impl App {
                 .into_iter()
                 .flat_map(|list| &list.categories)
                 .filter(|category| matches(&category.name))
-                .map(|category| plain(&category.name, Pick::Category(category.id)))
+                .map(|category| PickerChoice::plain(&category.name, Pick::Category(category.id)))
                 .collect(),
             PickerKind::MoveItem(_)
             | PickerKind::MergeClosetCategory(_)
@@ -159,12 +155,23 @@ impl App {
                 .iter()
                 .filter(|category| PickerKind::MergeClosetCategory(category.id) != picker.kind)
                 .filter(|category| matches(&category.name))
-                .map(|category| plain(&category.name, Pick::ClosetCategory(category.id)))
+                .map(|category| {
+                    PickerChoice::plain(&category.name, Pick::ClosetCategory(category.id))
+                })
                 .collect(),
             PickerKind::Kind(_) => ListKind::ALL
                 .into_iter()
                 .filter(|kind| matches(kind.name()))
-                .map(|kind| plain(&kind_label(kind), Pick::Kind(kind)))
+                .map(|kind| PickerChoice::plain(&kind_label(kind), Pick::Kind(kind)))
+                .collect(),
+            PickerKind::Adventure(list) => adventures_of(&self.adventures, list)
+                .into_iter()
+                .filter(|adventure| matches(&adventure.name))
+                .map(|adventure| PickerChoice {
+                    label: adventure.name.clone(),
+                    detail: adventure.status.key().to_owned(),
+                    pick: Pick::Adventure(adventure.id),
+                })
                 .collect(),
         };
         choices.extend(self.new_choice(picker));
@@ -180,13 +187,13 @@ impl App {
             return None;
         }
         match picker.kind {
-            PickerKind::AddRow { .. } => Some(plain(
+            PickerKind::AddRow { .. } => Some(PickerChoice::plain(
                 &format!("New item \"{name}\""),
                 Pick::NewItem(name.to_owned()),
             )),
             PickerKind::FormCategory => match self.closet_place(name) {
                 ClosetPlace::Existing(_) => None,
-                ClosetPlace::New(name) => Some(plain(
+                ClosetPlace::New(name) => Some(PickerChoice::plain(
                     &format!("New closet category \"{name}\""),
                     Pick::NewClosetCategory(name),
                 )),
@@ -195,7 +202,8 @@ impl App {
             | PickerKind::MoveItem(_)
             | PickerKind::MergeClosetCategory(_)
             | PickerKind::MergeItem(_)
-            | PickerKind::Kind(_) => None,
+            | PickerKind::Kind(_)
+            | PickerKind::Adventure(_) => None,
         }
     }
 
@@ -215,32 +223,17 @@ impl App {
     /// goes into the filter, so a name with `j` or `k` can be typed. `Ctrl-j` `Ctrl-k` and
     /// `Ctrl-n` `Ctrl-p` move as `↓` `↑`, as in fzf.
     pub(super) fn picker_step(&self, mut picker: Picker, key: &KeyEvent) -> PickerStep {
-        let control = key.modifiers.contains(KeyModifiers::CONTROL);
-        match key.code {
-            KeyCode::Esc => return PickerStep::Closed,
-            KeyCode::Enter => {
+        let count = self.picker_choices(&picker).len();
+        match picker_key(&mut picker.filter, &mut picker.cursor, count, key) {
+            PickerKey::Close => PickerStep::Closed,
+            PickerKey::Take => {
                 let choice = self.picker_choices(&picker).into_iter().nth(picker.cursor);
-                return choice.map_or(PickerStep::Closed, |choice| {
+                choice.map_or(PickerStep::Closed, |choice| {
                     PickerStep::Taken(picker.kind, choice.pick)
-                });
+                })
             }
-            KeyCode::Char('j' | 'n') if control => picker.cursor = self.next_choice(&picker),
-            KeyCode::Down => picker.cursor = self.next_choice(&picker),
-            KeyCode::Char('k' | 'p') if control => picker.cursor = picker.cursor.saturating_sub(1),
-            KeyCode::Up => picker.cursor = picker.cursor.saturating_sub(1),
-            _ => {
-                if line_edit_for_key(key).is_some_and(|edit| picker.filter.edit_text(edit)) {
-                    picker.cursor = 0;
-                }
-            }
+            PickerKey::Stay => PickerStep::Open(picker),
         }
-        PickerStep::Open(picker)
-    }
-
-    /// The index after the cursor of `picker`. The last choice keeps the cursor.
-    fn next_choice(&self, picker: &Picker) -> usize {
-        let last = self.picker_choices(picker).len().saturating_sub(1);
-        (picker.cursor + 1).min(last)
     }
 
     /// The edit or the form of a taken choice.
@@ -268,6 +261,9 @@ impl App {
             }
             (PickerKind::MergeItem(from), Pick::Item(into)) => Edit::MergeItem(from, into),
             (PickerKind::Kind(list), Pick::Kind(kind)) => Edit::SetListKind(list, kind),
+            (PickerKind::Adventure(_), Pick::Adventure(id)) => {
+                return Some(Command::OpenAdventure(id));
+            }
             _ => return None,
         };
         Some(Command::Edit(edit))
@@ -283,15 +279,6 @@ pub(crate) enum PickerStep {
     Taken(PickerKind, Pick),
     /// Esc, or Enter without a choice.
     Closed,
-}
-
-/// A choice without a detail.
-fn plain(label: &str, pick: Pick) -> PickerChoice {
-    PickerChoice {
-        label: label.to_owned(),
-        detail: String::new(),
-        pick,
-    }
 }
 
 /// The glyph of a kind in its slot of 2 cells, then the name.

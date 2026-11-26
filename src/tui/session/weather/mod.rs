@@ -11,6 +11,7 @@ pub(crate) mod tests;
 use std::collections::HashSet;
 
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use jiff::{Timestamp, civil::Date};
 use tokio::{sync::mpsc, task::JoinHandle};
 
 use crate::{
@@ -49,10 +50,10 @@ pub(crate) struct Session {
     /// The text of the fetch error on the message row, so the next good fetch can clear it.
     fetch_error: Option<String>,
     /// The base URL of the forecast API. A test points it at a local server.
-    site: String,
+    pub(super) site: String,
     /// The base URLs of the place search and of the reverse lookup, for the same reason.
     search_site: String,
-    reverse_site: String,
+    pub(super) reverse_site: String,
     /// The program behind `o`. A test points it at a script.
     open_program: String,
 }
@@ -101,6 +102,13 @@ impl Session {
     /// the tab.
     pub(crate) fn takes_letters(&self) -> bool {
         self.app.filtering() || self.app.in_dialog() || self.app.waits_for_a_key()
+    }
+
+    /// `gw` of the Routes tab: selects the place or adds it. A new place goes to the store and
+    /// gets its forecast at once.
+    pub(crate) fn open_place(&mut self, place: &Place, day: Option<Date>) {
+        let command = self.app.open_place(place, day, Timestamp::now());
+        self.run(command);
     }
 
     /// The tab goes away: a pending first key of a pair drops.

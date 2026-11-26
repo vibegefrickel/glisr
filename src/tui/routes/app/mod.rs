@@ -2,6 +2,7 @@
 //! the tests drive it with plain values. A background task loads the shapes of the tracks, and
 //! the session hands them in.
 
+mod links;
 mod lists;
 mod map;
 mod merge;
@@ -15,14 +16,16 @@ use crossterm::event::{KeyCode, KeyEvent};
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
-    model::{Adventure, AdventureId, KeepPlanned, MapLayer, TrackKind},
+    model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind},
     tracks::shape::Shapes,
     tui::{
         frame::{Layout, Panes},
+        links::PackingList,
         routes::{keys::Action, mouse::MouseState},
     },
 };
 
+pub(crate) use links::{LIST_PICKER_TITLE, ListPicker};
 pub(crate) use lists::Line;
 pub(crate) use map::MapState;
 pub(crate) use merge::{MergeAsk, merge_answer_count, merge_answers, merge_question};
@@ -77,10 +80,19 @@ pub(crate) enum Command {
         id: AdventureId,
         layer: MapLayer,
     },
+    /// `p`: stores `list` as the packing list of `id`, or removes the link with `None`.
+    SetList {
+        id: AdventureId,
+        list: Option<ListId>,
+    },
+    /// `gp`: the loop opens the list in the Gear tab.
+    OpenList(ListId),
+    /// `gw`: the loop opens the start point of the adventure in the Weather tab.
+    OpenWeather(AdventureId),
 }
 
 /// What takes the keys before the panes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Overlay {
     /// The user types the `/` filter, so the letters go into it.
     Filter,
@@ -90,6 +102,8 @@ pub(crate) enum Overlay {
     Merge(AdventureId),
     /// The question of the merge waits for `y`, `o` or Esc.
     MergeAsk(MergeAsk),
+    /// `p`: the picker of the packing list over the details.
+    ListPicker(ListPicker),
 }
 
 /// The mode of the status bar, as in vim.
@@ -98,6 +112,7 @@ pub(crate) enum Mode {
     Normal,
     Filter,
     Merge,
+    Pick,
     Help,
 }
 
@@ -108,6 +123,7 @@ impl Mode {
             Self::Normal => "NORMAL",
             Self::Filter => "FILTER",
             Self::Merge => "MERGE",
+            Self::Pick => "PICK",
             Self::Help => "HELP",
         }
     }
@@ -170,6 +186,8 @@ pub(crate) struct App {
     pub(crate) panes: Panes,
     /// The tile map of the details pane.
     pub(crate) map: MapState,
+    /// The packing lists of the Gear tab with their base weights. The loop hands them in.
+    pub(crate) lists: Vec<PackingList>,
 }
 
 impl App {
@@ -197,6 +215,7 @@ impl App {
             mouse: MouseState::default(),
             panes: Panes::new(layout, true),
             map: MapState::default(),
+            lists: Vec::new(),
         };
         app.refresh_order();
         app
@@ -240,6 +259,7 @@ impl App {
             None => Mode::Normal,
             Some(Overlay::Filter) => Mode::Filter,
             Some(Overlay::Merge(_) | Overlay::MergeAsk(_)) => Mode::Merge,
+            Some(Overlay::ListPicker(_)) => Mode::Pick,
             Some(Overlay::Help) => Mode::Help,
         }
     }
@@ -295,6 +315,9 @@ impl App {
             }
             Action::Quit => return Some(Command::Quit),
             Action::NextLayer => return self.next_layer(),
+            Action::PackingList => self.open_list_picker(),
+            Action::OpenList => return self.open_list(),
+            Action::OpenWeather => return self.open_weather(),
             _ => match self.pane {
                 Pane::Adventures => self.apply_adventures(action),
                 Pane::Details => self.apply_details(action),

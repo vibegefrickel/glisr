@@ -19,9 +19,10 @@ use crate::{
     tui::{
         clock::Clock,
         frame,
+        picker::{PickerView, draw_picker},
         pictures::PictureCache,
         routes::{
-            app::{App, Mode, Pane},
+            app::{App, LIST_PICKER_TITLE, Mode, Pane},
             help,
             mouse::ScreenLayout,
         },
@@ -87,6 +88,18 @@ pub(crate) fn draw(
     join_rules(buffer, &panes, app.pane, group_rule, header_rule);
     status::draw_bar(frame, app, bar, clock, tabs);
     status::draw_message(frame, app, message);
+    if let Some(picker) = app.list_picker() {
+        // A terminal draws a picture above the cells, so the picker hides the map.
+        pictures.hide();
+        let choices = app.list_choices(picker);
+        let view = PickerView {
+            title: LIST_PICKER_TITLE,
+            filter: &picker.filter,
+            cursor: picker.cursor,
+            choices: &choices,
+        };
+        draw_picker(frame, &view, panes.details);
+    }
     if app.mode() == Mode::Help {
         pictures.hide();
         help::draw(frame);

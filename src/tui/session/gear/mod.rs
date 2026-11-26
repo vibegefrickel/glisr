@@ -23,6 +23,7 @@ use crate::{
             app::{App, Command, is_web_url},
             keys::KeyMap,
         },
+        links::Navigate,
         session::mouse_acts,
     },
 };
@@ -40,6 +41,8 @@ pub(crate) struct Session {
     /// Edits a text in the editor of the user. The tests put a function here that starts no
     /// editor.
     pub(super) edit_text: fn(&str, bool) -> Edited,
+    /// `gr` asks the loop for the Routes tab. The loop takes it after the key.
+    navigation: Option<Navigate>,
 }
 
 impl Session {
@@ -52,6 +55,7 @@ impl Session {
             open_url: open_in_browser,
             editor_pending: false,
             edit_text: |text, multi_line| edit_text(text, multi_line),
+            navigation: None,
         }
     }
 
@@ -64,6 +68,11 @@ impl Session {
     /// `true` once after Ctrl-G in a text field, so the loop lends the terminal to the editor.
     pub(crate) const fn take_editor_pending(&mut self) -> bool {
         std::mem::replace(&mut self.editor_pending, false)
+    }
+
+    /// The request of the last key for another tab, one time.
+    pub(crate) const fn take_navigation(&mut self) -> Option<Navigate> {
+        self.navigation.take()
     }
 
     /// The tab goes away: a pending first key of a pair drops.
@@ -130,6 +139,10 @@ impl Session {
             }
             Some(Command::Open(url)) => {
                 self.open(&url);
+                false
+            }
+            Some(Command::OpenAdventure(id)) => {
+                self.navigation = Some(Navigate::Routes(id));
                 false
             }
             None => false,

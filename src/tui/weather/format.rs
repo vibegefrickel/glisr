@@ -223,11 +223,41 @@ pub(crate) fn today_index(forecast: &Forecast, now: Timestamp) -> usize {
         .unwrap_or(forecast.days.len())
 }
 
+/// The day of `date` counted from the first day of `now` on, for the scroll of `gw` to the
+/// start of a trip. `None` for a day before today or outside the forecast.
+pub(crate) fn day_offset(forecast: &Forecast, now: Timestamp, date: Date) -> Option<usize> {
+    let index = forecast.days.iter().position(|day| day.date == date)?;
+    index.checked_sub(today_index(forecast, now))
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date as civil_date;
 
     use super::*;
+
+    #[test]
+    fn the_day_offset_counts_from_today_and_skips_the_past_and_the_end() {
+        let forecast = crate::tui::weather::app::tests::forecast(7);
+        let now = crate::tui::weather::app::tests::now();
+        assert_eq!(
+            day_offset(&forecast, now, civil_date(2026, 11, 19)),
+            Some(0)
+        );
+        assert_eq!(
+            day_offset(&forecast, now, civil_date(2026, 11, 23)),
+            Some(4)
+        );
+        assert_eq!(day_offset(&forecast, now, civil_date(2026, 11, 26)), None);
+        assert_eq!(day_offset(&forecast, now, civil_date(2026, 11, 18)), None);
+        // An old cache starts two days before today.
+        let later: Timestamp = "2026-11-21T10:00:00Z".parse().unwrap();
+        assert_eq!(
+            day_offset(&forecast, later, civil_date(2026, 11, 23)),
+            Some(2)
+        );
+        assert_eq!(day_offset(&forecast, later, civil_date(2026, 11, 20)), None);
+    }
 
     #[test]
     fn a_glyph_takes_a_slot_of_two_cells() {

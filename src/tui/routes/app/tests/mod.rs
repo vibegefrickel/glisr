@@ -1,6 +1,7 @@
 //! The tests of the state of the Routes tab, and the invented adventures that the draw tests and
 //! the session tests share.
 
+mod links;
 mod lists;
 mod map;
 mod merge;
@@ -71,6 +72,7 @@ fn adventure(
         post_notes: String::new(),
         links: Vec::new(),
         map_layer: MapLayer::default(),
+        list_id: None,
         tracks: Vec::new(),
     }
 }

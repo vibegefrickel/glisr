@@ -29,6 +29,14 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("q ctrl+c", "quit"),
             ],
         ),
+        (
+            "Links",
+            &[
+                ("p", "pick the packing list"),
+                ("g p", "packing list in Gear"),
+                ("g w", "weather at the start"),
+            ],
+        ),
     ],
     &[
         (
@@ -94,5 +102,7 @@ mod tests {
         assert!(text.contains("Routes keys"), "{text}");
         assert!(text.contains("view both/planned/tracked"), "{text}");
         assert!(text.contains("map: OpenTopoMap/CyclOSM"), "{text}");
+        assert!(text.contains("pick the packing list"), "{text}");
+        assert!(text.contains("weather at the start"), "{text}");
     }
 }

@@ -5,8 +5,8 @@ use jiff::civil::date;
 
 use super::Bench;
 use crate::model::{
-    AdventureId, AdventureMerge, AdventureTarget, Coordinate, MapLayer, Stats, Status, TrackDraft,
-    TrackKind, TrackSource,
+    AdventureId, AdventureMerge, AdventureTarget, Coordinate, ListId, MapLayer, Stats, Status,
+    TrackDraft, TrackKind, TrackSource,
 };
 
 fn stats(distance_m: u32) -> Stats {
@@ -143,15 +143,52 @@ fn a_removed_list_leaves_the_adventure() {
         .store
         .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
         .unwrap();
-    rusqlite::Connection::open(&bench.path)
-        .unwrap()
-        .execute(
-            "UPDATE adventures SET list_id = ?1 WHERE id = ?2",
-            (list.0, id.0),
-        )
-        .unwrap();
+    bench.store.set_packing_list(id, Some(list)).unwrap();
+    assert_eq!(bench.store.adventures().unwrap()[0].list_id, Some(list));
     bench.store.remove_list(list).unwrap();
-    assert_eq!(bench.store.adventures().unwrap().len(), 1);
+    let adventures = bench.store.adventures().unwrap();
+    assert_eq!(adventures.len(), 1);
+    assert_eq!(adventures[0].list_id, None);
+}
+
+#[test]
+fn p_links_a_packing_list_to_several_adventures_and_removes_one_link() {
+    let bench = Bench::new();
+    let (list, _category, _rows) = bench.filled_category("Weekend", 1);
+    let ridge = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    let valley = bench
+        .store
+        .save_track(&new("Valley"), &draft(TrackKind::Planned, 3000))
+        .unwrap();
+    assert_eq!(bench.store.adventures().unwrap()[0].list_id, None);
+    bench.store.set_packing_list(ridge, Some(list)).unwrap();
+    bench.store.set_packing_list(valley, Some(list)).unwrap();
+    let linked = |bench: &Bench| -> Vec<Option<ListId>> {
+        let adventures = bench.store.adventures().unwrap();
+        adventures
+            .iter()
+            .map(|adventure| adventure.list_id)
+            .collect()
+    };
+    assert_eq!(linked(&bench), [Some(list), Some(list)]);
+    bench.store.set_packing_list(ridge, None).unwrap();
+    assert_eq!(linked(&bench), [None, Some(list)]);
+    let error = bench
+        .store
+        .set_packing_list(AdventureId(valley.0 + 1), Some(list))
+        .unwrap_err();
+    assert!(error.to_string().contains("does not exist"), "{error}");
+    // An unknown list breaks the foreign key and changes nothing.
+    assert!(
+        bench
+            .store
+            .set_packing_list(ridge, Some(ListId(list.0 + 99)))
+            .is_err()
+    );
+    assert_eq!(linked(&bench), [None, Some(list)]);
 }
 
 #[test]

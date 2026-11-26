@@ -1,7 +1,7 @@
 //! App tests: the shared helpers. Each topic has its own file. The draw, mouse and session tests
 //! use the helpers too.
 
-use jiff::{Span, Timestamp, civil::Date};
+use jiff::{Span, Timestamp};
 
 use super::*;
 use crate::model::{Current, Day, Hour, with_region};
@@ -9,6 +9,7 @@ use crate::model::{Current, Day, Hour, with_region};
 mod edits;
 mod lists;
 mod navigation;
+mod open;
 
 /// The fetch time of every test forecast.
 pub(crate) const FETCHED_AT: &str = "2026-11-19T14:00:00Z";

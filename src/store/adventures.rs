@@ -14,8 +14,8 @@ use super::{
     positions::ADVENTURE_LINKS,
 };
 use crate::model::{
-    Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, MapLayer, Stats, Status,
-    Track, TrackDraft, TrackKind,
+    Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, ListId, MapLayer, Stats,
+    Status, Track, TrackDraft, TrackKind,
 };
 
 impl Store {
@@ -25,7 +25,8 @@ impl Store {
         let mut tracks = read_tracks(&connection)?;
         let mut links = read_links(&connection, Links::Adventures)?;
         let mut statement = connection.prepare(
-            "SELECT id, name, status, start_date, end_date, region, notes, post_notes, map_layer
+            "SELECT id, name, status, start_date, end_date, region, notes, post_notes, map_layer,
+                    list_id
              FROM adventures ORDER BY id",
         )?;
         let mut adventures = Vec::new();
@@ -50,6 +51,7 @@ impl Store {
                 tracks: own,
                 map_layer: MapLayer::from_key(&layer)
                     .with_context(|| format!("the adventure {} has the map layer {layer}", id.0))?,
+                list_id: row.get::<_, Option<i64>>(9)?.map(ListId),
             });
         }
         Ok(adventures)
@@ -61,6 +63,17 @@ impl Store {
         let changed = connection.execute(
             "UPDATE adventures SET map_layer = ?2, updated_at = ?3 WHERE id = ?1",
             (id.0, layer.key(), now()),
+        )?;
+        expect_changed(changed, &format!("the adventure {}", id.0))
+    }
+
+    /// `p`: links the packing list to the adventure, or removes the link with `None`. One
+    /// statement, so SQLite runs it as one transaction.
+    pub(crate) fn set_packing_list(&self, id: AdventureId, list: Option<ListId>) -> Result<()> {
+        let connection = self.connect()?;
+        let changed = connection.execute(
+            "UPDATE adventures SET list_id = ?2, updated_at = ?3 WHERE id = ?1",
+            (id.0, list.map(|list| list.0), now()),
         )?;
         expect_changed(changed, &format!("the adventure {}", id.0))
     }

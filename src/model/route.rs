@@ -3,7 +3,7 @@
 
 use jiff::civil::Date;
 
-use super::Link;
+use super::{Link, ListId};
 
 /// The id of an adventure, as SQLite gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -146,6 +146,8 @@ pub(crate) struct Adventure {
     pub(crate) tracks: Vec<Track>,
     /// The tile layer of the map. `gm` cycles it.
     pub(crate) map_layer: MapLayer,
+    /// The packing list of the trip. `p` links it. One list can serve several adventures.
+    pub(crate) list_id: Option<ListId>,
 }
 
 /// The tile layer of the map: OpenTopoMap for hiking, CyclOSM for bikepacking.

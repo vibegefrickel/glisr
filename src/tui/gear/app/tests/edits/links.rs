@@ -46,7 +46,13 @@ fn tab_toggles_the_rows_and_the_details_of_a_list_in_the_right_pane() {
     assert_eq!(fixture.app().pane, Pane::Content);
     assert_eq!(
         fixture.app().content_lines(),
-        [ContentLine::Note(0), ContentLine::Blank, ContentLine::Links]
+        [
+            ContentLine::Note(0),
+            ContentLine::Blank,
+            ContentLine::Links,
+            ContentLine::Blank,
+            ContentLine::Routes
+        ]
     );
     assert_eq!(fixture.line(), Some(ContentLine::Links));
     fixture.press(KeyCode::Tab);
@@ -230,8 +236,12 @@ fn j_and_k_walk_over_the_links_and_the_details_have_no_filter() {
     fixture.press(KeyCode::Char('j'));
     assert_eq!(fixture.line(), Some(ContentLine::Link(first.id)));
     fixture.press(KeyCode::Char('j'));
-    fixture.press(KeyCode::Char('j'));
     assert_eq!(fixture.line(), Some(ContentLine::Link(second.id)));
+    // The heading of the adventures comes after the links, and it is the last line.
+    fixture.press(KeyCode::Char('j'));
+    fixture.press(KeyCode::Char('j'));
+    assert_eq!(fixture.line(), Some(ContentLine::Routes));
+    fixture.press(KeyCode::Char('k'));
     fixture.press(KeyCode::Char('k'));
     fixture.press(KeyCode::Char('k'));
     assert_eq!(fixture.line(), Some(ContentLine::Links));

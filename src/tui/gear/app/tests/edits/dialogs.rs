@@ -5,10 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use ratatui::layout::Rect;
 
 use super::{Fixture, item_named};
-use crate::tui::gear::app::{
-    ContentLine, Mode, Overlay, Picker, Selection,
-    picker::{Pick, PickerKind},
-};
+use crate::tui::gear::app::{ContentLine, Mode, Overlay, Picker, Selection, picker::Pick};
 
 /// The fixture with `Bavarian Forest` open, the cursor on its first heading and the item
 /// picker open.
@@ -101,18 +98,6 @@ fn enter_without_a_choice_closes_the_picker() {
     fixture.press(KeyCode::Enter);
     assert!(fixture.closed());
     assert_eq!(fixture.stored().items.len(), 8);
-}
-
-#[test]
-fn the_picker_scrolls_so_that_the_cursor_stays_in_its_rows() {
-    let mut picker = Picker::new(PickerKind::FormCategory);
-    assert_eq!(picker.scroll(10), 0);
-    picker.cursor = 9;
-    assert_eq!(picker.scroll(10), 0);
-    assert_eq!(picker.scroll(4), 6, "a short pane shows 4 choices");
-    picker.cursor = 12;
-    assert_eq!(picker.scroll(10), 3);
-    assert_eq!(picker.scroll(0), 12);
 }
 
 #[test]

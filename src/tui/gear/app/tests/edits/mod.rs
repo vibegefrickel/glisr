@@ -22,6 +22,7 @@ mod links;
 mod list;
 mod lists;
 mod moves;
+mod routes;
 
 /// A session over a store in a temporary directory. The directory goes away with the value.
 pub(crate) struct Fixture {

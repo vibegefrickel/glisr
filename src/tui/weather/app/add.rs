@@ -6,7 +6,7 @@ use tuilibr::text_field::TextField;
 
 use crate::{
     geo::{coordinates, search::Hit},
-    model::Place,
+    model::{Place, PlaceId},
     tui::weather::app::{App, Command, Overlay, filter::edit_text},
 };
 
@@ -128,11 +128,23 @@ impl App {
     /// already is an error.
     fn add_place(&mut self, place: &Place, lookup: bool) -> Option<Command> {
         self.close_add();
-        let id = place.id();
-        if self.places.iter().any(|known| known.id() == id) {
+        if self.has_place(&place.id()) {
             self.status.error = Some(format!("{} is in the list already.", place.title()));
             return None;
         }
+        Some(self.push_place(place, lookup))
+    }
+
+    /// `true` when a place with the id `id` is in the list.
+    pub(super) fn has_place(&self, id: &PlaceId) -> bool {
+        self.places.iter().any(|known| known.id() == *id)
+    }
+
+    /// Puts a new place at the end of its group, selects it and asks the session for the store
+    /// and the forecast. A filter clears, so the new place shows. The add dialog and `gw` of the
+    /// Routes tab share it.
+    pub(super) fn push_place(&mut self, place: &Place, lookup: bool) -> Command {
+        let id = place.id();
         if !self.filter.is_empty() {
             self.set_filter("");
         }
@@ -145,6 +157,6 @@ impl App {
         self.select_place(index);
         self.focus_places();
         self.status.text = format!("added {}", place.title());
-        Some(Command::Added { id, lookup })
+        Command::Added { id, lookup }
     }
 }

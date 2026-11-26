@@ -9,6 +9,7 @@ use crate::tui::weather::app::tests::place;
 
 mod events;
 mod fetch;
+mod open;
 mod places;
 
 /// The recorded answer of Open-Meteo for one place at 51.34, 12.37.

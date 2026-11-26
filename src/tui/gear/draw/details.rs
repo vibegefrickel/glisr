@@ -1,5 +1,6 @@
 //! The details of one list below its header: the bar chart of the categories, then the full
-//! note and the links. The chart stays. The note and the links scroll together.
+//! note, the links and the adventures that use the list. The chart stays. The note, the links
+//! and the adventures scroll together.
 
 use ratatui::{
     Frame,
@@ -9,14 +10,18 @@ use ratatui::{
 
 use crate::{
     model::{Link, List},
-    tui::gear::{
-        app::{App, ContentLine},
-        colors,
-        draw::{
-            body::{draw_body, fit, heading_block, widest},
-            chart,
+    tui::{
+        gear::{
+            app::{App, ContentLine},
+            colors,
+            draw::{
+                body::{draw_body, fit, heading_block, widest},
+                chart,
+            },
+            format,
+            frame::{self, spread},
         },
-        format, frame,
+        links::adventures_of,
     },
 };
 
@@ -74,9 +79,38 @@ fn body_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
                     Span::styled(fit(&link.url, url), frame::dim()),
                 ])
             }),
+            ContentLine::Routes => Some(routes_heading(app, list, width)),
+            ContentLine::Adventure(id) => app
+                .adventures
+                .iter()
+                .find(|adventure| adventure.id == *id)
+                .map(|adventure| {
+                    let status = adventure.status.key();
+                    spread(
+                        vec![Span::raw(adventure.name.clone())],
+                        vec![Span::styled(status, frame::dim())],
+                        width,
+                    )
+                }),
             _ => None,
         })
         .collect()
+}
+
+/// The heading of the adventures that use the list, with their count or the hint of `p`.
+fn routes_heading(app: &App, list: &List, width: usize) -> Line<'static> {
+    let count = adventures_of(&app.adventures, list.id).len();
+    let summary = if count == 0 {
+        "p in Routes links one".to_owned()
+    } else {
+        format::count(count, "adventure", "adventures")
+    };
+    heading_block(
+        "Routes".to_owned(),
+        summary,
+        colors::neutral_heading(),
+        width,
+    )
 }
 
 /// The heading of the links as a block in the neutral colour, with the link count or the hint

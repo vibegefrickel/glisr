@@ -1,5 +1,6 @@
 //! The screen of the Routes tab on a test terminal.
 
+mod links;
 mod merge;
 mod mouse;
 mod tiles;

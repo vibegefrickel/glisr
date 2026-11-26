@@ -68,6 +68,8 @@ pub(crate) enum Action {
     PutAfter,
     /// `P`: puts the buffer before the cursor.
     PutBefore,
+    /// `gr`: opens the adventure of the list in the Routes tab.
+    OpenAdventure,
 }
 
 impl Action {
@@ -105,7 +107,7 @@ impl Action {
     }
 }
 
-/// Holds the first key of `g g`, `d d` and `y y`, because one key event alone cannot tell it.
+/// Holds the first key of `g g`, `g r`, `d d` and `y y`, because one key event alone cannot tell it.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
     pending: Option<char>,
@@ -131,6 +133,7 @@ impl KeyMap {
         }
         let action = match key.code {
             KeyCode::Char('g') if pending == Some('g') => Action::First,
+            KeyCode::Char('r') if pending == Some('g') => Action::OpenAdventure,
             KeyCode::Char('d') if pending == Some('d') => Action::Cut,
             KeyCode::Char('y') if pending == Some('y') => Action::Copy,
             KeyCode::Char(character @ ('g' | 'd' | 'y')) => {
@@ -279,6 +282,21 @@ mod tests {
         assert_eq!(keys.action(press(KeyCode::Char('g'))), Some(Action::First));
         assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
         assert_eq!(keys.action(press(KeyCode::Char('j'))), Some(Action::Down));
+    }
+
+    #[test]
+    fn g_r_opens_the_adventure_and_a_lone_r_keeps_its_edit() {
+        let mut keys = KeyMap::default();
+        assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+        assert_eq!(
+            keys.action(press(KeyCode::Char('r'))),
+            Some(Action::OpenAdventure)
+        );
+        assert!(!Action::OpenAdventure.edits());
+        assert_ne!(
+            keys.action(press(KeyCode::Char('r'))),
+            Some(Action::OpenAdventure)
+        );
     }
 
     #[test]

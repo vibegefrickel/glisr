@@ -1,5 +1,6 @@
 //! The session of the Routes tab on a temporary store with the invented GPX fixtures.
 
+mod links;
 mod map;
 
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent};

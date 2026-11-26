@@ -44,7 +44,9 @@ impl App {
             | ContentLine::Blank
             | ContentLine::Note(_)
             | ContentLine::Links
-            | ContentLine::Link(_) => {
+            | ContentLine::Link(_)
+            | ContentLine::Routes
+            | ContentLine::Adventure(_) => {
                 return None;
             }
         };
@@ -80,7 +82,9 @@ impl App {
             | ContentLine::Blank
             | ContentLine::Note(_)
             | ContentLine::Links
-            | ContentLine::Link(_) => return None,
+            | ContentLine::Link(_)
+            | ContentLine::Routes
+            | ContentLine::Adventure(_) => return None,
         };
         Some(Command::Edit(edit))
     }

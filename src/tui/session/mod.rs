@@ -1,6 +1,7 @@
 //! The session: the four tabs, the shared picture cache and the loop over the events of the
 //! terminal and the messages of the background tasks. The key `H`, the key `L` and a click on a
-//! tab change the tab. Every other event goes to the session of the current tab.
+//! tab change the tab. Every other event goes to the session of the current tab. The keys `gp`,
+//! `gr` and `gw` of a tab ask the loop for another tab (`links::Navigate`).
 
 pub(crate) mod gear;
 pub(crate) mod routes;
@@ -43,6 +44,7 @@ use crate::{
         clock::Clock,
         empty, frame,
         gear::draw as gear_draw,
+        links::{self, Navigate},
         pictures::PictureCache,
         routes::draw as routes_draw,
         tabs::{Tab, TabBar},
@@ -100,7 +102,7 @@ impl Session {
         tx: mpsc::UnboundedSender<Msg>,
     ) -> Self {
         let (library, places, adventures) = data;
-        Self {
+        let mut session = Self {
             bar: TabBar::new(Tab::Weather),
             gear: gear::Session::new(config, library, store.clone()),
             routes: routes::Session::new(
@@ -114,6 +116,43 @@ impl Session {
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
             panes: frame::Panes::new(config.layout, true),
+        };
+        session.share_links();
+        session
+    }
+
+    /// Hands each tab the view of the other tab: the Routes tab gets the packing lists with
+    /// their base weights, and the Gear tab gets the adventures with a list. Only the tab on the
+    /// screen edits, so a change of the tab is the moment to share.
+    fn share_links(&mut self) {
+        self.routes.app.lists = links::packing_lists(&self.gear.app.library);
+        self.gear.app.adventures = links::linked_adventures(&self.routes.app.adventures);
+    }
+
+    /// Changes the tab. The tab that goes away drops its pending first key of a pair.
+    fn change_tab(&mut self, tab: Tab) {
+        self.weather.left_tab();
+        self.routes.left_tab();
+        self.gear.left_tab();
+        self.bar.current = tab;
+        self.share_links();
+    }
+
+    /// Carries the request of a tab to the other tab, and changes to it.
+    fn navigate(&mut self, request: Navigate) {
+        match request {
+            Navigate::Gear(list) => {
+                self.change_tab(Tab::Gear);
+                self.gear.app.open_list(list);
+            }
+            Navigate::Routes(id) => {
+                self.change_tab(Tab::Routes);
+                self.routes.open_adventure(id);
+            }
+            Navigate::Weather { place, day } => {
+                self.change_tab(Tab::Weather);
+                self.weather.open_place(&place, day);
+            }
         }
     }
 
@@ -269,22 +308,23 @@ impl Session {
         ControlFlow::Continue(changed)
     }
 
-    /// Changes the tab, or hands the event to the session of the current tab. When the user
-    /// quits, the result is `true`.
+    /// Changes the tab, or hands the event to the session of the current tab. A request of
+    /// that tab for another tab changes to it. When the user quits, the result is `true`.
     fn on_event(&mut self, event: &Event) -> bool {
         if let Some(tab) = self.tab_for(event) {
-            self.weather.left_tab();
-            self.routes.left_tab();
-            self.gear.left_tab();
-            self.bar.current = tab;
+            self.change_tab(tab);
             return false;
         }
-        match self.bar.current {
-            Tab::Weather => self.weather.on_event(event),
-            Tab::Gear => self.gear.on_event(event),
-            Tab::Routes => self.routes.on_event(event),
-            Tab::Transport => quits(event),
+        let (quit, request) = match self.bar.current {
+            Tab::Weather => (self.weather.on_event(event), None),
+            Tab::Gear => (self.gear.on_event(event), self.gear.take_navigation()),
+            Tab::Routes => (self.routes.on_event(event), self.routes.take_navigation()),
+            Tab::Transport => (quits(event), None),
+        };
+        if let Some(request) = request {
+            self.navigate(request);
         }
+        quit
     }
 
     /// The tab that `event` asks for: `H` and `L` step through the tabs, and a click selects

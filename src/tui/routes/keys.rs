@@ -32,11 +32,17 @@ pub(crate) enum Action {
     Merge,
     /// `gm`: the next tile layer of the map.
     NextLayer,
+    /// `p`: the picker of the packing list of the adventure.
+    PackingList,
+    /// `gp`: opens the packing list in the Gear tab.
+    OpenList,
+    /// `gw`: opens the start point in the Weather tab.
+    OpenWeather,
     Back,
     Quit,
 }
 
-/// Holds the first `g` of `g g` and `g m`, because one key event alone cannot tell it.
+/// Holds the first `g` of `g g`, `g m`, `g p` and `g w`, because one key event alone cannot tell it.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
     pending_g: bool,
@@ -63,6 +69,8 @@ impl KeyMap {
         let action = match key.code {
             KeyCode::Char('g') if pending_g => Action::First,
             KeyCode::Char('m') if pending_g => Action::NextLayer,
+            KeyCode::Char('p') if pending_g => Action::OpenList,
+            KeyCode::Char('w') if pending_g => Action::OpenWeather,
             KeyCode::Char('g') => {
                 self.pending_g = true;
                 return None;
@@ -80,6 +88,7 @@ impl KeyMap {
             KeyCode::Char('/') => Action::Filter,
             KeyCode::Char('?') => Action::Help,
             KeyCode::Char('M') => Action::Merge,
+            KeyCode::Char('p') => Action::PackingList,
             KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,
@@ -168,6 +177,29 @@ mod tests {
         );
         assert_eq!(
             press(&mut map, KeyCode::Char('m'), KeyModifiers::NONE),
+            None
+        );
+    }
+
+    #[test]
+    fn g_p_and_g_w_open_the_other_tabs_and_a_lone_p_opens_the_picker() {
+        let mut map = KeyMap::default();
+        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('p'), KeyModifiers::NONE),
+            Some(Action::OpenList)
+        );
+        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('w'), KeyModifiers::NONE),
+            Some(Action::OpenWeather)
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('p'), KeyModifiers::NONE),
+            Some(Action::PackingList)
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('w'), KeyModifiers::NONE),
             None
         );
     }

@@ -16,6 +16,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("h l esc", "left / right pane"),
                 ("tab", "pane / list details"),
                 ("enter", "open the entry or link"),
+                ("g r", "list: adventure in Routes"),
                 ("/ esc", "filter the pane / clear"),
                 ("t o", "next measure / row order"),
                 ("J K", "move the entry down / up"),
@@ -117,7 +118,7 @@ mod tests {
 
     #[test]
     fn a_narrow_screen_gets_one_column() {
-        let text = rows(50, 41).join("\n");
+        let text = rows(50, 42).join("\n");
         for line in [
             "left / right pane",
             "next measure / row order",

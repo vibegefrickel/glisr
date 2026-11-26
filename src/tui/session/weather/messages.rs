@@ -1,6 +1,6 @@
 //! The messages of the background tasks.
 
-use jiff::tz::TimeZone;
+use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{
     meteo::cache,
@@ -41,6 +41,7 @@ impl Session {
             Msg::ForecastsFetched(Ok(forecasts)) => {
                 tracing::info!(places = forecasts.len(), "the forecasts arrived");
                 self.merge_known(forecasts);
+                self.app.scroll_to_wanted_day(Timestamp::now());
                 self.clear_fetch_error();
             }
             Msg::ForecastsFetched(Err(error)) => {

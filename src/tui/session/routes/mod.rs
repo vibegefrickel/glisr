@@ -19,7 +19,7 @@ use tokio::sync::mpsc;
 use crate::{
     config::Config,
     map::layer::Sources,
-    model::{Adventure, AdventureId, KeepPlanned, MapLayer, TrackKind},
+    model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind},
     msg::Msg,
     store::Store,
     tracks::{
@@ -27,6 +27,7 @@ use crate::{
         shape::{Shape, Shapes},
     },
     tui::{
+        links::{Navigate, weather_request},
         routes::{
             app::{App, Command},
             keys::KeyMap,
@@ -43,6 +44,8 @@ pub(crate) struct Session {
     keys: KeyMap,
     /// The servers and the cache of the map tiles.
     tiles: MapTiles,
+    /// `gp` and `gw` ask the loop for another tab. The loop takes the request after the key.
+    navigation: Option<Navigate>,
 }
 
 impl Session {
@@ -65,15 +68,30 @@ impl Session {
                 dir: tiles_dir,
                 cap: config.map.cache_bytes(),
             },
+            navigation: None,
         };
         session.load_shapes();
         session
     }
 
-    /// `true` while the filter, the help or a merge takes the keys, so `H` and `L` stay in the
-    /// tab.
+    /// `true` while the filter, the help, a merge or the picker takes the keys, so `H` and `L`
+    /// stay in the tab.
     pub(crate) fn takes_letters(&self) -> bool {
-        self.app.filtering() || self.app.waits_for_a_key() || self.app.merging()
+        self.app.filtering()
+            || self.app.waits_for_a_key()
+            || self.app.merging()
+            || self.app.list_picker().is_some()
+    }
+
+    /// The request of the last key for another tab, one time.
+    pub(crate) const fn take_navigation(&mut self) -> Option<Navigate> {
+        self.navigation.take()
+    }
+
+    /// `gr` of the Gear tab: selects the adventure and loads its shapes.
+    pub(crate) fn open_adventure(&mut self, id: AdventureId) {
+        self.app.open_adventure(id);
+        self.load_shapes();
     }
 
     /// The tab goes away: a pending first key of a pair drops.
@@ -91,8 +109,9 @@ impl Session {
     fn handle(&mut self, event: &Event) -> bool {
         let key = match event {
             Event::Key(key) => key,
-            // A pointer move carries no action and keeps the text on the screen.
-            Event::Mouse(mouse) if mouse_acts(mouse.kind) => {
+            // A pointer move carries no action and keeps the text on the screen. The picker
+            // keeps the list under it still.
+            Event::Mouse(mouse) if mouse_acts(mouse.kind) && self.app.list_picker().is_none() => {
                 self.app.mouse(*mouse);
                 return false;
             }
@@ -116,6 +135,11 @@ impl Session {
             self.app.overlay = None;
             return false;
         }
+        // The picker of `p` takes every key: the letters go into its filter.
+        if self.app.list_picker().is_some() {
+            let command = self.app.list_picker_key(key);
+            return self.run(command);
+        }
         // The question of a merge takes `y`, `o` and Esc, and keeps every other key out.
         if self.app.merge_asks() {
             let command = self.app.merge_key(key);
@@ -134,6 +158,11 @@ impl Session {
             Some(Command::Quit) => return true,
             Some(Command::Merge { from, into, keep }) => self.merge(from, into, keep),
             Some(Command::SetLayer { id, layer }) => self.set_layer(id, layer),
+            Some(Command::SetList { id, list }) => self.set_list(id, list),
+            Some(Command::OpenList(list)) => self.navigation = Some(Navigate::Gear(list)),
+            Some(Command::OpenWeather(id)) => {
+                self.navigation = self.app.adventure_by_id(id).and_then(weather_request);
+            }
             None => {}
         }
         false
@@ -151,6 +180,23 @@ impl Session {
             Err(error) => {
                 tracing::warn!(error = %error, "store the map layer");
                 self.app.status.error = Some(format!("The map layer does not change: {error:#}"));
+            }
+        }
+    }
+
+    /// `p`: stores the packing list, then loads the adventures again. An error shows in the
+    /// message row and changes nothing.
+    fn set_list(&mut self, id: AdventureId, list: Option<ListId>) {
+        let stored = self
+            .store
+            .set_packing_list(id, list)
+            .and_then(|()| self.store.adventures());
+        match stored {
+            Ok(adventures) => self.app.list_stored(adventures, id),
+            Err(error) => {
+                tracing::warn!(error = %error, "store the packing list");
+                self.app.status.error =
+                    Some(format!("The packing list does not change: {error:#}"));
             }
         }
     }

@@ -5,6 +5,7 @@ mod add;
 mod filter;
 mod lists;
 mod navigation;
+mod open;
 mod places;
 mod status;
 #[cfg(test)]
@@ -12,6 +13,7 @@ pub(crate) mod tests;
 
 use std::collections::HashMap;
 
+use jiff::civil::Date;
 use tuilibr::text_field::TextField;
 
 use crate::{
@@ -108,6 +110,9 @@ pub(crate) struct App {
     /// The layout of this run and the place list: the config value at the start, then `B` and
     /// `Ctrl-B`.
     pub(crate) panes: Panes,
+    /// `gw`: the start day of a trip at a place. The weather pane scrolls to it when the
+    /// forecast of the place arrives.
+    pub(crate) wanted_day: Option<(PlaceId, Date)>,
 }
 
 impl App {
@@ -134,6 +139,7 @@ impl App {
             search: None,
             mouse: MouseState::default(),
             panes: Panes::new(layout, true),
+            wanted_day: None,
         };
         app.refresh_order();
         app

@@ -94,8 +94,8 @@ pub(super) fn draw_details(
     Some(rule_y)
 }
 
-/// The header: the name and the status, the dates and the region, one row per track, and the
-/// legend with the view of `Tab`.
+/// The header: the name and the status, the dates, the region and the packing list with its
+/// base weight, one row per track, and the legend with the view of `Tab`.
 fn header_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut lines = vec![spread(
@@ -108,8 +108,13 @@ fn header_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'sta
         .as_ref()
         .map_or_else(String::new, |region| format!(" · {region}"));
     let dates = format::dates(adventure.start_date, adventure.end_date);
+    let gear = app
+        .packing_list(adventure)
+        .map_or_else(String::new, |list| {
+            format!(" · gear: {} {}", list.name, list.base)
+        });
     lines.push(Line::from(Span::styled(
-        format!("{dates}{region}"),
+        format!("{dates}{region}{gear}"),
         frame::note(),
     )));
     lines.extend(

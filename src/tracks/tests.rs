@@ -15,6 +15,7 @@ fn adventure(id: i64, name: &str) -> Adventure {
         post_notes: String::new(),
         links: Vec::new(),
         map_layer: crate::model::MapLayer::default(),
+        list_id: None,
         tracks: Vec::new(),
     }
 }

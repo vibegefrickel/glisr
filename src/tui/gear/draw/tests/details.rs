@@ -304,3 +304,36 @@ fn a_note_taller_than_a_short_pane_scrolls_and_the_header_and_the_chart_stay() {
         shown(&terminal)
     );
 }
+
+#[test]
+fn the_adventures_of_the_list_show_under_their_heading() {
+    let mut app = details(&[]);
+    let terminal = drawn(&mut app, 120, 40);
+    let text = screen(&terminal);
+    assert!(text.contains("Routes"), "{}", shown(&terminal));
+    assert!(
+        text.contains("p in Routes links one"),
+        "{}",
+        shown(&terminal)
+    );
+    app.adventures = vec![
+        crate::tui::links::LinkedAdventure {
+            id: crate::model::AdventureId(1),
+            name: "Ridge Trail".to_owned(),
+            status: crate::model::Status::Done,
+            list: ListId(1),
+        },
+        crate::tui::links::LinkedAdventure {
+            id: crate::model::AdventureId(2),
+            name: "Other Trip".to_owned(),
+            status: crate::model::Status::Planned,
+            list: ListId(2),
+        },
+    ];
+    let terminal = drawn(&mut app, 120, 40);
+    let text = screen(&terminal);
+    assert!(text.contains("1 adventure"), "{}", shown(&terminal));
+    assert!(text.contains("Ridge Trail"), "{}", shown(&terminal));
+    assert!(text.contains("done"), "{}", shown(&terminal));
+    assert!(!text.contains("Other Trip"), "{}", shown(&terminal));
+}

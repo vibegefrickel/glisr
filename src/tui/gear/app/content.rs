@@ -4,10 +4,15 @@
 use std::collections::HashMap;
 
 use crate::{
-    model::{CategoryId, ClosetCategoryId, Item, ItemId, LinkId, List, ListId, Row, RowId},
-    tui::gear::{
-        app::{App, ListView, Selection},
-        format,
+    model::{
+        AdventureId, CategoryId, ClosetCategoryId, Item, ItemId, LinkId, List, ListId, Row, RowId,
+    },
+    tui::{
+        gear::{
+            app::{App, ListView, Selection},
+            format,
+        },
+        links::adventures_of,
     },
 };
 
@@ -33,6 +38,10 @@ pub(crate) enum ContentLine {
     Links,
     /// A link in the details of a list. Enter opens its URL.
     Link(LinkId),
+    /// The heading of the adventures that use the list, in its details.
+    Routes,
+    /// An adventure that uses the list. Enter and `gr` open it in the Routes tab.
+    Adventure(AdventureId),
 }
 
 impl ContentLine {
@@ -74,7 +83,9 @@ impl App {
             | ContentLine::Blank
             | ContentLine::Note(_)
             | ContentLine::Links
-            | ContentLine::Link(_) => None,
+            | ContentLine::Link(_)
+            | ContentLine::Routes
+            | ContentLine::Adventure(_) => None,
         }
     }
 
@@ -171,13 +182,19 @@ impl App {
 }
 
 impl App {
-    /// The full note of `list`, then the heading of the links and one line per link. The details
-    /// have no filter.
+    /// The full note of `list`, the heading of the links and one line per link, then the
+    /// heading of the adventures and one line per adventure. The details have no filter.
     fn detail_lines(&self, list: &List) -> Vec<ContentLine> {
         let note = format::wrap(&list.description, self.content_width);
         let mut lines: Vec<ContentLine> = (0..note.len()).map(ContentLine::Note).collect();
         push_heading(&mut lines, ContentLine::Links);
         lines.extend(list.links.iter().map(|link| ContentLine::Link(link.id)));
+        push_heading(&mut lines, ContentLine::Routes);
+        lines.extend(
+            adventures_of(&self.adventures, list.id)
+                .into_iter()
+                .map(|adventure| ContentLine::Adventure(adventure.id)),
+        );
         lines
     }
 }

@@ -70,8 +70,9 @@ impl App {
         None
     }
 
-    /// `Enter` on a row of the lists table opens that list, and on a link it opens the URL. On
-    /// the other lines, it does nothing.
+    /// `Enter` on a row of the lists table opens that list, on a link it opens the URL, and on
+    /// an adventure it opens the adventure in the Routes tab. On the other lines, it does
+    /// nothing.
     fn open_line(&mut self) -> Option<Command> {
         match self.content_line()? {
             ContentLine::List(id) => self.select(Selection::List(id)),
@@ -79,6 +80,7 @@ impl App {
                 let url = self.cursor_link()?.url.clone();
                 return Some(Command::Open(url));
             }
+            ContentLine::Adventure(id) => return Some(Command::OpenAdventure(id)),
             _ => {}
         }
         None

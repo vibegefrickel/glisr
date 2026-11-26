@@ -1,6 +1,8 @@
 //! The shared session: the tabs, the loop on a `TestBackend` and the picture store. No test
 //! touches the terminal or the network. The sessions of the tabs have their own tests.
 
+mod links;
+
 use std::path::Path;
 
 use crossterm::event::MouseEvent;

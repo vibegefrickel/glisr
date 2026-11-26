@@ -11,6 +11,7 @@ mod lists;
 mod navigation;
 mod order;
 mod picker;
+mod routes;
 mod status;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -18,11 +19,14 @@ pub(crate) mod tests;
 use tuilibr::text_field::TextField;
 
 use crate::{
-    model::{Library, ListId, Measure},
-    tui::gear::{
-        frame::{Layout, Panes},
-        keys::Action,
-        mouse::MouseState,
+    model::{AdventureId, Library, ListId, Measure},
+    tui::{
+        gear::{
+            frame::{Layout, Panes},
+            keys::Action,
+            mouse::MouseState,
+        },
+        links::LinkedAdventure,
     },
 };
 
@@ -31,7 +35,7 @@ pub(crate) use dialog::remove_question;
 pub(crate) use edit::{Buffer, Edit, Target, is_web_url};
 pub(crate) use form::{FormField, ItemForm};
 pub(crate) use order::RowOrder;
-pub(crate) use picker::{PICKER_ROWS, Picker, PickerChoice};
+pub(crate) use picker::Picker;
 pub(crate) use status::{Mode, Overlay, Status};
 
 /// The fixed entries `Closet` and `Lists` at the top of the left pane.
@@ -53,6 +57,8 @@ pub(crate) enum Command {
     Edit(Edit),
     /// Opens the web URL of a link in the browser.
     Open(String),
+    /// `gr`: the loop changes to the Routes tab and selects the adventure.
+    OpenAdventure(AdventureId),
 }
 
 /// What the right pane shows of a list. `Tab` in the right pane toggles it.
@@ -141,6 +147,8 @@ pub(crate) struct App {
     pub(crate) panes: Panes,
     /// The row of `dd` and `yy`. It ends with the run.
     pub(crate) buffer: Option<Buffer>,
+    /// The adventures with a packing list, from the Routes tab. The loop hands them in.
+    pub(crate) adventures: Vec<LinkedAdventure>,
 }
 
 impl App {
@@ -169,6 +177,7 @@ impl App {
             mouse: MouseState::default(),
             panes: Panes::new(layout, true),
             buffer: None,
+            adventures: Vec::new(),
         };
         app.refresh_entries();
         app
@@ -210,6 +219,7 @@ impl App {
             Action::NextMeasure => self.next_measure(),
             Action::NextOrder => self.next_order(),
             Action::OtherPane => self.tab(),
+            Action::OpenAdventure => return self.open_adventure(),
             Action::Quit => return Some(Command::Quit),
             action if action.edits() => return self.apply_edit(action),
             _ => {
