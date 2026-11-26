@@ -12,23 +12,25 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-26
-- Commit: 98aff41
-- Done: seven workers, all merged: `glisr route merge` and `M` in the Routes tab, the refusal of
-  duplicate GPX files, the background load of the shapes, the `null` values of Open-Meteo, the
-  removal of the wettr fold, and H3 (the tile map with OpenTopoMap and CyclOSM, `gm`).
-- Done: 104 GPX files of `_srcs/` are in the real database. The backup from before is
-  `~/.local/share/glisr/glisr-backup-before-routes-2026-11-26.sqlite3`.
-- Open (user): run glisr in Ghostty: the tile map, `gm`, `M`. No test asked a real tile server.
+- Commit: f336db4
+- Done: H4 (the links between the tabs): `p`, `gp`, `gw` in Routes, `gr` and the section
+  `Routes` in Gear. One worker with an automatic review, merged.
+- Done: 41 merges in the real database, 104 → 63 adventures (multi-day trips, split recordings,
+  planned and done pairs). The backup from before is
+  `~/.local/share/glisr/glisr-backup-before-merge-2026-11-26.sqlite3`.
+- Open (user): run `just install`, then try the tile map, `gm`, `M`, `p`, `gp`, `gw` and `gr`
+  in Ghostty. No test asked a real tile server.
+- Open (user): the doubtful merges stay: 24/57 "Ostersonntag", 39 + 90, the sub-routes 27, 28.
 - Open (user): decide on review notes. A file with a stored day and a new day is refused as a
   whole. A removed line break leaves no space in a name. A dropped place of Open-Meteo shows no
   error, and a `null` in the current weather still fails the fetch. The config key `map` has
-  only `cache_mib`, not the layers and the colours.
+  only `cache_mib`. The Gear help needs 42 rows in one column now (`g r`). The status bar
+  hints do not name the keys of H4.
 - Open (user): the request to tuilibr about wettr, the keys of Transport, the short tabs, the
-  Gear items of `PLAN.md`, and the delete of the database backup when the data looks right.
-- Open (agent): merge the trips of several days and the pairs of a planned route and its
-  recording, with `M` or `glisr route merge`, if the maintainer wants help. Then H4.
-- Health: `just check` is green with 1085 tests. The pre-reviews found 2 issues (fixed), 11
-  suggestions (fixed) and 12 notes. No worker is live.
+  Gear items of `PLAN.md`, and the delete of the two database backups.
+- Open (agent): H5, the edits in the Routes tab and the planning links.
+- Health: `just check` is green with 1132 tests. The pre-review found 1 issue (fixed), 2
+  suggestions (fixed) and 1 note. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -391,7 +393,7 @@ other tabs. `o` holds the external websites.
 | `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
 | `gt` | Routes | opens the adventure in the Transport tab |
-| `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, a picker |
+| `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, a picker. In Gear, also on a row of the lists table. Enter on an adventure line of the details opens it too |
 | `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels |
 | `p` | Routes | the list picker for the packing list of the adventure |
 | `a` | Routes | a name prompt for a new adventure |
@@ -514,6 +516,19 @@ The maintainer still runs it one time in Ghostty against the real servers.
 - Show the attribution line below the map.
 
 ### H4: the links between the tabs
+
+Status: done on 2026-11-26. The code is in `src/tui/links.rs` (the request `Navigate`),
+`src/tui/picker.rs` (the picker of Gear and Routes), `src/tui/routes/app/links.rs`,
+`src/tui/gear/app/routes.rs` and `src/tui/weather/app/open.rs`. A tab asks the loop for
+another tab through `take_navigation()`. The loop shares the packing lists and the linked
+adventures at each tab change. Decisions of the work:
+
+- The last choice of the picker of `p`, `No packing list`, removes the link.
+- A link to a list that the Gear tab removed counts as no link.
+- In the Gear details, Enter on an adventure line opens it, and `gr` on such a line takes it.
+  `gr` on a row of the lists table takes that list.
+- `gw` takes the start of the planned track first. A start without a region gets its name from
+  Nominatim. The scroll to the start day waits for the forecast of a new place.
 
 - `p` links a packing list to the adventure through the picker of `PLAN.md`.
 - The header shows the packing list with its base weight. `gp` opens it in the Gear tab.

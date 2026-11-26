@@ -98,8 +98,8 @@ config, data and state directories below one root.
   maintainer in `lists/` and the GPX files in `_srcs/` are not fixtures and stay out of git.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
   pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`,
-  `map/tiles`, `map/layer`, `map/cache`, `map/render`) reaches 90 % line coverage or more. The report of a worker gives the line coverage of each
-  file that it changed.
+  `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`) reaches 90 % line coverage
+  or more. The report of a worker gives the line coverage of each file that it changed.
 
 ## Layout
 
@@ -156,9 +156,13 @@ src/chart/         pure and without ratatui: the weight bars of a list (bars.rs)
                    tracks in braille dots (track.rs) and the samples of the profile (profile.rs)
 src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the
                    tab group of the bar), empty.rs (the screen of Transport),
-                   clock.rs, pictures/ (the shared picture store: the icons and the one map
+                   links.rs (pure: the request `Navigate` of a tab for another tab, and the
+                   packing lists and the linked adventures that the loop shares at each tab
+                   change), picker.rs (the keys and the box of the picker of `PLAN.md`, for
+                   Gear and Routes), clock.rs, pictures/ (the shared picture store: the icons and the one map
                    picture, `PictureKey`), session/ (mod.rs: the tokio
-                   loop over the events and the `Msg`, `H`, `L` and the tab clicks. gear/: the
+                   loop over the events and the `Msg`, `H`, `L`, the tab clicks, `navigate`
+                   and `share_links`, tests/. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
                    lookups, the commands and the messages. routes/: the load of the track
                    shapes in `spawn_blocking`, one task at a time, and map.rs: the task of the
@@ -167,15 +171,18 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
                    order.rs (the `o` order of the rows), edit/ with the Edit type and the edit
-                   keys per view, links.rs for the details), draw/ (entries, closet, lists,
-                   list, details (the chart, the note and the links), chart, body, form, picker,
+                   keys per view, links.rs for the details, routes.rs for `gr`), draw/
+                   (entries, closet, lists, list, details (the chart, the note, the links and
+                   the section `Routes`), chart, body, form, picker,
                    status, icon), colors (the category colours), mouse/, keys, format, help
-src/tui/weather/   app/ (the state: the places, the navigation, the filter, the add dialog),
+src/tui/weather/   app/ (the state: the places, the navigation, the filter, the add dialog
+                   with `push_place`, open.rs for the place of `gw` and the scroll to a day),
                    draw/ (places, weather, bands/ for the bands of 3 to 5 days, header/ with
                    the sun row, icon, status), mouse/, keys, format, help
 src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Tab`, the
                    filter, the cache of the shapes of the last 8 adventures, merge.rs for the
-                   pick and the question of `M`, map.rs for the state of the map picture),
+                   pick and the question of `M`, map.rs for the state of the map picture,
+                   links.rs for the picker of `p`, `gp`, `gw` and the open of `gr`),
                    draw/ (list, details with the header, map with the tiles or the braille map,
                    the attribution, the profile, the notes and the links, status), mouse, keys,
                    format, help
@@ -202,6 +209,9 @@ its line here.
   network points the base URL of the session at the test server of `src/http/server.rs`. A
   shape result of an adventure that a merge changed is old: the session drops it
   (`App::stale`) and loads the shapes again.
+- A tab asks for another tab only through `take_navigation()`. The loop owns the `TabBar` and
+  calls `left_tab()` of the old tab. The adventures of the Routes tab can hold the id of a list
+  that the Gear tab removed. Read a link only through `App::packing_list`.
 - The tab group takes 34 cells of the status bar. On a narrow screen, the right groups of the
   bar drop first. A test of a right group draws a screen of 140 cells or more.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a

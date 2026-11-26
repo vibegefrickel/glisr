@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-26
-- Commit: 98aff41
+- Commit: f336db4
 - The handoff of the hub is in `HUB-PLAN.md`. Read it first.
 - Open (user): try Ctrl-G with the real editor in Ghostty.
 - Open (user): a flag glyph left of the picker border has no free slot. The name in header row 1
@@ -368,7 +368,8 @@ The minimal layout, the list `Kelten, April 2026` selected, the row `Tarp` under
   category with the name, the bar in the colour of the category and the weight, at most 12
   rows, then the total of the measure in bold, with `TOTAL`, `BASE`, `WORN` or `CONSUMABLE`
   just left of the value. `t` changes the measure. Below the chart come the
-  full note and the links. The cursor moves over the heading `Links` and the links. The view
+  full note, the links and the section `Routes` with the adventures that link to the list
+  (H4 of `HUB-PLAN.md`). The cursor moves over the heading `Links` and the links. The view
   stays when the left pane selects another list. A short pane drops the chart.
 - **Flag column.** One slot of 2 cells per flag, in this order: worn, consumable, partner,
   undecided, reweigh, luxury. The glyphs are in the section "Icons". The sketch above shows one
@@ -443,7 +444,8 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
   `frame::draw_omnibox`, a rule, then up to 10 choices. Every letter goes into the filter, as in
   fzf. `↓` `↑`, `Ctrl-j` `Ctrl-k` and `Ctrl-n` `Ctrl-p` move the cursor. Enter takes, Esc
   cancels. The cursor stays in view in a short pane. The item picker, the category picker and
-  the closet category picker use it. If a sibling needs it, it moves to tuilibr.
+  the closet category picker use it. The code is `src/tui/picker.rs`, and the list picker of
+  `p` in the Routes tab uses it too. If a sibling needs it, it moves to tuilibr.
 - **Item form.** A `frame::dialog_box` with four fields: name, description, weight in grams,
   closet category. `Tab` and `Shift-Tab` move between the fields. Enter on the first three
   fields goes to the next field. Enter on the closet category opens the picker, and the choice

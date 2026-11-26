@@ -8,9 +8,14 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
 - **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
   bikepacking, with the weight totals and a bar chart per category.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX
-  files. The tab shows the stats, a map of the tracks in braille and the elevation profile.
-  `glisr route import` adds the tracks. The map tiles and the edits in the tab come later.
+  files. The tab shows the stats, the tracks on a map of OpenTopoMap or CyclOSM (in braille
+  without Kitty graphics) and the elevation profile. `glisr route import` adds the tracks. The
+  edits in the tab come later.
 - **Transport** comes in a later release.
+
+The tabs link to each other. In Routes, `p` picks the packing list of the adventure, `g p`
+opens that list in Gear, and `g w` opens the weather at the start point. If no place exists
+there, `g w` adds one. In Gear, `g r` on a list opens its adventure in Routes.
 
 glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need no API key and no
 login.
