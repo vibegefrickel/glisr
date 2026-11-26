@@ -26,7 +26,8 @@ const DAILY: &str = "weather_code,temperature_2m_max,temperature_2m_min,precipit
                      wind_gusts_10m_max,snowfall_sum,uv_index_max,sunshine_duration,sunrise,sunset";
 
 /// One request fetches all places. The answers come in the order of `places`. A failure of the
-/// request or of the parse is one error for all places.
+/// request or of the structure of the answer is one error for all places. A place without a
+/// usable hour drops out alone.
 pub(crate) async fn fetch(
     client: &reqwest::Client,
     base: &str,
@@ -53,15 +54,39 @@ pub(crate) async fn fetch(
         ],
     )?;
     let value: Value = http::get_json(client, url).await?;
-    let forecasts = Answer::from_value(value)?.into_forecasts(Timestamp::now())?;
-    if forecasts.len() != places.len() {
+    let labels: Vec<String> = places.iter().map(|place| place.id().to_string()).collect();
+    let results = Answer::from_value(value)?.into_forecasts(Timestamp::now(), &labels);
+    if results.len() != places.len() {
         bail!(
             "Open-Meteo answered {} forecasts for {} places",
-            forecasts.len(),
+            results.len(),
             places.len()
         );
     }
-    Ok(places.iter().map(Place::id).zip(forecasts).collect())
+    keep_good_places(places, results)
+}
+
+/// A place with a bad forecast drops out and goes to the log. The other places keep theirs.
+/// When no place is left, the fetch fails with the error of the first place.
+fn keep_good_places(
+    places: &[Place],
+    results: Vec<anyhow::Result<Forecast>>,
+) -> anyhow::Result<Vec<(PlaceId, Forecast)>> {
+    let mut forecasts = Vec::with_capacity(places.len());
+    let mut first_error = None;
+    for (place, result) in places.iter().zip(results) {
+        match result {
+            Ok(forecast) => forecasts.push((place.id(), forecast)),
+            Err(error) => {
+                tracing::warn!(error = format!("{error:#}"), id = %place.id(), "drop the place");
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    match first_error {
+        Some(error) if forecasts.is_empty() => Err(error),
+        _ => Ok(forecasts),
+    }
 }
 
 /// The coordinates of all places as one comma separated list.
@@ -91,7 +116,13 @@ impl Answer {
         }
     }
 
-    fn into_forecasts(self, fetched_at: Timestamp) -> anyhow::Result<Vec<Forecast>> {
+    /// One result for each place of the answer, so that one bad place does not fail the others.
+    /// `labels` name the places in the log.
+    fn into_forecasts(
+        self,
+        fetched_at: Timestamp,
+        labels: &[String],
+    ) -> Vec<anyhow::Result<Forecast>> {
         let raw = match self {
             Self::Many(many) => many,
             Self::One(one) => vec![*one],
@@ -99,8 +130,9 @@ impl Answer {
         raw.into_iter()
             .enumerate()
             .map(|(index, forecast)| {
+                let label = labels.get(index).map_or("unknown place", String::as_str);
                 forecast
-                    .into_forecast(fetched_at)
+                    .into_forecast(fetched_at, label)
                     .with_context(|| format!("forecast {} of the answer", index + 1))
             })
             .collect()
@@ -202,7 +234,7 @@ fn sun_time(column: &[Option<String>], row: usize, name: &str) -> anyhow::Result
 }
 
 impl RawForecast {
-    fn into_forecast(self, fetched_at: Timestamp) -> anyhow::Result<Forecast> {
+    fn into_forecast(self, fetched_at: Timestamp, place: &str) -> anyhow::Result<Forecast> {
         let current = Current {
             time: self.current.time,
             temperature: self.current.temperature_2m,
@@ -224,31 +256,56 @@ impl RawForecast {
             elevation: self.elevation,
             fetched_at,
             current,
-            days: days(&self.hourly, &self.daily)?,
+            days: days(&self.hourly, &self.daily, place)?,
         })
     }
 }
 
-/// Each day takes the hours with its date. The hours come in order, so one pass is enough.
-fn days(hourly: &RawHourly, daily: &RawDaily) -> anyhow::Result<Vec<Day>> {
-    let mut hours = (0..hourly.time.len())
-        .map(|row| hour(hourly, row))
-        .collect::<anyhow::Result<Vec<_>>>()?
-        .into_iter()
-        .peekable();
+/// Each day takes the hours with its date. The hours come in order, so one pass is enough. An
+/// hour or a day with a `null` in a required column drops out. A place with no day left is an
+/// error that names the first drop.
+fn days(hourly: &RawHourly, daily: &RawDaily, place: &str) -> anyhow::Result<Vec<Day>> {
+    let mut rows = (0..hourly.time.len()).peekable();
     let mut days = Vec::with_capacity(daily.time.len());
+    let mut first_drop: Option<String> = None;
     for (row, &date) in daily.time.iter().enumerate() {
-        let day_hours: Vec<Hour> =
-            std::iter::from_fn(|| hours.next_if(|hour| hour.time.date() == date)).collect();
-        if day_hours.is_empty() {
+        let day_rows: Vec<usize> =
+            std::iter::from_fn(|| rows.next_if(|&hour_row| hourly.time[hour_row].date() == date))
+                .collect();
+        if day_rows.is_empty() {
             bail!("the day {date} has no hours");
         }
-        days.push(day(daily, row, date, day_hours)?);
+        let mut hours = Vec::with_capacity(day_rows.len());
+        for hour_row in day_rows {
+            match required_hour(hourly, hour_row) {
+                Ok(hour) => hours.push(hour),
+                Err(error) => {
+                    let time = hourly.time[hour_row];
+                    tracing::debug!(place, %time, error = format!("{error:#}"), "drop an hour");
+                    first_drop.get_or_insert_with(|| format!("{error:#}"));
+                }
+            }
+        }
+        if hours.is_empty() {
+            tracing::debug!(place, %date, "drop a day without a usable hour");
+            continue;
+        }
+        match required_day(daily, row, date, hours) {
+            Ok(day) => days.push(with_optional_columns(day, daily, row)?),
+            Err(error) => {
+                tracing::debug!(place, %date, error = format!("{error:#}"), "drop a day");
+                first_drop.get_or_insert_with(|| format!("{error:#}"));
+            }
+        }
+    }
+    if days.is_empty() {
+        let first = first_drop.unwrap_or_else(|| "no value".to_owned());
+        bail!("no day with a usable hour is left, first drop: {first}");
     }
     Ok(days)
 }
 
-fn hour(hourly: &RawHourly, row: usize) -> anyhow::Result<Hour> {
+fn required_hour(hourly: &RawHourly, row: usize) -> anyhow::Result<Hour> {
     Ok(Hour {
         time: hourly.time[row],
         temperature: required(&hourly.temperature_2m, row, "hourly temperature_2m")?,
@@ -263,7 +320,22 @@ fn hour(hourly: &RawHourly, row: usize) -> anyhow::Result<Hour> {
     })
 }
 
-fn day(daily: &RawDaily, row: usize, date: Date, hours: Vec<Hour>) -> anyhow::Result<Day> {
+/// The optional columns and the sun times of a day. A bad sun time is an error.
+fn with_optional_columns(day: Day, daily: &RawDaily, row: usize) -> anyhow::Result<Day> {
+    Ok(Day {
+        precipitation_probability_max: optional(&daily.precipitation_probability_max, row),
+        wind_gusts_max: optional(&daily.wind_gusts_10m_max, row),
+        snowfall_sum: optional(&daily.snowfall_sum, row),
+        uv_index_max: optional(&daily.uv_index_max, row),
+        sunshine_duration: optional(&daily.sunshine_duration, row),
+        sunrise: sun_time(&daily.sunrise, row, "daily sunrise")?,
+        sunset: sun_time(&daily.sunset, row, "daily sunset")?,
+        ..day
+    })
+}
+
+/// The day with its required columns. The optional fields stay empty here.
+fn required_day(daily: &RawDaily, row: usize, date: Date, hours: Vec<Hour>) -> anyhow::Result<Day> {
     Ok(Day {
         date,
         hours,
@@ -271,19 +343,19 @@ fn day(daily: &RawDaily, row: usize, date: Date, hours: Vec<Hour>) -> anyhow::Re
         temperature_max: required(&daily.temperature_2m_max, row, "daily temperature_2m_max")?,
         temperature_min: required(&daily.temperature_2m_min, row, "daily temperature_2m_min")?,
         precipitation_sum: required(&daily.precipitation_sum, row, "daily precipitation_sum")?,
-        precipitation_probability_max: optional(&daily.precipitation_probability_max, row),
+        precipitation_probability_max: None,
         wind_speed_max: required(&daily.wind_speed_10m_max, row, "daily wind_speed_10m_max")?,
         wind_direction_dominant: required(
             &daily.wind_direction_10m_dominant,
             row,
             "daily wind_direction_10m_dominant",
         )?,
-        wind_gusts_max: optional(&daily.wind_gusts_10m_max, row),
-        snowfall_sum: optional(&daily.snowfall_sum, row),
-        uv_index_max: optional(&daily.uv_index_max, row),
-        sunshine_duration: optional(&daily.sunshine_duration, row),
-        sunrise: sun_time(&daily.sunrise, row, "daily sunrise")?,
-        sunset: sun_time(&daily.sunset, row, "daily sunset")?,
+        wind_gusts_max: None,
+        snowfall_sum: None,
+        uv_index_max: None,
+        sunshine_duration: None,
+        sunrise: None,
+        sunset: None,
     })
 }
 
@@ -302,7 +374,10 @@ mod tests {
     }
 
     fn parse(text: &str) -> anyhow::Result<Vec<Forecast>> {
-        Answer::from_value(serde_json::from_str(text)?)?.into_forecasts(fetched_at())
+        Answer::from_value(serde_json::from_str(text)?)?
+            .into_forecasts(fetched_at(), &[])
+            .into_iter()
+            .collect()
     }
 
     fn place(latitude: f64, longitude: f64) -> Place {
@@ -514,25 +589,75 @@ mod tests {
     }
 
     #[test]
-    fn a_null_temperature_names_the_column_and_the_row() {
-        let error =
-            changed(|value| value["hourly"]["temperature_2m"][5] = Value::Null).unwrap_err();
+    fn a_null_in_an_hourly_column_drops_only_that_hour() {
+        let forecasts = changed(|value| {
+            value["hourly"]["temperature_2m"][5] = Value::Null;
+            value["hourly"]["is_day"][30] = Value::Null;
+        })
+        .unwrap();
+        let days = &forecasts[0].days;
+        assert_eq!(days.len(), 12);
+        assert_eq!(days[0].hours.len(), 23);
+        assert!(days[0].hours.iter().all(|hour| hour.time.hour() != 5));
+        assert_eq!(days[1].hours.len(), 23);
+        assert!(days[2..].iter().all(|day| day.hours.len() == 24));
+    }
+
+    #[test]
+    fn a_null_in_a_daily_column_drops_only_that_day() {
+        let forecasts =
+            changed(|value| value["daily"]["precipitation_sum"][11] = Value::Null).unwrap();
+        let days = &forecasts[0].days;
+        assert_eq!(days.len(), 11);
+        assert!(days.iter().all(|day| day.hours.len() == 24));
+    }
+
+    #[test]
+    fn a_day_with_only_null_hours_drops_out() {
+        let forecasts = changed(|value| {
+            for row in 0..24 {
+                value["hourly"]["weather_code"][row] = Value::Null;
+            }
+        })
+        .unwrap();
+        assert_eq!(forecasts[0].days.len(), 11);
+    }
+
+    #[test]
+    fn a_place_without_a_usable_hour_is_an_error() {
+        let error = changed(|value| {
+            let rows = value["hourly"]["time"].as_array().map_or(0, Vec::len);
+            for row in 0..rows {
+                value["hourly"]["wind_speed_10m"][row] = Value::Null;
+            }
+        })
+        .unwrap_err();
         let text = format!("{error:#}");
+        assert!(text.contains("no day with a usable hour"), "{text}");
         assert!(
-            text.contains("hourly temperature_2m has no value in row 5"),
+            text.contains("first drop: hourly wind_speed_10m has no value in row 0"),
             "{text}"
         );
         assert!(text.contains("forecast 1"), "{text}");
     }
 
     #[test]
-    fn a_short_column_is_an_error() {
+    fn an_answer_without_nulls_keeps_all_hours() {
+        let forecasts = parse(LEIPZIG).unwrap();
+        assert_twelve_full_days(&forecasts[0]);
+    }
+
+    #[test]
+    fn a_short_column_drops_the_rows_without_a_value() {
         let error = changed(|value| {
             value["daily"]["wind_speed_10m_max"] = json!([]);
         })
         .unwrap_err();
         let text = format!("{error:#}");
-        assert!(text.contains("daily wind_speed_10m_max"), "{text}");
+        assert!(
+            text.contains("first drop: daily wind_speed_10m_max has no value in row 0"),
+            "{text}"
+        );
     }
 
     #[test]
@@ -628,5 +753,37 @@ mod tests {
             .await
             .unwrap_err();
         assert!(format!("{error:#}").contains("429"));
+    }
+
+    #[tokio::test]
+    async fn fetch_keeps_the_other_places_when_one_has_no_usable_hour() {
+        let mut value: Value = serde_json::from_str(LEIPZIG_LISBOA).unwrap();
+        let rows = value[1]["hourly"]["time"].as_array().map_or(0, Vec::len);
+        for row in 0..rows {
+            value[1]["hourly"]["temperature_2m"][row] = Value::Null;
+        }
+        let server = Server::start(vec![("/v1/forecast", Reply::ok(value.to_string()))]).await;
+        let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
+        let forecasts = fetch(&client, server.base(), &leipzig_and_lisboa(), 12)
+            .await
+            .unwrap();
+        let ids: Vec<_> = forecasts.iter().map(|(id, _)| id.to_string()).collect();
+        assert_eq!(ids, ["51.3400_12.3700"]);
+        assert_twelve_full_days(&forecasts[0].1);
+    }
+
+    #[tokio::test]
+    async fn fetch_of_a_single_place_without_a_usable_hour_is_an_error() {
+        let mut value: Value = serde_json::from_str(LEIPZIG).unwrap();
+        let rows = value["hourly"]["time"].as_array().map_or(0, Vec::len);
+        for row in 0..rows {
+            value["hourly"]["temperature_2m"][row] = Value::Null;
+        }
+        let server = Server::start(vec![("/v1/forecast", Reply::ok(value.to_string()))]).await;
+        let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
+        let error = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("no day with a usable hour"));
     }
 }
