@@ -117,8 +117,9 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
   code uses `Adventure`, `Track`, `TrackKind`, `Place`, `Trip`, `Area` and `Poi`.
 - **Status.** An adventure is `planned` or `done`. The import of a tracked track sets `done`.
   The user can also set `done` by hand, for a trip without a recording.
-- **The places move into SQLite.** H0 adds the table `places` and imports
-  `~/.config/wettr/places.toml` one time. A place keeps its `PlaceId` from the coordinates. With
+- **The places move into SQLite.** H0 adds the table `places`. H0 imported
+  `~/.config/wettr/places.toml` one time. That import is gone since wettr is gone
+  (2026-11-26). A place keeps its `PlaceId` from the coordinates. With
   one store, the CLI and the TUI no longer lose a place, and H4 can add a place in a transaction.
 - **Weather keys.** The Weather tab takes the keys of glisr: `s` stars a place, `J` and `K` move
   it. The keys `f`, `gj` and `gk` of wettr go away.
@@ -297,8 +298,9 @@ CREATE TABLE trips (                       -- schema v9
 ~/.local/state/glisr/glisr.log       the log, capped at 10 MiB
 ```
 
-H0 moves `~/.cache/wettr/forecast/` to `~/.cache/glisr/forecast/` one time. The keys
-`forecast_days` and `pictures` of `~/.config/wettr/config.toml` go into the glisr config.
+H0 moved `~/.cache/wettr/forecast/` to `~/.cache/glisr/forecast/` one time, and the keys
+`forecast_days` and `pictures` of the wettr config into the glisr config. Since wettr is gone,
+glisr has no code for it any more.
 
 ## The screen of the Routes tab
 
@@ -407,6 +409,8 @@ Status: done on 2026-11-21, except the request to tuilibr. glisr used the featur
 tuilibr already, and `NoPictures` did not exist anymore. The code of wettr is in `src/tui/weather/`
 and `src/tui/session/weather/`. The place edits save the whole list of places in one transaction.
 A place that `glisr weather add` wrote while the TUI ran stays in the list, and the TUI shows it.
+On 2026-11-26, after the maintainer deleted wettr, the one-time import of its places, its cache
+and its config keys went away. The migration to version 6 still creates the table `places`.
 
 - Move the tokio loop with `Msg` from wettr into glisr. The SQLite writes stay synchronous.
 - Turn on the feature `pictures` of tuilibr. `NoPictures` goes away.

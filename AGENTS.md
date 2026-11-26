@@ -108,9 +108,8 @@ src/main.rs        clap: `glisr` (the TUI), `glisr import`, `glisr export`, `gli
                    `glisr weather list`, `glisr weather add`, `glisr route import`,
                    `glisr route export`, `glisr route list`, `glisr route merge`,
                    `glisr paths`, logging, the TLS provider, the tokio runtime, the open of
-                   the store with the move of wettr
-src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`, and the
-                   old directories of wettr
+                   the store
+src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
 src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, Link, Category,
                    Row, Flags, Measure, Totals, and the edit targets RowPlace, ClosetPlace,
                    ItemDraft. weather.rs: PlaceId, Place, Forecast, Current, Hour, Day.
@@ -126,9 +125,7 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    (adventures.rs), the dense positions
                    (positions.rs), the import transaction (import.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
-                   and `glisr export --all` (export.rs), the one-time move of the places, the
-                   forecast cache and the config keys of wettr (wettr.rs), fixtures/example.csv,
-                   tests/
+                   and `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config.rs      config.toml: Config with a frame::Layout, `pictures` and `forecast_days`, the
                    defaults for a missing file
 src/http/          the reqwest client, and its test server (server.rs) with JSON fixtures
@@ -196,9 +193,6 @@ its line here.
   network points the base URL of the session at the test server of `src/http/server.rs`.
 - The tab group takes 34 cells of the status bar. On a narrow screen, the right groups of the
   bar drop first. A test of a right group draws a screen of 140 cells or more.
-- The migration to schema version 6 imports `places.toml` of wettr in its transaction. Then
-  `main::open_store` moves the forecast cache and the config keys of wettr one time. With
-  `GLISR_HOME`, the old wettr directories are below `<root>/wettr`.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a
   while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.
   A test of many imports uses a temporary profile and a test server, never the real service.

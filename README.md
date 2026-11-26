@@ -25,11 +25,7 @@ glisr keeps the closet, the lists, the places and the adventures with their GPX 
 SQLite file, `~/.local/share/glisr/glisr.sqlite3`. The file is the only copy of your data. The
 last forecast of each place is a copy in `~/.cache/glisr/forecast/`.
 
-When glisr opens the database for the first time after the update, it imports
-`~/.config/wettr/places.toml` of wettr. It moves `~/.cache/wettr/forecast/` to the cache of
-glisr, and it adds the keys `forecast_days` and `pictures` of the wettr config to the glisr
-config. `glisr export --all <dir>` writes every list as a
-lighterpack CSV for a backup.
+`glisr export --all <dir>` writes every list as a lighterpack CSV for a backup.
 
 glisr imports the CSV export of [lighterpack](https://lighterpack.com/). Weights are grams only.
 
