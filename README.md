@@ -68,7 +68,10 @@ install into another prefix. `just uninstall` removes the binary again.
   first looks for a planned adventure with a start within 5 km and 3 days, and asks `y`. A
   second tracked file for one adventure asks `y` and adds its segments, one per day. Points
   without an elevation get it from Open-Meteo, and Nominatim gives the name of the start. The
-  link to the tour in an Outdooractive file goes into the links of the adventure.
+  link to the tour in an Outdooractive file goes into the links of the adventure. A tracked
+  file that the adventure has already (the same file name, or a segment with the same first time
+  stamp) adds nothing, and the command says so. A file that holds a stored day and a new day is
+  refused as a whole. Names lose their control characters.
 - `glisr route export <adventure> --planned|--tracked [--out FILE]` writes the GPX file of a
   track.
 - `glisr route list` prints the adventures with the distance, the climb and the times.
