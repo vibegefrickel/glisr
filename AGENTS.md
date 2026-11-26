@@ -98,8 +98,8 @@ config, data and state directories below one root.
   maintainer in `lists/` and the GPX files in `_srcs/` are not fixtures and stay out of git.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
   pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`,
-  `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`, `tui/routes/dates`) reaches 90 % line coverage
-  or more. The report of a worker gives the line coverage of each file that it changed.
+  `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`,
+  `tui/routes/dates`, `tui/routes/path`) reaches 90 % line coverage or more. The report of a worker gives the line coverage of each file that it changed.
 
 ## Layout
 
@@ -116,8 +116,8 @@ src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, 
                    route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource,
                    Stats, Coordinate, and the import targets AdventureTarget, TrackDraft
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the
-                   searches and the names of the Weather tab, `ShapesLoaded` and
-                   `MapRendered` of the Routes tab
+                   searches and the names of the Weather tab, `ShapesLoaded`,
+                   `MapRendered`, `ImportLoaded` and `ImportDrafted` of the Routes tab
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
                    Library (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a
@@ -143,7 +143,8 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    (file/), the stats (stats/, pure), the Elevation API of Open-Meteo
                    (elevation.rs), the match with a planned adventure (matching.rs, pure),
                    the merge of two adventures (merge/, with the pure plan in plan.rs),
-                   `glisr route import` (import/), `glisr route export` (export.rs),
+                   `glisr route import` and its steps `load`, `join` and `draft`, which `i`
+                   of the Routes tab shares (import/), `glisr route export` (export.rs),
                    `glisr route list` (list.rs), the URL of brouter-web (brouter.rs, pure),
                    the lines and the elevation series of the
                    Routes tab and their per-kind result `Shapes` (shape.rs), the adventure
@@ -172,7 +173,8 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    lookups, the commands and the messages. routes/: the load of the track
                    shapes in `spawn_blocking`, one task at a time, and map.rs: the task of the
                    map with the fetch, the render and the trim, edit.rs: the edits through
-                   the store, editor.rs: Ctrl-G), gear/, weather/ and
+                   the store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the
+                   save), gear/, weather/ and
                    routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
@@ -191,10 +193,12 @@ src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Ta
                    links.rs for the picker of `p`, `gp`, `gw` and the open of `gr`,
                    dialog.rs for the prompts, the draft of the notes and the questions,
                    details.rs for the cursor below the map and the link keys, edits.rs for
-                   the adventure keys and the reload after an edit, editor.rs for Ctrl-G),
+                   the adventure keys and the reload after an edit, editor.rs for Ctrl-G,
+                   import.rs for `i`),
                    draw/ (list, details with the header, map with the tiles or the braille map,
                    the attribution, the profile, the notes and the links, status), mouse, keys,
-                   format, help, dates.rs (the dates of `d`, pure)
+                   format, help, dates.rs (the dates of `d`, pure), path.rs (the path of `i`
+                   with `~`, quotes and backslashes, pure)
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
@@ -221,6 +225,10 @@ its line here.
 - A tab asks for another tab only through `take_navigation()`. The loop owns the `TabBar` and
   calls `left_tab()` of the old tab. The adventures of the Routes tab can hold the id of a list
   that the Gear tab removed. Read a link only through `App::packing_list`.
+- `i` runs one import at a time. Its network steps run in tasks, and the store write happens in
+  the loop. Before the save, the session makes sure that the stored track still has the files
+  that the read saw. A test sets `Session::import_sites` to the test server and
+  `Session::zone` to UTC.
 - The tab group takes 34 cells of the status bar. On a narrow screen, the right groups of the
   bar drop first. A test of a right group draws a screen of 140 cells or more.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a

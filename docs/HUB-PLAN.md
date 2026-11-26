@@ -12,14 +12,14 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-26
-- Commit: 8852f4c
-- Done: H4 (the links between the tabs): `p`, `gp`, `gw` in Routes, `gr` and the section
-  `Routes` in Gear. One worker with an automatic review, merged.
+- Commit: 1633521
+- Done: H4 (the links between the tabs) and H5 (the edits, `i`, the links of an adventure,
+  `oa`, `ob`). Three workers with an automatic review, merged.
 - Done: 41 merges in the real database, 104 → 63 adventures (multi-day trips, split recordings,
   planned and done pairs). The backup from before is
   `~/.local/share/glisr/glisr-backup-before-merge-2026-11-26.sqlite3`.
-- Open (user): run `just install`, then try the tile map, `gm`, `M`, `p`, `gp`, `gw` and `gr`
-  in Ghostty. No test asked a real tile server.
+- Open (user): run `just install`, then try the keys of H3 to H5 in Ghostty. No test asked a
+  real tile server, Open-Meteo or Nominatim.
 - Open (user): the doubtful merges stay: 24/57 "Ostersonntag", 39 + 90, the sub-routes 27, 28.
 - Open (user): decide on review notes. A file with a stored day and a new day is refused as a
   whole. A removed line break leaves no space in a name. A dropped place of Open-Meteo shows no
@@ -28,9 +28,12 @@ milestones H0 to H8.
   hints do not name the keys of H4.
 - Open (user): the request to tuilibr about wettr, the keys of Transport, the short tabs, the
   Gear items of `PLAN.md`, and the delete of the two database backups.
-- Open (agent): H5, the edits in the Routes tab and the planning links.
-- Health: `just check` is green with 1132 tests. The pre-review found 1 issue (fixed), 2
-  suggestions (fixed) and 1 note. No worker is live.
+- Open (user): `ob` without a track takes coordinates only, the zoom of brouter-web is a fixed
+  12, and `oa` cannot change a stored URL.
+- Open (agent): the worker `map-style` is live: OSM Standard, basemap.de grey and CyclOSM with
+  a softer base map, without OpenTopoMap (the decision of the maintainer on 2026-11-26). Then H6.
+- Health: `just check` is green with 1208 tests. The H5 pre-reviews found 1 issue (fixed) and
+  5 notes (2 fixed, 3 open above).
 
 ## The workflow of the maintainer
 
@@ -403,7 +406,7 @@ other tabs. `o` holds the external websites.
 | `d` | Routes | a prompt for the dates: `18.5.2026` or `18.5.2026-20.5.2026` |
 | `e` | Routes | the draft of the notes. In the view "tracked", the draft of the post-trip notes |
 | `D` | Routes | toggles `planned` and `done` |
-| `i` | Routes | a path prompt for a GPX file. The view selects the kind. The view "both" asks for it |
+| `i` | Routes | a path prompt for a GPX file. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
 | `r` | Routes | fetches the areas and the POIs of the track again |
 | `f` | Transport | searches the trip of the box under the cursor |
 | `x` | Routes | removes the adventure after `y`. In the view "planned" or "tracked", removes only that track after `y` |
@@ -544,10 +547,19 @@ adventures at each tab change. Decisions of the work:
 
 ### H5: the edits and the planning links
 
-Status: done on 2026-11-26 except `i`, which a second worker adds. The code is in
-`src/store/adventure_edits.rs`, `src/tracks/brouter.rs`, `src/tui/web.rs`,
-`src/tui/routes/dates.rs`, `src/tui/routes/app/` (`dialog.rs`, `details.rs`, `edits.rs`,
-`editor.rs`) and `src/tui/session/routes/` (`edit.rs`, `editor.rs`). Decisions of the work:
+Status: done on 2026-11-26, by two workers. The code is in `src/store/adventure_edits.rs`,
+`src/tracks/brouter.rs`, `src/tracks/import/`, `src/tui/web.rs`, `src/tui/routes/dates.rs`,
+`src/tui/routes/path.rs`, `src/tui/routes/app/` (`dialog.rs`, `details.rs`, `edits.rs`,
+`editor.rs`, `import.rs`) and `src/tui/session/routes/` (`edit.rs`, `editor.rs`, `import.rs`).
+Decisions of the work:
+
+- `i` imports only into the selected adventure. The suggestion of a planned adventure stays a
+  feature of the CLI. The path takes `~`, quotes and backslashes, as Finder pastes it.
+- A network failure does not stop `i`, as in the CLI: the track saves without the missing
+  elevations or the region, and the message row adds the note of Open-Meteo.
+- A question of `i` that another key closes opens again. The save refuses a track that a
+  removal or a merge changed during the import.
+- `oa` stores the URL and adds the link `Outdooractive planned`, one time per URL.
 
 - On the heading `Links` and on a link, `a` `e` `x` `J` `K` and Enter work on the links. On the
   heading, only `a` acts, so a stray `x` there cannot remove the adventure. On every other line

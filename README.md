@@ -9,8 +9,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   bikepacking, with the weight totals and a bar chart per category.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX
   files. The tab shows the stats, the tracks on a map of OpenTopoMap or CyclOSM (in braille
-  without Kitty graphics) and the elevation profile. `glisr route import` adds the tracks. In
-  the tab, `a` adds an adventure, `R` renames it, `d` sets the dates, `e` edits the notes, `D`
+  without Kitty graphics) and the elevation profile. `glisr route import` or `i` in the tab adds
+  the tracks. In the tab, `a` adds an adventure, `R` renames it, `d` sets the dates, `e` edits the notes, `D`
   toggles planned and done, and `x` removes it or one track. The links below the map take the
   keys of the list links of Gear. `oa` opens the Outdooractive page, and `ob` opens brouter-web
   at the planned track.

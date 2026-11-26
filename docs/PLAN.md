@@ -9,7 +9,7 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 ## Handoff
 
 - Date: 2026-11-26
-- Commit: 8852f4c
+- Commit: 1633521
 - The handoff of the hub is in `HUB-PLAN.md`. Read it first.
 - Open (user): try Ctrl-G with the real editor in Ghostty.
 - Open (user): a flag glyph left of the picker border has no free slot. The name in header row 1
@@ -436,7 +436,8 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
   `nvim`) with the text of the field, as in schnattr: the `/` filter, a prompt, the draft of a
   description, the filter of a picker and the text fields of the item form. The Routes tab
   takes part too: its filter, its prompts, the draft of the notes and the picker of `p`. The
-  description keeps its line breaks. In a field of one line, the lines of the result join with one space.
+  description keeps its line breaks. In a field of one line, the lines of the result join with
+  one space.
   The weight keeps its digits only. `tuilibr::text_field::editor::edit_field` lends the terminal
   through `tuilibr::terminal::Session::lend_keeping`, and the pausable reader of tuilibr holds
   still meanwhile. A failed editor keeps the text and shows the error in the message row. After
