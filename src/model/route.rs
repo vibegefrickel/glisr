@@ -177,3 +177,30 @@ pub(crate) struct TrackDraft {
     /// The page of the track on outdooractive.com, from the metadata of the file.
     pub(crate) link: Option<String>,
 }
+
+/// The planned track that a merge keeps when both adventures have one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeepPlanned {
+    /// The default: the adventure that stays keeps its own planned track.
+    Into,
+    From,
+}
+
+/// The merge of the adventure `from` into the adventure `into`, ready for the store.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct AdventureMerge {
+    /// The adventure that goes away.
+    pub(crate) from: AdventureId,
+    /// The adventure that stays and takes the parts of `from`.
+    pub(crate) into: AdventureId,
+    /// The kinds of the tracks that move from `from` to `into`. Each replaces the track of
+    /// `into` of the same kind.
+    pub(crate) moves: Vec<TrackKind>,
+    /// The tracked track with the segments of both, which replaces the tracked track of `into`.
+    pub(crate) joined: Option<TrackDraft>,
+    pub(crate) notes: String,
+    pub(crate) post_notes: String,
+    pub(crate) start_date: Option<Date>,
+    pub(crate) end_date: Option<Date>,
+    pub(crate) status: Status,
+}

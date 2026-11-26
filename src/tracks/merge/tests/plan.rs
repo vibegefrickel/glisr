@@ -1,0 +1,132 @@
+//! The pure plan: the moves of the tracks, the joined notes, the widened dates and the status.
+
+use jiff::civil::date;
+
+use super::{
+    super::plan::{joins, plan},
+    draft,
+};
+use crate::model::{Adventure, AdventureId, KeepPlanned, Status, Track, TrackKind};
+
+fn track(kind: TrackKind) -> Track {
+    let fixture = match kind {
+        TrackKind::Planned => "planned.gpx",
+        TrackKind::Tracked => "tracked_day1.gpx",
+    };
+    let draft = draft(fixture, kind, fixture);
+    Track {
+        kind,
+        file_names: draft.file_names,
+        stats: draft.stats,
+    }
+}
+
+fn adventure(id: i64, kinds: &[TrackKind]) -> Adventure {
+    Adventure {
+        id: AdventureId(id),
+        name: format!("Adventure {id}"),
+        status: Status::Planned,
+        start_date: None,
+        end_date: None,
+        region: None,
+        notes: String::new(),
+        post_notes: String::new(),
+        links: Vec::new(),
+        tracks: kinds.iter().map(|kind| track(*kind)).collect(),
+    }
+}
+
+const PLANNED: TrackKind = TrackKind::Planned;
+const TRACKED: TrackKind = TrackKind::Tracked;
+
+#[test]
+fn a_track_moves_only_into_a_gap_or_as_the_kept_planned_track() {
+    let moves = |from: &[TrackKind], into: &[TrackKind], keep| {
+        plan(&adventure(2, from), &adventure(1, into), keep).moves
+    };
+    assert_eq!(
+        moves(&[PLANNED, TRACKED], &[], KeepPlanned::Into),
+        [PLANNED, TRACKED]
+    );
+    assert!(moves(&[PLANNED], &[PLANNED], KeepPlanned::Into).is_empty());
+    assert_eq!(moves(&[PLANNED], &[PLANNED], KeepPlanned::From), [PLANNED]);
+    assert!(moves(&[TRACKED], &[TRACKED], KeepPlanned::From).is_empty());
+    assert!(moves(&[], &[PLANNED, TRACKED], KeepPlanned::From).is_empty());
+    assert_eq!(moves(&[TRACKED], &[PLANNED], KeepPlanned::Into), [TRACKED]);
+}
+
+#[test]
+fn only_two_tracked_tracks_join() {
+    let joined =
+        |from: &[TrackKind], into: &[TrackKind]| joins(&adventure(2, from), &adventure(1, into));
+    assert!(joined(&[TRACKED], &[PLANNED, TRACKED]));
+    assert!(!joined(&[PLANNED], &[PLANNED]));
+    assert!(!joined(&[TRACKED], &[PLANNED]));
+    let merge = plan(
+        &adventure(2, &[TRACKED]),
+        &adventure(1, &[TRACKED]),
+        KeepPlanned::Into,
+    );
+    assert!(merge.joined.is_none());
+}
+
+#[test]
+fn the_notes_join_with_an_empty_line_into_first() {
+    let mut from = adventure(2, &[]);
+    let mut into = adventure(1, &[]);
+    from.notes = "Water at the hut\n".to_owned();
+    into.notes = "Train at 7:12\n".to_owned();
+    from.post_notes = "Rain on day 2".to_owned();
+    into.post_notes = "  \n".to_owned();
+    let merge = plan(&from, &into, KeepPlanned::Into);
+    assert_eq!(merge.notes, "Train at 7:12\n\nWater at the hut\n");
+    assert_eq!(merge.post_notes, "Rain on day 2");
+    from.notes = String::new();
+    assert_eq!(
+        plan(&from, &into, KeepPlanned::Into).notes,
+        "Train at 7:12\n"
+    );
+    assert_eq!((merge.from, merge.into), (AdventureId(2), AdventureId(1)));
+}
+
+#[test]
+fn the_dates_widen_to_the_earliest_start_and_the_latest_end() {
+    let mut from = adventure(2, &[]);
+    let mut into = adventure(1, &[]);
+    let dates = |from: &Adventure, into: &Adventure| {
+        let merge = plan(from, into, KeepPlanned::Into);
+        (merge.start_date, merge.end_date)
+    };
+    assert_eq!(dates(&from, &into), (None, None));
+    from.start_date = Some(date(2026, 5, 18));
+    from.end_date = Some(date(2026, 5, 19));
+    assert_eq!(
+        dates(&from, &into),
+        (Some(date(2026, 5, 18)), Some(date(2026, 5, 19)))
+    );
+    into.start_date = Some(date(2026, 5, 20));
+    into.end_date = Some(date(2026, 5, 21));
+    assert_eq!(
+        dates(&from, &into),
+        (Some(date(2026, 5, 18)), Some(date(2026, 5, 21)))
+    );
+    from.end_date = None;
+    into.start_date = Some(date(2026, 5, 1));
+    assert_eq!(
+        dates(&from, &into),
+        (Some(date(2026, 5, 1)), Some(date(2026, 5, 21)))
+    );
+}
+
+#[test]
+fn the_status_is_done_if_one_of_them_is_done() {
+    let mut from = adventure(2, &[]);
+    let mut into = adventure(1, &[]);
+    let status = |from: &Adventure, into: &Adventure| plan(from, into, KeepPlanned::Into).status;
+    assert_eq!(status(&from, &into), Status::Planned);
+    from.status = Status::Done;
+    assert_eq!(status(&from, &into), Status::Done);
+    from.status = Status::Planned;
+    into.status = Status::Done;
+    assert_eq!(status(&from, &into), Status::Done);
+}

@@ -106,6 +106,13 @@ enum RouteCommand {
         #[arg(long)]
         out: Option<PathBuf>,
     },
+    /// Merge one adventure into another: the tracks, the links, the notes and the dates.
+    Merge {
+        /// The name or the id of the adventure that goes away.
+        from: String,
+        /// The name or the id of the adventure that takes the parts of the other.
+        into: String,
+    },
     /// Show the adventures with the stats of their tracks.
     List,
 }
@@ -240,7 +247,8 @@ fn run(command: &Command, paths: &Paths) -> anyhow::Result<()> {
     }
 }
 
-/// `glisr route`: the import asks the network and asks `y` on the terminal.
+/// `glisr route`: the import asks the network, and the import and the merge ask `y` on the
+/// terminal.
 fn run_route(
     command: &RouteCommand,
     store: &Store,
@@ -282,6 +290,14 @@ fn run_route(
             kind,
             out: file,
         } => tracks::export::export(store, adventure, kind.kind(), file.as_deref(), out),
+        RouteCommand::Merge { from, into } => tracks::merge::run(
+            store,
+            from,
+            into,
+            &jiff::tz::TimeZone::system(),
+            &mut std::io::stdin().lock(),
+            out,
+        ),
         RouteCommand::List => tracks::list::list(store, out),
     }
 }
@@ -410,6 +426,14 @@ mod tests {
         ));
         cli(&["route", "export", "Ridge"]).unwrap_err();
         cli(&["route", "list"]).unwrap();
+        let command = cli(&["route", "merge", "Day 2", "4"]).unwrap().command;
+        assert!(matches!(
+            command,
+            Some(Command::Route {
+                command: RouteCommand::Merge { from, into }
+            }) if from == "Day 2" && into == "4"
+        ));
+        cli(&["route", "merge", "Day 2"]).unwrap_err();
     }
 
     #[test]
@@ -431,6 +455,13 @@ mod tests {
             },
         };
         run(&export, &paths).unwrap_err();
+        let merge = Command::Route {
+            command: RouteCommand::Merge {
+                from: "Day 2".to_owned(),
+                into: "Ridge".to_owned(),
+            },
+        };
+        run(&merge, &paths).unwrap_err();
     }
 
     #[test]

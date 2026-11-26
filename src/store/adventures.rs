@@ -14,8 +14,8 @@ use super::{
     positions::ADVENTURE_LINKS,
 };
 use crate::model::{
-    Adventure, AdventureId, AdventureTarget, Coordinate, Stats, Status, Track, TrackDraft,
-    TrackKind,
+    Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, Stats, Status, Track,
+    TrackDraft, TrackKind,
 };
 
 impl Store {
@@ -90,6 +90,93 @@ impl Store {
             Ok(id)
         })
     }
+
+    /// Merges the adventure `from` into `into` in one transaction and returns the id of `into`.
+    /// The tracks move or join, the links of `from` follow the links of `into`, and `from` goes
+    /// away with the rest of its rows.
+    pub(crate) fn merge_adventures(&self, merge: &AdventureMerge) -> Result<AdventureId> {
+        self.edit(|connection| {
+            let (from, into) = (merge.from, merge.into);
+            if from == into {
+                bail!("the adventure {} cannot merge into itself", from.0);
+            }
+            ensure_adventure(connection, from)?;
+            ensure_adventure(connection, into)?;
+            for kind in &merge.moves {
+                move_track(connection, from, into, *kind)?;
+            }
+            move_links(connection, from, into)?;
+            merge_fields(connection, merge)?;
+            if let Some(joined) = &merge.joined {
+                connection.execute(
+                    "DELETE FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+                    (into.0, joined.kind.key()),
+                )?;
+                insert_track(connection, into, joined)?;
+                update_adventure(connection, into, joined)?;
+            }
+            connection.execute("DELETE FROM adventures WHERE id = ?1", [from.0])?;
+            Ok(into)
+        })
+    }
+}
+
+/// The track of `kind` of `from` replaces the track of `into`.
+fn move_track(
+    connection: &Connection,
+    from: AdventureId,
+    into: AdventureId,
+    kind: TrackKind,
+) -> Result<()> {
+    connection.execute(
+        "DELETE FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+        (into.0, kind.key()),
+    )?;
+    connection.execute(
+        "UPDATE tracks SET adventure_id = ?2 WHERE adventure_id = ?1 AND kind = ?3",
+        (from.0, into.0, kind.key()),
+    )?;
+    Ok(())
+}
+
+/// The links of `from` follow the links of `into` in their order, one time per URL.
+fn move_links(connection: &Connection, from: AdventureId, into: AdventureId) -> Result<()> {
+    let mut statement = connection.prepare(
+        "SELECT label, url FROM adventure_links WHERE adventure_id = ?1 ORDER BY position, id",
+    )?;
+    let links = statement
+        .query_map([from.0], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(String, String)>>>()?;
+    for (label, url) in links {
+        append_link(connection, into, &label, &url)?;
+    }
+    Ok(())
+}
+
+/// The notes, the dates and the status of the plan. The region, the Outdooractive page and the
+/// packing list of `from` fill only a gap of `into`.
+fn merge_fields(connection: &Connection, merge: &AdventureMerge) -> Result<()> {
+    connection.execute(
+        "UPDATE adventures SET notes = ?3, post_notes = ?4, start_date = ?5, end_date = ?6,
+             status = ?7,
+             region = COALESCE(region, (SELECT region FROM adventures WHERE id = ?2)),
+             outdooractive_url = COALESCE(outdooractive_url,
+                 (SELECT outdooractive_url FROM adventures WHERE id = ?2)),
+             list_id = COALESCE(list_id, (SELECT list_id FROM adventures WHERE id = ?2)),
+             updated_at = ?8
+         WHERE id = ?1",
+        rusqlite::params![
+            merge.into.0,
+            merge.from.0,
+            merge.notes,
+            merge.post_notes,
+            merge.start_date.map(|day| day.to_string()),
+            merge.end_date.map(|day| day.to_string()),
+            merge.status.key(),
+            now(),
+        ],
+    )?;
+    Ok(())
 }
 
 /// A new adventure with the status `planned` and no dates.
@@ -162,6 +249,16 @@ fn add_link(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Res
             (id.0, url),
         )?;
     }
+    append_link(
+        connection,
+        id,
+        &format!("Outdooractive {}", track.kind.key()),
+        url,
+    )
+}
+
+/// A link goes to the end of the links of the adventure, unless the adventure has its URL.
+fn append_link(connection: &Connection, id: AdventureId, label: &str, url: &str) -> Result<()> {
     let known: Option<i64> = connection
         .query_row(
             "SELECT id FROM adventure_links WHERE adventure_id = ?1 AND url = ?2",
@@ -175,12 +272,7 @@ fn add_link(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Res
     let position = ADVENTURE_LINKS.next_position(connection, Some(id.0))?;
     connection.execute(
         "INSERT INTO adventure_links (adventure_id, label, url, position) VALUES (?1, ?2, ?3, ?4)",
-        (
-            id.0,
-            format!("Outdooractive {}", track.kind.key()),
-            url,
-            position,
-        ),
+        (id.0, label, url, position),
     )?;
     Ok(())
 }
