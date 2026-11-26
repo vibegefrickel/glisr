@@ -174,4 +174,6 @@ pub(crate) struct TrackDraft {
     pub(crate) days: Option<(Date, Date)>,
     /// The closest name of the start. An adventure with a region keeps it.
     pub(crate) region: Option<String>,
+    /// The page of the track on outdooractive.com, from the metadata of the file.
+    pub(crate) link: Option<String>,
 }

@@ -105,6 +105,27 @@ pub(crate) fn name(gpx: &Gpx) -> Option<String> {
         .find(|name| !name.is_empty())
 }
 
+/// The page of the tour on outdooractive.com, from the `<link>` of the metadata, of the first
+/// track or of the first route. The file is untrusted, so only an `http` or `https` URL on
+/// `outdooractive.com` counts.
+pub(crate) fn outdooractive_link(gpx: &Gpx) -> Option<String> {
+    let metadata = gpx.metadata.iter().flat_map(|metadata| &metadata.links);
+    let tracks = gpx.tracks.iter().take(1).flat_map(|track| &track.links);
+    let routes = gpx.routes.iter().take(1).flat_map(|route| &route.links);
+    metadata
+        .chain(tracks)
+        .chain(routes)
+        .find_map(|link| outdooractive_url(&link.href))
+}
+
+/// The URL in `href`, if it is a page of outdooractive.com.
+fn outdooractive_url(href: &str) -> Option<String> {
+    let url = reqwest::Url::parse(href.trim()).ok()?;
+    let host = url.host_str()?;
+    let on_site = host == "outdooractive.com" || host.ends_with(".outdooractive.com");
+    (matches!(url.scheme(), "http" | "https") && on_site).then(|| url.to_string())
+}
+
 /// The service that wrote the file.
 pub(crate) fn source(gpx: &Gpx) -> TrackSource {
     TrackSource::of_creator(gpx.creator.as_deref())

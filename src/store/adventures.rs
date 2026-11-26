@@ -11,6 +11,7 @@ use super::{
     Store,
     load::{Links, read_links},
     now,
+    positions::ADVENTURE_LINKS,
 };
 use crate::model::{
     Adventure, AdventureId, AdventureTarget, Coordinate, Stats, Status, Track, TrackDraft,
@@ -85,6 +86,7 @@ impl Store {
             )?;
             insert_track(connection, id, track)?;
             update_adventure(connection, id, track)?;
+            add_link(connection, id, track)?;
             Ok(id)
         })
     }
@@ -144,6 +146,41 @@ fn insert_track(connection: &Connection, id: AdventureId, track: &TrackDraft) ->
             stats.north_east.longitude,
             now(),
         ],
+    )?;
+    Ok(())
+}
+
+/// The Outdooractive link of the file joins the links of the adventure, one time per URL. The
+/// link of a planned track is also the Outdooractive page of the adventure, which `oa` opens.
+fn add_link(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Result<()> {
+    let Some(url) = &track.link else {
+        return Ok(());
+    };
+    if track.kind == TrackKind::Planned {
+        connection.execute(
+            "UPDATE adventures SET outdooractive_url = ?2 WHERE id = ?1",
+            (id.0, url),
+        )?;
+    }
+    let known: Option<i64> = connection
+        .query_row(
+            "SELECT id FROM adventure_links WHERE adventure_id = ?1 AND url = ?2",
+            (id.0, url),
+            |row| row.get(0),
+        )
+        .optional()?;
+    if known.is_some() {
+        return Ok(());
+    }
+    let position = ADVENTURE_LINKS.next_position(connection, Some(id.0))?;
+    connection.execute(
+        "INSERT INTO adventure_links (adventure_id, label, url, position) VALUES (?1, ?2, ?3, ?4)",
+        (
+            id.0,
+            format!("Outdooractive {}", track.kind.key()),
+            url,
+            position,
+        ),
     )?;
     Ok(())
 }

@@ -153,7 +153,11 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
   The link works in both directions from this one column. A list shows every adventure that
   links to it, because one packing list can serve several trips.
 - **The Outdooractive link.** An adventure has an optional Outdooractive URL. It is the archive
-  of the planned tour on the phone. glisr does not read data from it.
+  of the planned tour on the phone. glisr does not read data from it. The import takes the link
+  from the `<link>` of an Outdooractive file, only an `http` or `https` page on
+  `outdooractive.com` (the decision of the maintainer on 2026-11-26). The link of a planned
+  file is the Outdooractive URL of the adventure. Each link also joins the links of the
+  adventure as `Outdooractive planned` or `Outdooractive tracked`, one time per URL.
 - **Map layers.** Two tile layers: OpenTopoMap for hiking, CyclOSM for bikepacking. `gm` cycles
   the layer. The adventure stores its layer, so a bikepacking trip opens with CyclOSM.
 - **Map colours.** The planned track and the tracked track have two colours from the terminal

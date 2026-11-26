@@ -17,7 +17,10 @@ mod totals;
 mod tracks;
 mod tui;
 
-use std::{path::PathBuf, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use anyhow::Context;
 use clap::{Parser, Subcommand};
@@ -76,18 +79,21 @@ enum Command {
 
 #[derive(Debug, Subcommand)]
 enum RouteCommand {
-    /// Import a GPX file as the planned or the tracked track of an adventure.
+    /// Import GPX files as the planned or the tracked tracks of adventures, one after the other.
     Import {
-        file: PathBuf,
+        /// The GPX files. Between two files, glisr waits 1.1 s, because Nominatim allows one
+        /// request a second.
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
         #[command(flatten)]
         kind: KindFlags,
         /// The name or the id of the adventure. Without it, a planned track makes a new
         /// adventure, and a tracked track first looks for its planned adventure.
         #[arg(long)]
         to: Option<String>,
-        /// The name of a new adventure. The default is the name in the GPX file, else the file
-        /// name.
-        #[arg(long)]
+        /// The name of a new adventure, for one file only. The default is the name in the GPX
+        /// file, else the file name.
+        #[arg(long, conflicts_with = "to")]
         name: Option<String>,
     },
     /// Write the GPX file of a track of an adventure.
@@ -242,7 +248,7 @@ fn run_route(
 ) -> anyhow::Result<()> {
     match command {
         RouteCommand::Import {
-            file,
+            files,
             kind,
             to,
             name,
@@ -252,23 +258,24 @@ fn run_route(
                 client: &client,
                 elevation: tracks::elevation::BASE_URL,
                 reverse: geo::reverse::BASE_URL,
+                pause: tracks::import::PAUSE,
             };
             let zone = jiff::tz::TimeZone::system();
             let request = tracks::import::Request {
-                file,
+                file: Path::new(""),
                 kind: kind.kind(),
                 to: to.as_deref(),
                 name: name.as_deref(),
                 zone: &zone,
             };
-            runtime()?.block_on(tracks::import::import(
+            runtime()?.block_on(tracks::import::import_files(
                 &services,
                 store,
+                files,
                 &request,
                 &mut std::io::stdin().lock(),
                 out,
-            ))?;
-            Ok(())
+            ))
         }
         RouteCommand::Export {
             adventure,
@@ -371,6 +378,19 @@ mod tests {
         assert_eq!(kind.kind(), TrackKind::Tracked);
         assert_eq!(to.as_deref(), Some("Ridge"));
         cli(&["route", "import", "ridge.gpx"]).unwrap_err();
+        cli(&["route", "import", "a.gpx", "b.gpx", "--planned"]).unwrap();
+        cli(&["route", "import", "--planned"]).unwrap_err();
+        cli(&[
+            "route",
+            "import",
+            "a.gpx",
+            "--planned",
+            "--to",
+            "1",
+            "--name",
+            "x",
+        ])
+        .unwrap_err();
         cli(&["route", "import", "ridge.gpx", "--planned", "--tracked"]).unwrap_err();
         let command = cli(&[
             "route",
@@ -417,8 +437,7 @@ mod tests {
     fn the_commands_run_on_a_temporary_store() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::below(dir.path());
-        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("src/import/fixtures/example.csv");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/import/fixtures/example.csv");
         let import = Command::Import {
             file: fixture,
             name: None,

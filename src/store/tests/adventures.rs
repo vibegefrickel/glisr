@@ -37,6 +37,7 @@ fn draft(kind: TrackKind, distance_m: u32) -> TrackDraft {
         stats: stats(distance_m),
         days: None,
         region: Some("Example Village".to_owned()),
+        link: None,
     }
 }
 
@@ -181,5 +182,65 @@ fn the_notes_and_the_links_load_in_their_order() {
     assert_eq!(
         urls,
         ["https://example.org/hut", "https://example.org/tour"]
+    );
+}
+
+/// The Outdooractive page of the adventure, which the model does not load before H5.
+fn outdooractive_url(bench: &Bench, id: AdventureId) -> Option<String> {
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .query_row(
+            "SELECT outdooractive_url FROM adventures WHERE id = ?1",
+            [id.0],
+            |row| row.get(0),
+        )
+        .unwrap()
+}
+
+#[test]
+fn the_outdooractive_links_join_the_links_one_time_each() {
+    let bench = Bench::new();
+    let mut planned = draft(TrackKind::Planned, 5000);
+    planned.link = Some("https://www.outdooractive.com/r/1".to_owned());
+    let id = bench.store.save_track(&new("Ridge"), &planned).unwrap();
+    assert_eq!(
+        outdooractive_url(&bench, id).as_deref(),
+        Some("https://www.outdooractive.com/r/1")
+    );
+    bench
+        .store
+        .save_track(&AdventureTarget::Existing(id), &planned)
+        .unwrap();
+    let mut tracked = draft(TrackKind::Tracked, 5200);
+    tracked.link = Some("https://www.outdooractive.com/r/2".to_owned());
+    bench
+        .store
+        .save_track(&AdventureTarget::Existing(id), &tracked)
+        .unwrap();
+    let adventure = &bench.store.adventures().unwrap()[0];
+    let links: Vec<(&str, &str, u32)> = adventure
+        .links
+        .iter()
+        .map(|link| (link.label.as_str(), link.url.as_str(), link.position))
+        .collect();
+    assert_eq!(
+        links,
+        [
+            (
+                "Outdooractive planned",
+                "https://www.outdooractive.com/r/1",
+                0
+            ),
+            (
+                "Outdooractive tracked",
+                "https://www.outdooractive.com/r/2",
+                1
+            ),
+        ]
+    );
+    // The tracked link does not replace the page of the planned tour.
+    assert_eq!(
+        outdooractive_url(&bench, id).as_deref(),
+        Some("https://www.outdooractive.com/r/1")
     );
 }

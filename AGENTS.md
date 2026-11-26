@@ -193,6 +193,9 @@ its line here.
 - The migration to schema version 6 imports `places.toml` of wettr in its transaction. Then
   `main::open_store` moves the forecast cache and the config keys of wettr one time. With
   `GLISR_HOME`, the old wettr directories are below `<root>/wettr`.
+- Nominatim allows one request a second and blocks a faster client with the status 629 for a
+  while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.
+  A test of many imports uses a temporary profile and a test server, never the real service.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
 - The frame, the terminal session, the text field, the time texts, the XDG directories, the
   atomic write, the capped log and the casts of a float to an integer (`tuilibr::cells`) are

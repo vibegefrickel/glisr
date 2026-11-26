@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="outdooractive - http://www.outdooractive.com">
-  <metadata><name>Example Valley Loop</name></metadata>
+  <metadata>
+    <name>Example Valley Loop</name>
+    <link href="https://www.outdooractive.com/r/123456789"/>
+  </metadata>
   <rte>
     <name>Example Valley Loop</name>
     <rtept lat="47.5000" lon="11.1000"></rtept>

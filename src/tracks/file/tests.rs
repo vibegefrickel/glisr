@@ -123,3 +123,28 @@ fn an_elevation_that_is_no_number_counts_as_missing() {
         [Some(300.0), None, None, Some(350.0), Some(340.0)]
     );
 }
+
+#[test]
+fn the_outdooractive_link_comes_from_the_metadata() {
+    assert_eq!(
+        outdooractive_link(&parsed(NO_ELEVATION)).as_deref(),
+        Some("https://www.outdooractive.com/r/123456789")
+    );
+    assert_eq!(outdooractive_link(&parsed(PLANNED)), None);
+}
+
+#[test]
+fn only_a_web_page_of_outdooractive_counts_as_its_link() {
+    for (href, expected) in [
+        ("https://www.outdooractive.com/r/1", true),
+        ("http://outdooractive.com/r/1", true),
+        (" https://www.outdooractive.com/r/1 ", true),
+        ("https://www.outdooractive.com.example.org/r/1", false),
+        ("https://example.org/outdooractive.com", false),
+        ("javascript:alert(1)//outdooractive.com", false),
+        ("file:///outdooractive.com", false),
+        ("not a url", false),
+    ] {
+        assert_eq!(outdooractive_url(href).is_some(), expected, "{href}");
+    }
+}

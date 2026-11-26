@@ -1,8 +1,6 @@
 //! `glisr route import`, `export` and `list` on a temporary store and the test server, with the
 //! invented fixtures.
 
-use std::{path::PathBuf, time::Duration};
-
 use jiff::civil::date;
 
 use super::*;
@@ -57,6 +55,7 @@ impl Bench {
             client: &client,
             elevation: self.server.base(),
             reverse: self.server.base(),
+            pause: Duration::ZERO,
         };
         let file = fixture(name);
         let request = Request {
@@ -282,6 +281,9 @@ async fn the_missing_elevations_come_from_open_meteo_and_go_into_the_file() {
         .unwrap()
         .unwrap();
     assert!(file::missing_elevations(&file::read(&stored).unwrap()).is_empty());
+    let link = &adventure.links[0];
+    assert_eq!(link.label, "Outdooractive planned");
+    assert_eq!(link.url, "https://www.outdooractive.com/r/123456789");
 }
 
 #[tokio::test]
@@ -390,4 +392,86 @@ async fn the_list_shows_the_planned_adventures_first_then_the_done_ones() {
         "  1  done     2026-05-18  Day 1 · Weißenbach am Lech"
     );
     assert!(lines[3].contains(", moving 0:50 h"), "{text}");
+}
+
+/// Imports several fixtures in one call. Returns the result and the output.
+async fn import_many(
+    bench: &Bench,
+    names: &[&str],
+    name: Option<&str>,
+    pause: Duration,
+) -> (Result<()>, String) {
+    let client = http::http_client(Duration::from_secs(5)).unwrap();
+    let services = Services {
+        client: &client,
+        elevation: bench.server.base(),
+        reverse: bench.server.base(),
+        pause,
+    };
+    let files: Vec<PathBuf> = names.iter().map(|name| fixture(name)).collect();
+    let request = Request {
+        file: Path::new(""),
+        kind: TrackKind::Planned,
+        to: None,
+        name,
+        zone: &TimeZone::UTC,
+    };
+    let mut output = Vec::new();
+    let result = import_files(
+        &services,
+        &bench.store,
+        &files,
+        &request,
+        &mut &b""[..],
+        &mut output,
+    )
+    .await;
+    (result, String::from_utf8(output).unwrap())
+}
+
+#[tokio::test]
+async fn several_files_import_one_after_the_other_with_a_pause() {
+    let bench = Bench::plain().await;
+    let start = std::time::Instant::now();
+    let (result, output) = import_many(
+        &bench,
+        &["planned.gpx", "missing.gpx", "tracked_day1.gpx"],
+        None,
+        Duration::from_millis(30),
+    )
+    .await;
+    assert!(start.elapsed() >= Duration::from_millis(60));
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "1 of 3 files did not import"
+    );
+    assert!(output.contains("missing.gpx: cannot read"), "{output}");
+    let names: Vec<String> = bench
+        .adventures()
+        .into_iter()
+        .map(|adventure| adventure.name)
+        .collect();
+    assert_eq!(names, ["Example Ridge Trail", "Day 1"]);
+}
+
+#[tokio::test]
+async fn one_file_gives_its_own_error_and_a_name_needs_one_file() {
+    let bench = Bench::plain().await;
+    let (result, _) = import_many(&bench, &["missing.gpx"], None, Duration::ZERO).await;
+    assert!(format!("{:#}", result.unwrap_err()).starts_with("cannot read"));
+    let (result, _) = import_many(&bench, &["planned.gpx"], Some("Crest"), Duration::ZERO).await;
+    result.unwrap();
+    assert_eq!(bench.adventures()[0].name, "Crest");
+    let (result, _) = import_many(
+        &bench,
+        &["planned.gpx", "tracked_day1.gpx"],
+        Some("Crest"),
+        Duration::ZERO,
+    )
+    .await;
+    assert_eq!(
+        result.unwrap_err().to_string(),
+        "--name works with one file only"
+    );
+    assert_eq!(bench.adventures().len(), 1);
 }

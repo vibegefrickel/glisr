@@ -47,6 +47,12 @@ pub(super) const PLACES: Siblings = Siblings {
     parent_column: None,
 };
 
+/// The links of one adventure.
+pub(super) const ADVENTURE_LINKS: Siblings = Siblings {
+    table: "adventure_links",
+    parent_column: Some("adventure_id"),
+};
+
 /// The rows of one category.
 pub(super) const ROWS: Siblings = Siblings {
     table: "rows",

@@ -53,8 +53,8 @@ fn reason(body: &[u8]) -> String {
         .map_or_else(String::new, |reason| format!(": {reason}"))
 }
 
-/// Gets a JSON answer. A status of 400 or more, a timeout and a body that does not parse are
-/// errors that name the host.
+/// Gets a JSON answer. A status other than 2xx, a timeout and a body that does not parse are
+/// errors that name the host. Nominatim answers a blocked client with the status 629.
 pub(crate) async fn get_json<T: DeserializeOwned>(
     client: &reqwest::Client,
     url: reqwest::Url,
@@ -66,7 +66,7 @@ pub(crate) async fn get_json<T: DeserializeOwned>(
         .await
         .with_context(|| format!("request to {host}"))?;
     let status = response.status();
-    if status.is_client_error() || status.is_server_error() {
+    if !status.is_success() {
         let body = response.bytes().await.unwrap_or_default();
         bail!("request to {host}: HTTP status {status}{}", reason(&body));
     }
@@ -143,6 +143,17 @@ mod tests {
         let server = Server::start(vec![("/", Reply::status(429))]).await;
         let text = format!("{:#}", get(&server, "/x").await.unwrap_err());
         assert!(text.contains("429"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_status_outside_2xx_is_an_error() {
+        // Nominatim answers a blocked client with 629 and an HTML page.
+        for status in [304, 629] {
+            let server = Server::start(vec![("/", Reply::status(status).body("<html>"))]).await;
+            let text = format!("{:#}", get(&server, "/x").await.unwrap_err());
+            assert!(text.contains(&status.to_string()), "{text}");
+            assert!(!text.contains("parse the answer"), "{text}");
+        }
     }
 
     #[tokio::test]

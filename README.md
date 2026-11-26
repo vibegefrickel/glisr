@@ -62,11 +62,13 @@ install into another prefix. `just uninstall` removes the binary again.
 - `glisr weather list` prints the places. The starred places come first.
 - `glisr weather add <name or coordinates>` adds a place, for example
   `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
-- `glisr route import <file.gpx> --planned|--tracked [--to ADVENTURE] [--name NAME]` imports a
-  GPX file as a track. Without `--to`, a planned track makes a new adventure. A tracked track
+- `glisr route import <file.gpx>... --planned|--tracked [--to ADVENTURE] [--name NAME]` imports
+  GPX files as tracks, one after the other. Between two files, glisr waits 1.1 s, because
+  Nominatim allows one request a second. Give all files to one command, not to a shell loop. Without `--to`, a planned track makes a new adventure. A tracked track
   first looks for a planned adventure with a start within 5 km and 3 days, and asks `y`. A
   second tracked file for one adventure asks `y` and adds its segments, one per day. Points
-  without an elevation get it from Open-Meteo, and Nominatim gives the name of the start.
+  without an elevation get it from Open-Meteo, and Nominatim gives the name of the start. The
+  link to the tour in an Outdooractive file goes into the links of the adventure.
 - `glisr route export <adventure> --planned|--tracked [--out FILE]` writes the GPX file of a
   track.
 - `glisr route list` prints the adventures with the distance, the climb and the times.

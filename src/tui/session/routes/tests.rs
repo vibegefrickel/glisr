@@ -24,6 +24,7 @@ fn draft(kind: TrackKind, gpx: &[u8]) -> TrackDraft {
         stats: stats::of_segments(&segments, kind == TrackKind::Tracked).unwrap(),
         days: None,
         region: None,
+        link: None,
     }
 }
 

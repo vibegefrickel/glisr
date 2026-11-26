@@ -7,7 +7,8 @@
 
 use std::{
     io::{BufRead, Write},
-    path::Path,
+    path::{Path, PathBuf},
+    time::Duration,
 };
 
 use anyhow::{Context, Result};
@@ -21,14 +22,21 @@ use crate::{
     store::Store,
 };
 
+/// The pause between two files. Nominatim allows one request a second, and each new adventure
+/// asks it one time.
+pub(crate) const PAUSE: Duration = Duration::from_millis(1100);
+
 /// The client and the base URLs of the web services. A test points them at its server.
 pub(crate) struct Services<'a> {
     pub(crate) client: &'a reqwest::Client,
     pub(crate) elevation: &'a str,
     pub(crate) reverse: &'a str,
+    /// The pause between two files. A test waits for nothing.
+    pub(crate) pause: Duration,
 }
 
 /// What the user asked for on the command line.
+#[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
     pub(crate) file: &'a Path,
     pub(crate) kind: TrackKind,
@@ -46,6 +54,45 @@ struct Prepared {
     /// The bytes that the store keeps: the file as it came, or the file after a change.
     bytes: Vec<u8>,
     file_names: Vec<String>,
+    /// The Outdooractive page of the imported file, not of a stored file that it joins.
+    link: Option<String>,
+}
+
+/// Imports `files` one after the other, with the pause between two files. A file that fails
+/// does not stop the next files, and the result names the number of the failed files. One file
+/// gives its own error.
+pub(crate) async fn import_files(
+    services: &Services<'_>,
+    store: &Store,
+    files: &[PathBuf],
+    request: &Request<'_>,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> Result<()> {
+    if let [file] = files {
+        let request = Request { file, ..*request };
+        return import(services, store, &request, input, output)
+            .await
+            .map(|_| ());
+    }
+    anyhow::ensure!(request.name.is_none(), "--name works with one file only");
+    let mut failed = 0;
+    for (index, file) in files.iter().enumerate() {
+        if index > 0 {
+            tokio::time::sleep(services.pause).await;
+        }
+        let request = Request { file, ..*request };
+        if let Err(error) = import(services, store, &request, input, output).await {
+            writeln!(output, "{}: {error:#}", file.display())?;
+            failed += 1;
+        }
+    }
+    anyhow::ensure!(
+        failed == 0,
+        "{failed} of {} files did not import",
+        files.len()
+    );
+    Ok(())
 }
 
 /// Imports the file and returns the id of the adventure. `None` when the user answered no and
@@ -68,6 +115,7 @@ pub(crate) async fn import(
         AdventureTarget::New(_) => None,
     };
     let prepared = Prepared {
+        link: file::outdooractive_link(&gpx),
         gpx,
         bytes,
         file_names: vec![file_name(request.file)],
@@ -217,6 +265,7 @@ fn join_track(
         bytes: file::write(&gpx)?,
         gpx,
         file_names,
+        link: prepared.link,
     }))
 }
 
@@ -244,6 +293,7 @@ async fn draft(
         stats,
         days: timed.then(|| days(&segments, request.zone)).flatten(),
         region,
+        link: prepared.link,
     })
 }
 
