@@ -12,7 +12,7 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: 23ca062
+- Commit: d333c5b
 - Done: H4 (the links between the tabs), H5 (the edits, `i`, the links, `oa`, `ob`), and the
   map layers OSM Standard, basemap.de grey and CyclOSM with softened tiles. OpenTopoMap is
   gone. The view of `Tab` goes back to "both" on another adventure. Four workers, merged.
@@ -34,7 +34,7 @@ milestones H0 to H8.
 - Done: H7 (the POIs along the track). Every milestone H0 to H8 is done.
 - Open (agent): the final review of the batch. Overpass was at capacity all day: check `glisr`
   against it when it answers.
-- Health: `just check` is green with 1445 tests.
+- Health: `just check` is green with 1482 tests.
 
 ## The workflow of the maintainer
 
@@ -232,6 +232,7 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 
 Schema version 6 adds `places`. Schema version 7 adds `adventures`, `tracks` and
 `adventure_links`. Schema version 8 adds `trips`. Schema version 9 adds `areas` and `pois`.
+Schema version 10 adds `areas.area_id`.
 Every id is an `INTEGER PRIMARY KEY`.
 
 ```sql
@@ -631,6 +632,12 @@ Status: done on 2026-11-27. The code is in `src/areas/`, `src/store/areas.rs`,
 Schema version 9 adds `areas` and `pois`, because H8 merged first with version 8. The
 orchestrator made sure of the BfN services on 2026-11-27 with 6 requests:
 
+Fixes of the final review (2026-11-27): schema version 10 adds `areas.area_id`, the OSM id or
+the BfN id (`BFN_ID`, then `GmlID`, then the feature id), and the header counts the areas by
+it. A failed layer, a failed service or a `remark` of Overpass gives a partial result, which
+stores nothing, keeps the stored areas and shows the note. A BfN feature that does not read
+drops alone. The braille map cuts the sections from the metres of the shape, one time.
+
 - WFS `geodienste.bfn.de/ogc/wfs/schutzgebiet`: the type names are `schutzgebiet:` plus the
   layer names of the WMS. `OUTPUTFORMAT=GEOJSON` with `SRSNAME=urn:ogc:def:crs:EPSG::4326`
   works, although the capabilities list only EPSG:25832. The bounding box takes lat,lon, the
@@ -671,13 +678,14 @@ against the test server. Facts of the work:
 - glisr groups the tags by key. The default categories give six statements.
 - A way or a relation, for example a cemetery, gives its centre.
 
-**The limit: 7000 bytes of the URL-encoded query.**
+**The limit: 32 KiB of the form-encoded query** (since the fixes of the final review).
 
-- glisr sends the query as the GET parameter `data`, as H6 does.
-- Apache and nginx refuse a request line of more than 8 KiB by default. The limit leaves 1 KiB
-  for the method, the host and the path.
-- With the default categories, the line keeps about 35 to 55 points. For a winding track of
-  170 km, the radius is about 1.8 km.
+- glisr sends the query as the form field `data` of a POST request, for the areas and the POIs.
+- With the default categories, a line keeps about 300 points. Each segment of the track gets
+  its own `around` in each tag statement, so the gap between two days is no corridor. A segment
+  that starts closer than the corridor to the end of the one before joins it. If the separate
+  lines do not fit or give a larger radius, one joined line is the fallback.
+- The first version sent a GET parameter with a limit of 7000 bytes and kept 35 to 55 points.
 
 **The simplification.**
 

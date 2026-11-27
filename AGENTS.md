@@ -146,7 +146,8 @@ src/config.rs      config.toml: Config with a frame::Layout, `pictures`, `foreca
                    `map.cache_mib`, `map.saturation`, `map.fade` and
                    `routes.brouter_profile`, `pois.categories`, `pois.corridor_m`, the
                    defaults for a missing file
-src/http/          the reqwest client, and its test server (server.rs) with JSON fixtures
+src/http/          the reqwest client, the form POST with the backoff, and its test server
+                   (server.rs) with JSON fixtures
 src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
                    (reverse.rs), the coordinates parse (coordinates.rs), `glisr weather add`
                    (add.rs), `glisr weather list` (list.rs)
@@ -259,6 +260,11 @@ its line here.
 - A tab asks for another tab only through `take_navigation()`. The loop owns the `TabBar` and
   calls `left_tab()` of the old tab. The adventures of the Routes tab can hold the id of a list
   that the Gear tab removed. Read a link only through `App::packing_list`.
+- Overpass gets POST requests, and a test reads the form body with `Server::bodies()`. A partial
+  `AreasFetched` (a failed layer or service, or a `remark`) keeps the stored areas. The status
+  row shows the error or the note of a fetch only while its track is in view (`App::shows`), and
+  a fetch clears only the error that its own kind wrote (`Fetches::shown`). `Shape` holds the
+  metres of each point.
 - No test asks Overpass for the POIs. The session tests of Routes set `Session::poi_site` to
   `None`, and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets
   one Overpass request run at a time, for the areas and the POIs, and waits after 429 or 504.
