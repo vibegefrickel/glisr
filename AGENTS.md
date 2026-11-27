@@ -189,24 +189,21 @@ src/chart/         pure and without ratatui: the weight bars of a list (bars.rs)
                    tracks in braille dots (track.rs), the samples of the profile (profile.rs),
                    and the fit of the tracks into the box that the braille map and the tile
                    map share (fit.rs)
-src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the
-                   tab group of the bar),
-                   links.rs (pure: the request `Navigate` of a tab for another tab, and the
-                   packing lists and the linked adventures that the loop shares at each tab
-                   change), picker.rs (the keys and the box of the picker of `PLAN.md`, for
-                   Gear and Routes), web.rs (the link prompt parse, the check of a web URL
-                   and the open with `open`, for Gear and Routes), clock.rs, pictures/ (the shared picture store: the icons and the one map
-                   picture, `PictureKey`), session/ (mod.rs: the tokio
-                   loop over the events and the `Msg`, `H`, `L`, the tab clicks, `navigate`
-                   and `share_links`, tests/. gear/: the
-                   edits through the store and the editor of Ctrl-G. weather/: the fetch, the
-                   lookups, the commands and the messages. routes/: `follow_selection`, the
-                   reset of the view of `Tab` and the load of the track shapes in
-                   `spawn_blocking`, one task at a time, and map.rs: the task of the
-                   map with the fetch, the render and the trim, edit.rs: the edits through
-                   the store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the
-                   save, places.rs: the place search of `ob`, pois.rs: the task of the POIs
-                   and `r`), gear/, weather/ and
+src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the tab
+                   group of the bar), links.rs (pure: the request `Navigate` of a tab for another
+                   tab, and the packing lists and the linked adventures that the loop shares at each
+                   tab change), picker.rs (the keys and the box of the picker of `PLAN.md`, for Gear
+                   and Routes), web.rs (the link prompt parse, the check of a web URL and the open
+                   with `open`, for Gear and Routes), clock.rs, pictures/ (the shared picture store:
+                   the icons and the one map picture, `PictureKey`), session/ (mod.rs: the tokio
+                   loop over the events and the `Msg`, `H`, `L`, the tab clicks, `navigate` and
+                   `share_links`, tests/. gear/: the edits through the store and the editor of
+                   Ctrl-G. weather/: the fetch, the lookups, the commands and the messages. routes/:
+                   `follow_selection`, the reset of the view of `Tab` and the load of the track
+                   shapes in `spawn_blocking`, one task at a time, and map.rs: the task of the map
+                   with the fetch, the render and the trim, edit.rs: the edits through the store,
+                   editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the save, places.rs: the
+                   place search of `ob`, pois.rs: the task of the POIs and `r`), gear/, weather/ and
                    routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
@@ -295,12 +292,12 @@ its line here.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a
   while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.
   A test of many imports uses a temporary profile and a test server, never the real service.
-- No test asks a real tile server. The tile usage policy of the OSMF allows no bulk download
-  and no prefetch. glisr asks basemap.de in the same way. basemap.de sends transparent tiles
-  outside Germany, so the render blends each tile over the background by its alpha. The store
-  reads the retired layer key `opentopomap` as OSM Standard (`MapLayer::RETIRED_KEYS`). A test of the map points `MapTiles::sources` at the test server with
-  `Sources::below(server.base())`. `Reply::header` gives headers, and `Server::heads` shows the
-  headers of the requests.
+- No test asks a real tile server. The tile usage policy of the OSMF allows no bulk download and no
+  prefetch. glisr asks basemap.de in the same way. basemap.de sends transparent tiles outside
+  Germany, so the render blends each tile over the background by its alpha. The store reads the
+  retired layer key `opentopomap` as OSM Standard (`MapLayer::RETIRED_KEYS`). A test of the map
+  points `MapTiles::sources` at the test server with `Sources::below(server.base())`.
+  `Reply::header` gives headers, and `Server::heads` shows the headers of the requests.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
 - The frame, the terminal session, the text field, the time texts, the XDG directories, the
   atomic write, the capped log and the casts of a float to an integer (`tuilibr::cells`) are
@@ -312,11 +309,12 @@ its line here.
   `just lints-diff` compares the lint tables. An intended lint difference gets one line with its
   reason in `[app.glisr]` of `tuilibr/lints-allow.toml`.
 - `frame::accent()` is the one colour of everything active. A highlight of the active state goes
-  through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or
-  `accent()`, never through an own colour literal. The category colours are the one exception:
-  `tui::colors` gives each category of a list one of ten RGB colours with distinct hues. The
-  ANSI palette has too many blue tones for a chart. The heading block and the chart bar of a
-  category take that colour. The list kinds keep ANSI colours. The closet and lists table headings take `DarkGray` with `White`.
+  through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or `accent()`,
+  never through an own colour literal. The category colours are the one exception: `tui::colors`
+  gives each category of a list one of ten RGB colours with distinct hues. The ANSI palette has too
+  many blue tones for a chart. The heading block and the chart bar of a category take that colour.
+  The list kinds keep ANSI colours. The closet and lists table headings take `DarkGray` with
+  `White`.
 - Each Nerd Font glyph takes a slot of 2 cells, because `unicode-width` gives 1 for the Private
   Use Area and many terminals draw the glyph wider. No text starts in the cell after a glyph.
 

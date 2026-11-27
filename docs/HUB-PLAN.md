@@ -32,7 +32,8 @@ milestones H0 to H8.
   the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
 - Done: H8 (the Transport tab), except the departures in the Routes header and `gt`.
 - Done: H7 (the POIs along the track). Every milestone H0 to H8 is done.
-- Open (agent): the final review of the batch. Overpass was at capacity all day: check `glisr` against it when it answers.
+- Open (agent): the final review of the batch. Overpass was at capacity all day: check `glisr`
+  against it when it answers.
 - Health: `just check` is green with 1445 tests.
 
 ## The workflow of the maintainer
@@ -193,7 +194,10 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
   tiles and blends them toward white, so the tracks stand out. The defaults are saturation 0.45
   and fade 0.35. The config keys `map.saturation` and `map.fade` change them.
 - **Tile cache.** The cache has a cap of 500 MiB. Above the cap, glisr erases the tiles with the
-  oldest access time. The config key `map.cache_mib` changes the cap.
+  oldest access time. The config key `map.cache_mib` changes the cap. A failed touch of a cached
+  tile keeps the tile. After a 403, 418 or 429, a tile layer uses only its cache for 10 minutes,
+  and a picture asks for each tile one time. The tiles grow by at most 2 at zoom 17, so a very
+  short track does not blur (2026-11-27).
 - **Protected areas in Routes.** In Germany, the BfN is the source. The WMS gives the overlay of
   the map. The WFS gives the polygons for the sections of a track inside an area. Outside
   Germany, OSM through Overpass gives the polygons, and glisr draws them over the map itself.
@@ -226,7 +230,7 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 ## Data model
 
 Schema version 6 adds `places`. Schema version 7 adds `adventures`, `tracks` and
-`adventure_links`. Schema version 8 adds `areas` and `pois`. Schema version 9 adds `trips`.
+`adventure_links`. Schema version 8 adds `trips`. Schema version 9 adds `areas` and `pois`.
 Every id is an `INTEGER PRIMARY KEY`.
 
 ```sql
@@ -324,7 +328,7 @@ CREATE TABLE trips (                       -- schema v8
 ## Files
 
 ```
-~/.config/glisr/config.toml          layout, forecast_days, pictures, map, pois
+~/.config/glisr/config.toml          layout, forecast_days, pictures, map, routes, pois
 ~/.local/share/glisr/glisr.sqlite3   the closet, the lists, the places, the adventures
 ~/.cache/glisr/forecast/             the last forecast of each place, <id>.json
 ~/.cache/glisr/tiles/<layer>/        the map tiles and the BfN overlay, <z>/<x>/<y>.png
@@ -502,16 +506,16 @@ first import made one adventure per file. H5 adds the key `M` for it.
 ### H2: the Routes tab, read only, no tiles
 
 Status: done on 2026-11-25. The code is in `src/tui/routes/`, `src/tui/session/routes/`,
-`src/chart/track.rs`, `src/chart/profile.rs` and `src/tracks/shape.rs`. The session loads the
-GPX files of the selected adventure in `spawn_blocking`, one task at a time, and the task sends
-`Msg::ShapesLoaded`. The tab shows `Loading the tracks…` meanwhile, and a file that does not
-load shows its error. The cache keeps the shapes of the last 8 selected adventures. The map uses Web Mercator
-with one scale on both axes and one box around both tracks. The view "both" draws both tracks in
-their colours, and the other views draw the other track dim. The heading of the profile takes the
-heights from the stats, because the samples of the curve can miss a peak. A planned entry shows
-its date and the distance of its planned track. `j` and `k` scrolled the part below the map
-until H5 added the cursor. The tab reads the adventures at the start, as the
-Gear tab reads the lists.
+`src/chart/track.rs`, `src/chart/profile.rs` and `src/tracks/shape.rs`. The session loads the GPX
+files of the selected adventure in `spawn_blocking`, one task at a time, and the task sends
+`Msg::ShapesLoaded`. The tab shows `Loading the tracks…` meanwhile, and a file that does not load
+shows its error. The cache keeps the shapes of the last 8 selected adventures. The map uses Web
+Mercator with one scale on both axes and one box around both tracks. The view "both" draws both
+tracks in their colours, and the other views draw the other track dim. The heading of the profile
+takes the heights from the stats, because the samples of the curve can miss a peak. A planned entry
+shows its date and the distance of its planned track. `j` and `k` scrolled the part below the map
+until H5 added the cursor. The tab reads the adventures at the start, as the Gear tab reads the
+lists.
 
 - Add the left pane with the two groups.
 - Add the right pane with the header, the views of `Tab` and the part below the map.
@@ -523,17 +527,16 @@ Gear tab reads the lists.
 ### H3: the tile map
 
 Status: done on 2026-11-26. The code is in `src/map/`, `src/tui/routes/app/map.rs`,
-`src/tui/routes/draw/map.rs` and `src/tui/session/routes/map.rs`. The picture store holds one
-map picture, and a new map replaces it. One task runs at a time. It fetches the tiles of the
-box, draws the picture, sends `Msg::MapRendered`, then trims the cache. A missing tile leaves a
-plain gap. A picture with no tile keeps the braille map with the error under the box. A failed
-picture and a picture with gaps load again after 60 s. An answer without the PNG signature
-does not go into the cache. An `Expires` that does not parse means "already expired". On a
-dense screen (a cell of 28 px or more down), the picture takes half the pixels. The
-attribution takes a shorter form on a narrow row, and the names and the license stay. The map
-picture does not dim with the inactive pane. The config key `map` has only `cache_mib`: the two
-layers are fixed, and the colours of the tracks come from the terminal palette (blue and red).
-The maintainer still runs it one time in Ghostty against the real servers.
+`src/tui/routes/draw/map.rs` and `src/tui/session/routes/map.rs`. The picture store holds one map
+picture, and a new map replaces it. One task runs at a time. It fetches the tiles of the box, draws
+the picture, sends `Msg::MapRendered`, then trims the cache. A missing tile leaves a plain gap. A
+picture with no tile keeps the braille map with the error under the box. A failed picture and a
+picture with gaps load again after 60 s. An answer without the PNG signature does not go into the
+cache. An `Expires` that does not parse means "already expired". On a dense screen (a cell of 28 px
+or more down), the picture takes half the pixels. The attribution takes a shorter form on a narrow
+row, and the names and the license stay. The map picture does not dim with the inactive pane. The
+config key `map` had only `cache_mib` at this step; `map.saturation` and `map.fade` came on
+2026-11-26. The maintainer still runs it one time in Ghostty against the real servers.
 
 - Read the tile policies of the servers. Write the facts into this file. (Since 2026-11-26:
   OSM Standard, basemap.de grey and CyclOSM, with the softened tiles.)
@@ -639,7 +642,7 @@ orchestrator made sure of the BfN services on 2026-11-27 with 6 requests:
 - The BfN was under maintenance for some hours on 2026-11-27. Overpass answered 502 (at
   capacity) the whole day, so the Overpass code is checked only against the test server.
 
-- Add the schema version 8 with `areas` and `pois`.
+- Add the schema version 9 with `areas` and `pois` (H8 took version 8).
 - Ask the BfN WFS for the areas in the bounding box of the track. Ask for EPSG:4326 and for
   GeoJSON. If the server refuses one of them, write the fact into this file and pick a crate.
 - Calculate the sections of the track inside each area in a pure module
@@ -741,9 +744,10 @@ If an element matches more than one category, the first category of the config g
 
 Status: done on 2026-11-27. The departures in the Routes header and `gt` came with the worker
 `routes-polish` after H6: the header row reads `out <day> <time> <origin> · back <day> <time>
-<origin>`, and `gt` to another adventure closes an open prompt of `f`. The code is in `src/transit/`, `src/store/trips.rs`, `src/model/trip.rs`,
-`src/tui/transport/` and `src/tui/session/transport/`. Schema version 8 adds `trips`, because
-H8 merged before H6. Decisions of the work:
+<origin>`, and `gt` to another adventure closes an open prompt of `f`. The code is in
+`src/transit/`, `src/store/trips.rs`, `src/model/trip.rs`, `src/tui/transport/` and
+`src/tui/session/transport/`. Schema version 8 adds `trips`, because H8 merged before H6. Decisions
+of the work:
 
 - Home without a star: the prompt takes the name of a place of the Weather tab or `lat, lon`.
   glisr does not store the typed home.
