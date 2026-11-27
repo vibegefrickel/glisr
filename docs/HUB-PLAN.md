@@ -10,7 +10,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: bcedca1
+- Commit: e8b198a
 - Done: H4 to H8 with three review rounds, the STE cleanup of the docs and the comments, and a
   refactor batch of seven workers: the large files split by responsibility, the test-only store
   methods gone, the stale config texts fixed, and both plans trimmed to the current state.
@@ -30,7 +30,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   27 and 28, and the removal of the two backups.
 - Open (agent): no milestone is open. The next step is a test of Overpass against the real
   service.
-- Health: `just check` is green with 1571 tests. No worker is live.
+- Health: `just check` is green with 1674 tests. The worker `transport-search` runs.
 
 ## The workflow of the maintainer
 
@@ -368,14 +368,25 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 - **Protected areas in Routes** (2026-11-27). In Germany, the BfN is the source. The WMS gives
   the overlay of the map. The WFS gives the polygons for the sections of a track inside an
-  area. Outside Germany, OSM through Overpass gives the polygons, and glisr draws them over the
-  map itself. glisr asks Overpass only for a track with a point outside Germany. A simplified
+  area. Outside Germany, OSM through Overpass gives the polygons for the sections. The map draws
+  no OSM area. glisr asks Overpass only for a track with a point outside Germany. A simplified
   outline of Germany from Natural Earth (public domain) decides that. glisr shows the class of
   each area. The maintainer decides where a night is allowed.
-- **The "no night" mark.** Four classes get the mark: Naturschutzgebiet, Nationalpark,
-  Nationales Naturmonument and the core zone of a Biosphaerenreservat. The map draws them in a
-  strong colour, and the list shows a mark. The other classes show without a mark. The mark is
-  no legal advice.
+- **The "no night" mark.** Four classes get the mark: Naturschutzgebiet, Nationalpark, Nationales
+  Naturmonument and the core zone of a Biosphaerenreservat. The overlay of the BfN draws them in a
+  strong colour, and the list shows a mark. The other classes show without a mark. The mark is no
+  legal advice.
+- **No band along the track** (2026-11-27). The map draws no section of an area along the
+  track, in no view. `ga` shows or hides the overlay of the BfN only. The section list below the
+  map, the header count and the "no night" mark stay.
+- **The elevation profile** (2026-11-27). The profile gets its rows before the map: the legend,
+  10 curve rows and the x axis. The map takes the rest, two thirds of the pane at most. When the
+  map has fewer than 12 rows, the profile gives rows back, down to 4 curve rows. A y axis at the
+  left gives the elevation at the top, the middle and the bottom, as round numbers: the weather
+  curve and the profile share the rounding, each with its own steps. An x axis under the curve
+  gives the km at steps of 1, 2, 5, 10, 20, 50 or 100 km, with `0` at the start and the length
+  at the end. The legend gives the track with its colour, the ascent and the descent, and the
+  lowest and the highest point. When the pane is narrow, the numbers take a second line.
 - **The count of the areas.** The header counts the areas by `areas.area_id`, the OSM id or the
   BfN id.
 - **The areas by corridor** (2026-11-27). glisr asks along the line of the track, not in its
@@ -592,7 +603,13 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
                                 ⎸│                                                          │
                                 ⎸└──────────────────────────────────────────────────────────┘
                                 ⎸ © OpenStreetMap contributors · © BfN 2025
-                                ⎸ ⣀⣠⣤⣶⣿⣷⣦⣤⣀⣀⣠⣤⣴⣶⣿⣿⣷⣦⣄⣀  the elevation profile, braille
+                                ⎸ ━━ Elevation of the tracked track · ↑ 3611 m ↓ 3390 m · 280–980 m
+                                ⎸ 1000 m ┤⠀⠀⠀⠀⢀⣀⠤⠒⠉⠉⠒⠢⢄⡀⠀⠀⠀⣀⠤⠒⠉⠑⠢⣀
+                                ⎸        │⠀⢀⠤⠊⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠒⠒⠊⠀⠀⠀⠀⠀⠀⠈⠢⡀
+                                ⎸  600 m ┤⡠⠃      (10 rows of braille)
+                                ⎸  200 m ┤
+                                ⎸        └┬────┬────┬────┬────┬───┬
+                                ⎸         0    50   100  150      174.8 km
                                 ⎸ Protected areas
                                 ⎸   km  41.2– 44.0  NSG  Schwarzatal
                                 ⎸   km 102.7–106.0  NP   Hainich
@@ -626,14 +643,14 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
 - **`M`.** In the list, `M` marks the selected adventure with `» ` and shows the mode `MERGE`.
   `j` and `k` pick the target, and Enter asks in the message row. If both have a planned track,
   `y` keeps the one of the target and `o` the other one.
-- **Map.** The box below the header. Its height is about two thirds of the pane, and the part
-  below keeps at least 6 rows. The header, the map and the sections scroll as one column, and
-  the map scrolls as one unit. A short pane drops the map before it drops the header. `ga`
-  toggles the overlay of the protected areas.
+- **Map.** The box below the header. The profile below the map gets its rows first. The map takes
+  the rest, two thirds of the pane at most, and 12 rows before the profile shrinks. The header, the
+  map and the sections scroll as one column, and the map scrolls as one unit. A short pane drops the
+  map before it drops the header. `ga` toggles the overlay of the protected areas.
 - **Below the map.** The attribution, the elevation profile, the protected areas, the POIs, the
   notes, the post-trip notes and the links.
-  - The heading of the profile takes the heights from the stats, because the samples of the
-    curve can miss a peak.
+  - The legend of the profile takes the ascent, the descent and the heights from the stats,
+    because the samples of the curve can miss a peak.
   - When the right pane has the focus, `j` and `k` move the cursor in this part. The cursor
     stops on each area, on each POI, on the headings `Notes`, `Post-trip notes` and `Links` and
     on each link.

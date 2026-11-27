@@ -176,9 +176,8 @@ src/map/           the tile map of the Routes tab: the tile math (tiles/, pure),
                    URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM (layer.rs,
                    pure), the tile cache with the expiry and the cap (cache/), the fetch through the
                    cache (fetch/), the picture with the softened tiles, the WMS overlay of the BfN,
-                   the area sections and the tracks (render/, pure, with the lines and the dots of
-                   the tracks, the sections and the POIs in strokes.rs). layer.rs also holds the WMS
-                   of the BfN (`TileLayer`)
+                   and the tracks (render/, pure, with the lines and the dots of the tracks and the
+                   POIs in strokes.rs). layer.rs also holds the WMS of the BfN (`TileLayer`)
 src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of the
                    GeoJSON answer in geojson.rs and the `Intersects` filters along the track in
                    filter.rs), Overpass (overpass.rs), the parts of a track near a region, the
@@ -191,10 +190,12 @@ src/pois/          the POIs along a track: the OSM tags of each category (catego
                    (query/, pure), the km and the distance from the track (along.rs, pure), the
                    fetch (mod.rs)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the braille
-                   curve (braille/), the rain bars (rain.rs), the hour axis (axis.rs) and the
-                   256-color indexes (colors.rs) of the weather bands, the map of the tracks in
-                   braille dots (track.rs), the samples of the profile (profile.rs), and the fit of
-                   the tracks into the box that the braille map and the tile map share (fit.rs)
+                   curve and the rounding of a range that the profile shares (braille/), the rain
+                   bars (rain.rs), the hour axis and the distance axis of the profile (axis.rs) and
+                   the 256-color indexes (colors.rs) of the weather bands, the map of the tracks in
+                   braille dots (track.rs), the samples, the scale and the chart with its axes of
+                   the profile (profile/), and the fit of the tracks into the box that the braille
+                   map and the tile map share (fit.rs)
 src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab with its
                    glyph, the tab group of the bar), links.rs (pure: the request `Navigate` of a tab
                    for another tab, and the packing lists and the linked adventures that the loop
@@ -242,9 +243,10 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    fetches of the areas and the POIs, pois.rs for the shown POIs, `Enter`, Esc and
                    `og`), draw/pois.rs for `Along the track`, draw/ (list, details with the header,
                    map/ with the tiles and the attribution (tiles.rs) or the braille map
-                   (braille.rs), below.rs with the profile, the areas, the notes and the links,
-                   status), mouse, keys/, format, help, dates.rs (the dates of `d`, pure), path.rs
-                   (the path of `i` with `~`, quotes and backslashes, pure)
+                   (braille.rs), below.rs with the profile, its legend and its reserve of rows, the
+                   areas, the notes and the links, status), mouse, keys/, format, help, dates.rs
+                   (the dates of `d`, pure), path.rs (the path of `i` with `~`, quotes and
+                   backslashes, pure)
 src/tui/transport/ app/ (the state: the two groups, the boxes, the search, the picker of the
                    results, actions.rs for the keys, the cursor, the scroll and the mouse, tests/
                    with one file per topic, add.rs for `a`, its picker of the adventures without
@@ -282,8 +284,7 @@ A milestone that adds a module adds its line here.
   fetch writes both marks and loads the adventures again. A test that rolls the schema back below
   version 11 drops `area_fetches` first. The status
   row shows the error or the note of a fetch only while its track is in view (`App::shows`), and
-  a fetch clears only the error that its own kind wrote (`Fetches::shown`). `Shape` holds the
-  metres of each point.
+  a fetch clears only the error that its own kind wrote (`Fetches::shown`).
 - No test asks Overpass for the POIs. The session tests of Routes set `Session::poi_site` to
   `None`, and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets
   one Overpass request run at a time, for the areas and the POIs, and waits after 429 or 504.
@@ -366,6 +367,9 @@ A milestone that adds a module adds its line here.
   question of `x` with a `y` key. Enter closes the line, runs the command, then calls
   `CommandTab::after_command`: a waiting question or waiting results open only there, never in
   `close_command_line`. Else the `y` of `:delete!` can answer another question.
+- The map draws no band along the sections of the areas. `ga` toggles the overlay of the BfN
+  only. The profile gets its rows before the map (`details::map_rows`). The axis corner of the
+  profile is a `└`, so a draw test that finds the map box counts `┘`.
 
 ## Workflow for agents
 
