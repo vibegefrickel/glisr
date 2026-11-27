@@ -1,0 +1,90 @@
+//! `glisr route export` and `glisr route list` after an import.
+
+use super::*;
+use crate::tracks::{export::export, list::list};
+
+#[tokio::test]
+async fn an_exported_track_has_the_points_of_the_imported_file() {
+    let bench = Bench::plain().await;
+    bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await
+        .0
+        .unwrap();
+    let out = bench.dir.path().join("out.gpx");
+    let mut output = Vec::new();
+    export(
+        &bench.store,
+        "Day 1",
+        TrackKind::Tracked,
+        Some(&out),
+        &mut output,
+    )
+    .unwrap();
+    assert_eq!(
+        String::from_utf8(output).unwrap(),
+        format!(
+            "Wrote the tracked track of \"Day 1\" to {}\n",
+            out.display()
+        )
+    );
+    let original = std::fs::read(fixture("tracked_day1.gpx")).unwrap();
+    let exported = std::fs::read(&out).unwrap();
+    assert_eq!(
+        file::segments(&file::read(&exported).unwrap()),
+        file::segments(&file::read(&original).unwrap())
+    );
+    let mut stdout = Vec::new();
+    export(&bench.store, "1", TrackKind::Tracked, None, &mut stdout).unwrap();
+    assert_eq!(stdout, original);
+    let error = export(&bench.store, "1", TrackKind::Planned, None, &mut Vec::new()).unwrap_err();
+    assert_eq!(error.to_string(), "\"Day 1\" has no planned track");
+    // A file in the place of the folder blocks the write.
+    std::fs::write(bench.dir.path().join("file"), "").unwrap();
+    let blocked = bench.dir.path().join("file").join("out.gpx");
+    let error = export(
+        &bench.store,
+        "1",
+        TrackKind::Tracked,
+        Some(&blocked),
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().starts_with("cannot write "), "{error}");
+}
+
+#[tokio::test]
+async fn the_list_shows_the_planned_adventures_first_then_the_done_ones() {
+    let bench = Bench::plain().await;
+    let mut output = Vec::new();
+    list(&bench.store, &mut output).unwrap();
+    assert!(
+        String::from_utf8(output)
+            .unwrap()
+            .starts_with("No adventures yet.")
+    );
+    bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await
+        .0
+        .unwrap();
+    bench
+        .import("planned.gpx", TrackKind::Planned, None, "")
+        .await
+        .0
+        .unwrap();
+    let mut output = Vec::new();
+    list(&bench.store, &mut output).unwrap();
+    let text = String::from_utf8(output).unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    assert_eq!(
+        lines[0],
+        "  2  planned  no date  Example Ridge Trail · Weißenbach am Lech"
+    );
+    assert_eq!(lines[1], "     planned  3.6 km · ↑60 m ↓20 m · 300–350 m");
+    assert_eq!(
+        lines[2],
+        "  1  done     2026-05-18  Day 1 · Weißenbach am Lech"
+    );
+    assert!(lines[3].contains(", moving 0:50 h"), "{text}");
+}
