@@ -173,22 +173,24 @@ src/transit/       the plan request of Transitous (mod.rs), the read of an itine
                    MOTIS 2 (itinerary.rs, pure), the URLs of bahn.de and l.de (booking.rs,
                    pure), fixtures/
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
-src/map/           the tile map of the Routes tab: the tile math (tiles.rs, pure), the servers,
+src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers,
                    the URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM
                    (layer.rs, pure), the tile cache with the expiry and the cap (cache/), the
                    fetch through the cache (fetch/), the picture with the softened tiles, the
-                   WMS overlay of the BfN, the area sections and the tracks (render.rs, pure).
-                   layer.rs also holds the WMS of the BfN (`TileLayer`)
-src/areas/         the protected areas along a track: the WFS of the BfN (bfn.rs), Overpass
+                   WMS overlay of the BfN, the area sections and the tracks (render/, pure,
+                   with the lines and the dots of the tracks, the sections and the POIs in
+                   strokes.rs). layer.rs also holds the WMS of the BfN (`TileLayer`)
+src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of
+                   the GeoJSON answer in geojson.rs), Overpass
                    (overpass.rs), the outline of Germany from Natural Earth (germany.rs,
                    pure), the sections of a track inside each area, the drop of OSM doubles
-                   and the stats (sections.rs, pure), the fetch (mod.rs)
+                   and the stats (sections/, pure), the fetch (mod.rs)
 src/pois/          the POIs along a track: the OSM tags of each category (categories.rs,
                    pure), the Overpass query with `around` in each tag statement and the
-                   simplified track (query.rs, pure), the km and the distance from the track
+                   simplified track (query/, pure), the km and the distance from the track
                    (along.rs, pure), the fetch (mod.rs)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
-                   braille curve (braille.rs), the rain bars (rain.rs), the hour axis (axis.rs)
+                   braille curve (braille/), the rain bars (rain.rs), the hour axis (axis.rs)
                    and the 256-color indexes (colors.rs) of the weather bands, the map of the
                    tracks in braille dots (track.rs), the samples of the profile (profile.rs),
                    and the fit of the tracks into the box that the braille map and the tile
