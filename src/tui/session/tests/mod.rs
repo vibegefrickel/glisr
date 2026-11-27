@@ -3,14 +3,18 @@
 
 mod links;
 
-use std::path::Path;
+use std::{
+    path::Path,
+    time::{Duration, SystemTime},
+};
 
 use crossterm::event::MouseEvent;
-use ratatui::backend::TestBackend;
-use tuilibr::pictures::kitty::answers::Answer;
+use ratatui::{Terminal, backend::TestBackend};
+use tuilibr::{pictures::kitty::answers::Answer, time::MinuteClock};
 
-use super::*;
+use super::{event_loop::needs_draw, *};
 use crate::tui::{
+    frame,
     gear::app::{Pane, tests::library},
     session::gear::tests::{
         editor::{add_line, control_g, prompt_text},

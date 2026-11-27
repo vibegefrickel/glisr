@@ -1,0 +1,242 @@
+//! The commands of glisr without the TUI: the clap types and the run of each command.
+
+#[cfg(test)]
+mod tests;
+
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use clap::{Parser, Subcommand};
+
+use crate::model::TrackKind;
+use crate::paths::Paths;
+use crate::store::Store;
+use crate::{geo, http, import, open_store, runtime, tracks};
+
+#[derive(Debug, Parser)]
+#[command(name = "glisr", version, about)]
+pub(super) struct Cli {
+    /// Without a command, glisr starts the TUI.
+    #[command(subcommand)]
+    pub(super) command: Option<Command>,
+}
+
+#[derive(Debug, Subcommand)]
+pub(super) enum Command {
+    /// Show the paths that glisr uses.
+    Paths,
+    /// Import a lighterpack CSV file as a new list.
+    Import {
+        file: PathBuf,
+        /// The name of the list. The default is the file name without its extension.
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Export a list as a lighterpack CSV, or all lists into a directory.
+    Export {
+        /// The name or the id of the list.
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        list: Option<String>,
+        /// The file for the CSV. The default is stdout.
+        #[arg(long, conflicts_with = "all")]
+        out: Option<PathBuf>,
+        /// Write one CSV file per list into this directory.
+        #[arg(long, value_name = "DIR")]
+        all: Option<PathBuf>,
+    },
+    /// Show the lists with their rows and weights.
+    List,
+    /// The places of the Weather tab.
+    Weather {
+        #[command(subcommand)]
+        command: WeatherCommand,
+    },
+    /// The adventures of the Routes tab and their GPX tracks.
+    Route {
+        #[command(subcommand)]
+        command: RouteCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub(super) enum RouteCommand {
+    /// Import GPX files as the planned or the tracked tracks of adventures, one after the other.
+    Import {
+        /// The GPX files. Between two files, glisr waits 1.1 s, because Nominatim allows one
+        /// request a second.
+        #[arg(required = true)]
+        files: Vec<PathBuf>,
+        #[command(flatten)]
+        kind: KindFlags,
+        /// The name or the id of the adventure. Without it, a planned track makes a new
+        /// adventure, and a tracked track first looks for its planned adventure.
+        #[arg(long)]
+        to: Option<String>,
+        /// The name of a new adventure, for one file only. The default is the name in the GPX
+        /// file, else the file name.
+        #[arg(long, conflicts_with = "to")]
+        name: Option<String>,
+    },
+    /// Write the GPX file of a track of an adventure.
+    Export {
+        /// The name or the id of the adventure.
+        adventure: String,
+        #[command(flatten)]
+        kind: KindFlags,
+        /// The file for the GPX. The default is stdout.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Merge one adventure into another: the tracks, the links, the notes and the dates.
+    Merge {
+        /// The name or the id of the adventure that goes away.
+        from: String,
+        /// The name or the id of the adventure that takes the parts of the other.
+        into: String,
+    },
+    /// Show the adventures with the stats of their tracks.
+    List,
+}
+
+/// The kind of the track: one of the two flags.
+#[derive(Debug, clap::Args)]
+#[group(required = true, multiple = false)]
+pub(super) struct KindFlags {
+    /// The track of the route planner.
+    #[arg(long)]
+    planned: bool,
+    /// The recording of the trip.
+    #[arg(long)]
+    tracked: bool,
+}
+
+impl KindFlags {
+    /// clap makes sure that exactly one flag is set.
+    const fn kind(&self) -> TrackKind {
+        if self.tracked {
+            TrackKind::Tracked
+        } else {
+            TrackKind::Planned
+        }
+    }
+}
+
+#[derive(Debug, Subcommand)]
+pub(super) enum WeatherCommand {
+    /// List the places, the starred places first.
+    List,
+    /// Add a place by its name or by its coordinates, for example `51.3396, 12.3713`.
+    Add {
+        /// The name to search, or two numbers with a comma.
+        #[arg(required = true)]
+        query: Vec<String>,
+    },
+}
+
+/// Runs one command without the TUI. The commands write their report to stdout.
+pub(super) fn run(command: &Command, paths: &Paths) -> anyhow::Result<()> {
+    let mut out = std::io::stdout().lock();
+    match command {
+        Command::Paths => {
+            paths.print();
+            Ok(())
+        }
+        Command::Import { file, name } => {
+            import::import(&open_store(paths)?, file, name.as_deref(), &mut out)
+        }
+        Command::Export {
+            list,
+            out: file,
+            all,
+        } => import::export(
+            &open_store(paths)?,
+            list.as_deref(),
+            file.as_deref(),
+            all.as_deref(),
+            &mut out,
+        ),
+        Command::List => import::list(&open_store(paths)?, &mut out),
+        Command::Weather {
+            command: WeatherCommand::List,
+        } => geo::list::list(&open_store(paths)?, &mut out),
+        Command::Weather {
+            command: WeatherCommand::Add { query },
+        } => run_add(query, &open_store(paths)?),
+        Command::Route { command } => run_route(command, &open_store(paths)?, &mut out),
+    }
+}
+
+/// `glisr route`: the import asks the network, and the import and the merge ask `y` on the
+/// terminal.
+fn run_route(
+    command: &RouteCommand,
+    store: &Store,
+    out: &mut impl std::io::Write,
+) -> anyhow::Result<()> {
+    match command {
+        RouteCommand::Import {
+            files,
+            kind,
+            to,
+            name,
+        } => {
+            let client = http::http_client(Duration::from_secs(30))?;
+            let services = tracks::import::Services {
+                client: &client,
+                elevation: tracks::elevation::BASE_URL,
+                reverse: geo::reverse::BASE_URL,
+                pause: tracks::import::PAUSE,
+            };
+            let zone = jiff::tz::TimeZone::system();
+            let request = tracks::import::Request {
+                file: Path::new(""),
+                kind: kind.kind(),
+                to: to.as_deref(),
+                name: name.as_deref(),
+                zone: &zone,
+            };
+            runtime()?.block_on(tracks::import::import_files(
+                &services,
+                store,
+                files,
+                &request,
+                &mut std::io::stdin().lock(),
+                out,
+            ))
+        }
+        RouteCommand::Export {
+            adventure,
+            kind,
+            out: file,
+        } => tracks::export::export(store, adventure, kind.kind(), file.as_deref(), out),
+        RouteCommand::Merge { from, into } => tracks::merge::run(
+            store,
+            from,
+            into,
+            &jiff::tz::TimeZone::system(),
+            &mut std::io::stdin().lock(),
+            out,
+        ),
+        RouteCommand::List => tracks::list::list(store, out),
+    }
+}
+
+/// `glisr weather add`: the question and the answer use the terminal on purpose.
+fn run_add(query: &[String], store: &Store) -> anyhow::Result<()> {
+    let client = http::http_client(Duration::from_secs(10))?;
+    let bases = geo::add::Bases {
+        search: geo::search::BASE_URL,
+        reverse: geo::reverse::BASE_URL,
+    };
+    runtime()?.block_on(geo::add::add(
+        &client,
+        &bases,
+        store,
+        &query.join(" "),
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+    ))?;
+    Ok(())
+}
