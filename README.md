@@ -13,11 +13,15 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   graphics, the map is in braille. `glisr route import` or `i` in the tab adds the tracks. In the
   tab, `a` adds an adventure, `R` renames it, `d` sets the dates, `e` edits the notes, `D` toggles
   planned and done, and `x` removes it or one track. The links below the map take the keys of the
-  list links of Gear. `oa` opens the Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web
-  at the whole planned track or at a place that you name. `gt` opens the trips in Transport. The section `Protected areas` lists the parts of each track inside a protected area, from
-  the Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
-  "no night" mark, and the mark is no legal advice. The BfN says that its data is not suitable for
-  planning. `g a` shows or hides the overlay, and `r` fetches the areas again.
+  list links of Gear. `oa` opens the Outdooractive page, `oA` edits its URL, and `ob` opens
+  brouter-web at the whole planned track or at a place that you name. `gt` opens the trips in
+  Transport. The section `Protected areas` lists the parts of each track inside a protected area,
+  from the Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes
+  get a "no night" mark, and the mark is no legal advice. The BfN says that its data is not
+  suitable for planning. `g a` shows or hides the overlay. The section `Along the track` lists the
+  shops, the water, the stations and the shelters within 1 km of the track from OpenStreetMap,
+  with the km and the tag `opening_hours`. `Enter` centres the map on one, `og` opens it in Google
+  Maps, and `r` fetches the areas and the POIs again.
 - **Transport** searches the trip from home to the start of an adventure and back with
   [Transitous](https://transitous.org/sources/) and stores both trips. Home is the first starred
   place of the Weather tab. `f` searches the trip of the box (`d 7:00` departs, `a 10:00`
@@ -115,6 +119,11 @@ fade = 0.35             # the blend of the tiles toward white: 0.0 none, 1.0 whi
 
 [routes]
 brouter_profile = "hiking-mountain"   # the profile of `ob`: letters, digits, `-`, `_` and `.`
+
+[pois]
+categories = ["supermarket", "bakery", "drinking_water", "water_tap", "cemetery",
+              "train_station", "shelter", "trekking_site"]
+corridor_m = 1000       # the corridor along the track, from 100 to 5000 m
 ```
 
 A wrong value stops glisr with an error. The error names the key and the allowed values.

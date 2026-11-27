@@ -12,7 +12,7 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: c337d7e
+- Commit: 23ca062
 - Done: H4 (the links between the tabs), H5 (the edits, `i`, the links, `oa`, `ob`), and the
   map layers OSM Standard, basemap.de grey and CyclOSM with softened tiles. OpenTopoMap is
   gone. The view of `Tab` goes back to "both" on another adventure. Four workers, merged.
@@ -31,8 +31,9 @@ milestones H0 to H8.
 - Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
   the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
 - Done: H8 (the Transport tab), except the departures in the Routes header and `gt`.
-- Open (agent): the worker `pois` (H7), then the final review. Overpass was at capacity all day: check `glisr` against it when it answers.
-- Health: `just check` is green with 1404 tests.
+- Done: H7 (the POIs along the track). Every milestone H0 to H8 is done.
+- Open (agent): the final review of the batch. Overpass was at capacity all day: check `glisr` against it when it answers.
+- Health: `just check` is green with 1445 tests.
 
 ## The workflow of the maintainer
 
@@ -206,7 +207,10 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 - **POIs in Routes.** Overpass gives the POIs in a corridor along the track, sorted by the km of
   the track. The default categories are supermarket, bakery, drinking water, water tap,
   cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
-  the list. The candidate crate `opening-hours` gives the opening state of a shop on the day of the trip.
+  the list, and `pois.corridor_m` the corridor (1000 m, from 100 to 5000). The crate
+  `opening-hours` needs `chrono`, which `cargo deny` rejects (RUSTSEC-2026-0543), so glisr shows
+  the tag `opening_hours` as OSM gives it, cut to 18 cells, not `open` or `closed`
+  (2026-11-27).
 - **Offline data.** The areas, the POIs and the trips of an adventure go into SQLite. Outdoors,
   glisr shows them without a network. `r` fetches them again.
 - **Transport.** glisr searches trips with Transitous and stores the picked trips in the
@@ -438,6 +442,7 @@ other tabs. `o` holds the external websites.
 | `oA` | Routes | the prompt with the stored Outdooractive URL. Enter stores a new URL, the empty text removes it |
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
+| `Enter` | Routes, a POI | centres the map on the POI. Esc, `Tab` or another adventure shows the whole track |
 | `od` | Transport | opens bahn.de with the trip under the cursor |
 | `ol` | Transport | opens the trip planner of l.de |
 
@@ -646,6 +651,83 @@ orchestrator made sure of the BfN services on 2026-11-27 with 6 requests:
 - Show the attribution of the BfN with the year of the data.
 
 ### H7: the POIs along the track
+
+Status: done on 2026-11-27. The code is in `src/pois/`, `src/store/pois.rs`,
+`src/model/poi.rs`, `src/tui/routes/app/pois.rs`, `src/tui/routes/app/fetches.rs`,
+`src/tui/routes/draw/pois.rs` and `src/tui/session/routes/pois.rs`. `Enter` on a POI centres
+the map on it. The first Esc, `Tab` or another adventure shows the whole track again, and the
+second Esc moves to the list. Overpass answered 502 the whole day, so the query is checked only
+against the test server. Facts of the work:
+
+**The query.**
+
+- The query is `[out:json][timeout:60];(nwr["shop"~"^(supermarket|bakery)$"](around:R,<line>);nwr[…](around:R,<line>);…);out center;`.
+- Each tag statement carries its own `around`, so Overpass looks only into the corridor (the
+  decision of the orchestrator on 2026-11-27).
+- glisr groups the tags by key. The default categories give six statements.
+- A way or a relation, for example a cemetery, gives its centre.
+
+**The limit: 7000 bytes of the URL-encoded query.**
+
+- glisr sends the query as the GET parameter `data`, as H6 does.
+- Apache and nginx refuse a request line of more than 8 KiB by default. The limit leaves 1 KiB
+  for the method, the host and the path.
+- With the default categories, the line keeps about 35 to 55 points. For a winding track of
+  170 km, the radius is about 1.8 km.
+
+**The simplification.**
+
+- glisr uses Visvalingam–Whyatt of `geo` (`SimplifyVwIdx`) in a plane in metres.
+- The tolerance starts at 10 m and grows by √2 until the query fits, in 40 steps at most.
+- The radius of `around` is the corridor + 1.05 × the largest distance of a track point from
+  the simplified line + 5 m (for the rounding).
+- `along` then measures the exact distance from the full track and drops a POI outside the
+  corridor.
+- I did not use Douglas–Peucker of `geo`. It recurses, and it overflowed the stack in a test
+  with a zigzag of 4000 points.
+
+**The mapping of the categories to the OSM tags:**
+
+| Category | OSM tags |
+|---|---|
+| supermarket | `shop=supermarket` |
+| bakery | `shop=bakery` |
+| drinking_water | `amenity=drinking_water` |
+| water_tap | `man_made=water_tap`, `amenity=water_point` |
+| cemetery | `landuse=cemetery`, `amenity=grave_yard` |
+| train_station | `railway=station`, `railway=halt` |
+| shelter | `amenity=shelter` without `shelter_type=public_transport`, `tourism=wilderness_hut` |
+| trekking_site | `tourism=camp_site` with `backcountry=yes` or `camp_site=basic` |
+
+If an element matches more than one category, the first category of the config gets it.
+
+**The usage policy of Overpass.**
+
+- `areas::overpass::ask` holds one static slot. One Overpass request of the areas or of the POIs
+  runs at a time.
+- The timeout is 90 s on the client and 60 s in the query.
+- After 429 or 504, `ask` waits 15 s, then 45 s, then the status is the error.
+- A failed fetch and an answer with a `remark` (a query that stopped early) keep the stored POIs
+  and show the error or the note.
+
+**`opening-hours` is not usable.**
+
+- Version 2.1.6 is maintained (released on 2026-11-14) and has MIT OR Apache-2.0.
+- It needs `chrono`. `cargo deny` rejects `chrono` as unmaintained (RUSTSEC-2026-0543, all
+  versions, no safe upgrade).
+- It also adds 6 crates on macOS.
+- So glisr shows the raw tag, with the spaces joined, cut to 18 cells with `…`, also without a
+  start date. The orchestrator accepted this, and the decision is open for the maintainer.
+
+**Other facts.**
+
+- Google Maps: the official Maps URLs page shows
+  `https://www.google.com/maps/search/?api=1&query=47.5951518%2C-122.3316393`. glisr writes 6
+  decimals and the comma as `%2C`.
+- `Enter` on a POI: the map shows the box of ±1.5 km around the POI, through the shared fit of
+  `chart::fit`. The normal view keeps the fit of the tracks.
+- The cursor below the map keeps its line, and a POI by its OSM id, after a reload of the areas
+  or the POIs and after `Tab`.
 
 - Simplify the track with `geo` until the Overpass query stays short.
 - Ask Overpass for the categories of `pois.categories` with `around:<m>` along the track. The
