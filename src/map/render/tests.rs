@@ -1,0 +1,324 @@
+//! The picture of small frames, pixel by pixel: the tiles, the look, the overlays, the sections,
+//! the tracks and the POIs.
+
+use std::io::Cursor;
+
+use super::*;
+use crate::map::tiles::TileId;
+
+const GREEN: [u8; 3] = [20, 160, 40];
+const BLUE: [u8; 3] = [0, 0, 238];
+
+/// The look that keeps the tiles of the server.
+const PLAIN: Look = Look {
+    saturation: 1.0,
+    fade: 0.0,
+};
+
+/// A frame of 64 × 32 pixels at zoom 10.
+fn frame() -> MapFrame {
+    MapFrame {
+        zoom: 10,
+        left: 140_000.0,
+        top: 88_000.0,
+        scale: 1.0,
+        width: 64,
+        height: 32,
+    }
+}
+
+/// The coordinate of a pixel of `frame()`.
+fn at(x: f64, y: f64) -> Coordinate {
+    let frame = frame();
+    let size = 256.0 * 1024.0;
+    let world_x = frame.left + x;
+    let world_y = frame.top + y;
+    let longitude = world_x / size * 360.0 - 180.0;
+    let latitude = (std::f64::consts::PI * (1.0 - 2.0 * world_y / size))
+        .sinh()
+        .atan()
+        .to_degrees();
+    Coordinate {
+        latitude,
+        longitude,
+    }
+}
+
+/// A tile of one colour with the alpha `alpha`, as basemap.de sends it outside Germany.
+fn rgba_png(color: [u8; 3], alpha: u8) -> Vec<u8> {
+    let [red, green, blue] = color;
+    let tile = RgbaImage::from_pixel(256, 256, Rgba([red, green, blue, alpha]));
+    let mut bytes = Vec::new();
+    tile.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+        .unwrap();
+    bytes
+}
+
+fn png(color: [u8; 3]) -> Vec<u8> {
+    let tile = RgbImage::from_pixel(256, 256, Rgb(color));
+    let mut bytes = Vec::new();
+    tile.write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+        .unwrap();
+    bytes
+}
+
+fn placed(left: i64, top: i64) -> Placed {
+    Placed {
+        tile: TileId {
+            zoom: 10,
+            x: 0,
+            y: 0,
+        },
+        left,
+        top,
+    }
+}
+
+fn track(bright: bool, marked: bool) -> TrackLine {
+    TrackLine {
+        lines: vec![vec![at(8.0, 16.0), at(56.0, 16.0)]],
+        color: BLUE,
+        bright,
+        marked,
+    }
+}
+
+/// The picture with `tracks` and nothing else over the tiles.
+fn draw(
+    frame: &MapFrame,
+    tiles: &[(Placed, Vec<u8>)],
+    tracks: &[TrackLine],
+    look: Look,
+) -> RgbImage {
+    let scene = Scene {
+        tracks: tracks.to_vec(),
+        ..Scene::default()
+    };
+    render(frame, tiles, &scene, look)
+}
+
+fn pixel(picture: &RgbImage, x: u32, y: u32) -> [u8; 3] {
+    picture.get_pixel(x, y).0
+}
+
+/// The anti-aliasing can leave a step of rounding in a full pixel.
+fn near(actual: [u8; 3], expected: [u8; 3]) -> bool {
+    actual
+        .iter()
+        .zip(expected)
+        .all(|(&actual, expected)| actual.abs_diff(expected) <= 3)
+}
+
+#[test]
+fn the_tiles_sit_at_their_places_and_a_gap_keeps_the_background() {
+    let tiles = [
+        (placed(-250, -10), png(GREEN)),
+        (placed(40, 0), b"no png".to_vec()),
+    ];
+    let picture = draw(&frame(), &tiles, &[], PLAIN);
+    assert_eq!(picture.dimensions(), (64, 32));
+    assert_eq!(pixel(&picture, 3, 20), GREEN);
+    assert_eq!(pixel(&picture, 10, 20), BACKGROUND);
+    assert_eq!(pixel(&picture, 50, 20), BACKGROUND);
+}
+
+#[test]
+fn a_bright_track_draws_on_a_white_edge_and_a_dim_one_lets_the_map_show() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let bright = draw(&frame(), &tiles, &[track(true, false)], PLAIN);
+    assert!(near(pixel(&bright, 32, 16), BLUE));
+    let edge = pixel(&bright, 32, 13);
+    assert!(edge.iter().all(|&channel| channel > 200), "{edge:?}");
+    assert_eq!(pixel(&bright, 32, 5), GREEN);
+    let dim = draw(&frame(), &tiles, &[track(false, false)], PLAIN);
+    let middle = pixel(&dim, 32, 16);
+    assert_ne!(middle, BLUE);
+    assert_ne!(middle, GREEN);
+    assert_eq!(pixel(&dim, 32, 13), GREEN);
+}
+
+#[test]
+fn the_track_of_the_view_marks_its_start_and_its_end() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let picture = draw(&frame(), &tiles, &[track(true, true)], PLAIN);
+    assert!(near(pixel(&picture, 8, 16), WHITE));
+    assert!(near(pixel(&picture, 56, 16), BLUE));
+    let ring = pixel(&picture, 56, 21);
+    assert!(ring.iter().all(|&channel| channel > 200), "{ring:?}");
+}
+
+#[test]
+fn a_poi_is_an_amber_dot_and_the_focused_poi_a_larger_one() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let scene = Scene {
+        pins: vec![
+            Pin {
+                at: at(16.0, 16.0),
+                focused: false,
+            },
+            Pin {
+                at: at(48.0, 16.0),
+                focused: true,
+            },
+        ],
+        ..Scene::default()
+    };
+    let picture = render(&frame(), &tiles, &scene, PLAIN);
+    assert!(near(pixel(&picture, 16, 16), POI_COLOR));
+    assert!(near(pixel(&picture, 48, 16), POI_COLOR));
+    assert!(
+        near(pixel(&picture, 16, 21), GREEN),
+        "a small dot ends early"
+    );
+    assert!(
+        near(pixel(&picture, 48, 20), POI_COLOR),
+        "a focused dot is larger"
+    );
+}
+
+#[test]
+fn a_segment_of_one_point_has_no_line() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let lonely = TrackLine {
+        lines: vec![vec![at(32.0, 16.0)], Vec::new()],
+        ..track(true, false)
+    };
+    let picture = draw(&frame(), &tiles, &[lonely], PLAIN);
+    assert_eq!(pixel(&picture, 32, 16), GREEN);
+    let empty = MapFrame {
+        width: 0,
+        ..frame()
+    };
+    assert_eq!(draw(&empty, &tiles, &[track(true, true)], PLAIN).width(), 0);
+}
+
+#[test]
+fn a_grey_pixel_stays_grey() {
+    for value in [0, 90, 200, 255] {
+        let [red, green, blue] = soften([value; 3], Look::default());
+        assert_eq!(red, green);
+        assert_eq!(green, blue);
+    }
+    let colourless = Look {
+        saturation: 0.0,
+        fade: 0.0,
+    };
+    let [red, green, blue] = soften(GREEN, colourless);
+    assert_eq!((red, green), (green, blue));
+}
+
+#[test]
+fn a_full_fade_gives_white_and_the_plain_look_keeps_the_colour() {
+    let white = Look {
+        saturation: 1.0,
+        fade: 1.0,
+    };
+    for colour in [GREEN, BLUE, [0; 3], BACKGROUND] {
+        assert_eq!(soften(colour, white), WHITE);
+        assert_eq!(soften(colour, PLAIN), colour);
+    }
+}
+
+#[test]
+fn the_default_look_takes_the_colour_out_and_fades_it() {
+    assert_eq!(soften([255, 0, 0], Look::default()), [183, 109, 109]);
+    assert_eq!(soften([0; 3], Look::default()), [89; 3]);
+    assert_eq!(soften(WHITE, Look::default()), WHITE);
+}
+
+#[test]
+fn the_tiles_soften_and_the_tracks_keep_their_colours() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let picture = draw(&frame(), &tiles, &[track(true, false)], Look::default());
+    assert_eq!(pixel(&picture, 32, 5), soften(GREEN, Look::default()));
+    assert!(near(pixel(&picture, 32, 16), BLUE));
+}
+
+#[test]
+fn a_transparent_tile_shows_the_background_and_not_black() {
+    let tiles = [(placed(-100, -100), rgba_png([0; 3], 0))];
+    let picture = draw(&frame(), &tiles, &[], Look::default());
+    assert_eq!(pixel(&picture, 32, 16), soften(BACKGROUND, Look::default()));
+    let half = [(placed(-100, -100), rgba_png([0; 3], 128))];
+    let blended = pixel(&draw(&frame(), &half, &[], PLAIN), 32, 16);
+    assert!(
+        blended
+            .iter()
+            .zip(BACKGROUND)
+            .all(|(&channel, background)| channel > 90 && channel < background),
+        "{blended:?}"
+    );
+}
+
+#[test]
+fn an_overlay_tints_its_shapes_and_leaves_its_gaps() {
+    let tiles = [(placed(-100, -100), png(WHITE))];
+    let mut shape = RgbaImage::new(256, 256);
+    for y in 0..256 {
+        for x in 0..128 {
+            shape.put_pixel(x, y, Rgba([0, 0, 0, 255]));
+        }
+    }
+    let mut bytes = Vec::new();
+    shape
+        .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+        .unwrap();
+    let scene = Scene {
+        overlays: vec![Overlay {
+            tiles: vec![
+                (placed(-100, -100), bytes),
+                (placed(-100, 156), b"no png".to_vec()),
+            ],
+            color: NO_NIGHT_COLOR,
+            strength: 0.5,
+        }],
+        ..Scene::default()
+    };
+    let picture = render(&frame(), &tiles, &scene, PLAIN);
+    let tinted = pixel(&picture, 10, 10);
+    assert!(near(tinted, [235, 143, 157]), "{tinted:?}");
+    assert_eq!(pixel(&picture, 40, 10), WHITE);
+}
+
+#[test]
+fn a_section_of_an_area_shows_beside_the_track() {
+    let tiles = [(placed(-100, -100), png(WHITE))];
+    let scene = Scene {
+        highlights: vec![Highlight {
+            lines: track(true, false).lines,
+            color: AREA_COLOR,
+        }],
+        tracks: vec![track(true, false)],
+        ..Scene::default()
+    };
+    let picture = render(&frame(), &tiles, &scene, PLAIN);
+    assert!(near(pixel(&picture, 32, 16), BLUE));
+    let beside = pixel(&picture, 32, 11);
+    assert!(beside[1] > beside[0] && beside[1] > beside[2], "{beside:?}");
+    assert_eq!(pixel(&picture, 32, 4), WHITE);
+}
+
+#[test]
+fn a_frame_with_a_scale_grows_the_tiles_and_keeps_the_tracks_sharp() {
+    let grown = MapFrame {
+        scale: 2.0,
+        width: 128,
+        height: 64,
+        ..frame()
+    };
+    let tiles = [
+        (placed(-100, -100), png(GREEN)),
+        (placed(32, -100), png(BLUE)),
+    ];
+    let picture = draw(&grown, &tiles, &[], PLAIN);
+    assert_eq!(picture.dimensions(), (128, 64));
+    // The border of the two tiles sits at the canvas pixel 32, so at the picture pixel 64.
+    assert!(near(pixel(&picture, 40, 30), GREEN));
+    assert!(near(pixel(&picture, 90, 30), BLUE));
+    let line = TrackLine {
+        lines: vec![vec![at(4.0, 16.0), at(28.0, 16.0)]],
+        ..track(true, false)
+    };
+    let picture = draw(&grown, &tiles, &[line], PLAIN);
+    assert!(near(pixel(&picture, 30, 32), BLUE));
+}
