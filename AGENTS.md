@@ -130,7 +130,7 @@ src/msg.rs         Msg: what the background tasks send to the TUI loop: the fore
                    and the names of the Weather tab, `ShapesLoaded`, `MapRendered`, `ImportLoaded`,
                    `ImportDrafted` and `PlacesFound` of the Routes tab, `TripsFound` of the
                    Transport tab, `AreasFetched` and `PoisFetched`
-src/totals.rs      the weight totals of a list and of a category, pure
+src/totals/        the weight totals of a list and of a category, pure (mod.rs), tests.rs
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a Library
                    (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a list and of an
                    adventure (links.rs), the edits with a new category or closet category in one
@@ -144,9 +144,9 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    the import transaction (import.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
                    `glisr export --all` (export.rs), fixtures/example.csv, tests/
-src/config.rs      config.toml: Config with a frame::Layout, `pictures`, `forecast_days`,
+src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
                    `map.cache_mib`, `map.saturation`, `map.fade` and `routes.brouter_profile`,
-                   `pois.categories`, `pois.corridor_m`, the defaults for a missing file
+                   `pois.categories`, `pois.corridor_m`, the defaults for a missing file, tests.rs
 src/http/          the reqwest client, the form POST with the backoff, and its test server
                    (server.rs) with JSON fixtures
 src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
@@ -200,15 +200,15 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    the icons and the one map picture, `PictureKey`), session/ (mod.rs: `H`, `L`, the
                    tab clicks, `navigate`, `share_links` and the dispatch of the events and the
                    messages, event_loop.rs: the tokio loop over the events and the `Msg`, the draw
-                   and the editors of Ctrl-G, tests/. gear/: the edits through the store and the
-                   editor of Ctrl-G. weather/: the fetch, the lookups, the commands and the
-                   messages. routes/: the reset of the view of `Tab`, shapes.rs: `follow_selection`
-                   and the load of the track shapes in `spawn_blocking`, one task at a time, map.rs:
-                   the task of the map with the fetch, the render and the trim, edit.rs: the edits,
-                   the layer of `gm`, the packing list of `p` and the merge of `M` through the
-                   store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the save,
-                   places.rs: the place search of `ob`, pois.rs: the task of the POIs and `r`),
-                   gear/, weather/ and routes/ (one tab each)
+                   and the editors of Ctrl-G, tests/ with one file per topic. gear/: the edits
+                   through the store and the editor of Ctrl-G. weather/: the fetch, the lookups, the
+                   commands and the messages. routes/: the reset of the view of `Tab`, shapes.rs:
+                   `follow_selection` and the load of the track shapes in `spawn_blocking`, one task
+                   at a time, map.rs: the task of the map with the fetch, the render and the trim,
+                   edit.rs: the edits, the layer of `gm`, the packing list of `p` and the merge of
+                   `M` through the store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the
+                   save, places.rs: the place search of `ob`, pois.rs: the task of the POIs and
+                   `r`), gear/, weather/ and routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter, the
                    status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs, order.rs
                    (the `o` order of the rows), edit/ with the Edit type and the edit keys per view,

@@ -5,7 +5,7 @@
   motion pure.
 - Do not edit `docs/PLAN.md`, `AGENTS.md` or `README.md`. Put notes for them in your report.
 - Change only the files of your scope. `Cargo.toml`, `Cargo.lock`, `src/main.rs`,
-  `src/model/`, `src/config.rs` and `src/paths.rs` are shared. If your scope does not name one
+  `src/model/`, `src/config/` and `src/paths.rs` are shared. If your scope does not name one
   of them and your module needs a change there, write the exact change into your report. The
   orchestrator applies it.
 - A test writes files only below a `tempfile::tempdir()`. A test opens the SQLite store below
