@@ -46,13 +46,16 @@ async fn a_failed_fetch_shows_the_error() {
 async fn a_dropped_place_shows_in_the_message_row_until_the_next_good_fetch() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = wired(dir.path(), vec![fixture_place()]);
-    let dropped = |place: &str| Dropped {
-        place: place.to_owned(),
+    let dropped = |place: &Place| Dropped {
+        id: place.id(),
+        place: place.short_name(),
         reason: "no value".to_owned(),
     };
+    let leipzig = fixture_place();
+    let lisboa = place("Lisboa", None, 38.72, -9.14);
     let one = Fetched {
         forecasts: Vec::new(),
-        dropped: vec![dropped("Leipzig")],
+        dropped: vec![dropped(&leipzig)],
     };
     assert!(session.on_message(Msg::ForecastsFetched(Ok(one))));
     // The place has no old forecast, so the message says that nothing stays.
@@ -62,7 +65,7 @@ async fn a_dropped_place_shows_in_the_message_row_until_the_next_good_fetch() {
     );
     let two = Fetched {
         forecasts: Vec::new(),
-        dropped: vec![dropped("Leipzig"), dropped("Lisboa")],
+        dropped: vec![dropped(&leipzig), dropped(&lisboa)],
     };
     session.on_message(Msg::ForecastsFetched(Ok(two)));
     let text = session.app.status.error.clone().unwrap();
@@ -81,6 +84,7 @@ async fn a_dropped_place_keeps_its_old_forecast() {
     let fetched = Fetched {
         forecasts: Vec::new(),
         dropped: vec![Dropped {
+            id: place.id(),
             place: "Leipzig".to_owned(),
             reason: "no value".to_owned(),
         }],
@@ -89,6 +93,29 @@ async fn a_dropped_place_keeps_its_old_forecast() {
     assert_eq!(session.app.forecast(&place), Some(&old));
     let text = session.app.status.error.clone().unwrap();
     assert!(text.ends_with("The forecast stays as it was."), "{text}");
+}
+
+#[tokio::test]
+async fn a_dropped_place_does_not_borrow_the_forecast_of_a_namesake() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = place("Neustadt", None, 51.0, 12.0);
+    let second = place("Neustadt", None, 48.0, 11.0);
+    let (mut session, _messages) = wired(dir.path(), vec![first.clone(), second.clone()]);
+    session.app.merge_forecasts(vec![(
+        first.id(),
+        crate::tui::weather::app::tests::forecast(2),
+    )]);
+    let fetched = Fetched {
+        forecasts: Vec::new(),
+        dropped: vec![Dropped {
+            id: second.id(),
+            place: second.short_name(),
+            reason: "no value".to_owned(),
+        }],
+    };
+    session.on_message(Msg::ForecastsFetched(Ok(fetched)));
+    let text = session.app.status.error.clone().unwrap();
+    assert!(text.starts_with("No forecast for Neustadt"), "{text}");
 }
 
 #[tokio::test]

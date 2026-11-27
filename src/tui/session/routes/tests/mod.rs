@@ -271,6 +271,66 @@ async fn m_merges_the_selected_adventure_and_keeps_the_cursor_on_the_target() {
     assert!(session.app.shapes.contains_key(&ridge));
 }
 
+/// A stored trip of one direction, with no legs.
+fn trip_draft(direction: crate::model::Direction) -> crate::model::TripDraft {
+    let departure = "2026-05-18T05:00:00Z";
+    crate::model::TripDraft {
+        direction,
+        origin: "Ashford".to_owned(),
+        destination: "Fernhill".to_owned(),
+        itinerary: crate::model::Itinerary {
+            departure: departure.parse().unwrap(),
+            arrival: departure.parse().unwrap(),
+            transfers: 0,
+            legs: Vec::new(),
+        },
+        json: "{}".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_merge_moves_the_trips_in_memory_without_a_change_of_the_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let broken = session.app.selected().unwrap().id;
+    let outbound = crate::model::Direction::Outbound;
+    session
+        .store
+        .save_trip(broken, &trip_draft(outbound))
+        .unwrap();
+    session.reload_trips();
+    assert_eq!(session.app.trips.len(), 1);
+    press(&mut session, "Mj");
+    session.on_event(&key(KeyCode::Enter));
+    session.on_event(&key(KeyCode::Char('y')));
+    assert_eq!(session.app.status.error, None);
+    let ridge = session.app.selected().unwrap().id;
+    let trips: Vec<_> = session
+        .app
+        .trips
+        .iter()
+        .map(|trip| trip.adventure)
+        .collect();
+    assert_eq!(trips, [ridge]);
+}
+
+#[tokio::test]
+async fn an_adventure_removal_drops_its_trips_in_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let broken = session.app.selected().unwrap().id;
+    session
+        .store
+        .save_trip(broken, &trip_draft(crate::model::Direction::Return))
+        .unwrap();
+    session.reload_trips();
+    assert_eq!(session.app.trips.len(), 1);
+    session.edit(&crate::tui::routes::app::Edit::RemoveAdventure(broken));
+    assert!(session.app.trips.is_empty());
+}
+
 #[tokio::test]
 async fn o_keeps_the_planned_track_of_the_adventure_that_goes_away() {
     let dir = tempfile::tempdir().unwrap();

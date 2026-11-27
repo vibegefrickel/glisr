@@ -47,17 +47,6 @@ impl App {
     /// The store keeps the new areas or POIs, and `adventures` is the new state. The selection,
     /// the line under the cursor and the scroll of the details stay.
     pub(crate) fn areas_stored(&mut self, adventures: Vec<Adventure>) {
-        let selected = self.selected().map(|adventure| adventure.id);
-        let place = self.cursor_place();
-        let (detail_cursor, detail_scroll) = (self.detail_cursor, self.detail_scroll);
-        self.adventures = adventures;
-        self.refresh_order();
-        if let Some(id) = selected
-            && self.show(id)
-        {
-            self.detail_cursor = detail_cursor;
-            self.detail_scroll = detail_scroll;
-            self.restore_cursor(place);
-        }
+        self.reloaded(adventures);
     }
 }

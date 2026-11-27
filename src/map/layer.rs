@@ -156,6 +156,18 @@ impl Sources {
             .replace("{y}", &tile.y.to_string())
     }
 
+    /// The template of `layer` without the subdomain label `{s}.`, so the three subdomains of
+    /// CyclOSM give one server. The wait after a "blocked" answer keys on it.
+    pub(crate) fn server(&self, layer: impl Into<TileLayer>) -> String {
+        match layer.into() {
+            TileLayer::Map(MapLayer::OsmStandard) => &self.osm_standard,
+            TileLayer::Map(MapLayer::BasemapDe) => &self.basemap_de,
+            TileLayer::Map(MapLayer::CyclOsm) => &self.cyclosm,
+            TileLayer::NoNight | TileLayer::OtherAreas => &self.wms,
+        }
+        .replace("{s}.", "")
+    }
+
     /// The `GetMap` request of the WMS for `layers` in the box of `tile`.
     fn wms_url(&self, layers: &str, tile: TileId) -> String {
         let (west, south, east, north) = MapFrame::tile_metres(tile);

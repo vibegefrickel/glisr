@@ -300,6 +300,7 @@ mod tests {
 
     fn dropped_place(place: &str, reason: &str) -> Dropped {
         Dropped {
+            id: crate::tui::weather::app::tests::place(place, None, 1.0, 2.0).id(),
             place: place.to_owned(),
             reason: reason.to_owned(),
         }

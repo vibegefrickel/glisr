@@ -5,11 +5,10 @@
 //! The gap between two segments, for example a train ride between two days, is no corridor. Two
 //! segments with a gap shorter than the corridor join first, so a recorder that starts a new
 //! segment after each pause gives one line. Each line costs about 750 bytes over the six tag
-//! statements of the default categories. When the separate lines need a larger radius than one
-//! joined line, the query takes the joined line: a large radius widens the whole corridor, the
-//! joined line only the chord over a gap. The
-//! lines are the segments simplified with Visvalingam–Whyatt (`geo`), so the query stays below
-//! `QUERY_LIMIT`, although each line repeats in each statement. The radius of `around` is the
+//! statements of the default categories. Only when the separate lines do not fit `QUERY_LIMIT`,
+//! the query takes one joined line: its chord over a gap is a corridor, but it needs fewer
+//! bytes. The lines are the segments simplified with Visvalingam–Whyatt (`geo`), so the query
+//! stays below `QUERY_LIMIT`, although each line repeats in each statement. The radius of `around` is the
 //! corridor plus the largest distance of a point of the track from the simplified line. The
 //! exact distance from the full track follows in `along`, which drops a POI outside the
 //! corridor. Douglas–Peucker of `geo` recurses once per kept point and overflows the stack of a
@@ -68,12 +67,10 @@ pub(crate) fn build(
         return None;
     }
     let (separate, fits) = fitted(&segments, corridor_m, &filters);
-    if segments.len() == 1 {
+    if fits || segments.len() == 1 {
         return Some(separate);
     }
-    let (single, single_fits) = fitted(&[segments.concat()], corridor_m, &filters);
-    let keep_separate = fits && (separate.radius_m <= single.radius_m || !single_fits);
-    Some(if keep_separate { separate } else { single })
+    Some(fitted(&[segments.concat()], corridor_m, &filters).0)
 }
 
 /// The segments of `lines` with a point. A segment that starts closer than `corridor_m` to the
@@ -369,6 +366,30 @@ mod tests {
         assert_eq!(query.text.matches("(around:").count(), 6);
         assert!(encoded_len(&query.text) <= QUERY_LIMIT);
         assert_eq!(query.radius_m, 1005);
+    }
+
+    #[test]
+    fn separate_lines_that_fit_stay_separate_although_one_line_has_a_smaller_radius() {
+        // Two days 190 km apart. The joined line gets the whole budget, so its radius is smaller,
+        // but its chord over the gap is a corridor of 190 km.
+        let wave = |points: u32, west: f64| -> Vec<Coordinate> {
+            (0..points)
+                .map(|index| {
+                    let x = f64::from(index);
+                    let north = 0.01 * (x * 0.37).sin() + 0.003 * (x * 1.3).sin();
+                    at(50.9 + north, west + x * 0.0005)
+                })
+                .collect()
+        };
+        let segments = vec![wave(2000, 10.0), wave(50, 13.0)];
+        let filters = categories::filters(&PoiCategory::ALL);
+        let (separate, fits) = fitted(&segments, 1000, &filters);
+        let (single, _) = fitted(&[segments.concat()], 1000, &filters);
+        assert!(fits);
+        assert!(single.radius_m < separate.radius_m, "{single:?}");
+        let query = build(&segments, &PoiCategory::ALL, 1000).unwrap();
+        assert_eq!(query, separate);
+        assert_eq!(query.text.matches("(around:").count(), 12);
     }
 
     #[test]

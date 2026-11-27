@@ -138,6 +138,8 @@ pub(crate) struct Forecast {
 /// A place that has no forecast in the answer of a fetch, and the short reason.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Dropped {
+    /// The id tells two places with the same short name apart.
+    pub(crate) id: PlaceId,
     pub(crate) place: String,
     pub(crate) reason: String,
 }

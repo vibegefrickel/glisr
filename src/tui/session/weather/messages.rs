@@ -47,13 +47,7 @@ impl Session {
                 self.merge_known(fetched.forecasts);
                 self.app.scroll_to_wanted_day(Timestamp::now());
                 self.clear_fetch_error();
-                // `Dropped` holds the short name of the place, so the old forecast goes by it.
-                let kept = |one: &Dropped| {
-                    self.app.places.iter().any(|place| {
-                        place.short_name() == one.place
-                            && self.app.forecasts.contains_key(&place.id())
-                    })
-                };
+                let kept = |one: &Dropped| self.app.forecasts.contains_key(&one.id);
                 if let Some(text) = format::dropped(&fetched.dropped, kept) {
                     self.fetch_error = Some(text.clone());
                     self.app.status.error = Some(text);

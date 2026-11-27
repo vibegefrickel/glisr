@@ -296,6 +296,15 @@ impl Session {
         }
     }
 
+    /// Reads the trips of the store again, after an edit that moved or removed some. An error
+    /// keeps the old trips, and the next change of the tab loads them again.
+    pub(super) fn reload_trips(&mut self) {
+        match self.store.trips() {
+            Ok(trips) => self.app.trips = trips,
+            Err(error) => tracing::warn!(error = %error, "load the trips"),
+        }
+    }
+
     /// The same merge as `glisr route merge`. The adventures load again from the store and the
     /// cursor goes to `into`. An error shows in the message row and changes nothing.
     fn merge(&mut self, from: AdventureId, into: AdventureId, keep: KeepPlanned) {
@@ -311,6 +320,8 @@ impl Session {
             return;
         }
         self.adventure_gone(from);
+        // The merge moved the trips of `from`, so the rows of the gone id must not stay.
+        self.reload_trips();
         // The tracks of both adventures changed, so their map draws again.
         self.app.map.shown = None;
         self.app.map.failed = None;

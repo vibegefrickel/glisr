@@ -36,12 +36,13 @@ use super::{
 /// the BfN waits after a failure.
 pub(crate) const BLOCK_PAUSE: Duration = Duration::from_mins(10);
 
-/// The layers whose server answered "blocked" or "too fast". The session shares one value
-/// between the pictures, so the wait outlasts one picture.
+/// The servers that answered "blocked" or "too fast". The key is the host and the port of a
+/// tile URL, so all layers of one server wait together, as the two BfN layers do. The session
+/// shares one value between the pictures, so the wait outlasts one picture.
 #[derive(Debug, Clone)]
 pub(crate) struct Blocked {
     pause: Duration,
-    since: Arc<Mutex<HashMap<TileLayer, Instant>>>,
+    since: Arc<Mutex<HashMap<String, Instant>>>,
 }
 
 impl Default for Blocked {
@@ -59,19 +60,33 @@ impl Blocked {
         }
     }
 
-    /// Notes that the server of `layer` blocks us now.
-    fn block(&self, layer: TileLayer) {
+    /// Notes that the server of `url`, a tile URL or `Sources::server`, blocks us now.
+    fn block(&self, url: &str) {
         let mut since = self.since.lock().unwrap_or_else(PoisonError::into_inner);
-        since.insert(layer, Instant::now());
+        since.insert(server_of(url), Instant::now());
     }
 
-    /// `true` while the wait of `layer` runs.
-    pub(crate) fn blocks(&self, layer: TileLayer) -> bool {
+    /// `true` while the wait of the server of `url` runs.
+    fn blocks(&self, url: &str) -> bool {
         let since = self.since.lock().unwrap_or_else(PoisonError::into_inner);
         since
-            .get(&layer)
+            .get(&server_of(url))
             .is_some_and(|at| at.elapsed() < self.pause)
     }
+}
+
+/// The host and the port of a URL or a URL template. A URL that does not parse stands for itself.
+fn server_of(url: &str) -> String {
+    reqwest::Url::parse(url)
+        .ok()
+        .and_then(|parsed| {
+            let host = parsed.host_str()?;
+            Some(match parsed.port_or_known_default() {
+                Some(port) => format!("{host}:{port}"),
+                None => host.to_owned(),
+            })
+        })
+        .unwrap_or_else(|| url.to_owned())
 }
 
 /// `true` for the statuses with which a tile server says "blocked" or "too fast".
@@ -103,7 +118,7 @@ pub(crate) struct TileFetch {
     dir: PathBuf,
     /// A connection failed, so the other tiles take the cache only.
     offline: AtomicBool,
-    /// A server answered "blocked": the tiles of that layer take the cache only.
+    /// A server answered "blocked": the tiles of that server take the cache only.
     blocked: Blocked,
 }
 
@@ -188,10 +203,11 @@ impl TileFetch {
         if self.offline.load(Ordering::Relaxed) {
             return expired(cached, anyhow!("no connection to the tile server"));
         }
-        if self.blocked.blocks(layer) {
+        let url = self.sources.url(layer, tile);
+        let server = self.sources.server(layer);
+        if self.blocked.blocks(&server) {
             return expired(cached, anyhow!("the tile server blocks the requests"));
         }
-        let url = self.sources.url(layer, tile);
         let mut request = self.client.get(&url);
         if let Some(meta) = cached.as_ref().and_then(|cached| cached.meta.as_ref()) {
             if let Some(etag) = &meta.etag {
@@ -220,7 +236,7 @@ impl TileFetch {
             return Ok(from_cache(&cached));
         }
         if is_block(status) {
-            self.blocked.block(layer);
+            self.blocked.block(&server);
         }
         if !status.is_success() {
             return expired(cached, anyhow!("request {url}: HTTP status {status}"));

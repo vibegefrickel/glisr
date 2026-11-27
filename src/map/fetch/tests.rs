@@ -245,7 +245,7 @@ async fn an_answer_that_is_no_png_does_not_go_into_the_cache() {
 }
 
 #[tokio::test]
-async fn a_blocked_status_stops_the_requests_of_that_layer() {
+async fn a_blocked_status_stops_the_requests_of_that_server() {
     for status in [403, 418, 429] {
         let dir = tempfile::tempdir().unwrap();
         let server = Server::start(vec![("/osm/12/1/1386.png", Reply::status(status))]).await;
@@ -261,11 +261,41 @@ async fn a_blocked_status_stops_the_requests_of_that_layer() {
             .unwrap_err();
         assert!(error.to_string().contains("blocks"), "{error}");
         assert_eq!(server.requests().len(), 1, "status {status}");
-        // Another layer still asks its own server.
-        let result = fetch.tile(MapLayer::CyclOsm, other(2), now()).await;
-        result.unwrap_err();
-        assert_eq!(server.requests().len(), 2, "status {status}");
+        // Another layer of the same server waits too.
+        let error = fetch
+            .tile(MapLayer::CyclOsm, other(2), now())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("blocks"), "{error}");
+        assert_eq!(server.requests().len(), 1, "status {status}");
     }
+}
+
+#[test]
+fn the_wait_is_per_server_and_not_per_layer() {
+    let blocked = Blocked::default();
+    let wms = "https://geodienste.bfn.de/ogc/wms/schutzgebiet?LAYER=a";
+    let other_layer = "https://geodienste.bfn.de/ogc/wms/schutzgebiet?LAYER=b";
+    let elsewhere = "https://tile.openstreetmap.org/12/1/1.png";
+    blocked.block(wms);
+    assert!(blocked.blocks(other_layer));
+    // The tiles of CyclOSM spread over the subdomains a, b and c, but the wait covers them all:
+    // the fetch keys on `Sources::server`, which has no subdomain.
+    let sources = Sources::default();
+    let first = sources.url(MapLayer::CyclOsm, TileId { x: 0, y: 0, ..TILE });
+    let second = sources.url(MapLayer::CyclOsm, TileId { x: 1, y: 0, ..TILE });
+    assert!(first.starts_with("https://a."), "{first}");
+    assert!(second.starts_with("https://b."), "{second}");
+    let server = sources.server(MapLayer::CyclOsm);
+    assert!(!server.contains("{s}"), "{server}");
+    blocked.block(&server);
+    assert!(blocked.blocks(&sources.server(MapLayer::CyclOsm)));
+    assert!(blocked.blocks("https://tile-cyclosm.openstreetmap.fr/x"));
+    let wms_server = sources.server(TileLayer::NoNight);
+    assert_eq!(wms_server, sources.server(TileLayer::OtherAreas));
+    assert!(!blocked.blocks(elsewhere));
+    // A port makes another server.
+    assert!(!blocked.blocks("https://geodienste.bfn.de:8443/x"));
 }
 
 #[tokio::test]

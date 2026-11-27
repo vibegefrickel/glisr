@@ -76,6 +76,7 @@ fn keep_good_places(places: &[Place], results: Vec<anyhow::Result<Forecast>>) ->
             Err(error) => {
                 tracing::warn!(error = format!("{error:#}"), id = %place.id(), "drop the place");
                 fetched.dropped.push(Dropped {
+                    id: place.id(),
                     place: place.short_name(),
                     reason: error.root_cause().to_string(),
                 });

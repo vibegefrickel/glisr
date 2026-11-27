@@ -49,6 +49,8 @@ impl Session {
             && let Edit::RemoveAdventure(id) = edit
         {
             self.adventure_gone(*id);
+            // The trips of the adventure went with it, and SQLite can reuse its id.
+            self.reload_trips();
         }
         let result = written.and_then(|added| Ok((self.store.adventures()?, added)));
         match result {
