@@ -11,7 +11,7 @@ mod route;
 mod trip;
 mod weather;
 
-pub(crate) use area::{AreaClass, AreaSection, AreaSource};
+pub(crate) use area::{AreaClass, AreaSection, AreaSource, AreaWrite};
 pub(crate) use gear::{
     Category, ClosetCategory, ClosetPlace, Flag, Flags, Grams, ImportReport, ImportRow, Item,
     ItemDraft, Library, List, ListKind, Measure, Row, RowPlace, Totals,

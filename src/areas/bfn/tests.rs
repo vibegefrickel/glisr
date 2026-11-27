@@ -1,4 +1,4 @@
-//! The parse of invented GeoJSON and the box of Germany.
+//! The parse of invented GeoJSON, the box of Germany and the URLs of the filters.
 
 use serde_json::json;
 
@@ -188,4 +188,47 @@ fn the_box_of_germany_decides_about_the_bfn() {
     assert!(!touches_germany(lisboa));
     assert!(attribution().ends_with(&YEAR.to_string()));
     assert!(short_attribution().len() < attribution().len());
+}
+
+#[test]
+fn a_long_track_gives_several_filters_and_each_url_stays_below_the_limit() {
+    // A zigzag of 3000 points from Leipzig to the east, 0.001° apart, with a swing of 0.01°.
+    let line: Vec<Coordinate> = (0..3000)
+        .map(|index| Coordinate {
+            latitude: 51.3 + if index % 2 == 0 { 0.0 } else { 0.01 },
+            longitude: 12.0 + f64::from(index) / 1000.0,
+        })
+        .collect();
+    let filters = filters(WFS, &[line]).unwrap();
+    assert!(filters.len() > 5, "{}", filters.len());
+    for (layer, _) in LAYERS {
+        for filter in &filters {
+            let url = url(WFS, layer, filter).unwrap();
+            assert!(
+                url.as_str().len() <= filter::URL_LIMIT,
+                "{}",
+                url.as_str().len()
+            );
+        }
+    }
+    let longest = filters
+        .iter()
+        .map(|filter| url(WFS, "Biosphaerenreservate_Zonierung", filter).unwrap())
+        .map(|url| url.as_str().len())
+        .max()
+        .unwrap();
+    assert!(longest > filter::URL_LIMIT - 100, "{longest}");
+    let first = url(WFS, "Naturparke", &filters[0]).unwrap();
+    assert!(
+        first.as_str().starts_with(
+            "https://geodienste.bfn.de/ogc/wfs/schutzgebiet?SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&"
+        ),
+        "{first}"
+    );
+    assert!(
+        first
+            .as_str()
+            .contains("&FILTER=%3Cfes%3AFilter+xmlns%3Afes")
+    );
+    assert!(first.as_str().ends_with("&COUNT=1000"));
 }

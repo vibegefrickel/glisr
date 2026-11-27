@@ -7,7 +7,10 @@ use image::RgbImage;
 use tuilibr::{frame::CellSize, pictures::shape::copies::Bitmap};
 
 use super::*;
-use crate::{map::MapSpec, model::MapLayer};
+use crate::{
+    map::MapSpec,
+    model::{Coordinate, MapLayer},
+};
 
 /// The cells of the tests: 8 × 16 pixels.
 const CELL: CellSize = CellSize {
@@ -112,6 +115,47 @@ fn g_a_hides_the_overlay_and_its_attribution() {
     assert!(!text.contains("BfN"), "{text}");
     app.apply(Action::ToggleAreas);
     assert_eq!(app.status.text, "protected areas: shown on the map");
+}
+
+#[test]
+fn below_zoom_8_the_overlay_stays_out_and_the_attribution_says_from_which_zoom() {
+    let mut app = on_ridge();
+    let id = app.selected().unwrap().id;
+    // The box of both tracks grows to most of Germany, so the map takes a small zoom.
+    let adventure = app
+        .adventures
+        .iter_mut()
+        .find(|adventure| adventure.id == id)
+        .unwrap();
+    for track in &mut adventure.tracks {
+        track.stats.south_west = Coordinate {
+            latitude: 47.5,
+            longitude: 6.0,
+        };
+        track.stats.north_east = Coordinate {
+            latitude: 54.5,
+            longitude: 14.5,
+        };
+    }
+    let mut pictures = kitty();
+    let spec = wanted(&mut app, &mut pictures);
+    assert!(spec.frame.zoom < 8, "{}", spec.frame.zoom);
+    assert!(!spec.overlay);
+    rendered(&mut app, &mut pictures, &spec);
+    pictures.flush(&mut Vec::new()).unwrap();
+    let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    assert!(
+        text.contains("© OpenStreetMap contributors · BfN areas from zoom 8"),
+        "{text}"
+    );
+    // Without `ga`, the map says nothing about the zoom.
+    app.apply(Action::ToggleAreas);
+    let spec = wanted(&mut app, &mut pictures);
+    rendered(&mut app, &mut pictures, &spec);
+    pictures.flush(&mut Vec::new()).unwrap();
+    let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    assert!(text.contains("© OpenStreetMap contributors"), "{text}");
+    assert!(!text.contains("zoom"), "{text}");
 }
 
 #[test]

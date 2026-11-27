@@ -29,6 +29,21 @@ pub(crate) fn http_client(timeout: Duration) -> anyhow::Result<reqwest::Client> 
         .context("build the HTTP client")
 }
 
+/// The client of `http_client` that also stops a connection that does not open within
+/// `connect`, so a stalled connection fails as a connect error and not as a slow answer.
+pub(crate) fn http_client_with_connect(
+    timeout: Duration,
+    connect: Duration,
+) -> anyhow::Result<reqwest::Client> {
+    crate::install_tls_provider();
+    reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .timeout(timeout)
+        .connect_timeout(connect)
+        .build()
+        .context("build the HTTP client")
+}
+
 /// The URL of `base` and `path` with the query parameters encoded. `base` has no trailing
 /// slash, so a test can point it at the test server.
 pub(crate) fn url(

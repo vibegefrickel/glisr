@@ -30,6 +30,11 @@ use crate::{
 /// The wait for one tile. A slow tile server leaves the braille map on the screen meanwhile.
 const TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The wait for the connection of a tile request. A connection that stalls, for example on a
+/// network without an uplink, then fails as a connect error, and the other tiles take the cache
+/// at once. A slow answer of a server that is reachable still gets `TIMEOUT`.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
+
 /// Where the tiles come from and where they stay.
 #[derive(Debug, Clone)]
 pub(crate) struct MapTiles {
@@ -136,7 +141,7 @@ async fn picture(
     spec: &MapSpec,
     mut scene: Scene,
 ) -> (Result<MapPicture, String>, u64) {
-    let client = match http::http_client(TIMEOUT) {
+    let client = match http::http_client_with_connect(TIMEOUT, CONNECT_TIMEOUT) {
         Ok(client) => client,
         Err(error) => return (Err(format!("{error:#}")), 0),
     };
@@ -150,19 +155,17 @@ async fn picture(
         .all(spec.layer, &spec.frame.tiles(), Timestamp::now())
         .await;
     let mut downloaded = fetched.downloaded;
-    let mut overlay_error = None;
-    if spec.overlay && !fetched.arrived.is_empty() {
-        match overlays(&fetch, &spec.frame.tiles()).await {
-            Ok((overlays, bytes)) => {
-                downloaded += bytes;
-                scene.overlays = overlays;
-            }
-            Err(error) => {
-                tracing::warn!(error, "the overlay of the areas does not load");
-                overlay_error = Some(error);
-            }
-        }
-    }
+    let overlay_error = if spec.overlay && !fetched.arrived.is_empty() {
+        let overlays = overlays(&fetch, &spec.frame.tiles()).await;
+        downloaded += overlays.downloaded;
+        // A half that loaded stays on the picture, and only an overlay without any half
+        // starts the pause.
+        let error = overlays.error.filter(|_| overlays.halves.is_empty());
+        scene.overlays = overlays.halves;
+        error
+    } else {
+        None
+    };
     if let Some(error) = fetched.errors.first() {
         tracing::warn!(error, missing = fetched.errors.len(), "fetch the map tiles");
     }
@@ -187,37 +190,52 @@ async fn picture(
     (result, downloaded)
 }
 
-/// The two halves of the overlay of the BfN, and the bytes that came from the server. Each half
-/// asks for its first tile alone: when that tile fails without a copy in the cache, the overlay
-/// stops, so a WMS that fails gets one request per picture and not one per tile. A later tile
-/// that fails leaves no area there.
-async fn overlays(fetch: &TileFetch, tiles: &[Placed]) -> Result<(Vec<Overlay>, u64), String> {
-    let mut overlays = Vec::new();
-    let mut downloaded = 0;
+/// The halves of the overlay of the BfN that loaded, the bytes that came from the server, and
+/// the first error of a half that failed.
+#[derive(Debug, Default)]
+struct Overlays {
+    halves: Vec<Overlay>,
+    downloaded: u64,
+    error: Option<String>,
+}
+
+/// The two halves of the overlay of the BfN. Each half asks for its first tile alone: when that
+/// tile fails without a copy in the cache, the half stops, so a WMS that fails gets one request
+/// per half and not one per tile. The other half still loads. A later tile that fails leaves no
+/// area there.
+async fn overlays(fetch: &TileFetch, tiles: &[Placed]) -> Overlays {
+    let mut overlays = Overlays::default();
     let Some((first, rest)) = tiles.split_first() else {
-        return Ok((overlays, downloaded));
+        return overlays;
     };
     for (layer, color, strength) in [
         (TileLayer::OtherAreas, AREA_COLOR, 0.30),
         (TileLayer::NoNight, NO_NIGHT_COLOR, 0.55),
     ] {
         let head = fetch.all(layer, &[*first], Timestamp::now()).await;
+        overlays.downloaded += head.downloaded;
         if let Some(error) = head.errors.into_iter().next() {
-            return Err(error);
+            tracing::warn!(
+                error,
+                layer = layer.key(),
+                "the overlay of the areas does not load"
+            );
+            overlays.error.get_or_insert(error);
+            continue;
         }
         let mut tail = fetch.all(layer, rest, Timestamp::now()).await;
         if let Some(error) = tail.errors.first() {
             tracing::warn!(error, missing = tail.errors.len(), "fetch the area overlay");
         }
-        downloaded += head.downloaded + tail.downloaded;
+        overlays.downloaded += tail.downloaded;
         tail.arrived.extend(head.arrived);
-        overlays.push(Overlay {
+        overlays.halves.push(Overlay {
             tiles: tail.arrived,
             color,
             strength,
         });
     }
-    Ok((overlays, downloaded))
+    overlays
 }
 
 /// Erases the tiles with the oldest access time until the cache fits its cap.

@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Row};
 
 use super::{
     Store,
-    areas::read_areas,
+    areas::{read_area_marks, read_areas},
     ensure_exists,
     load::{Links, read_links},
     now,
@@ -120,6 +120,7 @@ fn read_tracks(connection: &Connection) -> Result<HashMap<AdventureId, Vec<Track
          FROM tracks",
     )?;
     let mut areas = read_areas(connection)?;
+    let mut marks = read_area_marks(connection)?;
     let mut pois = read_pois(connection)?;
     let mut tracks: HashMap<AdventureId, Vec<Track>> = HashMap::new();
     let rows = statement.query_map([], |row| {
@@ -129,6 +130,7 @@ fn read_tracks(connection: &Connection) -> Result<HashMap<AdventureId, Vec<Track
         let (id, track_id, track) = row?;
         let mut track = track?;
         track.areas = areas.remove(&track_id).unwrap_or_default();
+        track.area_marks = marks.remove(&track_id).unwrap_or_default();
         track.pois = pois.remove(&track_id).unwrap_or_default();
         tracks.entry(id).or_default().push(track);
     }
@@ -162,6 +164,7 @@ fn track(row: &Row<'_>) -> Result<Track> {
             north_east: coordinate(16)?,
         },
         areas: Vec::new(),
+        area_marks: Vec::new(),
         pois: Vec::new(),
     })
 }

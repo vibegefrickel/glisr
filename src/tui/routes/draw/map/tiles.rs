@@ -5,7 +5,10 @@ use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 
 use crate::{
     areas::{bfn, overpass},
-    map::{MapSpec, layer},
+    map::{
+        MapSpec,
+        layer::{self, OVERLAY_MIN_ZOOM},
+    },
     model::{Adventure, AreaSource, MapLayer},
     tui::{
         frame::{self, display_width},
@@ -14,16 +17,19 @@ use crate::{
     },
 };
 
-/// The sources of the areas that the map shows, for the attribution.
+/// The sources of the areas that the map shows, for the attribution, and if the zoom of the
+/// map is below the overlay of the BfN.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Sources {
     bfn: bool,
     osm: bool,
+    low_zoom: bool,
 }
 
 impl Sources {
-    /// The BfN with its overlay or its sections, OSM with its sections.
-    pub(super) fn of(app: &App, adventure: &Adventure, overlay: bool) -> Self {
+    /// The BfN with its overlay or its sections, OSM with its sections. `low_zoom` is `true`
+    /// when `ga` wants the overlay and the zoom of the map is below `OVERLAY_MIN_ZOOM`.
+    pub(super) fn of(app: &App, adventure: &Adventure, overlay: bool, low_zoom: bool) -> Self {
         let shown = app
             .shown_areas(adventure)
             .map_or(&[][..], |(_, areas)| areas);
@@ -31,25 +37,39 @@ impl Sources {
         Self {
             bfn: overlay || has(AreaSource::Bfn),
             osm: has(AreaSource::Osm),
+            low_zoom,
         }
     }
 }
 
 /// The attribution of the layer and of the areas that fits `width` columns: the full forms,
-/// else the short forms. The OSM areas need no own text on a layer of OSM.
+/// else the short forms. The OSM areas need no own text on a layer of OSM. Below the zoom of
+/// the overlay, the row says from which zoom the areas show.
 fn credit(layer: MapLayer, sources: Sources, width: usize, year: i16) -> String {
     let osm = sources.osm && layer == MapLayer::BasemapDe;
     let forms = [
-        (bfn::attribution(), overpass::ATTRIBUTION.to_owned()),
-        (bfn::short_attribution(), "© OSM contributors".to_owned()),
+        (
+            bfn::attribution(),
+            overpass::ATTRIBUTION.to_owned(),
+            format!("BfN areas from zoom {OVERLAY_MIN_ZOOM}"),
+        ),
+        (
+            bfn::short_attribution(),
+            "© OSM contributors".to_owned(),
+            format!("areas from z{OVERLAY_MIN_ZOOM}"),
+        ),
     ];
     let mut text = String::new();
-    for (bfn_text, osm_text) in forms {
-        let tail: String = [(sources.bfn, bfn_text), (osm, osm_text)]
-            .into_iter()
-            .filter(|(shown, _)| *shown)
-            .flat_map(|(_, text)| [" · ".to_owned(), text])
-            .collect();
+    for (bfn_text, osm_text, zoom_text) in forms {
+        let tail: String = [
+            (sources.bfn, bfn_text),
+            (osm, osm_text),
+            (sources.low_zoom, zoom_text),
+        ]
+        .into_iter()
+        .filter(|(shown, _)| *shown)
+        .flat_map(|(_, text)| [" · ".to_owned(), text])
+        .collect();
         let room = width.saturating_sub(display_width(&tail));
         text = format!("{}{tail}", layer::attribution(layer, room, year));
         if display_width(&text) <= width {

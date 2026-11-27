@@ -15,6 +15,7 @@ fn track(kind: TrackKind, distance_m: u32) -> Track {
         kind,
         file_names: Vec::new(),
         areas: Vec::new(),
+        area_marks: Vec::new(),
         pois: Vec::new(),
         stats: Stats {
             distance_m,

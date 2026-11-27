@@ -19,11 +19,12 @@ impl AreaSource {
         }
     }
 
+    /// Both sources, the BfN first.
+    pub(crate) const ALL: [Self; 2] = [Self::Bfn, Self::Osm];
+
     /// Finds the source of a store key. The `CHECK` of the table allows no other key.
     pub(crate) fn from_key(key: &str) -> Option<Self> {
-        [Self::Bfn, Self::Osm]
-            .into_iter()
-            .find(|source| source.key() == key)
+        Self::ALL.into_iter().find(|source| source.key() == key)
     }
 }
 
@@ -140,6 +141,16 @@ impl AreaSection {
     pub(crate) const fn length_m(&self) -> u32 {
         self.to_m.saturating_sub(self.from_m)
     }
+}
+
+/// What a fetch writes for one source of one track: the sections that replace the stored
+/// sections of the source, and `true` when the source gets its mark. A source with a mark is
+/// complete, so the next start does not ask it again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AreaWrite {
+    pub(crate) source: AreaSource,
+    pub(crate) sections: Vec<AreaSection>,
+    pub(crate) mark: bool,
 }
 
 #[cfg(test)]

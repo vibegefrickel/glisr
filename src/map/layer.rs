@@ -20,6 +20,11 @@
 use super::tiles::{MapFrame, TileId};
 use crate::{areas::bfn, model::MapLayer};
 
+/// The smallest zoom of the overlay of the BfN. One tile with the five layers of `OtherAreas`
+/// took 7.5 s to 15 s at zoom 5, 6.0 s at zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at
+/// zoom 9 and 0.2 s at zoom 12 (measured 2026-11-27). The map waits 10 s for a tile.
+pub(crate) const OVERLAY_MIN_ZOOM: u8 = 8;
+
 /// A layer of the tile cache: a tile layer of the map, or one half of the overlay of the BfN.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum TileLayer {

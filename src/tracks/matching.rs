@@ -66,6 +66,7 @@ mod tests {
                 kind: TrackKind::Planned,
                 file_names: vec!["trip.gpx".to_owned()],
                 areas: Vec::new(),
+                area_marks: Vec::new(),
                 pois: Vec::new(),
                 stats: Stats {
                     distance_m: 1000,

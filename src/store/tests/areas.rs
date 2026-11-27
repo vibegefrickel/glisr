@@ -1,8 +1,11 @@
-//! The sections of the protected areas: the replace of one track, the load with the adventures,
-//! the cascade of a new import.
+//! The sections of the protected areas: the replace of one source of one track, the marks of the
+//! sources, the load with the adventures, the cascade of a new import, and the migration of the
+//! marks.
 
 use super::{Bench, adventures::draft};
-use crate::model::{AdventureId, AdventureTarget, AreaClass, AreaSection, AreaSource, TrackKind};
+use crate::model::{
+    AdventureId, AdventureTarget, AreaClass, AreaSection, AreaSource, AreaWrite, TrackKind,
+};
 
 fn section(name: &str, from_m: u32, to_m: u32) -> AreaSection {
     AreaSection {
@@ -15,6 +18,15 @@ fn section(name: &str, from_m: u32, to_m: u32) -> AreaSection {
     }
 }
 
+/// The complete BfN write of `sections`.
+fn bfn(sections: &[AreaSection]) -> [AreaWrite; 1] {
+    [AreaWrite {
+        source: AreaSource::Bfn,
+        sections: sections.to_vec(),
+        mark: true,
+    }]
+}
+
 fn with_track(bench: &Bench) -> AdventureId {
     bench
         .store
@@ -23,6 +35,19 @@ fn with_track(bench: &Bench) -> AdventureId {
             &draft(TrackKind::Planned, 9000),
         )
         .unwrap()
+}
+
+/// The marked sources of the track of `kind` of the adventure `id`, as the adventures load
+/// them.
+fn marks_of(store: &crate::store::Store, id: AdventureId, kind: TrackKind) -> Vec<AreaSource> {
+    let adventures = store.adventures().unwrap();
+    let adventure = adventures
+        .iter()
+        .find(|adventure| adventure.id == id)
+        .unwrap();
+    adventure
+        .track(kind)
+        .map_or_else(Vec::new, |track| track.area_marks.clone())
 }
 
 fn areas_of(bench: &Bench, id: AdventureId, kind: TrackKind) -> Vec<AreaSection> {
@@ -43,7 +68,11 @@ fn a_fetch_replaces_the_sections_of_its_track_and_they_load_in_order() {
     let first = section("Invented Moor", 1200, 2500);
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &[later.clone(), first.clone()])
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bfn(&[later.clone(), first.clone()]),
+        )
         .unwrap();
     assert_eq!(
         areas_of(&bench, id, TrackKind::Planned),
@@ -51,7 +80,7 @@ fn a_fetch_replaces_the_sections_of_its_track_and_they_load_in_order() {
     );
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, std::slice::from_ref(&later))
+        .replace_areas(id, TrackKind::Planned, &bfn(std::slice::from_ref(&later)))
         .unwrap();
     assert_eq!(areas_of(&bench, id, TrackKind::Planned), [later]);
     assert_eq!(bench.count("areas"), 1);
@@ -63,7 +92,11 @@ fn a_track_that_is_gone_keeps_no_sections() {
     let id = with_track(&bench);
     let error = bench
         .store
-        .replace_areas(id, TrackKind::Tracked, &[section("Invented Moor", 0, 10)])
+        .replace_areas(
+            id,
+            TrackKind::Tracked,
+            &bfn(&[section("Invented Moor", 0, 10)]),
+        )
         .unwrap_err();
     assert!(format!("{error:#}").contains("tracked track"), "{error:#}");
     assert_eq!(bench.count("areas"), 0);
@@ -75,7 +108,11 @@ fn a_new_import_of_the_track_drops_its_sections_and_an_unknown_class_reads_as_an
     let id = with_track(&bench);
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &[section("Invented Moor", 0, 10)])
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bfn(&[section("Invented Moor", 0, 10)]),
+        )
         .unwrap();
     rusqlite::Connection::open(&bench.path)
         .unwrap()
@@ -101,11 +138,11 @@ fn a_version_9_file_keeps_its_sections_with_an_empty_area_id() {
     let id = with_track(&bench);
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &[section("Moor", 100, 900)])
+        .replace_areas(id, TrackKind::Planned, &bfn(&[section("Moor", 100, 900)]))
         .unwrap();
     rusqlite::Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("ALTER TABLE areas DROP COLUMN area_id; PRAGMA user_version=9;")
+        .execute_batch("DROP TABLE area_fetches; ALTER TABLE areas DROP COLUMN area_id; PRAGMA user_version=9;")
         .unwrap();
     let store = crate::store::Store::open(&bench.path).unwrap();
     let adventures = store.adventures().unwrap();
@@ -115,4 +152,110 @@ fn a_version_9_file_keeps_its_sections_with_an_empty_area_id() {
         ..section("Moor", 100, 900)
     };
     assert_eq!(areas.as_slice(), [expected]);
+}
+
+#[test]
+fn a_write_replaces_only_its_source_and_sets_only_its_mark() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    assert!(marks_of(&bench.store, id, TrackKind::Planned).is_empty());
+    let moor = section("Invented Moor", 0, 10);
+    let marsh = AreaSection {
+        source: AreaSource::Osm,
+        class: AreaClass::NatureReserve,
+        ..section("Invented Marsh", 20, 30)
+    };
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, &bfn(std::slice::from_ref(&moor)))
+        .unwrap();
+    let osm = AreaWrite {
+        source: AreaSource::Osm,
+        sections: vec![marsh.clone()],
+        mark: false,
+    };
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, std::slice::from_ref(&osm))
+        .unwrap();
+    assert_eq!(
+        areas_of(&bench, id, TrackKind::Planned),
+        [moor, marsh.clone()]
+    );
+    assert_eq!(
+        marks_of(&bench.store, id, TrackKind::Planned),
+        [AreaSource::Bfn]
+    );
+    // A second complete BfN write replaces the BfN rows and keeps the OSM rows.
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, &bfn(&[]))
+        .unwrap();
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, &[AreaWrite { mark: true, ..osm }])
+        .unwrap();
+    assert_eq!(areas_of(&bench, id, TrackKind::Planned), [marsh]);
+    assert_eq!(
+        marks_of(&bench.store, id, TrackKind::Planned),
+        AreaSource::ALL
+    );
+    assert_eq!(bench.count("area_fetches"), 2);
+    assert!(marks_of(&bench.store, id, TrackKind::Tracked).is_empty());
+}
+
+#[test]
+fn a_new_import_of_the_track_drops_its_marks() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, &bfn(&[]))
+        .unwrap();
+    assert_eq!(bench.count("area_fetches"), 1);
+    bench
+        .store
+        .save_track(
+            &AdventureTarget::Existing(id),
+            &draft(TrackKind::Planned, 9100),
+        )
+        .unwrap();
+    assert_eq!(bench.count("area_fetches"), 0);
+    assert!(marks_of(&bench.store, id, TrackKind::Planned).is_empty());
+}
+
+#[test]
+fn a_version_10_file_marks_both_sources_of_each_track_with_sections() {
+    let bench = Bench::new();
+    let with_rows = with_track(&bench);
+    let without_rows = bench
+        .store
+        .save_track(
+            &AdventureTarget::New("Valley".to_owned()),
+            &draft(TrackKind::Planned, 4000),
+        )
+        .unwrap();
+    bench
+        .store
+        .replace_areas(
+            with_rows,
+            TrackKind::Planned,
+            &bfn(&[
+                section("Invented Moor", 0, 10),
+                section("Invented Fen", 20, 30),
+            ]),
+        )
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch("DROP TABLE area_fetches; PRAGMA user_version=10;")
+        .unwrap();
+    let store = crate::store::Store::open(&bench.path).unwrap();
+    assert_eq!(
+        marks_of(&store, with_rows, TrackKind::Planned),
+        AreaSource::ALL
+    );
+    assert!(marks_of(&store, without_rows, TrackKind::Planned).is_empty());
+    assert_eq!(bench.count("area_fetches"), 2);
+    assert_eq!(bench.count("areas"), 2);
 }

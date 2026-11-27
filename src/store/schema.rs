@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 10;
+pub(super) const SCHEMA_VERSION: u32 = 11;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -58,6 +58,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 10 {
         migrate_to_v10(connection)?;
+    }
+    if current < 11 {
+        migrate_to_v11(connection)?;
     }
     Ok(())
 }
@@ -322,6 +325,29 @@ fn migrate_to_v10(connection: &mut Connection) -> Result<()> {
     transaction.execute_batch(
         "ALTER TABLE areas ADD COLUMN area_id TEXT NOT NULL DEFAULT '';
          PRAGMA user_version=10;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the mark of each source whose sections of a track are complete, so a failed source does
+/// not make the next start ask the other source again. Version 10 stored only complete results,
+/// so a track with a row in `areas` gets both marks. A mark of a source that the track does not
+/// need does no harm. A track without a row gets no mark and fetches one time.
+fn migrate_to_v11(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE area_fetches (
+             track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+             source TEXT NOT NULL CHECK (source IN ('bfn', 'osm')),
+             fetched_at TEXT NOT NULL,
+             PRIMARY KEY (track_id, source)
+         );
+         INSERT INTO area_fetches (track_id, source, fetched_at)
+             SELECT track_id, sources.source, MAX(fetched_at)
+             FROM areas, (SELECT 'bfn' AS source UNION ALL SELECT 'osm') AS sources
+             GROUP BY track_id, sources.source;
+         PRAGMA user_version=11;",
     )?;
     transaction.commit()?;
     Ok(())

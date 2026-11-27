@@ -68,6 +68,69 @@ async fn after_a_failed_connection_the_other_tiles_skip_the_network() {
 }
 
 #[tokio::test]
+async fn a_slow_tile_does_not_stop_the_other_tiles() {
+    let dir = tempfile::tempdir().unwrap();
+    // The fetch waits 500 ms for an answer, and the first tile takes longer.
+    let server = Server::start(vec![
+        (PATH, Reply::ok(png("slow")).delay(Duration::from_secs(2))),
+        ("/osm/", Reply::ok(png("fast"))),
+    ])
+    .await;
+    let fetch = fetch(server.base(), dir.path());
+    let error = fetch
+        .tile(MapLayer::OsmStandard, TILE, now())
+        .await
+        .unwrap_err();
+    assert!(!error.to_string().contains("no connection"), "{error}");
+    let fetched = fetch
+        .tile(MapLayer::OsmStandard, other(1), now())
+        .await
+        .unwrap();
+    assert_eq!(fetched.bytes, png("fast"));
+    assert!(fetched.downloaded);
+}
+
+#[tokio::test]
+async fn a_connection_that_stalls_sets_the_fetch_offline() {
+    let dir = tempfile::tempdir().unwrap();
+    // A listener with a backlog of 1 that never accepts: after one waiting connection, the
+    // kernel does not answer the next connect, so it stalls.
+    let socket = tokio::net::TcpSocket::new_v4().unwrap();
+    socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let listener = socket.listen(1).unwrap();
+    let address = listener.local_addr().unwrap();
+    let waiting: Vec<_> = (0..2)
+        .map(|_| tokio::spawn(tokio::net::TcpStream::connect(address)))
+        .collect();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let client =
+        http_client_with_connect(Duration::from_secs(5), Duration::from_millis(300)).unwrap();
+    let fetch = TileFetch::new(
+        client,
+        Sources::below(&format!("http://{address}")),
+        dir.path().to_path_buf(),
+        Blocked::default(),
+    );
+    let started = Instant::now();
+    fetch
+        .tile(MapLayer::OsmStandard, TILE, now())
+        .await
+        .unwrap_err();
+    let error = fetch
+        .tile(MapLayer::OsmStandard, other(1), now())
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("no connection"), "{error}");
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "{:?}",
+        started.elapsed()
+    );
+    drop(waiting);
+    drop(listener);
+}
+
+#[tokio::test]
 async fn an_answer_that_is_no_png_does_not_go_into_the_cache() {
     let dir = tempfile::tempdir().unwrap();
     let portal = Server::start(vec![("/", Reply::ok("<html>Log in to the Wi-Fi</html>"))]).await;

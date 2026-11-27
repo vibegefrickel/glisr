@@ -21,7 +21,8 @@ pub(crate) type TrackKey = (AdventureId, TrackKind);
 /// The fetches of one kind of data along the tracks in this run: the areas or the POIs.
 #[derive(Debug, Default)]
 pub(crate) struct Fetches {
-    /// The tracks that asked the network in this run. A track without data asks one time.
+    /// The tracks that asked the network in this run. A track without complete data asks one
+    /// time.
     pub(crate) asked: HashSet<TrackKey>,
     /// The track whose fetch runs now.
     pub(crate) loading: Option<TrackKey>,

@@ -8,7 +8,7 @@ use std::path::Path;
 use super::*;
 use crate::{
     http::{
-        http_client,
+        http_client, http_client_with_connect,
         server::{Reply, Server},
     },
     model::MapLayer,

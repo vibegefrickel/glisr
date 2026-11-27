@@ -2,7 +2,8 @@
 //! expired tile asks the server with its validators, and `304 Not Modified` keeps the file.
 //! Without a network, an expired tile still shows. After the first failed connection, the other
 //! tiles of the picture skip the network, so a map without a network does not wait for each
-//! timeout.
+//! tile. A timeout of one tile is no failed connection: a slow tile of the WMS of the BfN does
+//! not stop the other tiles.
 
 #[cfg(test)]
 mod tests;
@@ -116,7 +117,7 @@ pub(crate) struct TileFetch {
     client: reqwest::Client,
     sources: Sources,
     dir: PathBuf,
-    /// A connection failed, so the other tiles take the cache only.
+    /// A connection failed, so the other tiles take the cache only. A timeout does not count.
     offline: AtomicBool,
     /// A server answered "blocked": the tiles of that server take the cache only.
     blocked: Blocked,
@@ -220,7 +221,11 @@ impl TileFetch {
         let response = match request.send().await {
             Ok(response) => response,
             Err(error) => {
-                self.offline.store(true, Ordering::Relaxed);
+                // A slow server is no lost connection: the WMS of the BfN takes several seconds
+                // for one tile at a small zoom, and the other tiles still come.
+                if error.is_connect() {
+                    self.offline.store(true, Ordering::Relaxed);
+                }
                 let error = anyhow::Error::new(error).context(format!("request {url}"));
                 return expired(cached, error);
             }

@@ -1,15 +1,19 @@
-//! The protected areas of Germany from the WFS of the BfN, as GeoJSON in WGS 84. One request
-//! per layer, one layer after the other. The licence is the GeoNutzV, and the BfN says that the
-//! data is not suitable for planning: the legal borders are in the portals of the states.
+//! The protected areas of Germany from the WFS of the BfN, as GeoJSON in WGS 84. Each layer gets
+//! one request per filter along the track (`filter`), one request after the other. The licence
+//! is the GeoNutzV, and the BfN says that the data is not suitable for planning: the legal
+//! borders are in the portals of the states.
 //!
 //! The capabilities name only `urn:ogc:def:crs:EPSG::25832`, but a request with
-//! `SRSNAME=urn:ogc:def:crs:EPSG::4326` and a box in latitude, longitude gets GeoJSON with the
-//! positions in longitude, latitude (checked on 2026-11-27). The parameters keep the order
-//! `SERVICE`, `REQUEST`, `VERSION`: the server once refused another order.
+//! `SRSNAME=urn:ogc:def:crs:EPSG::4326` gets GeoJSON with the positions in longitude, latitude
+//! (checked on 2026-11-27). The parameters keep the order `SERVICE`, `REQUEST`, `VERSION`: the
+//! server once refused another order.
 
+mod filter;
 mod geojson;
 #[cfg(test)]
 mod tests;
+
+use std::{collections::HashSet, time::Duration};
 
 use anyhow::{Context, Result};
 use geo::{LineString, MultiPolygon, Polygon};
@@ -42,7 +46,12 @@ pub(crate) fn short_attribution() -> String {
     format!("© BfN {YEAR}")
 }
 
-/// The most features of one answer. A layer with this many features in the box can miss some.
+/// The wait before the one retry of a failed request. A long track sends many requests to each
+/// layer, and one failed request makes the whole fetch partial, so the stored areas stay and the
+/// next fetch sends every request again. A short wait lets a busy server recover.
+pub(crate) const RETRY_WAIT: Duration = Duration::from_secs(2);
+
+/// The most features of one answer. A request with this many features can miss some.
 const COUNT: usize = 1000;
 
 /// The coordinate system of the request and the answer.
@@ -75,7 +84,7 @@ const IDS: [&str; 2] = ["BFN_ID", "GmlID"];
 const ZONE: &str = "ZONIERUNG";
 const CORE_ZONE: &str = "Kernzone";
 
-/// The box of Germany with a margin. A track outside it does not ask the BfN.
+/// The box of Germany with a margin. Only the parts of a track inside it ask the BfN.
 const GERMANY: (Coordinate, Coordinate) = (
     Coordinate {
         latitude: 47.2,
@@ -106,21 +115,34 @@ pub(crate) struct Layers {
     pub(crate) full: Vec<String>,
 }
 
-/// The areas of all layers in the box. A layer that fails or that reaches `COUNT` gives a
-/// text. When every layer fails, the result is the first error.
+/// The filters of the requests along `lines`, each URL below `base` at most
+/// `filter::URL_LIMIT` bytes. A track without a part near Germany gives no filter.
+pub(crate) fn filters(base: &str, lines: &[Vec<Coordinate>]) -> Result<Vec<String>> {
+    let mut longest = 0;
+    for (layer, _) in LAYERS {
+        longest = longest.max(url(base, layer, "")?.as_str().len());
+    }
+    Ok(filter::filters(
+        lines,
+        filter::URL_LIMIT.saturating_sub(longest),
+    ))
+}
+
+/// The areas of all layers along the track, one request per filter. A layer that fails or
+/// that reaches `COUNT` gives a text. When every layer fails, the result is the first error.
 pub(crate) async fn areas(
     client: &reqwest::Client,
-    base: &str,
-    bounds: (Coordinate, Coordinate),
+    (base, retry): (&str, Duration),
+    filters: &[String],
 ) -> Result<Layers> {
     let mut layers = Layers::default();
     let mut first_error = None;
     let mut answered = 0;
     for (layer, class) in LAYERS {
-        match layer_areas(client, base, layer, class, bounds).await {
-            Ok((found, features)) => {
+        match layer_areas(client, (base, retry), (layer, class), filters).await {
+            Ok((found, full)) => {
                 answered += 1;
-                if features >= COUNT {
+                if full {
                     tracing::warn!(layer, "the BfN gave the most features of one answer");
                     layers.full.push(format!(
                         "The BfN layer {layer} has {COUNT} areas or more here, so some can be missing."
@@ -147,22 +169,95 @@ pub(crate) async fn areas(
     }
 }
 
-/// The areas of one layer in the box, and the number of its features.
+/// The areas of one layer along the track, and `true` when a request reached `COUNT`. An area
+/// that two requests give stays once. A request that fails a second time after `retry` ends the
+/// layer.
 async fn layer_areas(
     client: &reqwest::Client,
-    base: &str,
-    layer: &str,
-    class: AreaClass,
-    bounds: (Coordinate, Coordinate),
-) -> Result<(Vec<Area>, usize)> {
-    let (south_west, north_east) = bounds;
-    let bbox = format!(
-        "{},{},{},{},{WGS84}",
-        south_west.latitude, south_west.longitude, north_east.latitude, north_east.longitude
-    );
+    (base, retry): (&str, Duration),
+    (layer, class): (&str, AreaClass),
+    filters: &[String],
+) -> Result<(Vec<Area>, bool)> {
+    let mut areas = Vec::new();
+    let mut ids = HashSet::new();
+    let mut full = false;
+    for filter in filters {
+        let url = url(base, layer, filter)?;
+        let collection = match get(client, url.clone()).await {
+            Ok(collection) => Ok(collection),
+            Err(Failure::Retry(error)) => {
+                tracing::warn!(
+                    error = format!("{error:#}"),
+                    layer,
+                    "a request to the BfN failed, one retry follows"
+                );
+                tokio::time::sleep(retry).await;
+                get(client, url).await.map_err(Failure::into_error)
+            }
+            Err(Failure::Final(error)) => Err(error),
+        }
+        .with_context(|| format!("the layer {PREFIX}{layer}"))?;
+        full |= collection.features.total >= COUNT;
+        areas.extend(
+            parse(collection, class)
+                .into_iter()
+                .filter(|area| area.id.is_empty() || ids.insert(area.id.clone())),
+        );
+    }
+    Ok((areas, full))
+}
+
+/// A failed request: a retry can help after a network error, a 5xx status or 429. A retry
+/// cannot help after another status or an answer that does not parse.
+enum Failure {
+    Retry(anyhow::Error),
+    Final(anyhow::Error),
+}
+
+impl Failure {
+    fn into_error(self) -> anyhow::Error {
+        match self {
+            Self::Retry(error) | Self::Final(error) => error,
+        }
+    }
+}
+
+/// The GeoJSON answer of `url`.
+async fn get(client: &reqwest::Client, url: reqwest::Url) -> Result<Collection, Failure> {
+    let host = url.host_str().unwrap_or_default().to_owned();
+    let network = |error: reqwest::Error, what: &str| {
+        Failure::Retry(anyhow::Error::new(error).context(format!("{what} {host}")))
+    };
+    let response = client
+        .get(url)
+        .send()
+        .await
+        .map_err(|error| network(error, "request to"))?;
+    let status = response.status();
+    if !status.is_success() {
+        let error = anyhow::anyhow!("request to {host}: HTTP status {status}");
+        return Err(
+            if status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+                Failure::Retry(error)
+            } else {
+                Failure::Final(error)
+            },
+        );
+    }
+    let bytes = response
+        .bytes()
+        .await
+        .map_err(|error| network(error, "read the answer of"))?;
+    serde_json::from_slice(&bytes).map_err(|error| {
+        Failure::Final(anyhow::Error::new(error).context(format!("parse the answer of {host}")))
+    })
+}
+
+/// The URL of the request of `layer` with `filter`.
+fn url(base: &str, layer: &str, filter: &str) -> Result<reqwest::Url> {
     let type_name = format!("{PREFIX}{layer}");
     let count = COUNT.to_string();
-    let url = http::url(
+    http::url(
         base,
         "",
         &[
@@ -172,15 +267,10 @@ async fn layer_areas(
             ("TYPENAMES", &type_name),
             ("OUTPUTFORMAT", "GEOJSON"),
             ("SRSNAME", WGS84),
-            ("BBOX", &bbox),
+            ("FILTER", filter),
             ("COUNT", &count),
         ],
-    )?;
-    let collection: Collection = http::get_json(client, url)
-        .await
-        .with_context(|| format!("the layer {type_name}"))?;
-    let features = collection.features.total;
-    Ok((parse(collection, class), features))
+    )
 }
 
 /// The id of a feature: the first property of `IDS`, else the id of the GeoJSON feature, else

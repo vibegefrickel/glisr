@@ -130,6 +130,7 @@ mod tests {
             kind,
             file_names: Vec::new(),
             areas: Vec::new(),
+            area_marks: Vec::new(),
             pois: Vec::new(),
             stats: Stats {
                 distance_m: 1000,

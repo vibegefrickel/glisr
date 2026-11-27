@@ -8,6 +8,7 @@
 
 use geo::{Contains, Distance, Euclidean, LineString, Point, Polygon};
 
+use super::corridor;
 use crate::model::Coordinate;
 
 /// The distance to the outline, in degrees, below which a point counts as abroad: about 2.8 km
@@ -377,14 +378,11 @@ fn inside_with(polygons: &[Polygon<f64>], coordinate: Coordinate) -> bool {
     })
 }
 
-/// `true` when every point of `lines` lies in Germany, away from the border. Without a point,
-/// the result is `true`.
-pub(crate) fn holds(lines: &[Vec<Coordinate>]) -> bool {
+/// The parts of `lines` abroad or near the border, each with the point before and after it in
+/// Germany. A track fully in Germany, away from the border, gives no part.
+pub(crate) fn abroad(lines: &[Vec<Coordinate>]) -> Vec<Vec<Coordinate>> {
     let polygons = polygons();
-    lines
-        .iter()
-        .flatten()
-        .all(|&coordinate| inside_with(&polygons, coordinate))
+    corridor::parts(lines, |coordinate| !inside_with(&polygons, coordinate))
 }
 
 #[cfg(test)]
@@ -396,6 +394,10 @@ mod tests {
             latitude,
             longitude,
         }
+    }
+
+    fn holds(lines: &[Vec<Coordinate>]) -> bool {
+        abroad(lines).is_empty()
     }
 
     #[test]
@@ -421,5 +423,20 @@ mod tests {
         assert!(!holds(&[vec![at(48.5730, 7.8150)]]));
         // Bergen auf Rügen is on an island of the outline.
         assert!(holds(&[vec![at(54.4166, 13.4333)]]));
+    }
+
+    #[test]
+    fn a_part_abroad_keeps_its_neighbour_in_germany() {
+        let leipzig = at(51.3397, 12.3731);
+        let hrensko = at(50.8740, 14.2420);
+        let strasbourg = at(48.5734, 7.7521);
+        assert_eq!(
+            abroad(&[
+                vec![leipzig, leipzig, hrensko],
+                vec![leipzig],
+                vec![strasbourg]
+            ]),
+            [vec![leipzig, hrensko], vec![strasbourg]]
+        );
     }
 }

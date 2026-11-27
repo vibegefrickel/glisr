@@ -219,13 +219,13 @@ async fn a_failing_overlay_asks_one_tile_and_then_waits() {
     let (spec, size) = map_result(&mut session, &mut messages, &mut pictures).await;
     size.unwrap();
     assert!(spec.overlay);
-    // The WMS answers 404: one request for its first tile, and no more.
+    // The WMS answers 404: one request for the first tile of each half, and no more.
     let overlay = server
         .requests()
         .into_iter()
         .filter(|request| request.starts_with("/wms?"))
         .count();
-    assert_eq!(overlay, 1);
+    assert_eq!(overlay, 2);
     assert!(session.app.map.overlay_waits(Instant::now()));
     // The next picture leaves the overlay out until the pause ends.
     draw_and_load(&mut session, &mut pictures);
@@ -237,4 +237,40 @@ async fn a_failing_overlay_asks_one_tile_and_then_waits() {
             .map
             .overlay_waits(Instant::now() + OVERLAY_PAUSE)
     );
+}
+
+#[tokio::test]
+async fn a_half_of_the_overlay_that_loads_stays_and_starts_no_pause() {
+    let dir = tempfile::tempdir().unwrap();
+    // Only the layers of the "no night" half answer.
+    let server = Server::start(vec![
+        ("/osm/", Reply::ok(tile())),
+        ("LAYERS=Naturschutzgebiete", Reply::ok(tile())),
+    ])
+    .await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    draw_and_load(&mut session, &mut pictures);
+    let (spec, size) = map_result(&mut session, &mut messages, &mut pictures).await;
+    size.unwrap();
+    assert!(spec.overlay);
+    let tiles = spec.frame.tiles().len();
+    let requests = server.requests();
+    let other = requests
+        .iter()
+        .filter(|request| request.contains("LAYERS=Naturparke"))
+        .count();
+    let no_night = requests
+        .iter()
+        .filter(|request| request.contains("LAYERS=Naturschutzgebiete"))
+        .count();
+    assert_eq!((other, no_night), (1, tiles));
+    assert!(dir.path().join("tiles/bfn-no-night").is_dir());
+    assert!(!dir.path().join("tiles/bfn-areas").exists());
+    // The half that loaded stays: the overlay does not pause, and the next picture keeps it.
+    assert!(!session.app.map.overlay_waits(Instant::now()));
+    session.app.map.shown = None;
+    draw_and_load(&mut session, &mut pictures);
+    let (next, _) = map_result(&mut session, &mut messages, &mut pictures).await;
+    assert!(next.overlay);
 }

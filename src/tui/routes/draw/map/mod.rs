@@ -8,7 +8,8 @@
 //! The map draws the track of the view on top. In the views "planned" and "tracked", the other
 //! track is dim. The view "both" draws both tracks in their colours. After `ga`, the sections of
 //! the protected areas along the track of the view show in the colour of their class, and the
-//! picture gets the overlay of the BfN. The POIs of the track of the view show as small dots.
+//! picture gets the overlay of the BfN from zoom `OVERLAY_MIN_ZOOM` on. Below it, the attribution
+//! says so. The POIs of the track of the view show as small dots.
 //! After Enter on a POI, the map shows the box of `FOCUS_M` around it, with the POI in the
 //! centre.
 
@@ -29,6 +30,7 @@ use crate::{
     chart::{fit::Fit, track::Viewport},
     map::{
         self, MapSpec, Mark, Pin, Stroke,
+        layer::OVERLAY_MIN_ZOOM,
         render::{AREA_COLOR, NO_NIGHT_COLOR},
         tiles::MapFrame,
     },
@@ -111,10 +113,11 @@ pub(super) fn draw_map(
             latitude: f64::midpoint(south_west.latitude, north_east.latitude),
             longitude: f64::midpoint(south_west.longitude, north_east.longitude),
         };
-        let overlay = app.area_overlay
-            && bfn::touches_germany((south_west, north_east))
-            && !app.map.overlay_waits(Instant::now());
-        let spec = MapFrame::fit(&fit, anchor, size).map(|map_frame| MapSpec {
+        let map_frame = MapFrame::fit(&fit, anchor, size);
+        let wanted = app.area_overlay && bfn::touches_germany((south_west, north_east));
+        let low = map_frame.is_some_and(|map_frame| map_frame.zoom < OVERLAY_MIN_ZOOM);
+        let overlay = wanted && !low && !app.map.overlay_waits(Instant::now());
+        let spec = map_frame.map(|map_frame| MapSpec {
             adventure: adventure.id,
             layer: adventure.map_layer,
             frame: map_frame,
@@ -123,7 +126,7 @@ pub(super) fn draw_map(
             marks: marks.clone(),
             pins: pins.clone(),
         });
-        let sources = Sources::of(app, adventure, overlay);
+        let sources = Sources::of(app, adventure, overlay, wanted && low);
         if let Some(spec) = spec
             && draw_tiles(frame, app, pictures, spec, (inner, credit, year, sources))
         {

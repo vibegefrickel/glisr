@@ -3,7 +3,7 @@
 
 use jiff::civil::Date;
 
-use super::{AreaSection, Link, ListId, Poi};
+use super::{AreaSection, AreaSource, Link, ListId, Poi};
 
 /// The id of an adventure, as SQLite gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -127,6 +127,9 @@ pub(crate) struct Track {
     /// The protected areas along the track, by the metre of their start. Empty until the first
     /// fetch, and after a fetch that found none.
     pub(crate) areas: Vec<AreaSection>,
+    /// The sources whose areas of the track are complete, the BfN first. The automatic fetch
+    /// asks only the other sources.
+    pub(crate) area_marks: Vec<AreaSource>,
     /// The POIs along the track, by the metre of their closest point. Empty until the first
     /// fetch, and after a fetch that found none.
     pub(crate) pois: Vec<Poi>,

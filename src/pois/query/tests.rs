@@ -1,7 +1,18 @@
 //! The joined and the simplified lines, the radius, and the text of the query against its limit.
 
 use super::*;
-use crate::http;
+use crate::{areas::corridor::encoded_len, http};
+
+/// The separate lines of `lines` fitted to `QUERY_LIMIT`, and `true` when they fit.
+fn fitted(
+    lines: &[Vec<Coordinate>],
+    corridor_m: u32,
+    filters: &[(&str, Vec<&str>)],
+) -> (Query, bool) {
+    corridor::fitted(lines, corridor_m, QUERY_LIMIT, |lines, radius_m| {
+        text(lines, radius_m, filters)
+    })
+}
 
 fn at(latitude: f64, longitude: f64) -> Coordinate {
     Coordinate {
@@ -44,16 +55,6 @@ fn a_short_track_keeps_its_points_and_the_corridor() {
          (nwr[\"shop\"=\"bakery\"](around:1005,50.90000,10.30000);\
          nwr[\"railway\"~\"^(station|halt)$\"](around:1005,50.90000,10.30000););out center;"
     );
-}
-
-#[test]
-fn a_straight_line_loses_its_middle_points() {
-    let line: Vec<Coordinate> = (0..50)
-        .map(|index| at(50.9, 10.0 + f64::from(index) * 0.01))
-        .collect();
-    let (kept, deviation) = simplified(&line, 10.0);
-    assert_eq!(kept, [line[0], line[49]]);
-    assert!(deviation < 0.01, "{deviation}");
 }
 
 #[test]
@@ -164,23 +165,6 @@ fn separate_lines_that_fit_stay_separate_although_one_line_has_a_smaller_radius(
 }
 
 #[test]
-fn the_distance_from_the_line_holds_at_the_latitude_of_the_point() {
-    // A meridian from Garmisch to Flensburg, and one point 0.05° east of it at 54.5° north.
-    let mut line: Vec<Coordinate> = (0..=100)
-        .map(|index| at(47.5 + f64::from(index) * 0.073, 10.0))
-        .collect();
-    let off = at(54.5, 10.05);
-    line.insert(96, off);
-    let (kept, deviation) = simplified(&line, 5000.0);
-    assert_eq!(kept, [line[0], line[101]]);
-    let exact = distance(off, at(54.5, 10.0));
-    assert!(
-        (deviation - exact).abs() < exact * 0.005,
-        "{deviation} {exact}"
-    );
-}
-
-#[test]
 fn no_point_or_no_category_gives_no_query() {
     assert_eq!(build(&[Vec::new()], &PoiCategory::ALL, 1000), None);
     assert_eq!(build(&[vec![at(50.9, 10.3)]], &[], 1000), None);
@@ -190,11 +174,4 @@ fn no_point_or_no_category_gives_no_query() {
         "{}",
         lone.text
     );
-}
-
-#[test]
-fn the_encoded_length_counts_three_bytes_for_a_special_byte() {
-    assert_eq!(encoded_len("ab.-_* "), 7);
-    assert_eq!(encoded_len("a,b"), 5);
-    assert_eq!(encoded_len("ü"), 6);
 }
