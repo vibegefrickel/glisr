@@ -10,7 +10,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: e8b198a
+- Commit: 7c7d022
 - Done: H4 to H8 with three review rounds, the STE cleanup of the docs and the comments, and a
   refactor batch of seven workers: the large files split by responsibility, the test-only store
   methods gone, the stale config texts fixed, and both plans trimmed to the current state.
@@ -30,7 +30,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   27 and 28, and the removal of the two backups.
 - Open (agent): no milestone is open. The next step is a test of Overpass against the real
   service.
-- Health: `just check` is green with 1674 tests. The worker `transport-search` runs.
+- Health: `just check` is green with 1691 tests. The worker `split` runs.
 
 ## The workflow of the maintainer
 
@@ -435,47 +435,56 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 ### The Transport tab
 
-- **Transport.** glisr searches trips with Transitous and stores the picked trips in the
-  adventure. glisr stores an itinerary as received. `od` opens bahn.de to book a ticket. `ol`
-  opens the trip planner of l.de.
-- **The list** (2026-11-27). The left pane lists only the adventures with transport: the stored
-  trips, as a linked packing list is the gear of an adventure. An empty list says how to add
-  transport. `a` opens a picker of the adventures without trips, in the two groups of the
-  Routes tab, and Enter starts the flow of `f` on the outbound box. `gt` of the Routes tab
-  starts the same flow for an adventure without trips, and selects an adventure with trips. The
-  adventure of a flow shows while the flow runs. While it has no trip, the cursor on another
-  adventure, Esc or a tab change drops it. The first saved trip keeps it, and the removal of the
-  last trip drops it.
-- **Two trips per adventure.** An adventure has at most one outbound trip and one return trip.
-  The outbound trip goes from home to the start point of the track. The return trip goes from
-  the end point of the track to home.
+- **Transport.** glisr searches trips with Transitous and keeps the transports that the user
+  saves. glisr stores an itinerary as received. `od` opens bahn.de to book a ticket. `ol` opens
+  the trip planner of l.de.
+- **Independence** (2026-11-27). A transport, an adventure, a place and a packing list stand
+  alone and only link each other. A transport links to at most one adventure, as its outbound
+  or its return trip, and an adventure has at most one of each. The removal of an adventure
+  keeps its transports without the link. A merge moves the links to the adventure that stays.
+- **The list** (2026-11-27). The search sits at the top of the left pane and does not scroll:
+  line 1 `from` and `to`, line 2 `when`, then a line. Under it, the saved transports scroll, two
+  rows each: from and to, then the departure, the duration, the changes and the name of the
+  linked adventure. The coming transports come first by departure, then the past ones, the
+  latest first.
+- **The search fields.** A place takes the name of a Weather place with completion (the starred
+  places first), a name of the Open-Meteo search (several hits open the picker of `PLAN.md`)
+  or `lat, lon`. `when` takes `d 7:00` (departs) or `a 10:00` (arrives) and an optional date
+  (`d 18.5.2026 7:00`). Without a date, the search runs today.
+- **Saving and linking.** A search stores nothing. `a` saves a result as a transport and refuses
+  a result whose departure, arrival, origin and destination equal a saved transport. `A` links a
+  transport to an adventure through the picker and a question for the direction, and asks
+  before it unlinks the transport of a taken direction. `A` on a linked transport removes the
+  link.
+- **`gt` of the Routes tab.** Without a linked transport, it fills the search from home to the
+  start of the track, and a save links the outbound trip. With an outbound trip and no return
+  trip, it fills the search from the end of the track to home, and a save links the return
+  trip. With both, it selects the first linked transport.
 - **Home.** Home is the first starred place of the Weather tab. If no place has a star, the
-  prompt for home takes the name of a place of the Weather tab or `lat, lon`. glisr does not
-  store the typed home.
-- **The search.** glisr sends `maxPreTransitTime=1800` and `maxPostTransitTime=1800`. A search
-  needs a track and the date of the box. One search runs at a time. The prompt of `f` starts
-  with the departure of the stored trip, else `d 7:00` (outbound) or `d 15:00` (return).
+  search of `gt` asks for home: the name of a place of the Weather tab or `lat, lon`. glisr
+  does not store the typed home.
+- **The request.** glisr sends `maxPreTransitTime=1800` and `maxPostTransitTime=1800`. One
+  search runs at a time.
 - **The results.** An itinerary that does not read drops out with a warning. If no itinerary
   reads, the search fails. Results that arrive while a question or the help is open wait until
-  it closes. The picker title names the direction and the adventure.
+  it closes.
 - **A leg.** glisr shows the `track` of a stop, else its description without the stop name.
-- **Boxes.** `Tab` changes the box in both panes. In the right pane, `j` selects the return box
-  and `k` the outbound box.
 - **`od`.** `od` sends
   `sts=true&so=<from>&zo=<to>&kl=2&r=13:16:KLASSENLOS:1&soid=O%3D<from>&zoid=O%3D<to>&sot=ST&zot=ST&hd=<YYYY-MM-DDTHH:MM:SS>&hza=D&ar=false&s=true&d=false&hz=%5B%5D&fm=false&bp=false`.
   The origin is the first train of the trip, and the destination is the end of the last train.
   If the trip has no train, the other rides count. Without a trip, `od` opens the empty search.
 - **`ol`.** `ol` opens `https://www.l.de/verkehrsbetriebe/fahren/`, the page with the trip
   planner.
-- **Links.** `gp` opens the packing list in Gear. The trips load again at each tab change. While
-  a picker or a question is open, `gt` keeps the cursor on its adventure.
+- **Links.** `gr` opens the linked adventure in Routes, and `gp` its packing list in Gear. The
+  transports load again at each tab change. `gt` closes the search and keeps an open question or
+  picker.
 
 ## Data model
 
 Schema version 6 adds `places`. Schema version 7 adds `adventures`, `tracks` and
 `adventure_links`. Schema version 8 adds `trips`. Schema version 9 adds `areas` and `pois`.
-Schema version 10 adds `areas.area_id`. Schema version 11 adds `area_fetches`. Every id is an
-`INTEGER PRIMARY KEY`.
+Schema version 10 adds `areas.area_id`. Schema version 11 adds `area_fetches`. Schema version 12
+makes a transport stand alone. Every id is an `INTEGER PRIMARY KEY`.
 
 ```sql
 CREATE TABLE places (                      -- schema v6
@@ -561,10 +570,10 @@ CREATE TABLE pois (
     opening_hours TEXT,                    -- the OSM tag, as received
     fetched_at TEXT NOT NULL
 );
-CREATE TABLE trips (                       -- schema v8
+CREATE TABLE trips (                       -- schema v8, v12: a transport stands alone
     id INTEGER PRIMARY KEY,
-    adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
-    direction TEXT NOT NULL CHECK (direction IN ('outbound', 'return')),
+    adventure_id INTEGER REFERENCES adventures(id) ON DELETE SET NULL,  -- the optional link
+    direction TEXT CHECK (direction IN ('outbound', 'return')),
     origin TEXT NOT NULL,
     destination TEXT NOT NULL,
     departure TEXT NOT NULL,               -- RFC 3339
@@ -572,8 +581,9 @@ CREATE TABLE trips (                       -- schema v8
     transfers INTEGER NOT NULL,
     itinerary TEXT NOT NULL,               -- the itinerary of Transitous, as received JSON
     fetched_at TEXT NOT NULL,
-    UNIQUE (adventure_id, direction)
+    CHECK (adventure_id IS NULL OR direction IS NOT NULL)
 );
+CREATE UNIQUE INDEX trips_attachment_idx ON trips(adventure_id, direction);
 ```
 
 ## Files
@@ -661,16 +671,12 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
 
 ## The screen of the Transport tab
 
-- **Left pane.** The same two groups as in Routes. Row 2 shows the departure of the outbound
-  trip, or `no trip`.
-- **Right pane.** Two boxes: the outbound trip and the return trip. Each box shows the
+- **Left pane.** The search on two pinned lines (from and to, then when) and a line under them.
+  Under the line, the saved transports, two rows each.
+- **Right pane.** The results of the search, or the legs of the selected transport: the
   departure, the arrival, the transfers and one row per leg. The row of a leg shows the time,
   the line, the stop of the start, the stop of the end and the platform. A walk shows its
   minutes.
-- **Search.** `f` searches the trip of the box under the cursor. The prompt asks for the time:
-  `d 7:00` departs at 7:00, `a 10:00` arrives by 10:00. The date is the start date of the
-  adventure for the outbound trip and the end date for the return trip. The results open in
-  the picker of `PLAN.md`. Enter stores the trip and replaces the old trip of that direction.
 - **Attribution.** The bar of the tab shows `transitous.org/sources`.
 
 ## Keys
@@ -684,13 +690,13 @@ other tabs. `o` holds the external websites.
 | `:` | all tabs | the command line (2026-11-27): `:delete`, `:delete!`, `:reload` (Weather, Routes), `:weather`, `:routes`, `:transport`, `:gear`, `:help`, `:quit`. A command runs the action of its key |
 | `s` `J` `K` | Weather | stars a place, moves it one step |
 | `Tab` | Routes, both panes | the next view: both, planned, tracked |
-| `Tab` | Transport, both panes | the other box: outbound, return |
+| `Tab` | Transport | the other pane. In the search, the next field: from, to, when |
 | `j` `k` | Routes, the right pane | the cursor in the part below the map |
 | `gm` | Routes | the next tile layer |
 | `ga` | Routes | toggles the overlay of the protected areas |
 | `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
-| `gt` | Routes | opens the adventure in the Transport tab. Without trips, it starts the search of a trip |
+| `gt` | Routes | selects the first linked transport. Without one, or without a return trip, it fills the search of the missing direction |
 | `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, it opens a picker. In Gear, it also works on a row of the lists table. Enter on an adventure line of the details opens it too |
 | `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels |
 | `p` | Routes | the list picker for the packing list of the adventure |
@@ -701,16 +707,17 @@ other tabs. `o` holds the external websites.
 | `D` | Routes | toggles `planned` and `done` |
 | `i` | Routes | a path prompt for a GPX file. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
 | `r` | Routes | fetches the areas and the POIs of the track again |
-| `a` | Transport | a picker of the adventures without trips. Enter starts the search of a trip |
-| `f` | Transport | searches the trip of the box under the cursor |
+| `s` | Transport | focuses the search. Enter on the search does the same. Enter in the search runs it, Esc leaves it, `→` takes the completion |
+| `a` | Transport, a result | saves the result as a transport. Enter does the same. An equal saved transport refuses it |
+| `A` | Transport, a transport | links it to an adventure: the picker, then `o` outbound or `r` return. On a linked transport, removes the link |
 | `x` | Routes | removes the adventure after `y`. In the view "planned" or "tracked", removes only that track after `y` |
-| `x` | Transport | removes the trip of the box under the cursor after `y` |
+| `x` | Transport | removes the selected transport after `y` |
 | `ob` | Routes | opens brouter-web at the whole track. Without a track, a prompt for a place name or coordinates |
 | `oA` | Routes | the prompt with the stored Outdooractive URL. Enter stores a new URL. The empty text removes it |
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
 | `Enter` | Routes, a POI | centres the map on the POI. Esc, `Tab` or another adventure shows the whole track |
-| `od` | Transport | opens bahn.de with the trip under the cursor |
+| `od` | Transport | opens bahn.de with the result or the transport under the cursor |
 | `ol` | Transport | opens the trip planner of l.de |
 
 ## Milestones

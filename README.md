@@ -16,7 +16,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     `x` removes it or one track.
   - The links below the map take the keys of the list links of Gear. `oa` opens the
     Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
-    or at a place that you name. `gt` opens the trips in Transport.
+    or at a place that you name. `gt` opens the transports of the adventure in Transport, or
+    fills the search of a missing direction.
   - The section `Protected areas` lists the parts of each track inside a protected area, from the
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
     "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
@@ -25,11 +26,19 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     within 1 km of the track from OpenStreetMap, with the km and the tag `opening_hours`. `Enter`
     centres the map on one, `og` opens it in Google Maps, and `r` fetches the areas and the POIs
     again.
-- **Transport** searches the trip from home to the start of an adventure and back with
-  [Transitous](https://transitous.org/sources/) and stores both trips. Home is the first starred
-  place of the Weather tab. `f` searches the trip of the box (`d 7:00` departs, `a 10:00`
-  arrives), `x` removes it, `Tab` changes the box, `o d` opens bahn.de, `o l` opens l.de, `g r`
-  opens the adventure in Routes and `g p` its packing list. Transitous asks for light use.
+- **Transport** searches trips with [Transitous](https://transitous.org/sources/) and keeps the
+  ones that you save. Transitous asks for light use.
+  - The search sits at the top of the list: from, to and when. `s` or Enter focuses it, Tab
+    changes the field, `→` takes the completion, and Enter searches. A place is a Weather place,
+    a place name or `lat, lon`. `when` takes `d 7:00` (departs), `a 10:00` (arrives) and an
+    optional date (`d 18.5.2026 7:00`). Without a date, the search runs today.
+  - `a` or Enter saves a result as a transport, and an equal saved transport refuses the save.
+    The saved transports sit under the search, the coming ones first.
+  - A transport stands alone. `A` links it to an adventure as its outbound or return trip, and
+    `A` on a linked transport removes the link. The removal of an adventure keeps its
+    transports. `x` removes a transport after `y`.
+  - `o d` opens bahn.de, `o l` opens l.de, `g r` opens the linked adventure in Routes and `g p`
+    its packing list.
 
 The tabs link to each other. In Routes, `p` picks the packing list of the adventure, `g p`
 opens that list in Gear, and `g w` opens the weather at the start point. If no place exists
@@ -122,7 +131,7 @@ message row shows the names. Esc closes the line.
 | `:quit` | all | Quits glisr, as `q` does. |
 
 `:delete` removes the selected place in Weather, the adventure, the track of the view or the
-link under the cursor in Routes, the trip of the box in Transport, and the row, item, category,
+link under the cursor in Routes, the selected transport in Transport, and the row, item, category,
 link or list of the view in Gear.
 
 ## Configuration
