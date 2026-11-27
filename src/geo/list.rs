@@ -66,4 +66,13 @@ mod tests {
     fn without_places_the_list_shows_how_to_add_one() {
         assert!(listed(&[]).contains("glisr weather add"));
     }
+
+    #[test]
+    fn a_closed_output_is_an_error_with_and_without_places() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
+        list(&store, &mut crate::test_support::FailingWriter("")).unwrap_err();
+        store.save_places(&[Place::at(51.33962, 12.37129)]).unwrap();
+        list(&store, &mut crate::test_support::FailingWriter("")).unwrap_err();
+    }
 }

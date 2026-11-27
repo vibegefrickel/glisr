@@ -157,3 +157,12 @@ fn the_scroll_keeps_both_rows_of_the_selected_entry() {
     app.keep_cursor_visible();
     assert_eq!(app.scroll, 0);
 }
+
+#[test]
+fn the_list_key_hides_the_list_and_a_second_press_shows_it_again() {
+    let mut app = app();
+    app.apply(Action::ToggleList);
+    assert!(!app.panes.list_shown());
+    app.apply(Action::ToggleList);
+    assert!(app.panes.list_shown());
+}

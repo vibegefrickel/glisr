@@ -165,3 +165,19 @@ fn a_new_item_goes_into_the_unsorted_category_that_exists_in_any_case() {
             .all(|item| item.closet_category == unsorted)
     );
 }
+
+#[test]
+fn a_closed_output_is_an_error_of_the_import() {
+    let bench = Bench::new();
+    let error = crate::import::import(
+        &bench.store,
+        &fixture_path(),
+        None,
+        &mut crate::test_support::FailingWriter("imported"),
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("the output is closed"),
+        "{error}"
+    );
+}

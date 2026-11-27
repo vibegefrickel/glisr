@@ -206,3 +206,13 @@ fn a_low_curve_or_a_flat_range_labels_only_its_ends() {
     };
     assert_eq!(scale_labels(flat, 6), [(0, 4.0), (5, 4.0)]);
 }
+
+#[test]
+fn a_scale_without_a_span_puts_each_label_on_the_middle_row() {
+    let flat = Range {
+        lowest: 4.0,
+        highest: 4.0,
+    };
+    assert_eq!(row_of(4.0, flat, 9), 4);
+    assert_eq!(row_of(100.0, flat, 9), 4);
+}

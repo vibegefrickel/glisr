@@ -101,4 +101,14 @@ mod tests {
         assert_eq!(moment, "2026-03-29T01:30:00Z".parse().unwrap());
         assert_eq!(skipped.text(), "a 2:30");
     }
+
+    #[test]
+    fn a_time_beyond_the_last_instant_is_an_error_with_the_date() {
+        let when = When {
+            arrive_by: false,
+            time: time(23, 0, 0, 0),
+        };
+        let error = when.on(date(9999, 12, 31), &TimeZone::UTC).unwrap_err();
+        assert!(error.starts_with("the time 9999-12-31 23:00:00"), "{error}");
+    }
 }

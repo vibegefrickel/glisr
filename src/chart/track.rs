@@ -191,4 +191,12 @@ mod tests {
             1
         );
     }
+
+    #[test]
+    fn an_empty_line_and_a_dot_outside_the_box_leave_the_cells_empty() {
+        let viewport = Viewport::fit(at(50.0, 10.0), at(51.0, 11.0), (4, 2), CELL).unwrap();
+        let empty = ["⠀⠀⠀⠀", "⠀⠀⠀⠀"];
+        assert_eq!(text(&viewport.cells(&[Vec::new()])), empty);
+        assert_eq!(text(&viewport.cells(&[vec![at(60.0, 30.0)]])), empty);
+    }
 }

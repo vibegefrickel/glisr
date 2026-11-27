@@ -189,3 +189,33 @@ fn prompt_edit(kind: PromptKind, key: &KeyEvent) -> Option<TextEdit> {
     }
     line_edit_for_key(key)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_prompt_has_its_label_and_only_the_description_has_line_breaks() {
+        let kinds = [
+            (PromptKind::NewList, "new list: "),
+            (PromptKind::NewCategory(ListId(1)), "new category: "),
+            (PromptKind::NewClosetCategory, "new closet category: "),
+            (PromptKind::RenameList(ListId(1)), "rename: "),
+            (PromptKind::RenameCategory(CategoryId(1)), "rename: "),
+            (
+                PromptKind::RenameClosetCategory(ClosetCategoryId(1)),
+                "rename: ",
+            ),
+            (PromptKind::DescribeList(ListId(1)), "description: "),
+            (PromptKind::NewLink(ListId(1)), "link (label url): "),
+            (PromptKind::EditLink(LinkId(1)), "link (label url): "),
+        ];
+        for (kind, label) in kinds {
+            assert_eq!(kind.label(), label);
+            assert_eq!(
+                kind.multi_line(),
+                matches!(kind, PromptKind::DescribeList(_))
+            );
+        }
+    }
+}

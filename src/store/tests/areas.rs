@@ -259,3 +259,30 @@ fn a_version_10_file_marks_both_sources_of_each_track_with_sections() {
     assert_eq!(bench.count("area_fetches"), 2);
     assert_eq!(bench.count("areas"), 2);
 }
+
+#[test]
+fn a_stored_source_that_is_unknown_is_an_error_for_an_area_and_for_a_mark() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, &bfn(&[section("Moor", 100, 900)]))
+        .unwrap();
+    let connection = rusqlite::Connection::open(&bench.path).unwrap();
+    connection
+        .execute_batch("PRAGMA ignore_check_constraints = ON; UPDATE areas SET source = 'moon';")
+        .unwrap();
+    let error = bench.store.adventures().unwrap_err();
+    assert!(
+        format!("{error:#}").contains("an area has the source moon"),
+        "{error:#}"
+    );
+    connection
+        .execute_batch("UPDATE areas SET source = 'bfn'; UPDATE area_fetches SET source = 'moon';")
+        .unwrap();
+    let error = bench.store.adventures().unwrap_err();
+    assert!(
+        format!("{error:#}").contains("an area mark has the source moon"),
+        "{error:#}"
+    );
+}

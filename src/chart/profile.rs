@@ -86,4 +86,11 @@ mod tests {
         );
         assert_eq!(range(&[]), None);
     }
+
+    #[test]
+    fn two_points_at_one_distance_give_the_first_value() {
+        let series = [(0.0, 5.0), (0.0, 6.0), (10.0, 7.0)];
+        let values = sample(&series, 3).unwrap();
+        assert_eq!(values[0], 5.0);
+    }
 }

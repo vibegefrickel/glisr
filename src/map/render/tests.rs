@@ -322,3 +322,14 @@ fn a_frame_with_a_scale_grows_the_tiles_and_keeps_the_tracks_sharp() {
     let picture = draw(&grown, &tiles, &[line], PLAIN);
     assert!(near(pixel(&picture, 30, 32), BLUE));
 }
+
+#[test]
+fn a_marked_track_without_points_draws_no_end_dots() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let bare = TrackLine {
+        lines: vec![Vec::new()],
+        ..track(true, true)
+    };
+    let picture = draw(&frame(), &tiles, &[bare], PLAIN);
+    assert_eq!(pixel(&picture, 32, 16), GREEN);
+}

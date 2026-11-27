@@ -98,3 +98,12 @@ fn the_list_name_comes_from_the_option_or_the_file_stem() {
     list_name(Path::new("___.csv"), None).unwrap_err();
     list_name(Path::new("x.csv"), Some("  ")).unwrap_err();
 }
+
+#[test]
+fn a_path_without_a_file_name_gives_no_list_name() {
+    let error = list_name(Path::new("/"), None).unwrap_err();
+    assert!(
+        error.to_string().contains("has no usable file name"),
+        "{error}"
+    );
+}

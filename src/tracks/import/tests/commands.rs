@@ -88,3 +88,36 @@ async fn the_list_shows_the_planned_adventures_first_then_the_done_ones() {
     );
     assert!(lines[3].contains(", moving 0:50 h"), "{text}");
 }
+
+#[tokio::test]
+async fn a_closed_output_fails_after_the_save_of_an_import_and_after_the_write_of_an_export() {
+    use crate::test_support::FailingWriter;
+    let bench = Bench::plain().await;
+    let result = bench
+        .import_to(
+            &fixture("tracked_day1.gpx"),
+            TrackKind::Tracked,
+            None,
+            "",
+            &mut FailingWriter("Imported the"),
+        )
+        .await;
+    result.unwrap_err();
+    // The store holds the track, because the report comes after the save.
+    let names: Vec<_> = bench.adventures().into_iter().map(|a| a.name).collect();
+    assert_eq!(names, ["Day 1"]);
+    let out = bench.dir.path().join("out.gpx");
+    let error = export(
+        &bench.store,
+        "Day 1",
+        TrackKind::Tracked,
+        Some(&out),
+        &mut FailingWriter(""),
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("the output is closed"),
+        "{error}"
+    );
+    assert!(out.exists());
+}

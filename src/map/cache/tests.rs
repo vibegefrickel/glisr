@@ -192,3 +192,18 @@ fn the_trim_erases_the_directories_of_the_retired_layers() {
     assert!(kept.picture.exists() && kept.meta.exists());
     assert_eq!(scan(dir.path()).unwrap().len(), 1);
 }
+
+#[test]
+fn a_path_that_is_no_file_is_an_error_and_not_a_missing_tile() {
+    let dir = tempfile::tempdir().unwrap();
+    let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
+    fs::create_dir_all(&files.picture).unwrap();
+    read(&files).unwrap_err();
+    // A file where the column directory belongs: the write cannot create it.
+    let blocked = tempfile::tempdir().unwrap();
+    let files = TileFiles::of(blocked.path(), MapLayer::OsmStandard, TILE);
+    let column = files.picture.parent().unwrap();
+    fs::create_dir_all(column.parent().unwrap()).unwrap();
+    fs::write(column, "file").unwrap();
+    write(&files, b"png", &meta("2026-11-27T10:00:00Z")).unwrap_err();
+}

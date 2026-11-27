@@ -202,3 +202,39 @@ async fn a_new_place_goes_to_the_end_of_the_list() {
     assert_eq!(places[0], other);
     assert_eq!(places[1].name.as_deref(), Some("Talheim, Example Region"));
 }
+
+#[tokio::test]
+async fn a_closed_output_fails_after_the_save_of_a_hit_and_before_the_save_of_coordinates() {
+    use crate::test_support::FailingWriter;
+    let server = Server::start(vec![
+        ("/v1/search", Reply::ok(ONE)),
+        ("/reverse", Reply::status(500)),
+    ])
+    .await;
+    let dir = tempfile::tempdir().unwrap();
+    let store = store_below(&dir);
+    let client = http::http_client(Duration::from_secs(5)).unwrap();
+    let bases = Bases {
+        search: server.base(),
+        reverse: server.base(),
+    };
+    for (query, closed, saved_places) in [("Talheim", "Added", 1), ("47.4, 10.4467", "No name", 1)]
+    {
+        let result = add(
+            &client,
+            &bases,
+            &store,
+            query,
+            &mut &b""[..],
+            &mut FailingWriter(closed),
+        )
+        .await;
+        assert!(result.is_err(), "{query}");
+        // The hit is saved before the line "Added". The coordinates fail before the save.
+        assert_eq!(store.places().unwrap().len(), saved_places, "{query}");
+    }
+    assert_eq!(
+        store.places().unwrap()[0].title(),
+        "Talheim, Example Region"
+    );
+}

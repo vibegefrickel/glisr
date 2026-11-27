@@ -1,5 +1,6 @@
 //! The fetch against the local test server and a temporary cache. No test asks a tile server.
 
+mod disk;
 mod downloads;
 mod failures;
 

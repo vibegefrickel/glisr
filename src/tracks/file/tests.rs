@@ -185,3 +185,22 @@ fn only_a_web_page_of_outdooractive_counts_as_its_link() {
         assert_eq!(outdooractive_url(href).is_some(), expected, "{href}");
     }
 }
+
+#[test]
+fn the_missing_elevations_of_a_track_segment_fill_too() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="test" xmlns="http://www.topografix.com/GPX/1/1">
+<trk><name>Invented</name><trkseg>
+<trkpt lat="47.5" lon="9.5"></trkpt>
+<trkpt lat="47.6" lon="9.6"><ele>500</ele></trkpt>
+<trkpt lat="47.7" lon="9.7"></trkpt>
+</trkseg></trk></gpx>"#;
+    let mut gpx = parsed(text);
+    assert_eq!(missing_elevations(&gpx).len(), 2);
+    fill_elevations(&mut gpx, &[400.0, 600.0]);
+    let elevations: Vec<_> = segments(&gpx)[0]
+        .iter()
+        .map(|point| point.elevation)
+        .collect();
+    assert_eq!(elevations, [Some(400.0), Some(500.0), Some(600.0)]);
+}

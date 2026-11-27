@@ -293,6 +293,17 @@ mod tests {
     }
 
     #[test]
+    fn every_mode_with_a_word_prefixes_a_line_of_digits() {
+        let name = |mode, line| line_name(&leg(mode, line, "A", "B"));
+        assert_eq!(name("COACH", Some("7")), "Coach 7");
+        assert_eq!(name("SUBWAY", Some("2")), "U 2");
+        assert_eq!(name("SUBURBAN", Some("8")), "S 8");
+        assert_eq!(name("FERRY", Some("3")), "Ferry 3");
+        assert_eq!(name("FUNICULAR", Some("1")), "Funicular 1");
+        assert_eq!(name("AERIAL_LIFT", Some("4")), "Lift 4");
+    }
+
+    #[test]
     fn a_leg_row_names_the_places_of_the_search_and_a_walk_shows_its_minutes() {
         let walk = leg("WALK", None, "START", "Ashford Hbf");
         let row = leg_row(&walk, "Home", "Ridge start", &berlin());

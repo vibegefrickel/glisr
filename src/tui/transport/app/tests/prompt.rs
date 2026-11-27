@@ -166,3 +166,46 @@ fn a_running_search_blocks_a_second_one() {
             .contains("a search runs")
     );
 }
+
+#[test]
+fn the_return_prompt_starts_at_15_00_without_a_stored_trip() {
+    let mut app = bare_app();
+    app.places = vec![home()];
+    app.set_trips(vec![ridge_trip(Direction::Outbound)]);
+    app.select_adventure(AdventureId(1));
+    app.apply(Action::NextBox);
+    app.apply(Action::Search);
+    let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+        panic!("no prompt");
+    };
+    assert_eq!(prompt.field.text(), "d 15:00");
+}
+
+#[test]
+fn a_blank_region_gives_the_name_of_the_adventure_as_the_destination() {
+    let mut app = on_ridge();
+    for adventure in &mut app.adventures {
+        adventure.region = Some("  ".to_owned());
+    }
+    let Some(Command::Search(search)) = search(&mut app, "d 7:30") else {
+        panic!("no search");
+    };
+    assert_eq!(search.destination, "Ridge Trail");
+}
+
+#[test]
+fn a_key_without_an_edit_leaves_the_prompt_and_its_text_as_they_are() {
+    let mut app = on_ridge();
+    app.apply(Action::Search);
+    let before = app.overlay.clone();
+    assert_eq!(app.dialog_key(&key(KeyCode::F(5))), None);
+    assert_eq!(app.overlay, before);
+}
+
+#[test]
+fn a_dialog_key_keeps_an_overlay_that_is_no_dialog() {
+    let mut app = on_ridge();
+    app.overlay = Some(Overlay::Help);
+    assert_eq!(app.dialog_key(&key(KeyCode::Char('x'))), None);
+    assert_eq!(app.overlay, Some(Overlay::Help));
+}

@@ -221,3 +221,26 @@ fn a_merge_moves_a_trip_of_from_only_into_a_missing_direction_of_into() {
         ]
     );
 }
+
+#[test]
+fn a_stored_direction_that_is_unknown_is_an_error() {
+    let bench = Bench::new();
+    let id = bench.store.add_adventure("Ridge walk").unwrap();
+    let trip = draft(
+        Direction::Outbound,
+        "2026-05-18T05:12:00Z",
+        "2026-05-18T07:12:00Z",
+    );
+    bench.store.save_trip(id, &trip).unwrap();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(
+            "PRAGMA ignore_check_constraints = ON; UPDATE trips SET direction = 'sideways';",
+        )
+        .unwrap();
+    let error = bench.store.trips().unwrap_err();
+    assert!(
+        format!("{error:#}").contains("unknown trip direction sideways"),
+        "{error:#}"
+    );
+}

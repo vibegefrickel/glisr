@@ -165,3 +165,15 @@ fn the_conversions_round_and_clamp() {
     assert_eq!(height(-430.4), -430);
     assert_eq!(height(8848.6), 8849);
 }
+
+#[test]
+fn a_point_without_a_time_between_timed_points_adds_no_moving_time() {
+    let points = vec![
+        point(50.00, Some(300.0), Some(0)),
+        point(50.01, Some(300.0), None),
+        point(50.02, Some(300.0), Some(30)),
+    ];
+    let stats = of_segments(&[points], true).unwrap();
+    assert_eq!(stats.total_s, Some(30 * 60));
+    assert_eq!(stats.moving_s, Some(0));
+}

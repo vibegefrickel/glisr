@@ -282,4 +282,10 @@ mod tests {
         );
         assert!(attribution(MapLayer::BasemapDe, 5, 2026).ends_with("CC BY 4.0, modified"));
     }
+
+    #[test]
+    fn a_map_layer_has_no_wms_layers() {
+        assert_eq!(TileLayer::Map(MapLayer::OsmStandard).wms_layers(), None);
+        assert!(TileLayer::NoNight.wms_layers().is_some());
+    }
 }

@@ -162,4 +162,11 @@ mod tests {
             assert_eq!(category_of(&site, &wanted), Some(PoiCategory::TrekkingSite));
         }
     }
+
+    #[test]
+    fn a_plain_rule_has_no_extra_tag_and_no_exclusion() {
+        let rule = tag("shop", "bakery");
+        assert_eq!((rule.key, rule.value), ("shop", "bakery"));
+        assert!(rule.also.is_empty() && rule.not.is_empty());
+    }
 }

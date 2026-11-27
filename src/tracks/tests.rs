@@ -75,3 +75,10 @@ fn the_summary_names_the_distance_the_climb_the_heights_and_the_times() {
     };
     assert_eq!(summary(&plain), "169.3 km · ↑3420 m ↓3180 m");
 }
+
+#[test]
+fn a_closed_output_is_an_error_of_the_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = crate::store::Store::open(dir.path().join("glisr.sqlite3")).unwrap();
+    list::list(&store, &mut crate::test_support::FailingWriter("")).unwrap_err();
+}

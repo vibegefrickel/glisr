@@ -77,7 +77,12 @@ pub(crate) fn open(open_url: OpenUrl, url: &str) -> Result<String, String> {
 /// Opens `url` with the macOS command `open`, so the default browser shows it. The TUI owns the
 /// terminal, so `open` gets no standard streams.
 pub(crate) fn open_in_browser(url: &str) -> io::Result<()> {
-    let status = process::Command::new("open")
+    run_opener("open", url)
+}
+
+/// Runs `program` with `url` and no standard streams, so a test can use a harmless program.
+fn run_opener(program: &str, url: &str) -> io::Result<()> {
+    let status = process::Command::new(program)
         .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -159,5 +164,13 @@ mod tests {
         );
         let refused = open(|_| panic!("never opens"), "file:///etc/passwd").unwrap_err();
         assert!(refused.contains("only a URL with https://"), "{refused}");
+    }
+
+    #[test]
+    fn the_opener_is_ok_when_the_program_succeeds_and_an_error_when_it_fails() {
+        run_opener("true", "https://example.org").unwrap();
+        let failed = run_opener("false", "https://example.org").unwrap_err();
+        assert!(failed.to_string().contains("open ended with"), "{failed}");
+        run_opener("glisr-no-such-program", "https://example.org").unwrap_err();
     }
 }

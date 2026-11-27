@@ -312,4 +312,24 @@ mod tests {
         assert!(super::filters(&[vec![lisbon, madrid]], URL_LIMIT).is_empty());
         assert!(super::filters(&[vec![leipzig]], URL_LIMIT).is_empty());
     }
+
+    #[test]
+    fn a_request_that_closes_on_a_lone_point_carries_the_point_to_the_next_one() {
+        let (a, b, c, d) = (
+            at(51.0, 12.0),
+            at(51.0, 12.1),
+            at(51.1, 12.0),
+            at(51.1, 12.1),
+        );
+        let mut pack = Pack::new(usize::MAX);
+        pack.push(a);
+        pack.push(b);
+        pack.end_line();
+        pack.push(c);
+        // The room holds the second line up to its first point, and not one point more.
+        pack.room = pack.used;
+        pack.push(d);
+        assert_eq!(pack.requests, [vec![vec![a, b]]]);
+        assert_eq!(pack.piece, [c, d]);
+    }
 }

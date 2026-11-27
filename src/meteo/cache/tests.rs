@@ -169,3 +169,13 @@ fn the_sweep_ignores_a_missing_directory() {
     let dir = tempfile::tempdir().unwrap();
     remove_stale_temps(&Paths::below(dir.path()), Duration::ZERO);
 }
+
+#[test]
+fn the_sweep_survives_a_forecast_folder_that_is_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::below(dir.path());
+    std::fs::create_dir_all(paths.forecast_dir().parent().unwrap()).unwrap();
+    std::fs::write(paths.forecast_dir(), "no folder").unwrap();
+    remove_stale_temps(&paths, Duration::ZERO);
+    assert!(paths.forecast_dir().is_file());
+}

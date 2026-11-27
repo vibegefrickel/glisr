@@ -172,3 +172,29 @@ fn the_list_command_shows_the_starred_lists_first() {
          \x20 Empty  0 rows  0 g total  0 g base\n"
     );
 }
+
+#[test]
+fn a_directory_that_cannot_be_made_or_a_file_that_cannot_be_written_is_an_error() {
+    let bench = Bench::new();
+    bench.import_fixture();
+    let blocker = bench.directory.path().join("blocker");
+    std::fs::write(&blocker, "file").unwrap();
+    let error = export(
+        &bench.store,
+        None,
+        None,
+        Some(&blocker.join("backup")),
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().starts_with("cannot create "), "{error}");
+    let error = export(
+        &bench.store,
+        Some("example"),
+        Some(&blocker.join("backup.csv")),
+        None,
+        &mut Vec::new(),
+    )
+    .unwrap_err();
+    assert!(error.to_string().starts_with("cannot write "), "{error}");
+}

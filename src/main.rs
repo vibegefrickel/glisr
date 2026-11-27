@@ -17,6 +17,8 @@ mod paths;
 mod pois;
 mod sky;
 mod store;
+#[cfg(test)]
+mod test_support;
 mod totals;
 mod tracks;
 mod transit;

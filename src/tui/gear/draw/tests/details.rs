@@ -337,3 +337,25 @@ fn the_adventures_of_the_list_show_under_their_heading() {
     assert!(text.contains("done"), "{}", shown(&terminal));
     assert!(!text.contains("Other Trip"), "{}", shown(&terminal));
 }
+
+#[test]
+fn details_without_a_selected_list_draw_an_empty_body() {
+    let mut library = library();
+    library.lists.clear();
+    let mut app = App::new(library, FrameLayout::Maximal);
+    app.list_view = ListView::Details;
+    let lines = draw_details_into(&mut app);
+    assert!(lines.is_empty());
+}
+
+/// Draws the details of `app` into a plain terminal and gives the rules back.
+fn draw_details_into(app: &mut App) -> Vec<u16> {
+    let mut terminal = Terminal::new(TestBackend::new(60, 20)).unwrap();
+    let mut rules = Vec::new();
+    terminal
+        .draw(|frame| {
+            rules = crate::tui::gear::draw::details::draw_details(frame, app, frame.area());
+        })
+        .unwrap();
+    rules
+}

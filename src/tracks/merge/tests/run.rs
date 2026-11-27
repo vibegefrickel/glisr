@@ -244,3 +244,25 @@ fn the_trips_of_from_fill_the_missing_directions_of_into() {
         ]
     );
 }
+
+#[test]
+fn a_closed_output_fails_after_the_merge_is_stored() {
+    let bench = Bench::new();
+    bench.save("Ridge", &draft("planned.gpx", PLANNED, "ridge.gpx"));
+    bench.save("Day 1", &draft("tracked_day1.gpx", TRACKED, "day1.gpx"));
+    let error = super::super::run(
+        &bench.store,
+        "Day 1",
+        "Ridge",
+        &TimeZone::UTC,
+        &mut &b"y\n"[..],
+        &mut crate::test_support::FailingWriter("Merged"),
+    )
+    .unwrap_err();
+    assert!(
+        error.to_string().contains("the output is closed"),
+        "{error}"
+    );
+    let names: Vec<_> = bench.adventures().into_iter().map(|a| a.name).collect();
+    assert_eq!(names, ["Ridge"]);
+}
