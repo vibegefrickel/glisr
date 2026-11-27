@@ -12,29 +12,23 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: d333c5b
-- Done: H4 (the links between the tabs), H5 (the edits, `i`, the links, `oa`, `ob`), and the
-  map layers OSM Standard, basemap.de grey and CyclOSM with softened tiles. OpenTopoMap is
-  gone. The view of `Tab` goes back to "both" on another adventure. Four workers, merged.
+- Commit: eb30d51
+- Done: H4 to H8, the decided items of the maintainer, and three review rounds. 29 commits since
+  `89ca23d`, every one with a pre-review and a merge check. The final review found 10 issues,
+  14 suggestions and 5 notes, the second round 4 points, the third 1 issue: all fixed.
 - Done: 41 merges in the real database, 104 → 63 adventures. The backup from before is
   `~/.local/share/glisr/glisr-backup-before-merge-2026-11-26.sqlite3`.
-- Open (user): run `just install`, then try the keys of H3 to H5 in Ghostty. No test asked a
-  real tile server, Open-Meteo or Nominatim. Do not go back to an older build: it cannot read
-  the layer keys `osm` and `basemapde`.
-- Done: H6 (the protected areas) and the taller map that scrolls with the pane, with the tracks
-  of the tile map at the place of the braille line. The map scrolls as one unit: a smooth
-  scroll needs a crop of a picture in tuilibr (`PictureStore::place` with a source rect), a
-  request for the session of tuilibr.
-- Done: the decided Routes items (`p` and `g p` in the hints, the place search and the route
-  zoom of `ob`, `oA`, an unknown layer key as the default), the departures in the Routes header
-  and `gt`. `i` saves a track when the network fails, as the CLI does.
-- Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
-  the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
-- Done: H8 (the Transport tab), except the departures in the Routes header and `gt`.
-- Done: H7 (the POIs along the track). Every milestone H0 to H8 is done.
-- Open (agent): the final review of the batch. Overpass was at capacity all day: check `glisr`
-  against it when it answers.
-- Health: `just check` is green with 1482 tests.
+- Open (user): back up `glisr.sqlite3`, run `just install` and start glisr: the real database
+  migrates from version 7 to 10. A copy of it migrated cleanly to version 9 in the review.
+- Open (user): try H3 to H8 in Ghostty. No test asked a real service. Overpass answered 502 the
+  whole day: check the POIs and the areas abroad when it answers, and tune `QUERY_LIMIT`.
+- Open (user): the `od` format of bahn.de comes from a forum, l.de has none (`ol` opens its
+  planner). `opening_hours` shows raw: an own parser or a deny exception for `chrono`.
+- Open (user): a request to tuilibr for a picture with a source crop, so the map scrolls
+  smoothly. The request about wettr, the short tabs, the Gear items of `PLAN.md`.
+- Open (user): the doubtful merges 24/57, 39 + 90, 27, 28, and the delete of the two backups.
+- Open (agent): no milestone is open. Next: the real check of Overpass.
+- Health: `just check` is green with 1487 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -196,8 +190,8 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
   and fade 0.35. The config keys `map.saturation` and `map.fade` change them.
 - **Tile cache.** The cache has a cap of 500 MiB. Above the cap, glisr erases the tiles with the
   oldest access time. The config key `map.cache_mib` changes the cap. A failed touch of a cached
-  tile keeps the tile. After a 403, 418 or 429, a tile layer uses only its cache for 10 minutes,
-  and a picture asks for each tile one time. The tiles grow by at most 2 at zoom 17, so a very
+  tile keeps the tile. After a 403, 418 or 429, every layer of that server (the host without
+  its subdomain) uses only its cache for 10 minutes, and a picture asks for each tile one time. The tiles grow by at most 2 at zoom 17, so a very
   short track does not blur (2026-11-27).
 - **Protected areas in Routes.** In Germany, the BfN is the source. The WMS gives the overlay of
   the map. The WFS gives the polygons for the sections of a track inside an area. Outside
@@ -295,6 +289,7 @@ CREATE TABLE areas (                       -- schema v9, one row per section of 
     source TEXT NOT NULL CHECK (source IN ('bfn', 'osm')),
     class TEXT NOT NULL,                   -- naturschutzgebiet, nationalpark, ...
     name TEXT NOT NULL,
+    area_id TEXT NOT NULL DEFAULT '',      -- schema v10: the OSM id or the BfN id
     from_m INTEGER NOT NULL,               -- the section, in metres from the start
     to_m INTEGER NOT NULL,
     fetched_at TEXT NOT NULL
@@ -684,7 +679,7 @@ against the test server. Facts of the work:
 - With the default categories, a line keeps about 300 points. Each segment of the track gets
   its own `around` in each tag statement, so the gap between two days is no corridor. A segment
   that starts closer than the corridor to the end of the one before joins it. If the separate
-  lines do not fit or give a larger radius, one joined line is the fallback.
+  lines do not fit the limit, one joined line is the fallback.
 - The first version sent a GET parameter with a limit of 7000 bytes and kept 35 to 55 points.
 
 **The simplification.**
