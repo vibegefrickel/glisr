@@ -195,24 +195,24 @@ src/chart/         pure and without ratatui: the weight bars of a list (bars.rs)
                    256-color indexes (colors.rs) of the weather bands, the map of the tracks in
                    braille dots (track.rs), the samples of the profile (profile.rs), and the fit of
                    the tracks into the box that the braille map and the tile map share (fit.rs)
-src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the tab
-                   group of the bar), links.rs (pure: the request `Navigate` of a tab for another
-                   tab, and the packing lists and the linked adventures that the loop shares at each
-                   tab change), picker.rs (the keys and the box of the picker of `PLAN.md`, for Gear
-                   and Routes), web.rs (the link prompt parse, the check of a web URL and the open
-                   with `open`, for Gear and Routes), clock.rs, pictures/ (the shared picture store:
-                   the icons and the one map picture, `PictureKey`), session/ (mod.rs: `H`, `L`, the
-                   tab clicks, `navigate`, `share_links` and the dispatch of the events and the
-                   messages, event_loop.rs: the tokio loop over the events and the `Msg`, the draw
-                   and the editors of Ctrl-G, tests/ with one file per topic. gear/: the edits
-                   through the store and the editor of Ctrl-G. weather/: the fetch, the lookups, the
-                   commands and the messages. routes/: the reset of the view of `Tab`, shapes.rs:
-                   `follow_selection` and the load of the track shapes in `spawn_blocking`, one task
-                   at a time, map.rs: the task of the map with the fetch, the render and the trim,
-                   edit.rs: the edits, the layer of `gm`, the packing list of `p` and the merge of
-                   `M` through the store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the
-                   save, places.rs: the place search of `ob`, pois.rs: the task of the POIs and
-                   `r`), gear/, weather/ and routes/ (one tab each)
+src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab with its
+                   glyph, the tab group of the bar), links.rs (pure: the request `Navigate` of a tab
+                   for another tab, and the packing lists and the linked adventures that the loop
+                   shares at each tab change), picker.rs (the keys and the box of the picker of
+                   `PLAN.md`, for Gear and Routes), web.rs (the link prompt parse, the check of a
+                   web URL and the open with `open`, for Gear and Routes), clock.rs, pictures/ (the
+                   shared picture store: the icons and the one map picture, `PictureKey`), session/
+                   (mod.rs: `H`, `L`, the tab clicks, `navigate`, `share_links` and the dispatch of
+                   the events and the messages, event_loop.rs: the tokio loop over the events and
+                   the `Msg`, the draw and the editors of Ctrl-G, tests/ with one file per topic.
+                   gear/: the edits through the store and the editor of Ctrl-G. weather/: the fetch,
+                   the lookups, the commands and the messages. routes/: the reset of the view of
+                   `Tab`, shapes.rs: `follow_selection` and the load of the track shapes in
+                   `spawn_blocking`, one task at a time, map.rs: the task of the map with the fetch,
+                   the render and the trim, edit.rs: the edits, the layer of `gm`, the packing list
+                   of `p` and the merge of `M` through the store, editor.rs: Ctrl-G, import.rs: the
+                   two tasks of `i` and the save, places.rs: the place search of `ob`, pois.rs: the
+                   task of the POIs and `r`), gear/, weather/ and routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter, the
                    status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs, order.rs
                    (the `o` order of the rows), edit/ with the Edit type and the edit keys per view,
@@ -243,8 +243,9 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    (the path of `i` with `~`, quotes and backslashes, pure)
 src/tui/transport/ app/ (the state: the two groups, the boxes, the search, the picker of the
                    results, actions.rs for the keys, the cursor, the scroll and the mouse, tests/
-                   with one file per topic), draw/, format, help, keys, when.rs (the time of `f`,
-                   pure). The session is src/tui/session/transport/
+                   with one file per topic, add.rs for `a`, its picker of the adventures without
+                   trips, the flow of `a` and `gt` and the pending adventure), draw/, format, help,
+                   keys, when.rs (the time of `f`, pure). The session is src/tui/session/transport/
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
@@ -304,6 +305,9 @@ A milestone that adds a module adds its line here.
   search sets `Session::site` to the test server and `App::zone` to UTC. The bar of the
   Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or more. The
   Transport tab reads a packing list only through `App::packing_list`, as the Routes tab does.
+  The Transport tab lists only the adventures with stored trips, and an adventure without trips
+  while its flow of `a` or `gt` runs (`App::shows`, `App::pending`). A test that wants an
+  adventure in the list stores a trip, or sets `App::pending` and calls `App::sync_list`.
 - A test of the place search of `ob` sets `Session::place_site` to the test server. The Routes
   tab gets the trips from the Transport tab in `share_links`, and a test of the trips row sets
   `App::zone` to UTC. `Navigate` has a variant for each tab. A `Navigate` to another adventure
@@ -321,7 +325,8 @@ A milestone that adds a module adds its line here.
   the loop. Before the save, the session makes sure that the stored track still has the files
   and the GPX file that the read saw. A test sets `Session::import_sites` to the test server and
   `Session::zone` to UTC.
-- The tab group takes 34 cells of the status bar. On a narrow screen, the bar hides its right
+- The tab group takes 16 cells of the status bar: one Nerd Font glyph per tab, `" <glyph>  "`,
+  with a slot of 2 cells. On a narrow screen, the bar hides its right
   groups first. A test of a right group draws a screen of 140 cells or more.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a
   while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.

@@ -10,7 +10,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: ced3e0b
+- Commit: 1aeb662
 - Done: H4 to H8 with three review rounds, the STE cleanup of the docs and the comments, and a
   refactor batch of seven workers: the large files split by responsibility, the test-only store
   methods gone, the stale config texts fixed, and both plans trimmed to the current state.
@@ -30,7 +30,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   27 and 28, and the removal of the two backups.
 - Open (agent): no milestone is open. The next step is a test of Overpass against the real
   service.
-- Health: `just check` is green with 1531 tests. No worker is live.
+- Health: `just check` is green with 1542 tests. The worker `command-line` runs.
 
 ## The workflow of the maintainer
 
@@ -224,7 +224,10 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **Tabs.** The tabs are Weather, Routes, Transport and Gear, in this order. They are the first
   group of the status bar, as in schnattr. `H` and `L` change the tab. A click on a tab selects
   it. Each tab has its own two panes and remembers its selection. The TUI does not save the tab
-  state. glisr starts on the Weather tab.
+  state. glisr starts on the Weather tab. Each tab shows as one Nerd Font glyph, as in
+  schnattr (2026-11-27): Weather `md-weather_partly_cloudy` (U+F0595), Routes `md-hiking`
+  (U+F0D7F), Transport `md-train` (U+F052C), Gear `md-bag_personal` (U+F0E10). The screen
+  sketches below show the names in their place.
 - **Words.** An "adventure" is one entry of the Routes tab. A "track" is the GPX line of an
   adventure. An adventure has at most one "planned track" and at most one "tracked track". A
   "place" is one entry of the Weather tab. A "trip" is a journey by public transport. An "area"
@@ -424,6 +427,14 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **Transport.** glisr searches trips with Transitous and stores the picked trips in the
   adventure. glisr stores an itinerary as received. `od` opens bahn.de to book a ticket. `ol`
   opens the trip planner of l.de.
+- **The list** (2026-11-27). The left pane lists only the adventures with transport: the stored
+  trips, as a linked packing list is the gear of an adventure. An empty list says how to add
+  transport. `a` opens a picker of the adventures without trips, in the two groups of the
+  Routes tab, and Enter starts the flow of `f` on the outbound box. `gt` of the Routes tab
+  starts the same flow for an adventure without trips, and selects an adventure with trips. The
+  adventure of a flow shows while the flow runs. While it has no trip, the cursor on another
+  adventure, Esc or a tab change drops it. The first saved trip keeps it, and the removal of the
+  last trip drops it.
 - **Two trips per adventure.** An adventure has at most one outbound trip and one return trip.
   The outbound trip goes from home to the start point of the track. The return trip goes from
   the end point of the track to home.
@@ -661,7 +672,7 @@ other tabs. `o` holds the external websites.
 | `ga` | Routes | toggles the overlay of the protected areas |
 | `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
-| `gt` | Routes | opens the adventure in the Transport tab |
+| `gt` | Routes | opens the adventure in the Transport tab. Without trips, it starts the search of a trip |
 | `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, it opens a picker. In Gear, it also works on a row of the lists table. Enter on an adventure line of the details opens it too |
 | `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels |
 | `p` | Routes | the list picker for the packing list of the adventure |
@@ -672,6 +683,7 @@ other tabs. `o` holds the external websites.
 | `D` | Routes | toggles `planned` and `done` |
 | `i` | Routes | a path prompt for a GPX file. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
 | `r` | Routes | fetches the areas and the POIs of the track again |
+| `a` | Transport | a picker of the adventures without trips. Enter starts the search of a trip |
 | `f` | Transport | searches the trip of the box under the cursor |
 | `x` | Routes | removes the adventure after `y`. In the view "planned" or "tracked", removes only that track after `y` |
 | `x` | Transport | removes the trip of the box under the cursor after `y` |
