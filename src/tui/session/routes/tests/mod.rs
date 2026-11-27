@@ -1,5 +1,6 @@
 //! The session of the Routes tab on a temporary store with the invented GPX fixtures.
 
+mod areas;
 mod edits;
 mod import;
 mod links;
@@ -60,16 +61,16 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>) {
         .unwrap();
     let adventures = store.adventures().unwrap();
     let (tx, messages) = mpsc::unbounded_channel();
-    (
-        Session::new(
-            &Config::default(),
-            store,
-            adventures,
-            tx,
-            dir.path().join("tiles"),
-        ),
-        messages,
-    )
+    let mut session = Session::new(
+        &Config::default(),
+        store,
+        adventures,
+        tx,
+        dir.path().join("tiles"),
+    );
+    // No test asks the BfN or Overpass. The tests of the areas set the test server.
+    session.area_sites = None;
+    (session, messages)
 }
 
 /// Waits for the next message of a task and hands it to the session.

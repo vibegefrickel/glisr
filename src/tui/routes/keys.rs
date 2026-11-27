@@ -32,6 +32,10 @@ pub(crate) enum Action {
     Merge,
     /// `gm`: the next tile layer of the map.
     NextLayer,
+    /// `ga`: shows or hides the protected areas on the map.
+    ToggleAreas,
+    /// `r`: fetches the protected areas of the track of the view again.
+    FetchAreas,
     /// `p`: the picker of the packing list of the adventure.
     PackingList,
     /// `gp`: opens the packing list in the Gear tab.
@@ -130,6 +134,7 @@ impl KeyMap {
             KeyCode::Char('D') => Action::ToggleStatus,
             KeyCode::Char('x') => Action::Remove,
             KeyCode::Char('i') => Action::Import,
+            KeyCode::Char('r') => Action::FetchAreas,
             KeyCode::Char('J') => Action::MoveDown,
             KeyCode::Char('K') => Action::MoveUp,
             KeyCode::Char('B') => Action::ToggleLayout,
@@ -146,6 +151,7 @@ const fn pair_action(pending: Pending, code: KeyCode) -> Option<Action> {
     match (pending, code) {
         (Pending::G, KeyCode::Char('g')) => Some(Action::First),
         (Pending::G, KeyCode::Char('m')) => Some(Action::NextLayer),
+        (Pending::G, KeyCode::Char('a')) => Some(Action::ToggleAreas),
         (Pending::G, KeyCode::Char('p')) => Some(Action::OpenList),
         (Pending::G, KeyCode::Char('w')) => Some(Action::OpenWeather),
         (Pending::O, KeyCode::Char('a')) => Some(Action::OpenOutdooractive),
@@ -198,6 +204,7 @@ mod tests {
             (KeyCode::Char('D'), Action::ToggleStatus),
             (KeyCode::Char('x'), Action::Remove),
             (KeyCode::Char('i'), Action::Import),
+            (KeyCode::Char('r'), Action::FetchAreas),
             (KeyCode::Char('J'), Action::MoveDown),
             (KeyCode::Char('K'), Action::MoveUp),
         ] {
@@ -243,6 +250,20 @@ mod tests {
         assert_eq!(
             press(&mut map, KeyCode::Char('m'), KeyModifiers::NONE),
             None
+        );
+    }
+
+    #[test]
+    fn g_a_toggles_the_areas_and_a_lone_a_adds() {
+        let mut map = KeyMap::default();
+        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
+            Some(Action::ToggleAreas)
+        );
+        assert_eq!(
+            press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
+            Some(Action::Add)
         );
     }
 

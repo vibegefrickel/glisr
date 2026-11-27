@@ -15,12 +15,15 @@ fn spec(adventure: i64) -> MapSpec {
         layer: MapLayer::OsmStandard,
         frame: MapFrame {
             zoom: 12,
-            left: 0,
-            top: 0,
+            left: 0.0,
+            top: 0.0,
+            scale: 1.0,
             width: 80,
             height: 48,
         },
         strokes: Vec::new(),
+        overlay: false,
+        marks: Vec::new(),
     }
 }
 

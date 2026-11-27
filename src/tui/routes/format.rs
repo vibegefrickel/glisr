@@ -4,7 +4,8 @@
 use jiff::civil::Date;
 
 use crate::{
-    model::{Adventure, Stats, Status, TrackKind},
+    areas::sections,
+    model::{Adventure, AreaSection, Stats, Status, TrackKind},
     tracks::summary,
 };
 
@@ -72,7 +73,8 @@ pub(crate) fn second_row(adventure: &Adventure) -> String {
 }
 
 /// The stats row of one track in the header: `tracked  174.8 km · ↑3611 m ↓3390 m · 41:20 h,
-/// moving 33:05 h`. The heights stay out, because the heading of the profile shows them.
+/// moving 33:05 h · 2 areas, 6.1 km`. The heights stay out, because the heading of the profile
+/// shows them.
 pub(crate) fn track_row(kind: TrackKind, adventure: &Adventure) -> Option<String> {
     let track = adventure.track(kind)?;
     let stats = Stats {
@@ -80,7 +82,21 @@ pub(crate) fn track_row(kind: TrackKind, adventure: &Adventure) -> Option<String
         highest_m: None,
         ..track.stats
     };
-    Some(format!("{:<7}  {}", kind.key(), summary(&stats)))
+    let areas = area_stats(&track.areas).map_or_else(String::new, |text| format!(" · {text}"));
+    Some(format!("{:<7}  {}{areas}", kind.key(), summary(&stats)))
+}
+
+/// `2 areas, 6.1 km`: the number of the areas and the km of the track inside them. `None`
+/// without an area.
+pub(crate) fn area_stats(areas: &[AreaSection]) -> Option<String> {
+    let (count, inside_m) = sections::summary(areas);
+    let noun = if count == 1 { "area" } else { "areas" };
+    (count > 0).then(|| format!("{count} {noun}, {}", kilometres(inside_m)))
+}
+
+/// Metres as km with one decimal: `6.1 km`.
+pub(crate) fn kilometres(metres: u32) -> String {
+    format!("{:.1} km", f64::from(metres) / 1000.0)
 }
 
 #[cfg(test)]
@@ -98,6 +114,7 @@ mod tests {
         Track {
             kind,
             file_names: Vec::new(),
+            areas: Vec::new(),
             stats: Stats {
                 distance_m,
                 ascent_m: 980,
@@ -176,5 +193,30 @@ mod tests {
         let mut bare = done;
         bare.tracks.clear();
         assert_eq!(track_row(TrackKind::Planned, &bare), None);
+    }
+
+    #[test]
+    fn a_track_row_counts_its_areas_and_the_km_inside() {
+        let mut done = adventure(Status::Done, None, None);
+        let section = |name: &str, from_m: u32, to_m: u32| AreaSection {
+            source: crate::model::AreaSource::Bfn,
+            class: crate::model::AreaClass::Naturschutzgebiet,
+            name: name.to_owned(),
+            from_m,
+            to_m,
+        };
+        done.tracks[1].areas = vec![section("Invented Moor", 41_200, 44_000)];
+        assert_eq!(
+            track_row(TrackKind::Tracked, &done).as_deref(),
+            Some("tracked  62.1 km · ↑980 m ↓950 m · 1 area, 2.8 km")
+        );
+        done.tracks[1]
+            .areas
+            .push(section("Invented Fen", 50_000, 53_300));
+        assert_eq!(
+            area_stats(&done.tracks[1].areas).as_deref(),
+            Some("2 areas, 6.1 km")
+        );
+        assert_eq!(area_stats(&[]), None);
     }
 }

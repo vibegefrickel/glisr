@@ -68,14 +68,15 @@ impl Session {
                 self.fetch = None;
                 self.app.fetching = false;
             }
-            // The Routes tab takes `ShapesLoaded`, `MapRendered` and the import messages, and the
-            // Transport tab `TripsFound`.
+            // The Routes tab takes `ShapesLoaded`, `MapRendered`, `AreasFetched` and the import
+            // messages, and the Transport tab `TripsFound`.
             Msg::FetchEnded(_)
             | Msg::ShapesLoaded { .. }
             | Msg::MapRendered { .. }
             | Msg::ImportLoaded(_)
             | Msg::ImportDrafted(_)
-            | Msg::TripsFound { .. } => {
+            | Msg::TripsFound { .. }
+            | Msg::AreasFetched { .. } => {
                 return false;
             }
             Msg::SearchFinished { query, result } => {

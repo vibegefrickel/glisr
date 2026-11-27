@@ -1,7 +1,7 @@
 //! The map task against the local test server and a temporary tile cache, and `gm` through the
 //! store. No test asks a real tile server.
 
-use std::io::Cursor;
+use std::{io::Cursor, time::Instant};
 
 use image::{ImageFormat, Rgb, RgbImage};
 use jiff::Timestamp;
@@ -18,7 +18,7 @@ use crate::{
     tui::{
         clock::Clock,
         pictures::PictureCache,
-        routes::draw,
+        routes::{app::OVERLAY_PAUSE, draw},
         tabs::{Tab, TabBar},
     },
 };
@@ -90,7 +90,11 @@ async fn map_result(
 #[tokio::test]
 async fn the_map_task_fetches_the_tiles_one_time_and_the_picture_goes_into_the_store() {
     let dir = tempfile::tempdir().unwrap();
-    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
+    let server = Server::start(vec![
+        ("/osm/", Reply::ok(tile())),
+        ("/wms?", Reply::ok(tile())),
+    ])
+    .await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
     draw_and_load(&mut session, &mut pictures);
@@ -101,9 +105,19 @@ async fn the_map_task_fetches_the_tiles_one_time_and_the_picture_goes_into_the_s
     assert_eq!(size, Ok((spec.frame.width, spec.frame.height)));
     assert_eq!(session.app.map.shown.as_ref(), Some(&spec));
     assert_eq!(session.app.map.loading, None);
+    // The ridge lies in Germany: each tile also asks the two halves of the overlay of the BfN.
+    assert!(spec.overlay);
     let requests = server.requests().len();
-    assert_eq!(requests, spec.frame.tiles().len());
+    assert_eq!(requests, 3 * spec.frame.tiles().len());
+    let overlay = server
+        .requests()
+        .into_iter()
+        .filter(|request| request.contains("REQUEST=GetMap") && request.contains("CRS=EPSG:3857"))
+        .count();
+    assert_eq!(overlay, 2 * spec.frame.tiles().len());
     assert!(dir.path().join("tiles/osm").is_dir());
+    assert!(dir.path().join("tiles/bfn-no-night").is_dir());
+    assert!(dir.path().join("tiles/bfn-areas").is_dir());
     // The same picture again takes every tile from the cache.
     session.app.map.shown = None;
     draw_and_load(&mut session, &mut pictures);
@@ -193,4 +207,34 @@ async fn after_a_download_the_cache_keeps_its_cap() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(!dir.path().join("tiles/opentopomap").exists());
+}
+
+#[tokio::test]
+async fn a_failing_overlay_asks_one_tile_and_then_waits() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    draw_and_load(&mut session, &mut pictures);
+    let (spec, size) = map_result(&mut session, &mut messages, &mut pictures).await;
+    size.unwrap();
+    assert!(spec.overlay);
+    // The WMS answers 404: one request for its first tile, and no more.
+    let overlay = server
+        .requests()
+        .into_iter()
+        .filter(|request| request.starts_with("/wms?"))
+        .count();
+    assert_eq!(overlay, 1);
+    assert!(session.app.map.overlay_waits(Instant::now()));
+    // The next picture leaves the overlay out until the pause ends.
+    draw_and_load(&mut session, &mut pictures);
+    let (next, _) = map_result(&mut session, &mut messages, &mut pictures).await;
+    assert!(!next.overlay);
+    assert!(
+        !session
+            .app
+            .map
+            .overlay_waits(Instant::now() + OVERLAY_PAUSE)
+    );
 }

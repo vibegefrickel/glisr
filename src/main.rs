@@ -2,6 +2,7 @@
 //! Weather tab shows the Open-Meteo forecast of your places. The Gear tab holds a gear closet and
 //! packing lists, as lighterpack, with the weight totals by category.
 
+mod areas;
 mod chart;
 mod config;
 mod geo;

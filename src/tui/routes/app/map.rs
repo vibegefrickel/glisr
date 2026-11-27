@@ -17,8 +17,11 @@ use crate::{
 /// the servers only for the tiles of the box on the screen.
 pub(crate) const RETRY: Duration = Duration::from_secs(60);
 
+/// The wait after an overlay of the BfN that did not load, before the map asks for it again.
+pub(crate) const OVERLAY_PAUSE: Duration = Duration::from_mins(10);
+
 /// A picture that did not come: its spec, the error and the time.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Failed {
     pub(crate) spec: MapSpec,
     pub(crate) error: String,
@@ -38,6 +41,9 @@ pub(crate) struct MapState {
     pub(crate) failed: Option<Failed>,
     /// The spec that the last draw showed or wanted.
     pub(crate) wanted: Option<MapSpec>,
+    /// The time when the overlay of the BfN did not load. The map leaves it out for
+    /// `OVERLAY_PAUSE`.
+    pub(crate) overlay_failed_at: Option<Instant>,
 }
 
 impl MapState {
@@ -85,6 +91,17 @@ impl MapState {
                 });
             }
         }
+    }
+
+    /// The overlay of the BfN did not load at `now`, so the next pictures leave it out.
+    pub(crate) const fn overlay_failed(&mut self, now: Instant) {
+        self.overlay_failed_at = Some(now);
+    }
+
+    /// `true` while the overlay waits after a failure at `now`.
+    pub(crate) fn overlay_waits(&self, now: Instant) -> bool {
+        self.overlay_failed_at
+            .is_some_and(|at| now.saturating_duration_since(at) < OVERLAY_PAUSE)
     }
 
     /// The error of `spec`, if its last picture did not come.

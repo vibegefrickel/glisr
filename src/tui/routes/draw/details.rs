@@ -1,5 +1,10 @@
 //! The details pane: the header of the selected adventure with a rule under it, the map box,
-//! and the part below the map, which scrolls. A short pane drops the map before the header.
+//! and the part below the map. The three scroll as one column, so a tall map hides nothing.
+//!
+//! A terminal places a picture only whole, so the map scrolls as one unit: it shows whole or
+//! not at all. A scroll into the map goes on past it, or back to its top.
+
+use std::ops::Range;
 
 use ratatui::{
     Frame,
@@ -28,6 +33,70 @@ use crate::{
 /// The map needs its two border rows and three rows of dots.
 const MAP_MIN_ROWS: u16 = 5;
 
+/// The rows below the map that show without a scroll: the profile and a heading.
+const BELOW_MIN_ROWS: u16 = 6;
+
+/// The rows of the column: the header, the rule, the map and the lines below the map.
+struct Column {
+    header: Vec<Line<'static>>,
+    map_rows: usize,
+    below: Vec<Line<'static>>,
+}
+
+impl Column {
+    /// The rows of the map in the column.
+    const fn map(&self) -> Range<usize> {
+        let start = self.header.len() + 1;
+        start..start + self.map_rows
+    }
+
+    /// The row of the first line below the map.
+    const fn below_start(&self) -> usize {
+        self.map().end
+    }
+
+    /// The rows of the whole column.
+    const fn len(&self) -> usize {
+        self.below_start() + self.below.len()
+    }
+}
+
+/// The rows of the map in a pane of `height` rows with `rest` rows below the header: about
+/// two thirds of the pane, with room for the profile below. A short pane drops the map.
+pub(super) fn map_rows(height: u16, rest: u16) -> u16 {
+    let below = BELOW_MIN_ROWS.min(rest / 3);
+    let rows = (height * 2 / 3).min(rest.saturating_sub(below));
+    if rows < MAP_MIN_ROWS { 0 } else { rows }
+}
+
+/// The scroll that shows the map whole or not at all. A scroll into the map moves on to the
+/// end of the map when it came from above `previous`, else back to the start of the map.
+pub(super) const fn snap(scroll: usize, previous: usize, map: &Range<usize>) -> usize {
+    if scroll <= map.start || scroll >= map.end {
+        scroll
+    } else if scroll > previous {
+        map.end
+    } else {
+        map.start
+    }
+}
+
+/// The scroll that shows `line` below the map in `rows` rows and the map whole or not at all.
+/// A scroll that cuts the map moves on past it, so the line stays in view.
+pub(super) const fn snap_to_show(
+    scroll: usize,
+    line: usize,
+    rows: usize,
+    map: &Range<usize>,
+) -> usize {
+    let scroll = scroll_to_show(scroll, line, rows);
+    if scroll > map.start && scroll < map.end {
+        map.end
+    } else {
+        scroll
+    }
+}
+
 /// Draws the pane and returns the row of the rule under the header, if it shows. The year of
 /// `clock` goes into the attribution of basemap.de.
 pub(super) fn draw_details(
@@ -54,50 +123,113 @@ pub(super) fn draw_details(
     };
     let header = header_lines(app, &adventure, usize::from(text_area.width));
     let header_rows = tuilibr::cells::to_u16(header.len()).min(area.height);
-    frame.render_widget(
-        Paragraph::new(header),
+    let rest = area.height.saturating_sub(header_rows + 1);
+    let (below, stops) = map::below_lines(app, &adventure, usize::from(text_area.width));
+    let column = Column {
+        header,
+        map_rows: usize::from(map_rows(area.height, rest)),
+        below,
+    };
+    let scroll = scroll_column(app, &column, &stops, usize::from(area.height));
+    let row_of = |line: usize| {
+        line.checked_sub(scroll)
+            .filter(|&row| row < usize::from(area.height))
+            .map(|row| area.y + tuilibr::cells::to_u16(row))
+    };
+    draw_lines(frame, &column.header, scroll, text_area);
+    let rule_y = row_of(column.header.len());
+    if let Some(y) = rule_y {
+        rule(
+            frame.buffer_mut(),
+            Rect {
+                y,
+                height: 1,
+                ..area
+            },
+        );
+    }
+    let map = column.map();
+    if column.map_rows > 0
+        && let Some(y) = row_of(map.start)
+    {
+        map::draw_map(
+            frame,
+            app,
+            pictures,
+            &adventure,
+            Rect {
+                y,
+                height: tuilibr::cells::to_u16(column.map_rows),
+                ..text_area
+            },
+            clock.zone.to_datetime(clock.now).year(),
+        );
+    }
+    let mut below = column.below;
+    if app.pane == Pane::Details
+        && let Some(line) = stops
+            .get(app.detail_cursor)
+            .and_then(|&line| below.get_mut(line))
+    {
+        line.style = frame::selection();
+    }
+    draw_lines(
+        frame,
+        &below,
+        scroll.saturating_sub(map.end),
         Rect {
-            height: header_rows,
+            y: area.y + tuilibr::cells::to_u16(map.end.saturating_sub(scroll)),
+            height: area
+                .height
+                .saturating_sub(tuilibr::cells::to_u16(map.end.saturating_sub(scroll))),
             ..text_area
         },
     );
-    if area.height <= header_rows {
-        return None;
+    rule_y
+}
+
+/// Keeps the scroll of the column in its range, follows the cursor after a move, and keeps the
+/// map whole or out. The result is the scroll of this draw.
+fn scroll_column(app: &mut App, column: &Column, stops: &[usize], rows: usize) -> usize {
+    let map = column.map();
+    let rows = rows.max(1);
+    // When the column ends inside the map, the last scroll moves past the map.
+    let mut last = column.len().saturating_sub(rows);
+    if last > map.start && last < map.end {
+        last = map.end;
     }
-    let rule_y = area.y + header_rows;
-    rule(
-        frame.buffer_mut(),
-        Rect {
-            y: rule_y,
-            height: 1,
-            ..area
-        },
-    );
-    let rest = Rect {
-        y: rule_y + 1,
-        height: area.height - header_rows - 1,
-        ..text_area
-    };
-    let map_rows = (area.height / 2).min(rest.height);
-    let map_rows = if map_rows < MAP_MIN_ROWS { 0 } else { map_rows };
-    map::draw_map(
-        frame,
-        app,
-        pictures,
-        &adventure,
-        Rect {
-            height: map_rows,
-            ..rest
-        },
-        clock.zone.to_datetime(clock.now).year(),
-    );
-    let below = Rect {
-        y: rest.y + map_rows,
-        height: rest.height - map_rows,
-        ..rest
-    };
-    draw_below(frame, app, &adventure, below);
-    Some(rule_y)
+    app.detail_rows = rows;
+    app.detail_lines = last + rows;
+    app.detail_cursor = app.detail_cursor.min(stops.len().saturating_sub(1));
+    let cursor_line = stops
+        .get(app.detail_cursor)
+        .map(|&line| column.below_start() + line);
+    let mut scroll = snap(app.detail_scroll, app.detail_previous, &map);
+    if std::mem::take(&mut app.detail_follow)
+        && let Some(line) = cursor_line
+    {
+        // The first stop also shows the header and the map above it, if the room allows.
+        let from = if app.detail_cursor == 0 { 0 } else { scroll };
+        scroll = snap_to_show(from, line, rows, &map);
+    }
+    scroll = scroll.min(last);
+    app.detail_scroll = scroll;
+    app.detail_previous = scroll;
+    scroll
+}
+
+/// Draws `lines` from the line `skip` into `area`, one line per row.
+fn draw_lines(frame: &mut Frame<'_>, lines: &[Line<'static>], skip: usize, area: Rect) {
+    if area.height == 0 {
+        return;
+    }
+    let visible: Vec<Line<'static>> = lines
+        .iter()
+        .skip(skip)
+        .take(usize::from(area.height))
+        .cloned()
+        .collect();
+    frame.render_widget(Paragraph::new(visible), area);
 }
 
 /// The header: the name and the status, the dates, the region and the packing list with its
@@ -150,37 +282,4 @@ fn legend(app: &App, adventure: &Adventure, width: usize) -> Line<'static> {
         frame::note(),
     )];
     spread(left, right, width)
-}
-
-/// The part below the map: the profile, the notes, the post-trip notes and the links. With the
-/// focus, the line of the cursor shows the selection, and a move of the cursor scrolls to it.
-fn draw_below(frame: &mut Frame<'_>, app: &mut App, adventure: &Adventure, area: Rect) {
-    let (mut lines, stops) = map::below_lines(app, adventure, usize::from(area.width));
-    app.detail_rows = usize::from(area.height).max(1);
-    app.detail_lines = lines.len();
-    app.detail_cursor = app.detail_cursor.min(stops.len().saturating_sub(1));
-    let cursor_line = stops.get(app.detail_cursor).copied();
-    if std::mem::take(&mut app.detail_follow)
-        && let Some(line) = cursor_line
-    {
-        // The first stop also shows the profile above it, if the room allows.
-        if app.detail_cursor == 0 {
-            app.detail_scroll = 0;
-        }
-        app.detail_scroll = scroll_to_show(app.detail_scroll, line, app.detail_rows);
-    }
-    app.detail_scroll = app
-        .detail_scroll
-        .min(lines.len().saturating_sub(app.detail_rows));
-    if app.pane == Pane::Details
-        && let Some(line) = cursor_line.and_then(|line| lines.get_mut(line))
-    {
-        line.style = frame::selection();
-    }
-    let visible: Vec<Line<'static>> = lines
-        .into_iter()
-        .skip(app.detail_scroll)
-        .take(app.detail_rows)
-        .collect();
-    frame.render_widget(Paragraph::new(visible), area);
 }

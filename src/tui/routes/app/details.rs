@@ -1,5 +1,6 @@
-//! The cursor in the part below the map: it stops on the heading of the notes, the heading of
-//! the post-trip notes, the heading of the links and each link. On the heading `Links` and on a
+//! The cursor in the part below the map: it stops on the heading of the protected areas, the
+//! heading of the notes, the heading of the post-trip notes, the heading of the links and each
+//! link. On the heading `Links` and on a
 //! link, `a` `e` `x` `J` `K` and Enter work on the links. Elsewhere the keys of the adventure
 //! work.
 
@@ -20,6 +21,8 @@ use crate::{
 /// A line of the part below the map that the cursor can reach.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Stop {
+    /// The heading of the protected areas.
+    Areas,
     /// The heading of the notes before the trip or after it.
     Notes(NoteKind),
     /// The heading `Links`.
@@ -37,6 +40,7 @@ impl Stop {
 /// The stops of `adventure`, from the top down.
 pub(crate) fn stops(adventure: &Adventure) -> Vec<Stop> {
     [
+        Stop::Areas,
         Stop::Notes(NoteKind::Before),
         Stop::Notes(NoteKind::After),
         Stop::Links,

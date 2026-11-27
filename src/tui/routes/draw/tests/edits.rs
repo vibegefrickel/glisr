@@ -23,6 +23,12 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
     app.apply(Action::Enter);
     let hint = last_row(&drawn(&mut app, 160, 34));
     assert!(
+        hint.contains("r fetch the areas again · ga areas on the map"),
+        "{hint}"
+    );
+    app.apply(Action::Down);
+    let hint = last_row(&drawn(&mut app, 160, 34));
+    assert!(
         hint.contains("e edit · d dates · D planned · i import"),
         "{hint}"
     );

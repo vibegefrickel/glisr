@@ -50,19 +50,22 @@ fn enter_gives_the_details_the_focus_and_esc_takes_it_back() {
 #[test]
 fn the_cursor_of_the_details_moves_over_the_stops_and_ctrl_d_scrolls_the_lines() {
     let mut app = app();
-    // Ridge Trail: the notes, the post-trip notes, the heading of the links and one link.
+    // Ridge Trail: the areas, the notes, the post-trip notes, the heading of the links and one
+    // link.
     app.select(2);
     app.pane = Pane::Details;
     app.detail_rows = 4;
     app.detail_lines = 10;
+    assert_eq!(app.detail_stop(), Some(Stop::Areas));
+    app.apply(Action::Down);
     assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::Before)));
+    assert!(app.detail_follow, "the next draw scrolls to the cursor");
     app.apply(Action::Down);
     assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::After)));
-    assert!(app.detail_follow, "the next draw scrolls to the cursor");
     app.apply(Action::Last);
     assert_eq!(app.detail_stop(), Some(Stop::Link(LinkId(1))));
     app.apply(Action::Down);
-    assert_eq!(app.detail_cursor, 3, "the cursor stays on the last stop");
+    assert_eq!(app.detail_cursor, 4, "the cursor stays on the last stop");
     app.apply(Action::Up);
     assert_eq!(app.detail_stop(), Some(Stop::Links));
     app.apply(Action::First);

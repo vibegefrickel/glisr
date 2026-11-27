@@ -2,6 +2,7 @@
 //! the tests drive it with plain values. A background task loads the shapes of the tracks, and
 //! the session hands them in.
 
+mod areas;
 mod details;
 mod dialog;
 mod editor;
@@ -34,11 +35,14 @@ use crate::{
     },
 };
 
+pub(crate) use areas::{AreaState, PAUSE as AREA_PAUSE};
 pub(crate) use details::Stop;
 pub(crate) use dialog::{Edit, Prompt, Question};
 pub(crate) use links::{LIST_PICKER_TITLE, ListPicker};
 pub(crate) use lists::Line;
 pub(crate) use map::MapState;
+#[cfg(test)]
+pub(crate) use map::OVERLAY_PAUSE;
 pub(crate) use merge::{MergeAsk, merge_answer_count, merge_answers, merge_question};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +116,11 @@ pub(crate) enum Command {
     },
     /// The answer to a question of the import: `true` for `y`.
     ImportAnswer(bool),
+    /// `r`: fetches the protected areas along the track of the kind again.
+    FetchAreas {
+        id: AdventureId,
+        kind: TrackKind,
+    },
 }
 
 /// What takes the keys before the panes.
@@ -209,9 +218,12 @@ pub(crate) struct App {
     pub(crate) scroll: usize,
     /// The lines of the list that the last draw had room for.
     pub(crate) rows: usize,
-    /// The first line of the part below the map on the screen.
+    /// The first row of the column of the details on the screen: the header, the map and the
+    /// lines below the map scroll together.
     pub(crate) detail_scroll: usize,
-    /// The lines below the map that the last draw had room for, and the lines of that part.
+    /// The scroll of the last draw, so a scroll into the map knows its direction.
+    pub(crate) detail_previous: usize,
+    /// The rows of the details that the last draw had room for, and the rows of the column.
     pub(crate) detail_rows: usize,
     pub(crate) detail_lines: usize,
     /// The stop of the cursor in the part below the map, an index into `stops`.
@@ -227,6 +239,8 @@ pub(crate) struct App {
     pub(crate) panes: Panes,
     /// The tile map of the details pane.
     pub(crate) map: MapState,
+    /// The fetches of the protected areas and the switch of `ga`.
+    pub(crate) areas: AreaState,
     /// The packing lists of the Gear tab with their base weights. The loop hands them in.
     pub(crate) lists: Vec<PackingList>,
     /// The profile of brouter-web for `ob`, from the config.
@@ -255,6 +269,7 @@ impl App {
             scroll: 0,
             rows: 1,
             detail_scroll: 0,
+            detail_previous: 0,
             detail_rows: 1,
             detail_lines: 0,
             detail_cursor: 0,
@@ -265,6 +280,7 @@ impl App {
             mouse: MouseState::default(),
             panes: Panes::new(layout, true),
             map: MapState::default(),
+            areas: AreaState::default(),
             lists: Vec::new(),
             brouter_profile: RoutesConfig::default().brouter_profile,
             importing: None,
@@ -288,10 +304,11 @@ impl App {
     }
 
     /// Drops the shapes of an adventure whose tracks changed. A task that still loads them has
-    /// an old result, so the adventure becomes stale.
+    /// an old result, so the adventure becomes stale. The new tracks ask for their areas.
     pub(crate) fn drop_shapes(&mut self, id: AdventureId) {
         self.shapes.remove(&id);
         self.shape_order.retain(|known| *known != id);
+        self.areas.forget(id);
         if self.loading.contains(&id) {
             self.stale.insert(id);
         }
@@ -371,6 +388,8 @@ impl App {
             }
             Action::Quit => return Some(Command::Quit),
             Action::NextLayer => return self.next_layer(),
+            Action::ToggleAreas => self.toggle_areas(),
+            Action::FetchAreas => return self.fetch_areas_key(),
             Action::PackingList => self.open_list_picker(),
             Action::OpenList => return self.open_list(),
             Action::OpenWeather => return self.open_weather(),

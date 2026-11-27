@@ -23,10 +23,9 @@ use reqwest::{
 
 use super::{
     cache::{self, Cached, Meta, TileFiles},
-    layer::Sources,
+    layer::{Sources, TileLayer},
     tiles::{Placed, TileId},
 };
-use crate::model::MapLayer;
 
 /// One tile and whether it came from the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +65,13 @@ impl TileFetch {
     }
 
     /// The tiles of `placed`, in two lanes of one request each, as a browser does.
-    pub(crate) async fn all(&self, layer: MapLayer, placed: &[Placed], now: Timestamp) -> Tiles {
+    pub(crate) async fn all(
+        &self,
+        layer: impl Into<TileLayer>,
+        placed: &[Placed],
+        now: Timestamp,
+    ) -> Tiles {
+        let layer = layer.into();
         let lane = async |first: usize| {
             let mut results = Vec::new();
             for &tile in placed.iter().skip(first).step_by(2) {
@@ -94,10 +99,11 @@ impl TileFetch {
     /// expired tile of the cache stands in.
     pub(crate) async fn tile(
         &self,
-        layer: MapLayer,
+        layer: impl Into<TileLayer>,
         tile: TileId,
         now: Timestamp,
     ) -> anyhow::Result<Fetched> {
+        let layer = layer.into();
         let files = TileFiles::of(&self.dir, layer, tile);
         let cached = cache::read(&files).unwrap_or_else(|error| {
             tracing::warn!(%error, path = %files.picture.display(), "read a map tile");

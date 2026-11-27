@@ -8,7 +8,9 @@ use jiff::civil::Date;
 use rusqlite::{Connection, OptionalExtension, Row};
 
 use super::{
-    Store, expect_changed,
+    Store,
+    areas::read_areas,
+    expect_changed,
     load::{Links, read_links},
     now,
     positions::ADVENTURE_LINKS,
@@ -348,14 +350,19 @@ fn read_tracks(connection: &Connection) -> Result<HashMap<AdventureId, Vec<Track
     let mut statement = connection.prepare(
         "SELECT adventure_id, kind, file_names, distance_m, ascent_m, descent_m, min_ele_m,
              max_ele_m, total_s, moving_s, start_lat, start_lon, end_lat, end_lon, min_lat,
-             min_lon, max_lat, max_lon
+             min_lon, max_lat, max_lon, id
          FROM tracks",
     )?;
+    let mut areas = read_areas(connection)?;
     let mut tracks: HashMap<AdventureId, Vec<Track>> = HashMap::new();
-    let rows = statement.query_map([], |row| Ok((AdventureId(row.get(0)?), track(row))))?;
+    let rows = statement.query_map([], |row| {
+        Ok((AdventureId(row.get(0)?), row.get::<_, i64>(18)?, track(row)))
+    })?;
     for row in rows {
-        let (id, track) = row?;
-        tracks.entry(id).or_default().push(track?);
+        let (id, track_id, track) = row?;
+        let mut track = track?;
+        track.areas = areas.remove(&track_id).unwrap_or_default();
+        tracks.entry(id).or_default().push(track);
     }
     Ok(tracks)
 }
@@ -386,6 +393,7 @@ fn track(row: &Row<'_>) -> Result<Track> {
             south_west: coordinate(14)?,
             north_east: coordinate(16)?,
         },
+        areas: Vec::new(),
     })
 }
 

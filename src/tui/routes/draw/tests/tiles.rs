@@ -77,7 +77,12 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
         (spec.frame.width, spec.frame.height)
     );
     let text = screen(&terminal);
-    assert!(text.contains("© OpenStreetMap contributors"), "{text}");
+    // The ridge lies in Germany, so the overlay of the BfN shows and names its source.
+    assert!(spec.overlay);
+    assert!(
+        text.contains("© OSM contributors · © Bundesamt für Naturschutz (BfN) 2025"),
+        "{text}"
+    );
     assert!(!has_dots(&terminal, cells));
     assert_eq!(app.map.wanted.as_ref(), Some(&spec));
     assert_eq!(app.map.next_load(Instant::now()), None);
@@ -89,6 +94,24 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
     let planned = app.map.wanted.clone().unwrap();
     assert_eq!(planned.strokes.last().unwrap().kind, TrackKind::Planned);
     assert!(!planned.strokes[0].bright);
+}
+
+#[test]
+fn g_a_hides_the_overlay_and_its_attribution() {
+    let mut app = on_ridge();
+    app.apply(Action::ToggleAreas);
+    assert_eq!(app.status.text, "protected areas: hidden on the map");
+    let mut pictures = kitty();
+    let spec = wanted(&mut app, &mut pictures);
+    assert!(!spec.overlay);
+    assert!(spec.marks.is_empty());
+    rendered(&mut app, &mut pictures, &spec);
+    pictures.flush(&mut Vec::new()).unwrap();
+    let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    assert!(text.contains("© OpenStreetMap contributors"), "{text}");
+    assert!(!text.contains("BfN"), "{text}");
+    app.apply(Action::ToggleAreas);
+    assert_eq!(app.status.text, "protected areas: shown on the map");
 }
 
 #[test]

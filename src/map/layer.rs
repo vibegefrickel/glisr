@@ -9,9 +9,54 @@
 //! missing tile leaves a gap. Its licence is CC BY 4.0. The terms of the BKG ask for a visible
 //! source note with the year of the data and a note of the change, because the render softens
 //! the colours of the tiles.
+//!
+//! The overlay of the protected areas comes from the WMS 1.3.0 of the BfN, one transparent PNG
+//! per tile in EPSG:3857, so it stays in the tile cache with the same expiry. The layer names
+//! are the ones of the capabilities of 2026-11-27, and the parameters keep the order `SERVICE`,
+//! `REQUEST`, `VERSION`. Two layers of the cache split
+//! the four classes of the "no night" mark from the other classes, so the render tints them in
+//! two colours.
 
-use super::tiles::TileId;
-use crate::model::MapLayer;
+use super::tiles::{MapFrame, TileId};
+use crate::{areas::bfn, model::MapLayer};
+
+/// A layer of the tile cache: a tile layer of the map, or one half of the overlay of the BfN.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum TileLayer {
+    Map(MapLayer),
+    /// Naturschutzgebiete, Nationalparke and Nationale Naturmonumente.
+    NoNight,
+    /// The zones of the Biosphaerenreservate, FFH, Vogelschutz, Landschaftsschutz, Naturparke.
+    OtherAreas,
+}
+
+impl From<MapLayer> for TileLayer {
+    fn from(layer: MapLayer) -> Self {
+        Self::Map(layer)
+    }
+}
+
+impl TileLayer {
+    /// The directory of the layer in the tile cache.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Map(layer) => layer.key(),
+            Self::NoNight => "bfn-no-night",
+            Self::OtherAreas => "bfn-areas",
+        }
+    }
+
+    /// The layers of the WMS of the BfN, the lowest first. A map layer has none.
+    const fn wms_layers(self) -> Option<&'static str> {
+        match self {
+            Self::Map(_) => None,
+            Self::NoNight => Some("Naturschutzgebiete,Nationalparke,Nationale_Naturmonumente"),
+            Self::OtherAreas => Some(
+                "Naturparke,Landschaftsschutzgebiete,Vogelschutzgebiete,Fauna_Flora_Habitat_Gebiete,Biosphaerenreservate_Zonierung",
+            ),
+        }
+    }
+}
 
 /// The URL template of OSM Standard. The server has one host and no subdomains.
 const OSM_STANDARD: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -61,6 +106,8 @@ pub(crate) struct Sources {
     osm_standard: String,
     basemap_de: String,
     cyclosm: String,
+    /// The WMS of the protected areas of the BfN.
+    wms: String,
 }
 
 impl Default for Sources {
@@ -69,12 +116,14 @@ impl Default for Sources {
             osm_standard: OSM_STANDARD.to_owned(),
             basemap_de: BASEMAP_DE.to_owned(),
             cyclosm: CYCLOSM.to_owned(),
+            wms: bfn::WMS.to_owned(),
         }
     }
 }
 
 impl Sources {
-    /// The templates `<base>/<layer>/{z}/{x}/{y}.png`, for the test server.
+    /// The templates `<base>/<layer>/{z}/{x}/{y}.png` and the WMS `<base>/wms`, for the test
+    /// server.
     #[cfg(test)]
     pub(crate) fn below(base: &str) -> Self {
         let template = |layer: MapLayer| format!("{base}/{}/{{z}}/{{x}}/{{y}}.png", layer.key());
@@ -82,12 +131,18 @@ impl Sources {
             osm_standard: template(MapLayer::OsmStandard),
             basemap_de: template(MapLayer::BasemapDe),
             cyclosm: template(MapLayer::CyclOsm),
+            wms: format!("{base}/wms"),
         }
     }
 
     /// The URL of `tile` on the server of `layer`. On CyclOSM, the subdomain changes from tile
-    /// to tile, so the requests spread over the servers.
-    pub(crate) fn url(&self, layer: MapLayer, tile: TileId) -> String {
+    /// to tile, so the requests spread over the servers. The overlay asks the WMS for a
+    /// transparent PNG of the box of the tile.
+    pub(crate) fn url(&self, layer: impl Into<TileLayer>, tile: TileId) -> String {
+        let layer = match layer.into() {
+            TileLayer::Map(layer) => layer,
+            overlay => return self.wms_url(overlay.wms_layers().unwrap_or_default(), tile),
+        };
         let template = match layer {
             MapLayer::OsmStandard => &self.osm_standard,
             MapLayer::BasemapDe => &self.basemap_de,
@@ -99,6 +154,15 @@ impl Sources {
             .replace("{z}", &tile.zoom.to_string())
             .replace("{x}", &tile.x.to_string())
             .replace("{y}", &tile.y.to_string())
+    }
+
+    /// The `GetMap` request of the WMS for `layers` in the box of `tile`.
+    fn wms_url(&self, layers: &str, tile: TileId) -> String {
+        let (west, south, east, north) = MapFrame::tile_metres(tile);
+        format!(
+            "{}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&LAYERS={layers}&STYLES=&CRS=EPSG:3857&BBOX={west:.3},{south:.3},{east:.3},{north:.3}&WIDTH=256&HEIGHT=256&FORMAT=image/png&TRANSPARENT=TRUE",
+            self.wms
+        )
     }
 }
 
@@ -143,6 +207,30 @@ mod tests {
                 format!("http://127.0.0.1:9/{}/12/2170/1386.png", layer.key())
             );
         }
+    }
+
+    #[test]
+    fn the_overlay_asks_the_wms_for_the_box_of_the_tile() {
+        let sources = Sources::default();
+        let url = sources.url(
+            TileLayer::NoNight,
+            TileId {
+                zoom: 1,
+                x: 1,
+                y: 0,
+            },
+        );
+        assert!(url.starts_with(
+            "https://geodienste.bfn.de/ogc/wms/schutzgebiet?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&"
+        ));
+        assert!(url.contains("LAYERS=Naturschutzgebiete,Nationalparke,Nationale_Naturmonumente"));
+        assert!(url.contains("CRS=EPSG:3857&BBOX=0.000,0.000,20037508.343,20037508.343"));
+        assert!(url.contains("FORMAT=image/png&TRANSPARENT=TRUE"));
+        let other = Sources::below("http://127.0.0.1:9").url(TileLayer::OtherAreas, TILE);
+        assert!(other.starts_with("http://127.0.0.1:9/wms?"));
+        assert!(other.contains("Biosphaerenreservate_Zonierung"));
+        assert_eq!(TileLayer::from(MapLayer::CyclOsm).key(), "cyclosm");
+        assert_ne!(TileLayer::NoNight.key(), TileLayer::OtherAreas.key());
     }
 
     #[test]

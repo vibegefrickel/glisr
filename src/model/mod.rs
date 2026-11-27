@@ -3,6 +3,7 @@
 //! public transport in `trip`. The types hold plain data. The store fills the `Library` and the
 //! TUI reads it.
 
+mod area;
 mod route;
 mod trip;
 mod weather;
@@ -11,6 +12,7 @@ use std::fmt;
 use std::iter::Sum;
 use std::ops::Mul;
 
+pub(crate) use area::{AreaClass, AreaSection, AreaSource};
 pub(crate) use route::{
     Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, KeepPlanned, MapLayer,
     NoteKind, Stats, Status, Track, TrackDraft, TrackKind, TrackSource,

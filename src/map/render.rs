@@ -1,14 +1,16 @@
-//! The picture of the map, pure: the tiles side by side, softened toward a pale grey, and the
-//! tracks over them with anti-aliasing. The track of the view gets a white edge and the marks of
-//! its start and its end. A dim track has no edge.
+//! The picture of the map, pure: the tiles side by side, softened toward a pale grey, the
+//! overlays of the protected areas, then the tiles grow to the picture by the scale of the
+//! frame. Over them come the sections of the areas along the track and the tracks with
+//! anti-aliasing. The track of the view gets a white edge and the marks of its start and its
+//! end. A dim track has no edge.
 
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, imageops};
 use tiny_skia::{
-    Color, FillRule, IntSize, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke,
-    Transform,
+    Color, FillRule, FilterQuality, IntSize, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap,
+    PixmapPaint, Stroke, Transform,
 };
 
-use super::tiles::{MapFrame, Placed};
+use super::tiles::{Canvas, MapFrame, Placed};
 use crate::model::Coordinate;
 
 /// The colour under a tile that is missing, does not decode or is transparent.
@@ -17,13 +19,23 @@ const BACKGROUND: [u8; 3] = [0xe8, 0xe6, 0xe1];
 /// The white of the edges and the marks.
 const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
 
+/// The strong colour of the four classes of the "no night" mark.
+pub(crate) const NO_NIGHT_COLOR: [u8; 3] = [0xd6, 0x1f, 0x3c];
+
+/// The colour of the other protected areas.
+pub(crate) const AREA_COLOR: [u8; 3] = [0x2e, 0x9e, 0x5b];
+
 /// The widths of the lines in pixels of the picture.
 const EDGE_WIDTH: f32 = 6.0;
 const BRIGHT_WIDTH: f32 = 3.5;
 const DIM_WIDTH: f32 = 2.5;
+const HIGHLIGHT_WIDTH: f32 = 12.0;
 
 /// The alpha of a dim track, so the map shows through it.
 const DIM_ALPHA: u8 = 140;
+
+/// The alpha of a section of an area along the track.
+const HIGHLIGHT_ALPHA: u8 = 0xb0;
 
 /// The radius of the marks of the start and the end.
 const MARK_RADIUS: f32 = 5.5;
@@ -70,28 +82,136 @@ pub(crate) struct TrackLine {
     pub(crate) marked: bool,
 }
 
-/// The picture of `frame`: the tiles at their places, softened with `look`, then the tracks in
-/// their order, so the last track is on top. The tracks keep their colours.
+/// The tiles of a transparent layer over the map, such as the WMS of the BfN. Each pixel takes
+/// `color` with its own alpha times `strength`, so the layer shows its shapes in one colour.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Overlay {
+    pub(crate) tiles: Vec<(Placed, Vec<u8>)>,
+    pub(crate) color: [u8; 3],
+    /// The alpha of a full pixel, from 0.0 to 1.0.
+    pub(crate) strength: f64,
+}
+
+/// A section of a protected area along the track: a wide line under the track.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Highlight {
+    pub(crate) lines: Vec<Vec<Coordinate>>,
+    pub(crate) color: [u8; 3],
+}
+
+/// What the map draws over the tiles, from the bottom up.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct Scene {
+    pub(crate) overlays: Vec<Overlay>,
+    pub(crate) highlights: Vec<Highlight>,
+    /// The tracks in their order, so the last track is on top.
+    pub(crate) tracks: Vec<TrackLine>,
+}
+
+/// The picture of `frame`: the tiles at their places, softened with `look`, the overlays, the
+/// growth by the scale of the frame, then the sections and the tracks. The tracks keep their
+/// colours.
 pub(crate) fn render(
     frame: &MapFrame,
     tiles: &[(Placed, Vec<u8>)],
-    tracks: &[TrackLine],
+    scene: &Scene,
     look: Look,
 ) -> RgbImage {
-    let mut picture = place_tiles(frame, tiles);
-    for pixel in picture.pixels_mut() {
+    let canvas = frame.canvas();
+    let mut base = place_tiles(canvas, tiles);
+    for pixel in base.pixels_mut() {
         pixel.0 = soften(pixel.0, look);
     }
-    draw_tracks(&mut picture, frame, tracks);
+    for overlay in &scene.overlays {
+        tint(&mut base, canvas, overlay);
+    }
+    let Some(mut pixmap) = grown(frame, canvas, &base, soften(BACKGROUND, look)) else {
+        return RgbImage::new(frame.width, frame.height);
+    };
+    for highlight in &scene.highlights {
+        let paths = paths(frame, &highlight.lines);
+        stroke_paths(
+            &mut pixmap,
+            &paths,
+            &paint(highlight.color, HIGHLIGHT_ALPHA),
+            HIGHLIGHT_WIDTH,
+        );
+    }
+    for track in &scene.tracks {
+        stroke_track(&mut pixmap, frame, track);
+    }
+    for track in scene.tracks.iter().filter(|track| track.marked) {
+        mark_ends(&mut pixmap, frame, track);
+    }
+    let mut picture = RgbImage::new(frame.width, frame.height);
+    for (pixel, color) in picture.pixels_mut().zip(pixmap.pixels()) {
+        *pixel = Rgb([color.red(), color.green(), color.blue()]);
+    }
     picture
+}
+
+/// Blends the tiles of `overlay` over the canvas in its colour.
+fn tint(base: &mut RgbImage, canvas: Canvas, overlay: &Overlay) {
+    let mut layer = RgbaImage::new(canvas.width, canvas.height);
+    for (placed, bytes) in &overlay.tiles {
+        match image::load_from_memory_with_format(bytes, ImageFormat::Png) {
+            Ok(tile) => imageops::overlay(&mut layer, &tile.to_rgba8(), placed.left, placed.top),
+            Err(error) => tracing::warn!(%error, tile = ?placed.tile, "decode an overlay tile"),
+        }
+    }
+    for (pixel, over) in base.pixels_mut().zip(layer.pixels()) {
+        let share = f64::from(over[3]) / 255.0 * overlay.strength;
+        if share <= 0.0 {
+            continue;
+        }
+        for (channel, color) in pixel.0.iter_mut().zip(overlay.color) {
+            let mixed = f64::from(*channel) * (1.0 - share) + f64::from(color) * share;
+            *channel = u8::try_from(tuilibr::cells::round_to_u16(mixed.clamp(0.0, 255.0)))
+                .unwrap_or(u8::MAX);
+        }
+    }
+}
+
+/// The canvas grown to the picture by the scale of the frame, on `background`. At the scale
+/// 1.0 and a whole offset, the pixels stay as they are.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a pixel and a scale of a picture on a screen fit an f32"
+)]
+fn grown(frame: &MapFrame, canvas: Canvas, base: &RgbImage, background: [u8; 3]) -> Option<Pixmap> {
+    let source_size = IntSize::from_wh(base.width(), base.height())?;
+    let rgba = base
+        .pixels()
+        .flat_map(|pixel| [pixel[0], pixel[1], pixel[2], 0xff])
+        .collect();
+    let source = Pixmap::from_vec(rgba, source_size)?;
+    let mut pixmap = Pixmap::new(frame.width, frame.height)?;
+    let [red, green, blue] = background;
+    pixmap.fill(Color::from_rgba8(red, green, blue, 0xff));
+    let shift_x = (canvas.left as f64 - frame.left) * frame.scale;
+    let shift_y = (canvas.top as f64 - frame.top) * frame.scale;
+    let whole = |value: f64| (value - value.round()).abs() < 1e-9;
+    let quality = if (frame.scale - 1.0).abs() < 1e-9 && whole(shift_x) && whole(shift_y) {
+        FilterQuality::Nearest
+    } else {
+        FilterQuality::Bicubic
+    };
+    let paint = PixmapPaint {
+        quality,
+        ..PixmapPaint::default()
+    };
+    let scale = frame.scale as f32;
+    let transform = Transform::from_row(scale, 0.0, 0.0, scale, shift_x as f32, shift_y as f32);
+    pixmap.draw_pixmap(0, 0, source.as_ref(), &paint, transform, None);
+    Some(pixmap)
 }
 
 /// The tiles at their places over the background. A transparent pixel of a tile shows the
 /// background: basemap.de sends transparent tiles outside Germany.
-fn place_tiles(frame: &MapFrame, tiles: &[(Placed, Vec<u8>)]) -> RgbImage {
+fn place_tiles(canvas: Canvas, tiles: &[(Placed, Vec<u8>)]) -> RgbImage {
     let [red, green, blue] = BACKGROUND;
     let mut canvas =
-        RgbaImage::from_pixel(frame.width, frame.height, Rgba([red, green, blue, 0xff]));
+        RgbaImage::from_pixel(canvas.width, canvas.height, Rgba([red, green, blue, 0xff]));
     for (placed, bytes) in tiles {
         match image::load_from_memory_with_format(bytes, ImageFormat::Png) {
             Ok(tile) => imageops::overlay(&mut canvas, &tile.to_rgba8(), placed.left, placed.top),
@@ -99,30 +219,6 @@ fn place_tiles(frame: &MapFrame, tiles: &[(Placed, Vec<u8>)]) -> RgbImage {
         }
     }
     DynamicImage::ImageRgba8(canvas).to_rgb8()
-}
-
-/// Draws the tracks on a copy with alpha and writes the result back. The picture is opaque, so
-/// the premultiplied colour is the colour.
-fn draw_tracks(picture: &mut RgbImage, frame: &MapFrame, tracks: &[TrackLine]) {
-    let Some(size) = IntSize::from_wh(picture.width(), picture.height()) else {
-        return;
-    };
-    let rgba = picture
-        .pixels()
-        .flat_map(|pixel| [pixel[0], pixel[1], pixel[2], 0xff])
-        .collect();
-    let Some(mut pixmap) = Pixmap::from_vec(rgba, size) else {
-        return;
-    };
-    for track in tracks {
-        stroke_track(&mut pixmap, frame, track);
-    }
-    for track in tracks.iter().filter(|track| track.marked) {
-        mark_ends(&mut pixmap, frame, track);
-    }
-    for (pixel, color) in picture.pixels_mut().zip(pixmap.pixels()) {
-        *pixel = Rgb([color.red(), color.green(), color.blue()]);
-    }
 }
 
 /// The pixel of `coordinate` in the picture, for tiny-skia.
@@ -165,14 +261,31 @@ fn segment_path(frame: &MapFrame, line: &[Coordinate]) -> Option<Path> {
     builder.finish()
 }
 
+/// The paths of the segments. A segment of one point has no path.
+fn paths(frame: &MapFrame, lines: &[Vec<Coordinate>]) -> Vec<Path> {
+    lines
+        .iter()
+        .filter_map(|line| segment_path(frame, line))
+        .collect()
+}
+
+/// Strokes each path with `paint` and `width`.
+fn stroke_paths(pixmap: &mut Pixmap, paths: &[Path], paint: &Paint<'_>, width: f32) {
+    for path in paths {
+        pixmap.stroke_path(
+            path,
+            paint,
+            &line_stroke(width),
+            Transform::identity(),
+            None,
+        );
+    }
+}
+
 /// Strokes each segment of `track`: a bright track on a white edge, a dim track thin and
 /// half transparent.
 fn stroke_track(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
-    let paths: Vec<Path> = track
-        .lines
-        .iter()
-        .filter_map(|line| segment_path(frame, line))
-        .collect();
+    let paths = paths(frame, &track.lines);
     let layers = if track.bright {
         vec![
             (paint(WHITE, 0xd0), EDGE_WIDTH),
@@ -182,15 +295,7 @@ fn stroke_track(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
         vec![(paint(track.color, DIM_ALPHA), DIM_WIDTH)]
     };
     for (paint, width) in &layers {
-        for path in &paths {
-            pixmap.stroke_path(
-                path,
-                paint,
-                &line_stroke(*width),
-                Transform::identity(),
-                None,
-            );
-        }
+        stroke_paths(pixmap, &paths, paint, *width);
     }
 }
 
@@ -246,8 +351,9 @@ mod tests {
     fn frame() -> MapFrame {
         MapFrame {
             zoom: 10,
-            left: 140_000,
-            top: 88_000,
+            left: 140_000.0,
+            top: 88_000.0,
+            scale: 1.0,
             width: 64,
             height: 32,
         }
@@ -257,8 +363,8 @@ mod tests {
     fn at(x: f64, y: f64) -> Coordinate {
         let frame = frame();
         let size = 256.0 * 1024.0;
-        let world_x = frame.left as f64 + x;
-        let world_y = frame.top as f64 + y;
+        let world_x = frame.left + x;
+        let world_y = frame.top + y;
         let longitude = world_x / size * 360.0 - 180.0;
         let latitude = (std::f64::consts::PI * (1.0 - 2.0 * world_y / size))
             .sinh()
@@ -309,6 +415,20 @@ mod tests {
         }
     }
 
+    /// The picture with `tracks` and nothing else over the tiles.
+    fn draw(
+        frame: &MapFrame,
+        tiles: &[(Placed, Vec<u8>)],
+        tracks: &[TrackLine],
+        look: Look,
+    ) -> RgbImage {
+        let scene = Scene {
+            tracks: tracks.to_vec(),
+            ..Scene::default()
+        };
+        render(frame, tiles, &scene, look)
+    }
+
     fn pixel(picture: &RgbImage, x: u32, y: u32) -> [u8; 3] {
         picture.get_pixel(x, y).0
     }
@@ -327,7 +447,7 @@ mod tests {
             (placed(-250, -10), png(GREEN)),
             (placed(40, 0), b"no png".to_vec()),
         ];
-        let picture = render(&frame(), &tiles, &[], PLAIN);
+        let picture = draw(&frame(), &tiles, &[], PLAIN);
         assert_eq!(picture.dimensions(), (64, 32));
         assert_eq!(pixel(&picture, 3, 20), GREEN);
         assert_eq!(pixel(&picture, 10, 20), BACKGROUND);
@@ -337,12 +457,12 @@ mod tests {
     #[test]
     fn a_bright_track_draws_on_a_white_edge_and_a_dim_one_lets_the_map_show() {
         let tiles = [(placed(-100, -100), png(GREEN))];
-        let bright = render(&frame(), &tiles, &[track(true, false)], PLAIN);
+        let bright = draw(&frame(), &tiles, &[track(true, false)], PLAIN);
         assert!(near(pixel(&bright, 32, 16), BLUE));
         let edge = pixel(&bright, 32, 13);
         assert!(edge.iter().all(|&channel| channel > 200), "{edge:?}");
         assert_eq!(pixel(&bright, 32, 5), GREEN);
-        let dim = render(&frame(), &tiles, &[track(false, false)], PLAIN);
+        let dim = draw(&frame(), &tiles, &[track(false, false)], PLAIN);
         let middle = pixel(&dim, 32, 16);
         assert_ne!(middle, BLUE);
         assert_ne!(middle, GREEN);
@@ -352,7 +472,7 @@ mod tests {
     #[test]
     fn the_track_of_the_view_marks_its_start_and_its_end() {
         let tiles = [(placed(-100, -100), png(GREEN))];
-        let picture = render(&frame(), &tiles, &[track(true, true)], PLAIN);
+        let picture = draw(&frame(), &tiles, &[track(true, true)], PLAIN);
         assert!(near(pixel(&picture, 8, 16), WHITE));
         assert!(near(pixel(&picture, 56, 16), BLUE));
         let ring = pixel(&picture, 56, 21);
@@ -366,16 +486,13 @@ mod tests {
             lines: vec![vec![at(32.0, 16.0)], Vec::new()],
             ..track(true, false)
         };
-        let picture = render(&frame(), &tiles, &[lonely], PLAIN);
+        let picture = draw(&frame(), &tiles, &[lonely], PLAIN);
         assert_eq!(pixel(&picture, 32, 16), GREEN);
         let empty = MapFrame {
             width: 0,
             ..frame()
         };
-        assert_eq!(
-            render(&empty, &tiles, &[track(true, true)], PLAIN).width(),
-            0
-        );
+        assert_eq!(draw(&empty, &tiles, &[track(true, true)], PLAIN).width(), 0);
     }
 
     #[test]
@@ -415,7 +532,7 @@ mod tests {
     #[test]
     fn the_tiles_soften_and_the_tracks_keep_their_colours() {
         let tiles = [(placed(-100, -100), png(GREEN))];
-        let picture = render(&frame(), &tiles, &[track(true, false)], Look::default());
+        let picture = draw(&frame(), &tiles, &[track(true, false)], Look::default());
         assert_eq!(pixel(&picture, 32, 5), soften(GREEN, Look::default()));
         assert!(near(pixel(&picture, 32, 16), BLUE));
     }
@@ -423,10 +540,10 @@ mod tests {
     #[test]
     fn a_transparent_tile_shows_the_background_and_not_black() {
         let tiles = [(placed(-100, -100), rgba_png([0; 3], 0))];
-        let picture = render(&frame(), &tiles, &[], Look::default());
+        let picture = draw(&frame(), &tiles, &[], Look::default());
         assert_eq!(pixel(&picture, 32, 16), soften(BACKGROUND, Look::default()));
         let half = [(placed(-100, -100), rgba_png([0; 3], 128))];
-        let blended = pixel(&render(&frame(), &half, &[], PLAIN), 32, 16);
+        let blended = pixel(&draw(&frame(), &half, &[], PLAIN), 32, 16);
         assert!(
             blended
                 .iter()
@@ -434,5 +551,78 @@ mod tests {
                 .all(|(&channel, background)| channel > 90 && channel < background),
             "{blended:?}"
         );
+    }
+
+    #[test]
+    fn an_overlay_tints_its_shapes_and_leaves_its_gaps() {
+        let tiles = [(placed(-100, -100), png(WHITE))];
+        let mut shape = RgbaImage::new(256, 256);
+        for y in 0..256 {
+            for x in 0..128 {
+                shape.put_pixel(x, y, Rgba([0, 0, 0, 255]));
+            }
+        }
+        let mut bytes = Vec::new();
+        shape
+            .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+            .unwrap();
+        let scene = Scene {
+            overlays: vec![Overlay {
+                tiles: vec![
+                    (placed(-100, -100), bytes),
+                    (placed(-100, 156), b"no png".to_vec()),
+                ],
+                color: NO_NIGHT_COLOR,
+                strength: 0.5,
+            }],
+            ..Scene::default()
+        };
+        let picture = render(&frame(), &tiles, &scene, PLAIN);
+        let tinted = pixel(&picture, 10, 10);
+        assert!(near(tinted, [235, 143, 157]), "{tinted:?}");
+        assert_eq!(pixel(&picture, 40, 10), WHITE);
+    }
+
+    #[test]
+    fn a_section_of_an_area_shows_beside_the_track() {
+        let tiles = [(placed(-100, -100), png(WHITE))];
+        let scene = Scene {
+            highlights: vec![Highlight {
+                lines: track(true, false).lines,
+                color: AREA_COLOR,
+            }],
+            tracks: vec![track(true, false)],
+            ..Scene::default()
+        };
+        let picture = render(&frame(), &tiles, &scene, PLAIN);
+        assert!(near(pixel(&picture, 32, 16), BLUE));
+        let beside = pixel(&picture, 32, 11);
+        assert!(beside[1] > beside[0] && beside[1] > beside[2], "{beside:?}");
+        assert_eq!(pixel(&picture, 32, 4), WHITE);
+    }
+
+    #[test]
+    fn a_frame_with_a_scale_grows_the_tiles_and_keeps_the_tracks_sharp() {
+        let grown = MapFrame {
+            scale: 2.0,
+            width: 128,
+            height: 64,
+            ..frame()
+        };
+        let tiles = [
+            (placed(-100, -100), png(GREEN)),
+            (placed(32, -100), png(BLUE)),
+        ];
+        let picture = draw(&grown, &tiles, &[], PLAIN);
+        assert_eq!(picture.dimensions(), (128, 64));
+        // The border of the two tiles sits at the canvas pixel 32, so at the picture pixel 64.
+        assert!(near(pixel(&picture, 40, 30), GREEN));
+        assert!(near(pixel(&picture, 90, 30), BLUE));
+        let line = TrackLine {
+            lines: vec![vec![at(4.0, 16.0), at(28.0, 16.0)]],
+            ..track(true, false)
+        };
+        let picture = draw(&grown, &tiles, &[line], PLAIN);
+        assert!(near(pixel(&picture, 30, 32), BLUE));
     }
 }

@@ -190,6 +190,9 @@ fn hint(app: &App) -> String {
         Some(Stop::Links | Stop::Link(_)) => {
             "a add link · e edit · x remove · J K move · enter open · ? help".to_owned()
         }
+        Some(Stop::Areas) => {
+            "r fetch the areas again · ga areas on the map · gm layer · ? help".to_owned()
+        }
         Some(Stop::Notes(_)) => {
             format!(
                 "e edit · d dates · {status} · i import · ob brouter-web · oa outdooractive · ? help"

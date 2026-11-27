@@ -1,5 +1,6 @@
-//! The task of the tile map: the fetch of the tiles of the box through the cache, the picture
-//! with the tracks, and then the trim of the cache to its cap. One task runs at a time. The
+//! The task of the tile map: the fetch of the tiles of the box through the cache, with the
+//! overlay of the BfN after `ga`, the picture with the areas and the tracks, and then the trim of
+//! the cache to its cap. One task runs at a time. The
 //! task sends `Msg::MapRendered` before the trim, and the session puts the picture into the
 //! shared picture store.
 
@@ -13,12 +14,14 @@ use tuilibr::{pictures::shape::copies::Bitmap, terminal::Palette};
 
 use super::Session;
 use crate::{
+    areas::sections,
     http,
     map::{
         MapPicture, MapSpec, cache,
         fetch::TileFetch,
-        layer::Sources,
-        render::{self, Look, TrackLine},
+        layer::{Sources, TileLayer},
+        render::{self, AREA_COLOR, Highlight, Look, NO_NIGHT_COLOR, Overlay, Scene, TrackLine},
+        tiles::Placed,
     },
     msg::Msg,
     tui::{pictures::PictureCache, routes::draw::track_color},
@@ -50,6 +53,21 @@ impl Session {
         let Some(shapes) = self.app.shapes.get(&spec.adventure) else {
             return;
         };
+        let highlights: Vec<Highlight> = spec
+            .marks
+            .iter()
+            .filter_map(|mark| {
+                let shape = shapes.get(mark.kind)?;
+                Some(Highlight {
+                    lines: sections::pieces(&shape.lines, mark.from_m, mark.to_m),
+                    color: if mark.no_night {
+                        NO_NIGHT_COLOR
+                    } else {
+                        AREA_COLOR
+                    },
+                })
+            })
+            .collect();
         let tracks: Vec<TrackLine> = spec
             .strokes
             .iter()
@@ -63,11 +81,16 @@ impl Session {
                 })
             })
             .collect();
+        let scene = Scene {
+            overlays: Vec::new(),
+            highlights,
+            tracks,
+        };
         self.app.map.loading = Some(spec.clone());
         let tiles = self.tiles.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let (result, downloaded) = picture(&tiles, &spec, tracks).await;
+            let (result, downloaded) = picture(&tiles, &spec, scene).await;
             if let Err(error) = &result {
                 tracing::warn!(error, adventure = spec.adventure.0, "draw the map");
             }
@@ -89,21 +112,26 @@ impl Session {
         result: Result<MapPicture, String>,
         pictures: &mut PictureCache,
     ) -> bool {
+        let now = Instant::now();
         let result = result.map(|picture| {
+            if picture.overlay_error.is_some() {
+                self.app.map.overlay_failed(now);
+            }
             pictures.insert_map(picture.bitmap);
             picture.missing
         });
-        self.app.map.rendered(spec, result, Instant::now());
+        self.app.map.rendered(spec, result, now);
         true
     }
 }
 
 /// The tiles of `spec` from the cache or the servers, then the picture, and the bytes that came
-/// from the servers. A picture with no tile at all is an error. A missing tile leaves a gap.
+/// from the servers. A picture with no tile at all is an error. A missing tile leaves a gap. A
+/// missing tile of the overlay leaves no area there and does not count as a gap.
 async fn picture(
     tiles: &MapTiles,
     spec: &MapSpec,
-    tracks: Vec<TrackLine>,
+    mut scene: Scene,
 ) -> (Result<MapPicture, String>, u64) {
     let client = match http::http_client(TIMEOUT) {
         Ok(client) => client,
@@ -113,7 +141,20 @@ async fn picture(
     let fetched = fetch
         .all(spec.layer, &spec.frame.tiles(), Timestamp::now())
         .await;
-    let downloaded = fetched.downloaded;
+    let mut downloaded = fetched.downloaded;
+    let mut overlay_error = None;
+    if spec.overlay && !fetched.arrived.is_empty() {
+        match overlays(&fetch, &spec.frame.tiles()).await {
+            Ok((overlays, bytes)) => {
+                downloaded += bytes;
+                scene.overlays = overlays;
+            }
+            Err(error) => {
+                tracing::warn!(error, "the overlay of the areas does not load");
+                overlay_error = Some(error);
+            }
+        }
+    }
     if let Some(error) = fetched.errors.first() {
         tracing::warn!(error, missing = fetched.errors.len(), "fetch the map tiles");
     }
@@ -129,12 +170,46 @@ async fn picture(
     let look = tiles.look;
     let missing = fetched.errors.len();
     let result = tokio::task::spawn_blocking(move || MapPicture {
-        bitmap: Bitmap::Rgb(render::render(&frame, &fetched.arrived, &tracks, look)),
+        overlay_error,
+        bitmap: Bitmap::Rgb(render::render(&frame, &fetched.arrived, &scene, look)),
         missing,
     })
     .await
     .map_err(|error| format!("draw the map: {error}"));
     (result, downloaded)
+}
+
+/// The two halves of the overlay of the BfN, and the bytes that came from the server. Each half
+/// asks for its first tile alone: when that tile fails without a copy in the cache, the overlay
+/// stops, so a WMS that fails gets one request per picture and not one per tile. A later tile
+/// that fails leaves no area there.
+async fn overlays(fetch: &TileFetch, tiles: &[Placed]) -> Result<(Vec<Overlay>, u64), String> {
+    let mut overlays = Vec::new();
+    let mut downloaded = 0;
+    let Some((first, rest)) = tiles.split_first() else {
+        return Ok((overlays, downloaded));
+    };
+    for (layer, color, strength) in [
+        (TileLayer::OtherAreas, AREA_COLOR, 0.30),
+        (TileLayer::NoNight, NO_NIGHT_COLOR, 0.55),
+    ] {
+        let head = fetch.all(layer, &[*first], Timestamp::now()).await;
+        if let Some(error) = head.errors.into_iter().next() {
+            return Err(error);
+        }
+        let mut tail = fetch.all(layer, rest, Timestamp::now()).await;
+        if let Some(error) = tail.errors.first() {
+            tracing::warn!(error, missing = tail.errors.len(), "fetch the area overlay");
+        }
+        downloaded += head.downloaded + tail.downloaded;
+        tail.arrived.extend(head.arrived);
+        overlays.push(Overlay {
+            tiles: tail.arrived,
+            color,
+            strength,
+        });
+    }
+    Ok((overlays, downloaded))
 }
 
 /// Erases the tiles with the oldest access time until the cache fits its cap.

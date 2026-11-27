@@ -166,7 +166,9 @@ fn a_version_7_file_gets_the_table_of_the_trips() {
     let id = bench.store.add_adventure("Ridge walk").unwrap();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("DROP TABLE trips; PRAGMA user_version=7;")
+        .execute_batch(
+            "DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; PRAGMA user_version=7;",
+        )
         .unwrap();
     let store = crate::store::Store::open(&bench.path).unwrap();
     assert!(store.trips().unwrap().is_empty());

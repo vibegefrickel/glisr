@@ -18,6 +18,7 @@ use std::{
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
+use super::layer::TileLayer;
 use super::tiles::TileId;
 use crate::model::MapLayer;
 
@@ -34,9 +35,9 @@ pub(crate) struct TileFiles {
 
 impl TileFiles {
     /// The files of `tile` of `layer` below `dir`.
-    pub(crate) fn of(dir: &Path, layer: MapLayer, tile: TileId) -> Self {
+    pub(crate) fn of(dir: &Path, layer: impl Into<TileLayer>, tile: TileId) -> Self {
         let column = dir
-            .join(layer.key())
+            .join(layer.into().key())
             .join(tile.zoom.to_string())
             .join(tile.x.to_string());
         Self {

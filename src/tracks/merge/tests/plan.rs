@@ -17,6 +17,7 @@ fn track(kind: TrackKind) -> Track {
     Track {
         kind,
         file_names: draft.file_names,
+        areas: Vec::new(),
         stats: draft.stats,
     }
 }

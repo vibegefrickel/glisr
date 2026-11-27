@@ -1,7 +1,8 @@
 //! The charts as text, pure code without ratatui, so the tests compare plain text. The weight
 //! bars of a packing list are one bar per category. The weather bands have the braille curve,
 //! the rain bars, the hour axis and their colors, as xterm indexes. The Routes tab has the map
-//! of the tracks in braille dots and the elevation profile.
+//! of the tracks in braille dots, the fit that it shares with the tile map, and the elevation
+//! profile.
 //!
 //! All charts of the weather bands share one mapping of time to columns: `steps` hours share
 //! `width` columns, and the hour `step` starts at the column `step * width / steps`. A column
@@ -14,6 +15,7 @@ pub(crate) mod axis;
 mod bars;
 pub(crate) mod braille;
 pub(crate) mod colors;
+pub(crate) mod fit;
 pub(crate) mod profile;
 pub(crate) mod rain;
 pub(crate) mod track;

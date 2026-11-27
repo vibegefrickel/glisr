@@ -11,6 +11,7 @@
 
 mod adventure_edits;
 mod adventures;
+mod areas;
 mod drafts;
 mod import;
 mod items;

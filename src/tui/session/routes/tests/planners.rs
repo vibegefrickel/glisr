@@ -177,7 +177,7 @@ async fn off_the_links_the_keys_work_on_the_adventure() {
     session.on_event(&key(KeyCode::Esc));
     // On the heading of the post-trip notes, `e` drafts them in every view.
     type_text(&mut session, "gg");
-    type_text(&mut session, "j");
+    type_text(&mut session, "jj");
     type_text(&mut session, "e");
     answer(&mut session, "Windy");
     assert_eq!(stored(&session, ridge).unwrap().post_notes, "Windy");

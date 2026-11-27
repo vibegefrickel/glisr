@@ -2,9 +2,10 @@
 //! task never touches the app state.
 
 use crate::{
+    areas::{self, Stamp},
     geo::{reverse::ClosestName, search::Hit},
     map::{MapPicture, MapSpec},
-    model::{AdventureId, Fetched, PlaceId, TrackDraft},
+    model::{AdventureId, Fetched, PlaceId, TrackDraft, TrackKind},
     tracks::{import::Prepared, shape::Shapes},
     transit::{Found, Search},
 };
@@ -47,6 +48,14 @@ pub(crate) enum Msg {
     TripsFound {
         search: Box<Search>,
         result: Result<Vec<Found>, String>,
+    },
+    /// The fetch of the protected areas along the track of `kind` of the adventure `id` ended.
+    /// `stamp` names the track at the start, so the loop drops the result for a changed track.
+    AreasFetched {
+        id: AdventureId,
+        kind: TrackKind,
+        stamp: Stamp,
+        result: Result<areas::Fetched, String>,
     },
 }
 

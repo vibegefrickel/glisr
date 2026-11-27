@@ -60,6 +60,7 @@ mod tests {
         Track {
             kind,
             file_names: Vec::new(),
+            areas: Vec::new(),
             stats: Stats {
                 distance_m: 1000,
                 ascent_m: 10,

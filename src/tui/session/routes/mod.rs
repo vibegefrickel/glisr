@@ -4,6 +4,7 @@
 //! a draw that missed the map picture, a second task draws it (`map`). The import of `i` runs
 //! its network steps in tasks too (`import`).
 
+mod areas;
 mod edit;
 mod editor;
 mod import;
@@ -25,6 +26,7 @@ use tuilibr::text_field::{
 };
 
 use crate::{
+    areas::AreaSites,
     config::Config,
     map::layer::Sources,
     model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind},
@@ -68,6 +70,9 @@ pub(crate) struct Session {
     import_sites: import::ImportSites,
     /// The zone of the days of a tracked track: the zone of the system.
     zone: TimeZone,
+    /// The services of the protected areas. A test points them at the test server, or turns
+    /// the fetch off with `None`.
+    area_sites: Option<AreaSites>,
 }
 
 impl Session {
@@ -98,6 +103,7 @@ impl Session {
             import: None,
             import_sites: import::ImportSites::default(),
             zone: TimeZone::system(),
+            area_sites: Some(AreaSites::default()),
         };
         session.app.home = std::env::home_dir();
         session
@@ -224,6 +230,7 @@ impl Session {
             Some(Command::Open(url)) => self.open(&url),
             Some(Command::Import { id, kind, file }) => self.start_import(id, kind, file),
             Some(Command::ImportAnswer(yes)) => self.import_answer(yes),
+            Some(Command::FetchAreas { id, kind }) => self.fetch_areas(id, kind),
             None => {}
         }
         false
@@ -297,7 +304,8 @@ impl Session {
 
     /// Follows the selected adventure after each change: the view of `Tab` goes back to "both"
     /// for another adventure, and the load of its shapes starts, if the app has none and no
-    /// task loads them. The task sends `Msg::ShapesLoaded`.
+    /// task loads them. The task sends `Msg::ShapesLoaded`. With the shapes, a track without
+    /// areas starts their fetch.
     fn follow_selection(&mut self) {
         self.app.follow_selection();
         let Some(adventure) = self.app.selected() else {
@@ -306,6 +314,7 @@ impl Session {
         let id = adventure.id;
         if self.app.shapes.contains_key(&id) {
             self.app.touch_shapes(id);
+            self.follow_areas();
             return;
         }
         // One task at a time, so a held `j` parses only the adventure that the user reaches.
@@ -336,6 +345,12 @@ impl Session {
             Msg::ShapesLoaded { id, shapes } => (id, shapes),
             Msg::ImportLoaded(result) => return self.import_loaded(result),
             Msg::ImportDrafted(result) => return self.import_drafted(result),
+            Msg::AreasFetched {
+                id,
+                kind,
+                stamp,
+                result,
+            } => return self.areas_fetched(id, kind, &stamp, result),
             _ => return false,
         };
         // A merge changed the tracks while the task ran, so the result is old.

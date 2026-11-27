@@ -3,9 +3,12 @@
 use std::{path::Path, time::Duration};
 
 use super::*;
-use crate::http::{
-    http_client,
-    server::{Reply, Server},
+use crate::{
+    http::{
+        http_client,
+        server::{Reply, Server},
+    },
+    model::MapLayer,
 };
 
 const TILE: TileId = TileId {

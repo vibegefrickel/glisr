@@ -53,12 +53,14 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("tab", "view both/planned/tracked"),
                 ("M", "merge into another"),
                 ("g m", "map: OSM/basemap/CyclOSM"),
+                ("g a", "areas on the map"),
+                ("r", "fetch areas again"),
             ],
         ),
         (
             "Below the map",
             &[
-                ("j k", "cursor on notes, links"),
+                ("j k", "cursor below the map"),
                 ("a e x", "add / edit / remove link"),
                 ("J K", "move the link"),
                 ("enter", "open the link"),

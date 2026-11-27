@@ -3,6 +3,7 @@
 
 mod adventure_edits;
 mod adventures;
+mod areas;
 mod closet;
 mod drafts;
 mod items;

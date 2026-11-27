@@ -1,6 +1,7 @@
 //! The tests of the state of the Routes tab, and the invented adventures that the draw tests and
 //! the session tests share.
 
+mod areas;
 mod edits;
 mod import;
 mod links;
@@ -41,6 +42,7 @@ fn track(kind: TrackKind, distance_m: u32) -> Track {
     Track {
         kind,
         file_names: vec![format!("{}.gpx", kind.key())],
+        areas: Vec::new(),
         stats: Stats {
             distance_m,
             ascent_m: 640,

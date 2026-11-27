@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 8;
+pub(super) const SCHEMA_VERSION: u32 = 9;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -52,6 +52,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 8 {
         migrate_to_v8(connection)?;
+    }
+    if current < 9 {
+        migrate_to_v9(connection)?;
     }
     Ok(())
 }
@@ -269,6 +272,42 @@ fn migrate_to_v8(connection: &mut Connection) -> Result<()> {
              UNIQUE (adventure_id, direction)
          );
          PRAGMA user_version=8;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the protected areas along a track, one row per section, and the POIs of H7. A new
+/// import of a track removes its rows through the cascade.
+fn migrate_to_v9(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE areas (
+             id INTEGER PRIMARY KEY,
+             track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+             source TEXT NOT NULL CHECK (source IN ('bfn', 'osm')),
+             class TEXT NOT NULL,
+             name TEXT NOT NULL,
+             from_m INTEGER NOT NULL,
+             to_m INTEGER NOT NULL,
+             fetched_at TEXT NOT NULL
+         );
+         CREATE TABLE pois (
+             id INTEGER PRIMARY KEY,
+             track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+             osm_id TEXT NOT NULL,
+             category TEXT NOT NULL,
+             name TEXT,
+             latitude REAL NOT NULL,
+             longitude REAL NOT NULL,
+             at_m INTEGER NOT NULL,
+             off_m INTEGER NOT NULL,
+             opening_hours TEXT,
+             fetched_at TEXT NOT NULL
+         );
+         CREATE INDEX areas_track_idx ON areas(track_id);
+         CREATE INDEX pois_track_idx ON pois(track_id);
+         PRAGMA user_version=9;",
     )?;
     transaction.commit()?;
     Ok(())

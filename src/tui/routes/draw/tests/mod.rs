@@ -1,5 +1,6 @@
 //! The screen of the Routes tab on a test terminal.
 
+mod areas;
 mod edits;
 mod links;
 mod merge;
@@ -157,7 +158,7 @@ fn the_map_draws_the_track_of_the_view_on_top() {
 }
 
 #[test]
-fn below_the_map_the_profile_the_notes_and_the_links_scroll() {
+fn the_header_the_map_and_the_lines_below_scroll_as_one_column() {
     let mut app = on_ridge();
     let terminal = drawn(&mut app, 100, 34);
     let text = screen(&terminal);
@@ -165,16 +166,27 @@ fn below_the_map_the_profile_the_notes_and_the_links_scroll() {
         text.contains("Elevation of the tracked track · 300–940 m"),
         "{text}"
     );
+    assert!(text.contains("Tab: both"), "{text}");
+    assert!(!text.contains("https://example.org/tour"), "{text}");
+    app.apply(Action::Enter);
+    app.apply(Action::Down);
+    app.apply(Action::Down);
+    let text = screen(&drawn(&mut app, 100, 34));
     assert!(
         text.contains("Water at the hut. The second spring is dry in summer."),
         "{text}"
     );
-    assert!(!text.contains("https://example.org/tour"), "{text}");
-    app.apply(Action::Enter);
+    assert!(text.contains("Protected areas"), "{text}");
     app.apply(Action::Last);
     let text = screen(&drawn(&mut app, 100, 34));
     assert!(text.contains("Tour  https://example.org/tour"), "{text}");
     assert!(text.contains("Post-trip notes"), "{text}");
+    // The map scrolls as one unit, so its box shows whole or not at all.
+    let corners = text.matches('┌').count() + text.matches('└').count();
+    assert!(corners == 0 || corners == 2, "{text}");
+    app.apply(Action::First);
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert!(text.contains("Tab: both"), "{text}");
 }
 
 #[test]
@@ -285,4 +297,48 @@ fn no_size_of_the_screen_panics() {
             drawn(&mut app, width, height);
         }
     }
+}
+
+#[test]
+fn the_map_takes_two_thirds_of_the_pane_and_scrolls_as_one_unit() {
+    assert_eq!(details::map_rows(34, 28), 22);
+    assert_eq!(details::map_rows(60, 54), 40);
+    assert_eq!(details::map_rows(12, 6), 0, "a short pane drops the map");
+    let map = 4..20;
+    assert_eq!(
+        details::snap(5, 3, &map),
+        20,
+        "down into the map goes past it"
+    );
+    assert_eq!(
+        details::snap(19, 20, &map),
+        4,
+        "up into the map goes to its top"
+    );
+    assert_eq!(details::snap(4, 0, &map), 4);
+    assert_eq!(details::snap(25, 0, &map), 25);
+    assert_eq!(details::snap_to_show(0, 25, 10, &map), 20);
+    assert_eq!(details::snap_to_show(0, 31, 10, &map), 22);
+    assert_eq!(details::snap_to_show(30, 21, 10, &map), 21);
+    assert_eq!(details::snap_to_show(0, 2, 10, &map), 0);
+}
+
+#[test]
+fn a_scroll_into_the_map_jumps_over_it_or_back_to_its_top() {
+    let mut app = on_ridge();
+    drawn(&mut app, 100, 34);
+    // The header has five rows, so the map starts at the row 6 of the column.
+    app.detail_scroll = 6;
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert_eq!(app.detail_scroll, 6);
+    assert_eq!(text.matches('┌').count(), 1, "{text}");
+    app.detail_scroll = 7;
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert!(app.detail_scroll > 7);
+    assert!(!text.contains('┌') && !text.contains('└'), "{text}");
+    assert!(text.contains("Protected areas"), "{text}");
+    app.detail_scroll -= 1;
+    let text = screen(&drawn(&mut app, 100, 34));
+    assert_eq!(app.detail_scroll, 6);
+    assert_eq!(text.matches('└').count(), 1, "{text}");
 }

@@ -1,29 +1,40 @@
 //! The map box with the tracks, and the lines below the map: the elevation profile of the track
-//! of the view, the notes, the post-trip notes and the links.
+//! of the view, the protected areas along it, the notes, the post-trip notes and the links.
 //!
 //! In a terminal with the Kitty graphics protocol, the box shows the picture of the tiles with
 //! the tracks, and the row below the box shows the attribution of the layer. Until the picture
-//! comes, and in a terminal without pictures, the box shows the tracks in braille dots.
+//! comes, and in a terminal without pictures, the box shows the tracks in braille dots. Both
+//! share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
 //! The map draws the track of the view on top. In the views "planned" and "tracked", the other
-//! track is dim. The view "both" draws both tracks in their colours.
+//! track is dim. The view "both" draws both tracks in their colours. After `ga`, the sections of
+//! the protected areas along the track of the view show in the colour of their class, and the
+//! picture gets the overlay of the BfN.
+
+use std::time::Instant;
 
 use ratatui::{
     Frame,
     layout::{Position, Rect},
-    style::Style,
+    style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{Block, Paragraph},
 };
 
 use crate::{
+    areas::{bfn, overpass, sections},
     chart::{
         braille::{self, braille},
+        fit::Fit,
         profile,
         track::Viewport,
     },
-    map::{self, MapSpec, Stroke, layer, tiles::MapFrame},
-    model::{Adventure, Coordinate, TrackKind},
+    map::{
+        self, MapSpec, Mark, Stroke, layer,
+        render::{AREA_COLOR, NO_NIGHT_COLOR},
+        tiles::MapFrame,
+    },
+    model::{Adventure, AreaSource, Coordinate, MapLayer, TrackKind},
     tracks::shape::Shapes,
     tui::{
         frame::{self, display_width},
@@ -31,6 +42,7 @@ use crate::{
         routes::{
             app::{App, View},
             draw::track_color as color,
+            format,
         },
     },
 };
@@ -70,23 +82,41 @@ pub(super) fn draw_map(
         return;
     };
     let strokes = strokes(app, adventure, shapes);
+    let marks = marks(app, adventure);
+    let cell = pictures.cell_size();
+    let Some(fit) = Fit::new(
+        south_west,
+        north_east,
+        (inner.width, inner.height),
+        (cell.width, cell.height),
+    ) else {
+        return;
+    };
     if with_tiles {
         let credit = Rect {
             y: area.bottom() - 1,
             height: 1,
             ..area
         };
-        let cell = pictures.cell_size();
         let size = map::picture_size((inner.width, inner.height), (cell.width, cell.height));
-        let spec =
-            MapFrame::fit(south_west, north_east, size, map::MARGIN).map(|map_frame| MapSpec {
-                adventure: adventure.id,
-                layer: adventure.map_layer,
-                frame: map_frame,
-                strokes: strokes.clone(),
-            });
+        let anchor = Coordinate {
+            latitude: f64::midpoint(south_west.latitude, north_east.latitude),
+            longitude: f64::midpoint(south_west.longitude, north_east.longitude),
+        };
+        let overlay = app.areas.overlay
+            && bfn::touches_germany((south_west, north_east))
+            && !app.map.overlay_waits(Instant::now());
+        let spec = MapFrame::fit(&fit, anchor, size).map(|map_frame| MapSpec {
+            adventure: adventure.id,
+            layer: adventure.map_layer,
+            frame: map_frame,
+            strokes: strokes.clone(),
+            overlay,
+            marks: marks.clone(),
+        });
+        let sources = Sources::of(app, adventure, overlay);
         if let Some(spec) = spec
-            && draw_tiles(frame, app, pictures, spec, (inner, credit, year))
+            && draw_tiles(frame, app, pictures, spec, (inner, credit, year, sources))
         {
             return;
         }
@@ -94,7 +124,89 @@ pub(super) fn draw_map(
     let Some(shapes) = app.shapes.get(&adventure.id) else {
         return;
     };
-    draw_braille(frame, shapes, &strokes, (south_west, north_east), inner);
+    let Some(viewport) = Viewport::fit(
+        south_west,
+        north_east,
+        (inner.width, inner.height),
+        (cell.width, cell.height),
+    ) else {
+        return;
+    };
+    draw_braille(frame, shapes, (&strokes, &marks), viewport, inner);
+}
+
+/// The sources of the areas that the map shows, for the attribution.
+#[derive(Debug, Clone, Copy, Default)]
+struct Sources {
+    bfn: bool,
+    osm: bool,
+}
+
+impl Sources {
+    /// The BfN with its overlay or its sections, OSM with its sections.
+    fn of(app: &App, adventure: &Adventure, overlay: bool) -> Self {
+        let shown = app
+            .shown_areas(adventure)
+            .map_or(&[][..], |(_, areas)| areas);
+        let has = |source: AreaSource| shown.iter().any(|area| area.source == source);
+        Self {
+            bfn: overlay || has(AreaSource::Bfn),
+            osm: has(AreaSource::Osm),
+        }
+    }
+}
+
+/// The attribution of the layer and of the areas that fits `width` columns: the full forms,
+/// else the short forms. The OSM areas need no own text on a layer of OSM.
+fn credit(layer: MapLayer, sources: Sources, width: usize, year: i16) -> String {
+    let osm = sources.osm && layer == MapLayer::BasemapDe;
+    let forms = [
+        (bfn::attribution(), overpass::ATTRIBUTION.to_owned()),
+        (bfn::short_attribution(), "© OSM contributors".to_owned()),
+    ];
+    let mut text = String::new();
+    for (bfn_text, osm_text) in forms {
+        let tail: String = [(sources.bfn, bfn_text), (osm, osm_text)]
+            .into_iter()
+            .filter(|(shown, _)| *shown)
+            .flat_map(|(_, text)| [" · ".to_owned(), text])
+            .collect();
+        let room = width.saturating_sub(display_width(&tail));
+        text = format!("{}{tail}", layer::attribution(layer, room, year));
+        if display_width(&text) <= width {
+            break;
+        }
+    }
+    text
+}
+
+/// The sections of the areas along the track of the view, after `ga`.
+fn marks(app: &App, adventure: &Adventure) -> Vec<Mark> {
+    if !app.areas.overlay {
+        return Vec::new();
+    }
+    let Some((kind, areas)) = app.shown_areas(adventure) else {
+        return Vec::new();
+    };
+    areas
+        .iter()
+        .map(|area| Mark {
+            kind,
+            from_m: area.from_m,
+            to_m: area.to_m,
+            no_night: area.class.no_night(),
+        })
+        .collect()
+}
+
+/// The colour of a section of an area on the map.
+const fn mark_color(mark: &Mark) -> Color {
+    let [red, green, blue] = if mark.no_night {
+        NO_NIGHT_COLOR
+    } else {
+        AREA_COLOR
+    };
+    Color::Rgb(red, green, blue)
 }
 
 /// The tracks in the order of the draw: the other track first, so the track of the view covers
@@ -124,13 +236,13 @@ fn draw_tiles(
     app: &mut App,
     pictures: &mut PictureCache,
     spec: MapSpec,
-    (inner, credit, year): (Rect, Rect, i16),
+    (inner, credit, year, sources): (Rect, Rect, i16, Sources),
 ) -> bool {
     let layer = spec.layer;
     let width = usize::from(credit.width.saturating_sub(1));
     let shown = app.map.shown.as_ref() == Some(&spec) && pictures.place_map(inner);
     let text = if shown {
-        layer::attribution(layer, width, year)
+        self::credit(layer, sources, width, year)
     } else if let Some(error) = app.map.error_of(&spec) {
         format!("The {} tiles do not load: {error}", layer.name())
     } else {
@@ -149,29 +261,22 @@ fn draw_tiles(
     shown
 }
 
-/// The tracks in braille dots: the map without pictures, and until the picture comes. A track
-/// that does not load shows its error in the box.
+/// The tracks in braille dots: the map without pictures, and until the picture comes. The
+/// sections of the areas cover the track of the view in their colours. A track that does not
+/// load shows its error in the box.
 fn draw_braille(
     frame: &mut Frame<'_>,
     shapes: &Shapes,
-    strokes: &[Stroke],
-    (south_west, north_east): (Coordinate, Coordinate),
+    (strokes, marks): (&[Stroke], &[Mark]),
+    viewport: Viewport,
     inner: Rect,
 ) {
-    let Some(viewport) = Viewport::fit(
-        south_west,
-        north_east,
-        usize::from(inner.width),
-        usize::from(inner.height),
-    ) else {
-        return;
-    };
     let errors: Vec<Line<'static>> = [TrackKind::Planned, TrackKind::Tracked]
         .into_iter()
         .filter_map(|kind| shapes.error(kind).map(|error| (kind, error)))
         .map(|(kind, error)| Line::from(Span::styled(failure(kind, error), frame::note())))
         .collect();
-    let buffer = frame.buffer_mut();
+    let mut layers: Vec<(Vec<Vec<Coordinate>>, Style)> = Vec::new();
     for stroke in strokes {
         let Some(shape) = shapes.get(stroke.kind) else {
             continue;
@@ -181,7 +286,17 @@ fn draw_braille(
         } else {
             frame::dim()
         };
-        for (row, bits) in viewport.cells(&shape.lines).iter().enumerate() {
+        layers.push((shape.lines.clone(), style));
+    }
+    for mark in marks {
+        if let Some(shape) = shapes.get(mark.kind) {
+            let pieces = sections::pieces(&shape.lines, mark.from_m, mark.to_m);
+            layers.push((pieces, Style::new().fg(mark_color(mark))));
+        }
+    }
+    let buffer = frame.buffer_mut();
+    for (lines, style) in layers {
+        for (row, bits) in viewport.cells(&lines).iter().enumerate() {
             for (column, &dots) in bits.iter().enumerate() {
                 if dots == 0 {
                     continue;
@@ -230,8 +345,8 @@ fn bounds(adventure: &Adventure) -> Option<(Coordinate, Coordinate)> {
 }
 
 /// The lines below the map in `width` columns, and the line of each stop of the cursor, in the
-/// order of `stops`: the heading of the notes, of the post-trip notes and of the links, then
-/// each link.
+/// order of `stops`: the heading of the areas, of the notes, of the post-trip notes and of the
+/// links, then each link.
 pub(super) fn below_lines(
     app: &App,
     adventure: &Adventure,
@@ -239,6 +354,15 @@ pub(super) fn below_lines(
 ) -> (Vec<Line<'static>>, Vec<usize>) {
     let mut lines = profile_lines(app, adventure, width);
     let mut stops = Vec::new();
+    if !lines.is_empty() {
+        lines.push(Line::default());
+    }
+    stops.push(lines.len());
+    lines.push(Line::from(Span::styled(
+        "Protected areas",
+        frame::heading(),
+    )));
+    lines.extend(area_lines(app, adventure, width));
     let links: Vec<Line<'static>> = adventure
         .links
         .iter()
@@ -274,6 +398,89 @@ pub(super) fn below_lines(
         lines.extend(body);
     }
     (lines, stops)
+}
+
+/// The sections of the protected areas along the track of the view: the km, the class, the
+/// name and the "no night" mark. The state of the fetch follows: a running fetch, an error or
+/// the note of a part that did not load. With BfN data, the note of the BfN follows one time.
+fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
+    let Some((kind, areas)) = app.shown_areas(adventure) else {
+        let text = "No track, so no areas.";
+        return vec![Line::from(Span::styled(text, frame::note()))];
+    };
+    let key = (adventure.id, kind);
+    let mut state = Vec::new();
+    if app.areas.loading == Some(key) {
+        state.push("Fetching the protected areas…".to_owned());
+    }
+    if let Some(error) = app.areas.error_of(key) {
+        state.push(format!(
+            "The areas do not load: {error}. r fetches them again."
+        ));
+    }
+    if let Some(text) = app.areas.note_of(key) {
+        state.push(format!("{text} r fetches the areas again."));
+    }
+    if areas.is_empty() && state.is_empty() {
+        state.push(if app.areas.asked.contains(&key) {
+            "None along the track.".to_owned()
+        } else {
+            "Not fetched yet. r fetches them.".to_owned()
+        });
+    }
+    let state: Vec<Line<'static>> = state
+        .iter()
+        .flat_map(|text| text_lines(text, width))
+        .map(|line| line.style(frame::note()))
+        .collect();
+    if areas.is_empty() {
+        return state;
+    }
+    let mark = Style::new()
+        .fg(mark_color(&Mark {
+            kind,
+            from_m: 0,
+            to_m: 0,
+            no_night: true,
+        }))
+        .add_modifier(Modifier::BOLD);
+    let mut lines: Vec<Line<'static>> = areas
+        .iter()
+        .map(|area| {
+            let mut spans = vec![
+                Span::raw(format!(
+                    "km {:>5.1}–{:>5.1}  {:<4}  ",
+                    f64::from(area.from_m) / 1000.0,
+                    f64::from(area.to_m) / 1000.0,
+                    area.class.short()
+                )),
+                Span::raw(area.name.clone()),
+            ];
+            if area.class.no_night() {
+                spans.push(Span::styled("  no night", mark));
+            }
+            Line::from(spans)
+        })
+        .collect();
+    lines.extend(state);
+    if let Some(stats) = format::area_stats(areas) {
+        lines.push(Line::from(Span::styled(
+            format!("{stats} inside"),
+            frame::note(),
+        )));
+    }
+    if areas.iter().any(|area| area.source == AreaSource::Bfn) {
+        let text = format!(
+            "{}: not suitable for planning, the legal borders are in the portals of the states. The mark is no legal advice.",
+            bfn::attribution()
+        );
+        lines.extend(
+            text_lines(&text, width)
+                .into_iter()
+                .map(|line| line.style(frame::note())),
+        );
+    }
+    lines
 }
 
 /// The heading of the profile with the heights, and the braille curve of the track of the view.
