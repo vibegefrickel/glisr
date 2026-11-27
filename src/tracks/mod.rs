@@ -13,12 +13,16 @@ pub(crate) mod list;
 mod matching;
 pub(crate) mod merge;
 pub(crate) mod shape;
+pub(crate) mod split;
 pub(crate) mod stats;
 
 use anyhow::{Result, bail};
 use jiff::Timestamp;
 
-use crate::model::{Adventure, Coordinate, Stats};
+use crate::{
+    model::{Adventure, AdventureId, Coordinate, Stats, TrackKind},
+    store::Store,
+};
 
 /// One point of a track.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -27,6 +31,26 @@ pub(crate) struct Point {
     /// The elevation in metres. A file without `ele` has none.
     pub(crate) elevation: Option<f64>,
     pub(crate) time: Option<Timestamp>,
+}
+
+/// The coordinates of each segment, for the overlap of two tracks.
+fn lines(segments: &[Vec<Point>]) -> Vec<Vec<Coordinate>> {
+    segments
+        .iter()
+        .map(|segment| segment.iter().map(|point| point.coordinate).collect())
+        .collect()
+}
+
+/// The lines of the stored track of `kind`. `None` when the adventure has no such track.
+fn stored_lines(
+    store: &Store,
+    id: AdventureId,
+    kind: TrackKind,
+) -> Result<Option<Vec<Vec<Coordinate>>>> {
+    let Some(bytes) = store.track_file(id, kind)? else {
+        return Ok(None);
+    };
+    Ok(Some(lines(&file::segments(&file::read(&bytes)?))))
 }
 
 /// Finds an adventure by name without regard to case, or by id. Two adventures with one name are

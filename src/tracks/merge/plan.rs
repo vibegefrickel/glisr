@@ -3,7 +3,7 @@
 
 use jiff::civil::Date;
 
-use crate::model::{Adventure, AdventureMerge, KeepPlanned, Status, TrackKind};
+use crate::model::{Adventure, AdventureId, AdventureMerge, KeepPlanned, Status, TrackKind};
 
 /// The merge of `from` into `into` without the joined tracked track, which needs the GPX files.
 pub(crate) fn plan(from: &Adventure, into: &Adventure, keep: KeepPlanned) -> AdventureMerge {
@@ -24,6 +24,32 @@ pub(crate) fn plan(from: &Adventure, into: &Adventure, keep: KeepPlanned) -> Adv
 /// Both adventures have a tracked track, so their segments join.
 pub(crate) fn joins(from: &Adventure, into: &Adventure) -> bool {
     has(from, TrackKind::Tracked) && has(into, TrackKind::Tracked)
+}
+
+/// The adventure of the planned track that `keep` keeps, and the adventures with a tracked
+/// track. `None` unless a tracked track comes from the other adventure, because only then does
+/// the merge pair two tracks.
+pub(crate) fn pairing(
+    from: &Adventure,
+    into: &Adventure,
+    keep: KeepPlanned,
+) -> Option<(AdventureId, Vec<AdventureId>)> {
+    let order = match keep {
+        KeepPlanned::Into => [into, from],
+        KeepPlanned::From => [from, into],
+    };
+    let planned = order
+        .into_iter()
+        .find(|adventure| has(adventure, TrackKind::Planned))?;
+    let tracked: Vec<AdventureId> = [into, from]
+        .into_iter()
+        .filter(|adventure| has(adventure, TrackKind::Tracked))
+        .map(|adventure| adventure.id)
+        .collect();
+    tracked
+        .iter()
+        .any(|id| *id != planned.id)
+        .then_some((planned.id, tracked))
 }
 
 /// A track of `from` moves if `into` has none of its kind. A planned track also moves if the

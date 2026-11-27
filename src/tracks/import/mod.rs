@@ -29,7 +29,11 @@ pub(crate) use self::{
     load::load,
     loaded::{Loaded, Seen, join_stored},
 };
-use super::{file, find_adventure, matching::planned_match, summary};
+use super::{
+    file, find_adventure, lines,
+    matching::{planned_match, same_way},
+    stored_lines, summary,
+};
 use crate::{
     model::{Adventure, AdventureId, AdventureTarget, TrackDraft, TrackKind},
     store::Store,
@@ -129,7 +133,7 @@ pub(crate) async fn import(
 ) -> Result<Option<AdventureId>> {
     let prepared = load(services, request.file, output).await?;
     let adventures = store.adventures()?;
-    let target = target(&adventures, request, &prepared.gpx, input, output)?;
+    let target = target(store, &adventures, request, &prepared.gpx, input, output)?;
     let existing = match &target {
         AdventureTarget::Existing(id) => adventures.iter().find(|adventure| adventure.id == *id),
         AdventureTarget::New(_) => None,
@@ -148,6 +152,7 @@ pub(crate) async fn import(
 /// The adventure of `--to`. Without it, a tracked track first looks for its planned adventure,
 /// and else the track makes a new adventure.
 fn target(
+    store: &Store,
     adventures: &[Adventure],
     request: &Request<'_>,
     gpx: &Gpx,
@@ -160,7 +165,7 @@ fn target(
         ));
     }
     if request.kind == TrackKind::Tracked
-        && let Some(found) = suggestion(adventures, gpx, request.zone)
+        && let Some(found) = suggestion(store, adventures, gpx, request.zone)
     {
         let date = found
             .start_date
@@ -189,8 +194,10 @@ fn stem(path: &Path) -> String {
     )
 }
 
-/// The planned adventure near the start and the first day of the recording.
+/// The planned adventure near the start and the first day of the recording, whose line overlaps
+/// the recording. A planned file that does not read counts as another way.
 fn suggestion<'a>(
+    store: &Store,
     adventures: &'a [Adventure],
     gpx: &Gpx,
     zone: &TimeZone,
@@ -198,7 +205,16 @@ fn suggestion<'a>(
     let segments = file::segments(gpx);
     let start = segments.iter().flatten().next()?.coordinate;
     let (first, _) = days(&segments, zone)?;
-    planned_match(adventures, start, first)
+    let recording = lines(&segments);
+    planned_match(adventures, start, first, |adventure| {
+        match stored_lines(store, adventure.id, TrackKind::Planned) {
+            Ok(planned) => planned.is_some_and(|planned| same_way(&recording, &planned)),
+            Err(error) => {
+                tracing::warn!(error = %error, adventure = adventure.id.0, "read a planned track");
+                false
+            }
+        }
+    })
 }
 
 /// A track of the same kind asks first. A second tracked file joins the first as more segments,

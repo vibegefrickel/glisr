@@ -30,6 +30,8 @@ pub(crate) enum Action {
     NextView,
     /// `M`: merges the selected adventure into another one.
     Merge,
+    /// `S`: moves the track of the view into a new adventure after `y`.
+    Split,
     /// `gm`: the next tile layer of the map.
     NextLayer,
     /// `ga`: shows or hides the protected areas on the map.
@@ -132,6 +134,7 @@ impl KeyMap {
             KeyCode::Char('/') => Action::Filter,
             KeyCode::Char('?') => Action::Help,
             KeyCode::Char('M') => Action::Merge,
+            KeyCode::Char('S') => Action::Split,
             KeyCode::Char('p') => Action::PackingList,
             KeyCode::Char('a') => Action::Add,
             KeyCode::Char('R') => Action::Rename,

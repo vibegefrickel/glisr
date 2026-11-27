@@ -283,6 +283,24 @@ pub(crate) struct AdventureMerge {
     pub(crate) status: Status,
 }
 
+/// The split of one track out of the adventure `from` into a new adventure, ready for the store.
+/// The POIs, the areas and their marks belong to the track, so they move with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AdventureSplit {
+    /// The adventure that keeps the other track.
+    pub(crate) from: AdventureId,
+    /// The kind of the track that moves.
+    pub(crate) kind: TrackKind,
+    pub(crate) name: String,
+    pub(crate) status: Status,
+    pub(crate) start_date: Option<Date>,
+    pub(crate) end_date: Option<Date>,
+    /// The status of `from` after the split.
+    pub(crate) remaining_status: Status,
+    /// The Outdooractive page of `from` names the moved track, so it moves too.
+    pub(crate) moves_page: bool,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -3,7 +3,7 @@
 use jiff::civil::date;
 
 use super::{
-    super::plan::{joins, plan},
+    super::plan::{joins, pairing, plan},
     draft,
 };
 use crate::model::{Adventure, AdventureId, KeepPlanned, Status, Track, TrackKind};
@@ -135,4 +135,50 @@ fn the_status_is_done_if_one_of_them_is_done() {
     from.status = Status::Planned;
     into.status = Status::Done;
     assert_eq!(status(&from, &into), Status::Done);
+}
+
+#[test]
+fn the_pairing_needs_a_tracked_track_of_the_other_adventure() {
+    use TrackKind::{Planned, Tracked};
+    let pair = |from: &[TrackKind], into: &[TrackKind]| {
+        pairing(&adventure(2, from), &adventure(1, into), KeepPlanned::Into)
+    };
+    let (from, into) = (AdventureId(2), AdventureId(1));
+    assert_eq!(pair(&[Tracked], &[Planned]), Some((into, vec![from])));
+    assert_eq!(pair(&[Planned], &[Tracked]), Some((from, vec![into])));
+    // The planned track of `into` stays with `y`.
+    assert_eq!(
+        pair(&[Planned, Tracked], &[Planned, Tracked]),
+        Some((into, vec![into, from]))
+    );
+    assert_eq!(pair(&[Planned], &[Planned]), None);
+    assert_eq!(pair(&[Tracked], &[Tracked]), None);
+    assert_eq!(pair(&[], &[Planned, Tracked]), None);
+}
+
+#[test]
+fn the_pairing_follows_the_kept_planned_track() {
+    use TrackKind::{Planned, Tracked};
+    let pair = |from: &[TrackKind], into: &[TrackKind], keep| {
+        pairing(&adventure(2, from), &adventure(1, into), keep)
+    };
+    let (from, into) = (AdventureId(2), AdventureId(1));
+    // `from` has the recording: `y` pairs it with the plan of `into`, `o` with its own plan.
+    let both = [Planned, Tracked];
+    assert_eq!(
+        pair(&both, &[Planned], KeepPlanned::Into),
+        Some((into, vec![from]))
+    );
+    assert_eq!(pair(&both, &[Planned], KeepPlanned::From), None);
+    // `into` has the recording: only `o` pairs it with the plan of `from`.
+    assert_eq!(pair(&[Planned], &both, KeepPlanned::Into), None);
+    assert_eq!(
+        pair(&[Planned], &both, KeepPlanned::From),
+        Some((from, vec![into]))
+    );
+    // Without a plan of `from`, `o` keeps the plan of `into`.
+    assert_eq!(
+        pair(&[Tracked], &[Planned], KeepPlanned::From),
+        Some((into, vec![from]))
+    );
 }

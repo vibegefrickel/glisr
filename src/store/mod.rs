@@ -24,6 +24,7 @@ mod pois;
 mod positions;
 mod rows;
 mod schema;
+mod split;
 #[cfg(test)]
 mod tests;
 mod tracks;

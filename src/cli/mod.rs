@@ -98,6 +98,17 @@ pub(super) enum RouteCommand {
         /// The name or the id of the adventure that takes the parts of the other.
         into: String,
     },
+    /// Move the planned or the tracked track of an adventure with both tracks into a new
+    /// adventure, with its POIs, its areas and its Outdooractive link.
+    Split {
+        /// The name or the id of the adventure.
+        adventure: String,
+        #[command(flatten)]
+        kind: KindFlags,
+        /// Split without the question.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Show the adventures with the stats of their tracks.
     List,
 }
@@ -222,8 +233,8 @@ pub(super) fn run_with(
     }
 }
 
-/// `glisr route`: the import asks the network, and the import and the merge ask `y` on the
-/// terminal.
+/// `glisr route`: the import asks the network, and the import, the merge and the split ask `y`
+/// on the terminal.
 fn run_route(
     command: &RouteCommand,
     store: &Store,
@@ -268,6 +279,19 @@ fn run_route(
         RouteCommand::Merge { from, into } => {
             tracks::merge::run(store, from, into, &zone, &mut input, &mut out)
         }
+        RouteCommand::Split {
+            adventure,
+            kind,
+            yes,
+        } => tracks::split::run(
+            store,
+            adventure,
+            kind.kind(),
+            *yes,
+            &zone,
+            &mut input,
+            &mut out,
+        ),
         RouteCommand::List => tracks::list::list(store, &mut out),
     }
 }

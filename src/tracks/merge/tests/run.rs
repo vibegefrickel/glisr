@@ -20,7 +20,8 @@ fn no_to_the_question_merges_nothing() {
         result.unwrap();
         assert_eq!(
             output,
-            "Merge \"Day 1\" into \"Ridge\"? \"Day 1\" goes away. [y/N] Nothing merged.\n"
+            "Merge \"Day 1\" into \"Ridge\"? \"Day 1\" goes away. Within 200 m, the \
+             recording lies 100 % on the plan. [y/N] Nothing merged.\n"
         );
     }
     assert_eq!(bench.adventures(), before);
@@ -52,8 +53,9 @@ fn a_track_that_only_from_has_moves_as_it_is() {
     assert_eq!(
         output,
         format!(
-            "Merge \"Day 1\" into \"Ridge\"? \"Day 1\" goes away. [y/N] \
-             Merged \"Day 1\" into the adventure {} \"Ridge\".\n  planned: {}\n  tracked: {}\n",
+            "Merge \"Day 1\" into \"Ridge\"? \"Day 1\" goes away. Within 200 m, the \
+             recording lies 100 % on the plan. [y/N] Merged \"Day 1\" into the adventure {} \"Ridge\".\n  \
+             planned: {}\n  tracked: {}\n",
             ridge.0,
             crate::tracks::summary(&planned.stats),
             crate::tracks::summary(&moved.stats)

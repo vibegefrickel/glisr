@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Invented Tracker">
+  <trk>
+    <name>Detour Tour</name>
+    <trkseg>
+      <trkpt lat="50.9005" lon="10.3005"><ele>301.0</ele><time>2026-05-18T07:00:00Z</time></trkpt>
+      <trkpt lat="50.9050" lon="10.3000"><ele>310.0</ele><time>2026-05-18T07:10:00Z</time></trkpt>
+      <trkpt lat="50.9100" lon="10.3000"><ele>320.0</ele><time>2026-05-18T07:20:00Z</time></trkpt>
+      <trkpt lat="50.9150" lon="10.3000"><ele>330.0</ele><time>2026-05-18T07:30:00Z</time></trkpt>
+      <trkpt lat="50.9200" lon="10.3000"><ele>340.0</ele><time>2026-05-18T07:40:00Z</time></trkpt>
+      <trkpt lat="50.9200" lon="10.3100"><ele>345.0</ele><time>2026-05-18T07:55:00Z</time></trkpt>
+      <trkpt lat="50.9200" lon="10.3200"><ele>350.0</ele><time>2026-05-18T08:10:00Z</time></trkpt>
+      <trkpt lat="50.9200" lon="10.3300"><ele>345.0</ele><time>2026-05-18T08:25:00Z</time></trkpt>
+      <trkpt lat="50.9198" lon="10.3398"><ele>340.0</ele><time>2026-05-18T08:40:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

@@ -1,0 +1,167 @@
+//! The planned adventure of a tracked track, and the share of the recording on a plan, pure. The
+//! match needs a planned start point within 5 km of the first point of the recording, a start date
+//! within 3 days of its first day, and a recording that follows the plan.
+
+use std::collections::HashMap;
+
+use jiff::civil::Date;
+use tuilibr::cells;
+
+use super::stats::distance;
+use crate::{
+    areas::corridor::{off_segment, plane},
+    model::{Adventure, Coordinate, Status, TrackKind},
+};
+
+/// The farthest start point of a match, in metres.
+const NEAR_START_M: f64 = 5000.0;
+
+/// The most days between the planned start date and the first day of the recording.
+const NEAR_DAYS: i32 = 3;
+
+/// The farthest distance of a point from the other track that still counts as the same way, in
+/// metres. It allows for the error of the GPS and a short detour.
+pub(super) const NEAR_LINE_M: f64 = 200.0;
+
+/// The least share of the points of the recording within `NEAR_LINE_M` of the plan. A plan
+/// "Tharandt v2" and a tour on another way had the same start, the same end and the same day, but
+/// only 26 % of the recording lay within 200 m of the plan (2026-11-27). A recording of the plan
+/// gets near 100 %. The share of the plan does not count, because the recording of one day of a
+/// plan of several days covers only a part of it.
+const LEAST_SHARE: f64 = 0.5;
+
+/// The planned adventure with the closest date, then the closest start, whose planned line
+/// `same_way` accepts. `None` without a match.
+pub(super) fn planned_match(
+    adventures: &[Adventure],
+    start: Coordinate,
+    date: Date,
+    mut same_way: impl FnMut(&Adventure) -> bool,
+) -> Option<&Adventure> {
+    let mut near: Vec<_> = adventures
+        .iter()
+        .filter(|adventure| adventure.status == Status::Planned)
+        .filter_map(|adventure| {
+            let planned = adventure.track(TrackKind::Planned)?;
+            let days = adventure.start_date?.until(date).ok()?.get_days().abs();
+            let way = distance(planned.stats.start, start);
+            (days <= NEAR_DAYS && way <= NEAR_START_M).then_some((days, way, adventure))
+        })
+        .collect();
+    near.sort_by(|(days, way, _), (other_days, other_way, _)| {
+        days.cmp(other_days).then(way.total_cmp(other_way))
+    });
+    near.into_iter()
+        .map(|(_, _, adventure)| adventure)
+        .find(|adventure| same_way(adventure))
+}
+
+/// `true` when the recording follows the plan closely enough to be its trip.
+pub(super) fn same_way(recording: &[Vec<Coordinate>], planned: &[Vec<Coordinate>]) -> bool {
+    share_on_plan(recording, planned) >= LEAST_SHARE
+}
+
+/// The share of the points of the recording near the plan. A detour of the recording lowers it,
+/// and a plan of several days with the recording of one day keeps it high.
+pub(super) fn share_on_plan(recording: &[Vec<Coordinate>], planned: &[Vec<Coordinate>]) -> f64 {
+    share_near(recording, planned)
+}
+
+/// The share in whole percent, for a question.
+pub(super) fn percent(share: f64) -> u32 {
+    cells::round_to_u32(share * 100.0)
+}
+
+/// The share of the points of `points` within `NEAR_LINE_M` of a segment of `lines`. 0 without
+/// points.
+fn share_near(points: &[Vec<Coordinate>], lines: &[Vec<Coordinate>]) -> f64 {
+    let Some(first) = points.iter().flatten().next() else {
+        return 0.0;
+    };
+    let latitude = first.latitude;
+    let grid = Grid::of(lines, latitude);
+    let (mut near, mut all) = (0_u32, 0_u32);
+    for point in points.iter().flatten() {
+        all += 1;
+        if grid.near(plane(*point, latitude)) {
+            near += 1;
+        }
+    }
+    f64::from(near) / f64::from(all)
+}
+
+/// A position in the plane of `plane`, in metres.
+type Planar = (f64, f64);
+
+/// The segments of the lines in square cells of `NEAR_LINE_M`, so a point compares only with
+/// the segments that pass close to it.
+struct Grid {
+    segments: Vec<(Planar, Planar)>,
+    cells: HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl Grid {
+    /// Each segment goes into each cell that a step of at most one cell along it touches. A line
+    /// of one point is a segment of length 0.
+    fn of(lines: &[Vec<Coordinate>], latitude: f64) -> Self {
+        let mut grid = Self {
+            segments: Vec::new(),
+            cells: HashMap::new(),
+        };
+        for line in lines {
+            let planar: Vec<Planar> = line.iter().map(|point| plane(*point, latitude)).collect();
+            match planar.as_slice() {
+                [] => {}
+                [only] => grid.add(*only, *only),
+                _ => {
+                    for step in planar.windows(2) {
+                        grid.add(step[0], step[1]);
+                    }
+                }
+            }
+        }
+        grid
+    }
+
+    /// Adds a segment to the cells of its samples, one sample at most one cell from the next.
+    fn add(&mut self, from: Planar, to: Planar) {
+        let index = self.segments.len();
+        self.segments.push((from, to));
+        let length = (to.0 - from.0).hypot(to.1 - from.1);
+        let steps = cells::round_to_u32((length / NEAR_LINE_M).ceil()).max(1);
+        for step in 0..=steps {
+            let share = f64::from(step) / f64::from(steps);
+            let sample = (
+                share.mul_add(to.0 - from.0, from.0),
+                share.mul_add(to.1 - from.1, from.1),
+            );
+            let members = self.cells.entry(cell(sample)).or_default();
+            if members.last() != Some(&index) {
+                members.push(index);
+            }
+        }
+    }
+
+    /// `true` if a segment lies within `NEAR_LINE_M` of `point`. The foot of the point on a
+    /// segment lies within half a cell of a sample, so the point lies within 2 cells of it.
+    fn near(&self, point: Planar) -> bool {
+        let (column, row) = cell(point);
+        (column - 2..=column + 2)
+            .flat_map(|x| (row - 2..=row + 2).map(move |y| (x, y)))
+            .filter_map(|key| self.cells.get(&key))
+            .flatten()
+            .any(|&index| {
+                let (from, to) = self.segments[index];
+                off_segment(point, from, to) <= NEAR_LINE_M
+            })
+    }
+}
+
+/// The cell of a position.
+fn cell(point: Planar) -> (i64, i64) {
+    let index = |value: f64| cells::trunc_to_i64((value / NEAR_LINE_M).floor());
+    (index(point.0), index(point.1))
+}
+
+#[cfg(test)]
+mod tests;

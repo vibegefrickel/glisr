@@ -1,11 +1,12 @@
 //! The edits of an adventure: `a` adds one, `R` renames it, `d` sets its dates, `e` drafts its
-//! notes, `D` toggles its status, and `x` removes it or the track of the view after `y`. `oa`
-//! and `ob` open the planners, and `oA` changes the page on Outdooractive. After the store
-//! writes an edit, the app takes the new adventures and puts the cursor on the edited one.
+//! notes, `D` toggles its status, `x` removes it or the track of the view after `y`, and `S`
+//! moves the track of the view into a new adventure after `y`. `oa` and `ob` open the planners,
+//! and `oA` changes the page on Outdooractive. After the store writes an edit, the app takes the
+//! new adventures and puts the cursor on the edited one, or on the new one of a split.
 
 use crate::{
     model::{Adventure, AdventureId, NoteKind, Status, TrackKind},
-    tracks::brouter,
+    tracks::{brouter, split},
     tui::routes::{
         app::{
             App, Command, View,
@@ -51,6 +52,7 @@ impl App {
                 return Some(Command::Edit(Edit::Status(id, status)));
             }
             Action::Remove => self.ask_remove(&adventure),
+            Action::Split => self.ask_split(&adventure),
             Action::OpenOutdooractive => return self.open_outdooractive(&adventure),
             Action::ChangeOutdooractive => {
                 let url = adventure.outdooractive_url.as_deref().unwrap_or_default();
@@ -100,6 +102,29 @@ impl App {
         );
     }
 
+    /// `S`: the view of one track moves that track into a new adventure. The view "both" names
+    /// no track, and an adventure with one track has nothing to split.
+    fn ask_split(&mut self, adventure: &Adventure) {
+        let kind = match self.view {
+            View::Both => {
+                "Pick the planned or the tracked view with Tab, then split."
+                    .clone_into(&mut self.status.text);
+                return;
+            }
+            View::Planned => TrackKind::Planned,
+            View::Tracked => TrackKind::Tracked,
+        };
+        if let Some(reason) = split::refusal(adventure) {
+            self.status.text = reason;
+            return;
+        }
+        let name = split::name(adventure, kind);
+        self.ask(
+            split::question(&adventure.name, kind, &name),
+            QuestionKind::Edit(Edit::Split(adventure.id, kind)),
+        );
+    }
+
     /// `oa`: opens the stored page. Without a page, a prompt asks for it.
     fn open_outdooractive(&mut self, adventure: &Adventure) -> Option<Command> {
         if let Some(url) = &adventure.outdooractive_url {
@@ -120,8 +145,8 @@ impl App {
     }
 
     /// The store wrote `edit`, and `adventures` is the new state. `added` is the id of a new
-    /// adventure. The cursor goes to the edited adventure. After a removal, the cursor stays on
-    /// the same row, so it lands on a neighbour.
+    /// adventure. The cursor goes to the edited adventure, or to the new adventure of a split.
+    /// After a removal, the cursor stays on the same row, so it lands on a neighbour.
     pub(crate) fn edited(
         &mut self,
         adventures: Vec<Adventure>,
@@ -136,13 +161,21 @@ impl App {
             .and_then(|id| self.adventure_by_id(id))
             .map_or_else(String::new, |adventure| adventure.name.clone());
         self.adventures = adventures;
-        if let Edit::RemoveAdventure(id) | Edit::RemoveTrack(id, _) = *edit {
+        if let Edit::RemoveAdventure(id) | Edit::RemoveTrack(id, _) | Edit::Split(id, _) = *edit {
             self.drop_shapes(id);
             self.map.shown = None;
             self.map.failed = None;
         }
+        // SQLite can give the new adventure the id of a removed one, with old shapes.
+        let target = match edit {
+            Edit::Split(..) => {
+                added.inspect(|id| self.drop_shapes(*id));
+                added
+            }
+            _ => edit.adventure().or(added),
+        };
         self.refresh_order();
-        match edit.adventure().or(added) {
+        match target {
             Some(id) if self.adventure_by_id(id).is_some() => {
                 self.reveal(id);
                 // A new place in the order is still the same adventure, so the details stay.
@@ -173,7 +206,7 @@ impl App {
             Edit::RemoveLink(..) => self.move_detail_cursor(self.detail_cursor),
             _ => {}
         }
-        self.status.text = self.edit_notice(edit, &old_name);
+        self.status.text = self.edit_notice(edit, &old_name, added);
     }
 
     /// Puts the cursor on `id`. A filter that hides the adventure clears.
@@ -185,7 +218,7 @@ impl App {
     }
 
     /// The notice of the message row after an edit.
-    fn edit_notice(&self, edit: &Edit, old_name: &str) -> String {
+    fn edit_notice(&self, edit: &Edit, old_name: &str, added: Option<AdventureId>) -> String {
         let name = |id| {
             self.adventure_by_id(id)
                 .map_or_else(String::new, |adventure| adventure.name.clone())
@@ -210,6 +243,13 @@ impl App {
             Edit::RemoveAdventure(_) => format!("removed \"{old_name}\""),
             Edit::RemoveTrack(_, kind) => {
                 format!("removed the {} track of \"{old_name}\"", kind.key())
+            }
+            Edit::Split(_, kind) => {
+                let new_name = added.map_or_else(String::new, name);
+                format!(
+                    "moved the {} track of \"{old_name}\" into \"{new_name}\"",
+                    kind.key()
+                )
             }
             Edit::AddLink(..) => "link added".to_owned(),
             Edit::UpdateLink(..) => "link saved".to_owned(),

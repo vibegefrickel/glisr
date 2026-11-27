@@ -1,0 +1,89 @@
+//! The split of an adventure: one track moves into a new adventure. The POIs, the areas and the
+//! marks of the fetches hang on the track, so they move with it.
+
+use anyhow::{Result, bail};
+use rusqlite::Connection;
+
+use super::{
+    Store,
+    adventures::{ensure_adventure, insert_adventure},
+    now,
+    positions::ADVENTURE_LINKS,
+    tracks::outdooractive_label,
+};
+use crate::model::{AdventureId, AdventureSplit};
+
+impl Store {
+    /// Moves the track of `split.kind` into a new adventure in one transaction and returns the
+    /// id of the new adventure. The link of the import of the track and a page that names the
+    /// track move with it. The adventure must have both tracks.
+    pub(crate) fn split_adventure(&self, split: &AdventureSplit) -> Result<AdventureId> {
+        self.edit(|connection| {
+            let from = split.from;
+            ensure_adventure(connection, from)?;
+            let tracks: i64 = connection.query_row(
+                "SELECT COUNT(*) FROM tracks WHERE adventure_id = ?1",
+                [from.0],
+                |row| row.get(0),
+            )?;
+            // The kinds are unique per adventure, so 2 tracks are one of each kind.
+            if tracks != 2 {
+                bail!(
+                    "the adventure {} has one track, a split needs a planned and a tracked track",
+                    from.0
+                );
+            }
+            let id = insert_adventure(connection, &split.name)?;
+            fill_adventure(connection, id, split)?;
+            connection.execute(
+                "UPDATE tracks SET adventure_id = ?2 WHERE adventure_id = ?1 AND kind = ?3",
+                (from.0, id.0, split.kind.key()),
+            )?;
+            move_links(connection, split, id)?;
+            connection.execute(
+                "UPDATE adventures SET status = ?2,
+                     outdooractive_url = CASE WHEN ?3 THEN NULL ELSE outdooractive_url END,
+                     updated_at = ?4
+                 WHERE id = ?1",
+                (
+                    from.0,
+                    split.remaining_status.key(),
+                    split.moves_page,
+                    now(),
+                ),
+            )?;
+            Ok(id)
+        })
+    }
+}
+
+/// The status, the dates, the region of `from` and the page that moves.
+fn fill_adventure(connection: &Connection, id: AdventureId, split: &AdventureSplit) -> Result<()> {
+    connection.execute(
+        "UPDATE adventures SET status = ?2, start_date = ?3, end_date = ?4,
+             region = (SELECT region FROM adventures WHERE id = ?5),
+             outdooractive_url = CASE WHEN ?6
+                 THEN (SELECT outdooractive_url FROM adventures WHERE id = ?5) END
+         WHERE id = ?1",
+        rusqlite::params![
+            id.0,
+            split.status.key(),
+            split.start_date.map(|day| day.to_string()),
+            split.end_date.map(|day| day.to_string()),
+            split.from.0,
+            split.moves_page,
+        ],
+    )?;
+    Ok(())
+}
+
+/// The links with the label of the import of the moved kind go to the new adventure in their
+/// order. Both adventures keep dense positions.
+fn move_links(connection: &Connection, split: &AdventureSplit, id: AdventureId) -> Result<()> {
+    connection.execute(
+        "UPDATE adventure_links SET adventure_id = ?2 WHERE adventure_id = ?1 AND label = ?3",
+        (split.from.0, id.0, outdooractive_label(split.kind)),
+    )?;
+    ADVENTURE_LINKS.compact(connection, Some(split.from.0))?;
+    ADVENTURE_LINKS.compact(connection, Some(id.0))
+}

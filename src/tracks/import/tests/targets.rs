@@ -92,6 +92,45 @@ async fn a_tracked_file_without_y_makes_a_done_adventure() {
 }
 
 #[tokio::test]
+async fn the_first_day_of_a_plan_of_three_days_gets_the_question() {
+    let bench = Bench::plain().await;
+    let (planned, _) = bench
+        .import("planned_days.gpx", TrackKind::Planned, None, "")
+        .await;
+    bench.set_start_date(planned.unwrap().unwrap(), "2026-05-18");
+    // Day 1 lies on the plan, and covers only a part of it.
+    let (result, output) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "y\n")
+        .await;
+    assert!(
+        output.starts_with(
+            "Add the track to the planned adventure \"Example Three Days\" of 2026-05-18? [y/N] "
+        ),
+        "{output}"
+    );
+    assert_eq!(result.unwrap(), Some(AdventureId(1)));
+    assert_eq!(bench.adventures().len(), 1);
+}
+
+#[tokio::test]
+async fn a_tracked_file_on_another_way_gets_no_question() {
+    let bench = Bench::plain().await;
+    let (planned, _) = bench
+        .import("planned.gpx", TrackKind::Planned, None, "")
+        .await;
+    bench.set_start_date(planned.unwrap().unwrap(), "2026-05-18");
+    // The detour has the start, the end and the day of the plan, but another way.
+    let (result, output) = bench
+        .import("tracked_detour.gpx", TrackKind::Tracked, None, "y\n")
+        .await;
+    assert!(!output.contains("planned adventure"), "{output}");
+    assert_eq!(result.unwrap(), Some(AdventureId(2)));
+    let adventures = bench.adventures();
+    assert_eq!(adventures[1].name, "Detour Tour");
+    assert!(adventures[0].track(TrackKind::Tracked).is_none());
+}
+
+#[tokio::test]
 async fn an_unknown_adventure_and_a_missing_file_are_errors() {
     let bench = Bench::plain().await;
     let (result, _) = bench

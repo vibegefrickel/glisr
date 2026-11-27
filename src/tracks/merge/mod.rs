@@ -9,7 +9,11 @@ use std::io::{BufRead, Write};
 use anyhow::{Context, Result, ensure};
 use jiff::{civil::Date, tz::TimeZone};
 
-use super::{Point, file, find_adventure, stats, summary};
+use super::{
+    Point, file, find_adventure,
+    matching::{self, percent},
+    stats, stored_lines, summary,
+};
 use crate::{
     model::{Adventure, AdventureId, KeepPlanned, TrackDraft, TrackKind},
     store::Store,
@@ -18,6 +22,76 @@ use crate::{
 /// Both adventures have a planned track, so the user picks the one that stays.
 pub(crate) fn both_planned(from: &Adventure, into: &Adventure) -> bool {
     from.track(TrackKind::Planned).is_some() && into.track(TrackKind::Planned).is_some()
+}
+
+/// The share of the recording on each planned track that a merge can keep, in whole percent.
+/// `None` when that choice pairs no planned track with a tracked track of the other adventure.
+/// `keep_from` counts only when both adventures have a planned track.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Overlaps {
+    pub(crate) keep_into: Option<u32>,
+    pub(crate) keep_from: Option<u32>,
+}
+
+/// The question of `M` and of `glisr route merge`. The share of the recording on the plan shows
+/// a doubtful pair before `y`. When both adventures have a planned track, the question names
+/// the plan of each choice.
+pub(crate) fn question(from: &str, into: &str, both_planned: bool, overlaps: Overlaps) -> String {
+    let near = matching::NEAR_LINE_M;
+    let shares = if both_planned {
+        let named = [(overlaps.keep_into, into), (overlaps.keep_from, from)]
+            .into_iter()
+            .filter_map(|(share, name)| Some(format!("{} % on the plan of \"{name}\"", share?)))
+            .collect::<Vec<_>>();
+        if named.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " Within {near} m, the recording lies {}.",
+                named.join(" and ")
+            )
+        }
+    } else {
+        overlaps.keep_into.map_or_else(String::new, |share| {
+            format!(" Within {near} m, the recording lies {share} % on the plan.")
+        })
+    };
+    format!("Merge \"{from}\" into \"{into}\"? \"{from}\" goes away.{shares}")
+}
+
+/// The share of the recording on the plan for each choice of the planned track.
+pub(crate) fn overlaps(store: &Store, from: &Adventure, into: &Adventure) -> Result<Overlaps> {
+    let keep_from = if both_planned(from, into) {
+        overlap(store, from, into, KeepPlanned::From)?
+    } else {
+        None
+    };
+    Ok(Overlaps {
+        keep_into: overlap(store, from, into, KeepPlanned::Into)?,
+        keep_from,
+    })
+}
+
+/// The share in percent of the tracked lines of both adventures on the planned line that `keep`
+/// keeps. `None` when the merge pairs no planned track with a tracked track of the other
+/// adventure.
+fn overlap(
+    store: &Store,
+    from: &Adventure,
+    into: &Adventure,
+    keep: KeepPlanned,
+) -> Result<Option<u32>> {
+    let Some((planned, tracked)) = plan::pairing(from, into, keep) else {
+        return Ok(None);
+    };
+    let Some(planned) = stored_lines(store, planned, TrackKind::Planned)? else {
+        return Ok(None);
+    };
+    let mut recorded = Vec::new();
+    for id in tracked {
+        recorded.extend(stored_lines(store, id, TrackKind::Tracked)?.unwrap_or_default());
+    }
+    Ok(Some(percent(matching::share_on_plan(&recorded, &planned))))
 }
 
 /// Merges `from` into `into` in one transaction and returns the id of `into`. `keep` picks the
@@ -54,16 +128,19 @@ pub(crate) fn run(
         "\"{}\" cannot merge into itself, give two adventures",
         from.name
     );
-    let question = format!(
-        "Merge \"{}\" into \"{}\"? \"{}\" goes away.",
-        from.name, into.name, from.name
-    );
+    // An unreadable planned file must not stop the merge, which does not need it.
+    let overlaps = overlaps(store, from, into).unwrap_or_else(|error| {
+        tracing::warn!(error = %error, "read the overlap of a merge");
+        Overlaps::default()
+    });
+    let both = both_planned(from, into);
+    let question = question(&from.name, &into.name, both, overlaps);
     if !ask(&question, input, output)? {
         writeln!(output, "Nothing merged.")?;
         return Ok(());
     }
     let mut keep = KeepPlanned::Into;
-    if both_planned(from, into) {
+    if both {
         let question = format!(
             "Both have a planned track. Keep the one of \"{}\" instead of \"{}\"?",
             from.name, into.name
@@ -113,7 +190,7 @@ fn joined(
 }
 
 /// The first and the last day of the points with a time, in `zone`.
-fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
+pub(super) fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
     let times = segments.iter().flatten().filter_map(|point| point.time);
     let earliest = times.clone().min()?;
     let latest = times.max()?;
@@ -122,7 +199,11 @@ fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
 }
 
 /// Asks a question that `y` answers. Every other answer is no.
-fn ask(question: &str, input: &mut impl BufRead, output: &mut impl Write) -> Result<bool> {
+pub(super) fn ask(
+    question: &str,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> Result<bool> {
     write!(output, "{question} [y/N] ")?;
     output.flush()?;
     let mut line = String::new();

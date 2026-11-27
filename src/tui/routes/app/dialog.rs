@@ -35,6 +35,8 @@ pub(crate) enum Edit {
     ChangeOutdooractive(AdventureId, Option<String>),
     RemoveAdventure(AdventureId),
     RemoveTrack(AdventureId, TrackKind),
+    /// `S`: moves the track of the kind into a new adventure.
+    Split(AdventureId, TrackKind),
     AddLink(AdventureId, LinkDraft),
     UpdateLink(AdventureId, LinkId, LinkDraft),
     ReorderLink(AdventureId, LinkId, u32),
@@ -54,6 +56,7 @@ impl Edit {
             | Self::ChangeOutdooractive(id, _)
             | Self::RemoveAdventure(id)
             | Self::RemoveTrack(id, _)
+            | Self::Split(id, _)
             | Self::AddLink(id, _)
             | Self::UpdateLink(id, ..)
             | Self::ReorderLink(id, ..)
@@ -121,7 +124,7 @@ pub(crate) struct Question {
 /// What the answer of a question does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum QuestionKind {
-    /// `y` writes the edit, a removal.
+    /// `y` writes the edit, a removal or a split.
     Edit(Edit),
     /// `i` in the view "both": `p` or `t` picks the kind of the track.
     ImportKind(AdventureId),
@@ -133,6 +136,7 @@ impl Question {
     /// The answers of the question, for the draw and for the key.
     pub(crate) fn view(&self) -> QuestionView<'_> {
         let (answers, cancel): (&'static [(char, &'static str)], _) = match self.kind {
+            QuestionKind::Edit(Edit::Split(..)) => (&[('y', "split")], "keep"),
             QuestionKind::Edit(_) => (&[('y', "remove")], "keep"),
             QuestionKind::ImportKind(_) => (&[('p', "planned"), ('t', "tracked")], "cancel"),
             QuestionKind::Import => (&[('y', "yes"), ('n', "no")], "no"),

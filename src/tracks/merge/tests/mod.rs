@@ -1,6 +1,7 @@
 //! The merge of two adventures: the pure plan (`plan.rs`) and the command on a store below a
 //! tempdir with the invented fixtures (`run.rs`).
 
+mod overlap;
 mod plan;
 mod run;
 

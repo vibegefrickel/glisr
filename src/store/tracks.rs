@@ -92,12 +92,12 @@ fn add_link(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Res
             (id.0, url),
         )?;
     }
-    append_link(
-        connection,
-        id,
-        &format!("Outdooractive {}", track.kind.key()),
-        url,
-    )
+    append_link(connection, id, &outdooractive_label(track.kind), url)
+}
+
+/// The label of the link that the import of an Outdooractive file of `kind` adds.
+pub(super) fn outdooractive_label(kind: TrackKind) -> String {
+    format!("Outdooractive {}", kind.key())
 }
 
 /// The label of the link of a planned Outdooractive tour, from the import or from `oa`.

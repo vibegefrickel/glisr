@@ -3,6 +3,7 @@
 use crossterm::event::KeyModifiers;
 
 use super::*;
+use crate::tracks::merge::Overlaps;
 
 fn press(app: &mut App, character: char) -> Option<Command> {
     app.merge_key(&KeyEvent::from(KeyCode::Char(character)))
@@ -82,12 +83,26 @@ fn enter_on_the_adventure_itself_does_nothing() {
 fn enter_on_another_adventure_asks_with_one_answer() {
     let mut app = picking();
     app.apply(Action::Down);
-    app.apply(Action::Enter);
-    let ask = MergeAsk {
+    assert_eq!(
+        app.apply(Action::Enter),
+        Some(Command::MergeOverlap {
+            from: AdventureId(3),
+            into: AdventureId(2),
+        })
+    );
+    let mut ask = MergeAsk {
         from: AdventureId(3),
         into: AdventureId(2),
         both_planned: false,
+        overlap: Overlaps::default(),
     };
+    assert_eq!(app.overlay, Some(Overlay::MergeAsk(ask)));
+    let shares = Overlaps {
+        keep_into: Some(28),
+        keep_from: None,
+    };
+    app.set_merge_overlap(shares);
+    ask.overlap = shares;
     assert_eq!(app.overlay, Some(Overlay::MergeAsk(ask)));
     assert!(app.merge_asks());
     assert_eq!(app.merge_from(), Some(AdventureId(3)));

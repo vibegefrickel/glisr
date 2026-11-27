@@ -91,6 +91,24 @@ fn the_route_commands_parse_and_need_one_kind() {
         }) if from == "Day 2" && into == "4"
     ));
     cli(&["route", "merge", "Day 2"]).unwrap_err();
+    let command = cli(&["route", "split", "Ridge", "--tracked", "--yes"])
+        .unwrap()
+        .command;
+    assert!(matches!(
+        command,
+        Some(Command::Route {
+            command: RouteCommand::Split { adventure, kind, yes: true }
+        }) if adventure == "Ridge" && kind.kind() == TrackKind::Tracked
+    ));
+    let command = cli(&["route", "split", "4", "--planned"]).unwrap().command;
+    assert!(matches!(
+        command,
+        Some(Command::Route {
+            command: RouteCommand::Split { kind, yes: false, .. }
+        }) if kind.kind() == TrackKind::Planned
+    ));
+    cli(&["route", "split", "Ridge"]).unwrap_err();
+    cli(&["route", "split", "Ridge", "--planned", "--tracked"]).unwrap_err();
 }
 
 #[test]

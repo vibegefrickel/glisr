@@ -1,0 +1,191 @@
+//! The split of an adventure: the moved track with its POIs, areas and marks, the links of the
+//! import, the page, the fields of both adventures, and the refusal of one track.
+
+use jiff::civil::date;
+
+use super::{
+    Bench,
+    adventures::{draft, new},
+};
+use crate::model::{
+    Adventure, AdventureId, AdventureSplit, AreaClass, AreaSection, AreaSource, AreaWrite,
+    Coordinate, Poi, PoiCategory, Status, TrackKind,
+};
+
+const PAGE: &str = "https://www.outdooractive.com/en/route/hiking/ridge/123456789/";
+
+fn adventure(bench: &Bench, id: AdventureId) -> Adventure {
+    bench
+        .store
+        .adventures()
+        .unwrap()
+        .into_iter()
+        .find(|adventure| adventure.id == id)
+        .unwrap()
+}
+
+/// An adventure with both tracks, a POI, an area and its mark on the tracked track, three links
+/// and a page.
+fn both_tracks(bench: &Bench) -> AdventureId {
+    let store = &bench.store;
+    let id = store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 9000))
+        .unwrap();
+    store
+        .save_track(
+            &crate::model::AdventureTarget::Existing(id),
+            &draft(TrackKind::Tracked, 9500),
+        )
+        .unwrap();
+    let poi = Poi {
+        osm_id: "node/1".to_owned(),
+        category: PoiCategory::Bakery,
+        name: Some("Invented Bakery".to_owned()),
+        at: Coordinate {
+            latitude: 50.9,
+            longitude: 10.3,
+        },
+        at_m: 100,
+        off_m: 20,
+        opening_hours: None,
+    };
+    store
+        .replace_pois(id, TrackKind::Tracked, std::slice::from_ref(&poi))
+        .unwrap();
+    let section = AreaSection {
+        source: AreaSource::Bfn,
+        class: AreaClass::Naturschutzgebiet,
+        name: "Invented Moor".to_owned(),
+        area_id: "NSG-1".to_owned(),
+        from_m: 0,
+        to_m: 500,
+    };
+    let write = AreaWrite {
+        source: AreaSource::Bfn,
+        sections: vec![section],
+        mark: true,
+    };
+    store
+        .replace_areas(id, TrackKind::Tracked, &[write])
+        .unwrap();
+    for (label, url) in [
+        ("Outdooractive planned", "https://example.com/planned"),
+        ("Outdooractive tracked", "https://example.com/tracked"),
+        ("Hut", "https://example.com/hut"),
+    ] {
+        store.add_adventure_link(id, label, url).unwrap();
+    }
+    // `oa` also adds the page as the fourth link, "Outdooractive planned".
+    store.set_outdooractive_url(id, PAGE).unwrap();
+    id
+}
+
+fn tracked_split(from: AdventureId, moves_page: bool) -> AdventureSplit {
+    AdventureSplit {
+        from,
+        kind: TrackKind::Tracked,
+        name: "ridge-tour".to_owned(),
+        status: Status::Done,
+        start_date: Some(date(2026, 5, 18)),
+        end_date: Some(date(2026, 5, 19)),
+        remaining_status: Status::Planned,
+        moves_page,
+    }
+}
+
+#[test]
+fn the_tracked_track_moves_with_its_pois_areas_marks_link_and_page() {
+    let bench = Bench::new();
+    let id = both_tracks(&bench);
+    let before = adventure(&bench, id);
+    assert_eq!(before.status, Status::Done);
+    let moved = before.track(TrackKind::Tracked).unwrap().clone();
+    let added = bench
+        .store
+        .split_adventure(&tracked_split(id, true))
+        .unwrap();
+    assert_ne!(added, id);
+
+    let new = adventure(&bench, added);
+    assert_eq!(new.name, "ridge-tour");
+    assert_eq!(new.status, Status::Done);
+    assert_eq!(new.start_date, Some(date(2026, 5, 18)));
+    assert_eq!(new.end_date, Some(date(2026, 5, 19)));
+    assert_eq!(new.region.as_deref(), Some("Example Village"));
+    assert_eq!(new.outdooractive_url.as_deref(), Some(PAGE));
+    assert_eq!(new.tracks, vec![moved]);
+    let track = new.track(TrackKind::Tracked).unwrap();
+    assert_eq!(track.pois.len(), 1);
+    assert_eq!(track.areas.len(), 1);
+    assert_eq!(track.area_marks, vec![AreaSource::Bfn]);
+    let labels = |adventure: &Adventure| {
+        adventure
+            .links
+            .iter()
+            .map(|link| (link.label.clone(), link.position))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(labels(&new), [("Outdooractive tracked".to_owned(), 0)]);
+
+    let old = adventure(&bench, id);
+    assert_eq!(old.status, Status::Planned);
+    assert_eq!(old.outdooractive_url, None);
+    assert_eq!(old.region.as_deref(), Some("Example Village"));
+    assert!(old.track(TrackKind::Tracked).is_none());
+    assert!(old.track(TrackKind::Planned).is_some());
+    assert_eq!(
+        labels(&old),
+        [
+            ("Outdooractive planned".to_owned(), 0),
+            ("Hut".to_owned(), 1),
+            ("Outdooractive planned".to_owned(), 2)
+        ]
+    );
+}
+
+#[test]
+fn the_planned_track_moves_and_a_page_of_another_track_stays() {
+    let bench = Bench::new();
+    let id = both_tracks(&bench);
+    let split = AdventureSplit {
+        from: id,
+        kind: TrackKind::Planned,
+        name: "ridge-plan".to_owned(),
+        status: Status::Planned,
+        start_date: None,
+        end_date: None,
+        remaining_status: Status::Done,
+        moves_page: false,
+    };
+    let added = bench.store.split_adventure(&split).unwrap();
+    let new = adventure(&bench, added);
+    assert_eq!(new.status, Status::Planned);
+    assert_eq!((new.start_date, new.end_date), (None, None));
+    assert_eq!(new.outdooractive_url, None);
+    assert!(new.track(TrackKind::Planned).is_some());
+    let urls: Vec<&str> = new.links.iter().map(|link| link.url.as_str()).collect();
+    assert_eq!(urls, ["https://example.com/planned", PAGE]);
+    let old = adventure(&bench, id);
+    assert_eq!(old.status, Status::Done);
+    assert_eq!(old.outdooractive_url.as_deref(), Some(PAGE));
+    assert_eq!(old.track(TrackKind::Tracked).unwrap().pois.len(), 1);
+}
+
+#[test]
+fn an_adventure_with_one_track_or_none_refuses_and_nothing_changes() {
+    let bench = Bench::new();
+    let id = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 9000))
+        .unwrap();
+    let error = bench
+        .store
+        .split_adventure(&tracked_split(id, false))
+        .unwrap_err();
+    assert!(error.to_string().contains("one track"), "{error:#}");
+    assert_eq!(bench.store.adventures().unwrap().len(), 1);
+    bench
+        .store
+        .split_adventure(&tracked_split(AdventureId(99), false))
+        .unwrap_err();
+}

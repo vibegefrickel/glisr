@@ -17,6 +17,7 @@ mod places;
 mod pois;
 mod round_trip;
 mod rows;
+mod split;
 mod tracks;
 mod trips;
 

@@ -57,6 +57,15 @@ fn the_question_with_one_answer() {
     assert!(row.contains("esc keep"), "{row}");
     assert!(!row.contains("o keep"), "{row}");
     assert!(screen(&terminal).contains("MERGE"));
+    app.set_merge_overlap(crate::tracks::merge::Overlaps {
+        keep_into: Some(28),
+        keep_from: None,
+    });
+    let row = last_row(&drawn(&mut app, 160, 30));
+    assert!(
+        row.contains("goes away. Within 200 m, the recording lies 28 % on the plan."),
+        "{row}"
+    );
 }
 
 #[test]

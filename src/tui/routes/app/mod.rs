@@ -69,6 +69,11 @@ pub(crate) enum Pane {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
     Quit,
+    /// Reads the overlap of the lines of `from` and `into` for the question of a merge.
+    MergeOverlap {
+        from: AdventureId,
+        into: AdventureId,
+    },
     /// Merges `from` into `into`. `keep` picks the planned track if both have one.
     Merge {
         from: AdventureId,
@@ -287,6 +292,7 @@ impl App {
             | Action::Edit
             | Action::ToggleStatus
             | Action::Remove
+            | Action::Split
             | Action::MoveDown
             | Action::MoveUp
             | Action::OpenOutdooractive

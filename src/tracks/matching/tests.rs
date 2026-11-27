@@ -1,0 +1,196 @@
+//! The tests of the match and of the share of the recording on the plan.
+
+use jiff::civil::date;
+
+use super::*;
+use crate::model::{AdventureId, Stats, Track};
+
+fn at(latitude: f64, longitude: f64) -> Coordinate {
+    Coordinate {
+        latitude,
+        longitude,
+    }
+}
+
+/// A planned adventure with a planned track that starts at `start`.
+fn planned(id: i64, start: Coordinate, start_date: Option<Date>) -> Adventure {
+    Adventure {
+        id: AdventureId(id),
+        name: format!("Trip {id}"),
+        status: Status::Planned,
+        start_date,
+        end_date: None,
+        region: None,
+        notes: String::new(),
+        post_notes: String::new(),
+        links: Vec::new(),
+        outdooractive_url: None,
+        map_layer: crate::model::MapLayer::default(),
+        list_id: None,
+        tracks: vec![Track {
+            kind: TrackKind::Planned,
+            file_names: vec!["trip.gpx".to_owned()],
+            areas: Vec::new(),
+            area_marks: Vec::new(),
+            pois: Vec::new(),
+            stats: Stats {
+                distance_m: 1000,
+                ascent_m: 0,
+                descent_m: 0,
+                lowest_m: None,
+                highest_m: None,
+                total_s: None,
+                moving_s: None,
+                start,
+                end: start,
+                south_west: start,
+                north_east: start,
+            },
+        }],
+    }
+}
+
+#[test]
+fn a_planned_start_near_in_place_and_time_matches() {
+    let start = at(50.9, 10.3);
+    let adventures = [planned(1, at(50.92, 10.3), Some(date(2026, 5, 18)))];
+    let found = planned_match(&adventures, start, date(2026, 5, 20), |_| true).unwrap();
+    assert_eq!(found.id, AdventureId(1));
+}
+
+#[test]
+fn a_far_start_a_far_date_and_no_date_do_not_match() {
+    let start = at(50.9, 10.3);
+    let adventures = [
+        planned(1, at(51.0, 10.3), Some(date(2026, 5, 18))),
+        planned(2, start, Some(date(2026, 5, 10))),
+        planned(3, start, None),
+    ];
+    assert!(planned_match(&adventures, start, date(2026, 5, 18), |_| true).is_none());
+}
+
+#[test]
+fn a_done_adventure_and_one_without_a_planned_track_do_not_match() {
+    let start = at(50.9, 10.3);
+    let mut done = planned(1, start, Some(date(2026, 5, 18)));
+    done.status = Status::Done;
+    let mut empty = planned(2, start, Some(date(2026, 5, 18)));
+    empty.tracks.clear();
+    assert!(planned_match(&[done, empty], start, date(2026, 5, 18), |_| true).is_none());
+}
+
+#[test]
+fn the_closest_date_wins_then_the_closest_start() {
+    let start = at(50.9, 10.3);
+    let adventures = [
+        planned(1, start, Some(date(2026, 5, 16))),
+        planned(2, at(50.91, 10.3), Some(date(2026, 5, 18))),
+        planned(3, start, Some(date(2026, 5, 18))),
+    ];
+    let found = planned_match(&adventures, start, date(2026, 5, 18), |_| true).unwrap();
+    assert_eq!(found.id, AdventureId(3));
+}
+
+#[test]
+fn a_line_that_is_not_the_same_way_passes_to_the_next_match() {
+    let start = at(50.9, 10.3);
+    let adventures = [
+        planned(1, start, Some(date(2026, 5, 18))),
+        planned(2, start, Some(date(2026, 5, 19))),
+    ];
+    let found = planned_match(&adventures, start, date(2026, 5, 18), |adventure| {
+        adventure.id != AdventureId(1)
+    })
+    .unwrap();
+    assert_eq!(found.id, AdventureId(2));
+    assert!(planned_match(&adventures, start, date(2026, 5, 18), |_| false).is_none());
+}
+
+/// A line to the east from 10.3° at `latitude`, one point every 0.001° (about 70 m).
+fn east(latitude: f64, points: u32) -> Vec<Coordinate> {
+    (0..points)
+        .map(|step| at(latitude, 10.3 + f64::from(step) * 0.001))
+        .collect()
+}
+
+#[test]
+fn a_copy_and_a_line_100_m_beside_follow_the_plan_and_300_m_do_not() {
+    let line = vec![east(50.9, 50)];
+    assert!((share_on_plan(&line, &line) - 1.0).abs() < f64::EPSILON);
+    // 0.0009° of latitude is 100 m.
+    let beside = vec![east(50.9009, 50)];
+    assert!((share_on_plan(&beside, &line) - 1.0).abs() < f64::EPSILON);
+    assert!(same_way(&beside, &line));
+    // 0.0027° of latitude is 300 m.
+    let apart = vec![east(50.9027, 50)];
+    assert!(share_on_plan(&apart, &line) < f64::EPSILON);
+    assert!(!same_way(&apart, &line));
+}
+
+#[test]
+fn a_sparse_plan_counts_its_segments_not_only_its_points() {
+    // Two points 3.5 km apart, and a recording with a point every 70 m between them.
+    let plan = vec![vec![at(50.9, 10.3), at(50.9, 10.35)]];
+    let recording = vec![east(50.9005, 51)];
+    assert!((share_on_plan(&recording, &plan) - 1.0).abs() < f64::EPSILON);
+}
+
+#[test]
+fn the_first_day_of_a_plan_of_three_days_follows_the_plan() {
+    // The plan runs 150 points to the east, the recording of day 1 the first 50 of them.
+    let plan = vec![east(50.9, 150)];
+    let day_one = vec![east(50.9002, 50)];
+    assert!((share_on_plan(&day_one, &plan) - 1.0).abs() < f64::EPSILON);
+    assert!(same_way(&day_one, &plan));
+    // The plan has only a third of its points near the recording, which does not count.
+    assert!(share_near(&plan, &day_one) < 0.4);
+}
+
+#[test]
+fn a_detour_lowers_the_share_of_the_recording() {
+    // The recording follows the first half of the plan, then turns north.
+    let plan = vec![east(50.9, 40)];
+    let mut recording = east(50.9, 20);
+    recording.extend((1..=20).map(|step| at(50.9 + f64::from(step) * 0.001, 10.319)));
+    let share = share_on_plan(&[recording.clone()], &plan);
+    assert!(share > 0.5 && share < 0.6, "{share}");
+    recording.extend((21..=40).map(|step| at(50.9 + f64::from(step) * 0.001, 10.319)));
+    assert!(!same_way(&[recording], &plan));
+}
+
+#[test]
+fn the_same_start_and_end_on_another_way_is_not_the_same_way() {
+    // The plan goes straight to the north-east, the tour first north, then east.
+    let plan = vec![
+        (0..=20)
+            .map(|step| {
+                let share = f64::from(step) / 20.0;
+                at(50.9 + share * 0.02, 10.3 + share * 0.04)
+            })
+            .collect::<Vec<_>>(),
+    ];
+    let mut tour: Vec<Coordinate> = (0..=20)
+        .map(|step| at(50.9 + f64::from(step) * 0.001, 10.3))
+        .collect();
+    tour.extend((1..=20).map(|step| at(50.92, 10.3 + f64::from(step) * 0.002)));
+    let share = share_on_plan(&[tour], &plan);
+    assert!(share < 0.3, "{share}");
+    assert_eq!(percent(share), cells::round_to_u32(share * 100.0));
+}
+
+#[test]
+fn a_track_without_points_and_a_line_of_one_point() {
+    let line = vec![east(50.9, 5)];
+    assert!(share_on_plan(&[], &line) < f64::EPSILON);
+    assert!(share_on_plan(&line, &[Vec::new()]) < f64::EPSILON);
+    let lone = vec![vec![at(50.9, 10.3)]];
+    assert!((share_near(&lone, &line) - 1.0).abs() < f64::EPSILON);
+    assert!((share_near(&line, &lone) - 0.6).abs() < 1e-9);
+}
+
+#[test]
+fn the_percent_rounds() {
+    assert_eq!(percent(0.264), 26);
+    assert_eq!(percent(0.296), 30);
+    assert_eq!(percent(1.0), 100);
+}

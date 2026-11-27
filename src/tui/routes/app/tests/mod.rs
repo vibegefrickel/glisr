@@ -10,6 +10,7 @@ mod map;
 mod merge;
 mod navigation;
 mod pois;
+mod split;
 
 use crossterm::event::KeyCode;
 use jiff::civil::{Date, date};

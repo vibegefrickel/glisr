@@ -233,6 +233,7 @@ impl Session {
     fn run(&mut self, command: Option<Command>) -> bool {
         match command {
             Some(Command::Quit) => return true,
+            Some(Command::MergeOverlap { from, into }) => self.merge_overlap(from, into),
             Some(Command::Merge { from, into, keep }) => self.merge(from, into, keep),
             Some(Command::SetLayer { id, layer }) => self.set_layer(id, layer),
             Some(Command::SetList { id, list }) => self.set_list(id, list),

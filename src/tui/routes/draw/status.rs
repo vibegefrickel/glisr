@@ -12,6 +12,7 @@ use tuilibr::time;
 
 use crate::{
     model::{Direction, Status},
+    tracks::merge,
     tui::{
         clock::Clock,
         frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
@@ -103,7 +104,7 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
                 .map_or("", |found| found.name.as_str())
         };
         let (from, into) = (name(ask.from), name(ask.into));
-        question = format!("Merge \"{from}\" into \"{into}\"? \"{from}\" goes away.");
+        question = merge::question(from, into, ask.both_planned, ask.overlap);
         labels = [
             format!("keep the planned track of \"{into}\""),
             format!("keep the one of \"{from}\""),

@@ -1,12 +1,13 @@
 //! The merge of the selected adventure into another one (`M`). The user picks the target in the
-//! list, then answers a question in the message row. The app has no disk access: an answer
-//! returns `Command::Merge`, and the session runs the merge.
+//! list, then answers a question in the message row. The app has no disk access: the pick
+//! returns `Command::MergeOverlap` for the overlap of the lines in the question, an answer
+//! returns `Command::Merge`, and the session runs both.
 
 use crossterm::event::KeyEvent;
 
 use crate::{
     model::{Adventure, AdventureId, KeepPlanned},
-    tracks::merge::both_planned,
+    tracks::merge::{Overlaps, both_planned},
     tui::{
         frame::{Choice, QuestionView, question_answer},
         routes::{
@@ -16,12 +17,14 @@ use crate::{
     },
 };
 
-/// The question after the pick: the two adventures, and if both have a planned track.
+/// The question after the pick: the two adventures, if both have a planned track, and the share
+/// of the recording on the plan of each choice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct MergeAsk {
     pub(crate) from: AdventureId,
     pub(crate) into: AdventureId,
     pub(crate) both_planned: bool,
+    pub(crate) overlap: Overlaps,
 }
 
 /// The answer keys: `y` and `o`. The draw and the key read them here. `o` counts only when both
@@ -92,7 +95,7 @@ impl App {
         match action {
             Action::Quit => return Some(Command::Quit),
             Action::Back => self.overlay = None,
-            Action::Enter => self.ask_merge(from),
+            Action::Enter => return self.ask_merge(from),
             Action::Up
             | Action::Down
             | Action::First
@@ -104,23 +107,32 @@ impl App {
         None
     }
 
-    /// Enter on another adventure asks. Enter on `from` itself does nothing.
-    fn ask_merge(&mut self, from: AdventureId) {
-        let Some(into) = self.selected() else {
-            return;
-        };
+    /// Enter on another adventure asks, and the session adds the overlap. Enter on `from`
+    /// itself does nothing.
+    fn ask_merge(&mut self, from: AdventureId) -> Option<Command> {
+        let into = self.selected()?;
         if into.id == from {
-            return;
+            return None;
         }
-        let Some(source) = self.adventure_by_id(from) else {
-            return;
-        };
+        let source = self.adventure_by_id(from)?;
         let ask = MergeAsk {
             from,
             into: into.id,
             both_planned: both_planned(source, into),
+            overlap: Overlaps::default(),
         };
         self.overlay = Some(Overlay::MergeAsk(ask));
+        Some(Command::MergeOverlap {
+            from,
+            into: ask.into,
+        })
+    }
+
+    /// The session read the shares of the recording for the open question.
+    pub(crate) const fn set_merge_overlap(&mut self, overlap: Overlaps) {
+        if let Some(Overlay::MergeAsk(ask)) = &mut self.overlay {
+            ask.overlap = overlap;
+        }
     }
 
     /// A key of the question. `y` keeps the planned track of `into`, `o` the one of `from`, if

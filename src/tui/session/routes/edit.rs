@@ -1,13 +1,14 @@
 //! The edits of the Routes tab through the store, one transaction each: the edits of the dialogs,
-//! the tile layer of `gm`, the packing list of `p` and the merge of `M`. The app then takes the
-//! new adventures before the next draw.
+//! the split of `S`, the tile layer of `gm`, the packing list of `p` and the merge of `M`. The app
+//! then takes the new adventures before the next draw.
 
 use anyhow::Result;
+use jiff::tz::TimeZone;
 
 use crate::{
     model::{AdventureId, KeepPlanned, ListId, MapLayer},
     store::Store,
-    tracks::merge,
+    tracks::{merge, split},
     tui::{
         routes::app::Edit,
         session::routes::Session,
@@ -15,10 +16,11 @@ use crate::{
     },
 };
 
-/// Writes `edit` and returns the id of a new adventure.
-fn write(store: &Store, edit: &Edit) -> Result<Option<AdventureId>> {
+/// Writes `edit` and returns the id of a new adventure. `zone` gives the days of a split.
+fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<AdventureId>> {
     match edit {
         Edit::AddAdventure(name) => return store.add_adventure(name).map(Some),
+        Edit::Split(id, kind) => return split::split(store, *id, *kind, zone).map(Some),
         Edit::Rename(id, name) => store.rename_adventure(*id, name)?,
         Edit::Dates(id, days) => store.set_dates(*id, *days)?,
         Edit::Notes(id, kind, text) => store.set_notes(*id, *kind, text)?,
@@ -45,7 +47,7 @@ impl Session {
     /// Writes the edit, then loads the adventures again. An error shows in the message row and
     /// changes nothing. A stored Outdooractive page opens at once.
     pub(super) fn edit(&mut self, edit: &Edit) {
-        let written = write(&self.store, edit);
+        let written = write(&self.store, edit, &self.zone);
         // The removal is in the store, also when the reload below fails.
         if written.is_ok()
             && let Edit::RemoveAdventure(id) = edit
@@ -116,6 +118,21 @@ impl Session {
         match self.store.trips() {
             Ok(trips) => self.app.trips = trips,
             Err(error) => tracing::warn!(error = %error, "load the trips"),
+        }
+    }
+
+    /// The overlap of the lines for the question of `M`, as `glisr route merge` shows it. An
+    /// error leaves the question without the overlap.
+    pub(super) fn merge_overlap(&mut self, from: AdventureId, into: AdventureId) {
+        let (Some(source), Some(target)) = (
+            self.app.adventure_by_id(from),
+            self.app.adventure_by_id(into),
+        ) else {
+            return;
+        };
+        match merge::overlaps(&self.store, source, target) {
+            Ok(overlap) => self.app.set_merge_overlap(overlap),
+            Err(error) => tracing::warn!(error = %error, "read the overlap of a merge"),
         }
     }
 

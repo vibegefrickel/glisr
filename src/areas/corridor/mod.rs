@@ -207,13 +207,13 @@ pub(crate) fn within(points: &[Coordinate], tolerance_m: f64) -> Vec<Coordinate>
 }
 
 /// The position of `point` in metres in the plane that keeps the distances at `latitude`.
-fn plane(point: Coordinate, latitude: f64) -> (f64, f64) {
+pub(crate) fn plane(point: Coordinate, latitude: f64) -> (f64, f64) {
     let scale = latitude.to_radians().cos() * METRES_PER_DEGREE;
     (point.longitude * scale, point.latitude * METRES_PER_DEGREE)
 }
 
 /// The distance of `point` from the segment from `from` to `to`, in the plane.
-fn off_segment(point: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
+pub(crate) fn off_segment(point: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
     let (step_x, step_y) = (to.0 - from.0, to.1 - from.1);
     let (rest_x, rest_y) = (point.0 - from.0, point.1 - from.1);
     let length = step_x.mul_add(step_x, step_y * step_y);

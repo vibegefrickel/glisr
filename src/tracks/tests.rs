@@ -1,7 +1,7 @@
 //! The lookup of an adventure and the summary of the stats.
 
 use super::*;
-use crate::model::{AdventureId, Status};
+use crate::model::Status;
 
 fn adventure(id: i64, name: &str) -> Adventure {
     Adventure {
@@ -79,6 +79,6 @@ fn the_summary_names_the_distance_the_climb_the_heights_and_the_times() {
 #[test]
 fn a_closed_output_is_an_error_of_the_list() {
     let dir = tempfile::tempdir().unwrap();
-    let store = crate::store::Store::open(dir.path().join("glisr.sqlite3")).unwrap();
+    let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
     list::list(&store, &mut crate::test_support::FailingWriter("")).unwrap_err();
 }

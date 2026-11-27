@@ -52,7 +52,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("o b  o a", "brouter / Outdooractive"),
                 ("/ esc", "filter name, town / clear"),
                 ("tab", "view both/planned/tracked"),
-                ("M", "merge into another"),
+                ("M S", "merge / split view track"),
                 ("g m", "map: OSM/basemap/CyclOSM"),
                 ("g a", "areas on the map"),
                 ("r", "fetch areas, POIs again"),
