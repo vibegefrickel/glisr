@@ -111,12 +111,12 @@ config, data and state directories below one root.
 ## Layout
 
 ```
-src/main.rs        the start: logging, the TLS provider, the tokio runtime, the open of the
-                   store and the TUI
+src/main.rs        the start: logging, the TLS provider, the tokio runtime, the open of the store
+                   and the TUI
 src/cli/           clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
                    `glisr weather list`, `glisr weather add`, `glisr route import`,
-                   `glisr route export`, `glisr route list`, `glisr route merge`,
-                   `glisr paths`, and the run of each command (mod.rs), tests.rs
+                   `glisr route export`, `glisr route list`, `glisr route merge`, `glisr paths`, and
+                   the run of each command (mod.rs), tests.rs
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
 src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item, ClosetCategory,
                    List, Category, Row, Flags, Measure, Totals, and the edit targets RowPlace,
@@ -160,16 +160,16 @@ src/meteo/         the forecast request and its parse (forecast.rs), the WMO cod
                    cache (update.rs), the forecast cache files (cache.rs)
 src/tracks/        the GPX file: the read, the points, the elevations, the append and the write
                    (file/), the stats (stats/, pure), the Elevation API of Open-Meteo
-                   (elevation.rs), the match with a planned adventure (matching.rs, pure),
-                   the merge of two adventures (merge/, with the pure plan in plan.rs),
-                   `glisr route import` and its steps `load`, `join` and `draft`, which `i`
-                   of the Routes tab shares (import/), `glisr route export` (export.rs),
-                   `glisr route list` (list.rs), the URL of brouter-web (brouter.rs, pure),
-                   the lines and the elevation series of the
-                   Routes tab and their per-kind result `Shapes` (shape.rs), the adventure
-                   lookup and the stats summary (mod.rs), the days of an append
-                   (import/days.rs, pure),
-                   fixtures/ with invented GPX files
+                   (elevation.rs), the match with a planned adventure (matching.rs, pure), the merge
+                   of two adventures (merge/, with the pure plan in plan.rs), `glisr route import`
+                   (import/mod.rs) and its steps `load`, `join` and `draft`, one file each
+                   (import/load.rs, join.rs, draft.rs), which `i` of the Routes tab shares, the join
+                   outside the loop (import/loaded.rs), tests/ with one file per topic,
+                   `glisr route export` (export.rs), `glisr route list` (list.rs), the URL of
+                   brouter-web (brouter.rs, pure), the lines and the elevation series of the Routes
+                   tab and their per-kind result `Shapes` (shape.rs), the adventure lookup and the
+                   stats summary (mod.rs), the days of an append (import/days.rs, pure), fixtures/
+                   with invented GPX files
 src/transit/       the plan request of Transitous (mod.rs), the read of an itinerary of
                    MOTIS 2 (itinerary.rs, pure), the URLs of bahn.de and l.de (booking.rs,
                    pure), fixtures/
