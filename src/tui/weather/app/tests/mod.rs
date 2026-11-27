@@ -1,11 +1,13 @@
 //! App tests: the shared helpers. Each topic has its own file. The draw, mouse and session tests
 //! use the helpers too.
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use jiff::{Span, Timestamp};
 
 use super::*;
 use crate::model::{Current, Day, Hour, with_region};
 
+mod add;
 mod edits;
 mod lists;
 mod navigation;
@@ -119,6 +121,23 @@ fn day(start: Date, index: usize) -> Day {
         sunshine_duration: Some(22_320.0),
         sunrise: None,
         sunset: None,
+    }
+}
+
+/// The app with `places()` and no forecast, for the edit and the add tests.
+fn app() -> App {
+    App::new(places(), Layout::Maximal)
+}
+
+/// Sends `code` to the open dialog.
+fn press(app: &mut App, code: KeyCode) -> Option<Command> {
+    app.dialog_key(KeyEvent::new(code, KeyModifiers::NONE))
+}
+
+/// Types `text` into the open dialog, one key for each character.
+fn type_in(app: &mut App, text: &str) {
+    for character in text.chars() {
+        press(app, KeyCode::Char(character));
     }
 }
 

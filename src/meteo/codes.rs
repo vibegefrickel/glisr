@@ -93,7 +93,7 @@ mod tests {
     use super::*;
     use tuilibr::icons::Icon;
 
-    /// The table "Icons" of `docs/PLAN.md`: the codes, the day glyph and the night glyph.
+    /// The WMO codes with the day glyph and the night glyph.
     const TABLE: [(&[u8], u32, u32); 12] = [
         (&[0], 0xe30d, 0xe32b),
         (&[1, 2], 0xe302, 0xe379),

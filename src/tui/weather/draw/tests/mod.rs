@@ -13,6 +13,7 @@ use crate::tui::weather::{
 };
 
 mod glyphs;
+mod header;
 mod pictures;
 mod places;
 mod screen;

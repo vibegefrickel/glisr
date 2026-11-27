@@ -1,7 +1,5 @@
 //! The order of the places, the filter and the selection.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-
 use super::*;
 
 fn titles(app: &App) -> Vec<String> {

@@ -8,38 +8,29 @@
 use std::ops::Range;
 
 use jiff::civil::DateTime;
-use ratatui::{
-    Frame,
-    layout::Rect,
-    style::{Color, Modifier, Style},
-    text::{Line, Span},
-    widgets::Paragraph,
-};
-use tuilibr::cells;
+use ratatui::{Frame, layout::Rect, style::Style, text::Line, widgets::Paragraph};
 
 use crate::{
     chart::column_of,
     model::{Day, Forecast, Hour},
-    tui::weather::{
-        app::BAND_DAYS,
-        format,
-        frame::{self, display_width, truncate_width},
-    },
+    tui::weather::{app::BAND_DAYS, frame},
 };
 
+mod charts;
+mod headings;
+mod layout;
+mod now;
 mod rows;
+mod slots;
 #[cfg(test)]
 mod tests;
 
+use layout::Rows;
+use now::mark_now;
+use rows::line;
+
 /// The rows of the smallest band: one heading, 2 curve rows, one bar row, the icons and the axis.
 pub(crate) const SMALLEST_ROWS: u16 = 6;
-
-/// The chart rows of the smallest band: 2 curve rows and one bar row.
-const SMALLEST_CHART_ROWS: usize = 3;
-
-/// The chart rows from which a divider row sits above and under the icons and the wind, and a
-/// rule above the hour axis.
-const SPACER_FROM_ROWS: usize = 10;
 
 /// The narrowest column of one day. A narrower pane shows fewer days in each band.
 const DAY_COLUMNS: usize = 16;
@@ -72,12 +63,6 @@ const HEADING_MIDNIGHT: char = '│';
 /// cross a midnight line.
 const RULE: char = '─';
 const CROSSING: char = '┼';
-
-/// The vertical line of the current time.
-const NOW_LINE: char = '┃';
-
-/// The text of the current time in the axis row.
-const NOW_LABEL: &str = "NOW";
 
 /// One cell of a row: the character and its style.
 type Cell = (char, Style);
@@ -183,108 +168,6 @@ pub(crate) fn draw_band(frame: &mut Frame<'_>, view: &BandView<'_>, area: Rect) 
             },
         );
     }
-}
-
-/// The rows of a band for the height of the pane.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Rows {
-    /// The second heading row: the wind and the snow of each day.
-    second_heading: bool,
-    /// The rule under the headings.
-    rule: bool,
-    /// The rows of the curve, the bars, the two dividers around the icons and the wind, and the
-    /// rule above the hour axis.
-    chart: usize,
-    wind: bool,
-}
-
-impl Rows {
-    /// The smallest band has 6 rows. The rows above it go, in turn, to 3 chart rows, the wind,
-    /// the second heading and the rule. The chart takes all other rows, so the band fills the
-    /// pane. The curve takes about 60 % of the chart rows and the bars the rest, the curve first.
-    /// From 10 chart rows, a divider row sits above and under the icons and the wind, and a rule
-    /// sits above the hour axis.
-    fn fit(height: u16) -> Self {
-        let mut extra = usize::from(height.saturating_sub(SMALLEST_ROWS));
-        let mut take = |wanted: usize| {
-            let taken = wanted.min(extra);
-            extra -= taken;
-            taken
-        };
-        let chart = SMALLEST_CHART_ROWS + take(3);
-        let wind = take(1) == 1;
-        let second_heading = take(1) == 1;
-        let rule = take(1) == 1;
-        Self {
-            second_heading,
-            rule,
-            chart: chart + take(usize::MAX),
-            wind,
-        }
-    }
-
-    /// The divider rows above and under the icons and the wind, and the rule above the hour axis.
-    const fn spacer(self) -> bool {
-        self.chart >= SPACER_FROM_ROWS
-    }
-
-    /// The chart rows of the two dividers and the rule above the hour axis.
-    fn dividers(self) -> usize {
-        3 * usize::from(self.spacer())
-    }
-
-    /// The curve rows: the larger part of the golden ratio. A chart without dividers rounds up,
-    /// so the curve keeps its rows first.
-    fn curve(self) -> usize {
-        let part = (self.chart - self.dividers()) as f64 / std::f64::consts::GOLDEN_RATIO;
-        let rows = if self.spacer() {
-            part.round()
-        } else {
-            part.ceil()
-        };
-        cells::trunc_to_usize(rows)
-    }
-
-    /// The bar rows: the chart rows that the curve and the dividers leave.
-    fn bars(self) -> usize {
-        self.chart - self.dividers() - self.curve()
-    }
-}
-
-/// What a row is, for the line of the current time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    /// A curve or a bar row, or the rule above the hour axis. The line of the current time
-    /// covers it.
-    Chart,
-    /// The headings and the rule under them, the icons, the wind and the dividers around them.
-    /// The line of the current time leaves them free.
-    Free,
-    /// The hour axis. It shows `NOW` at the current time.
-    Axis,
-}
-
-/// What the gutter of a row shows at the y-axis.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Axis {
-    /// No y-axis: the headings and the hour axis.
-    None,
-    /// The y-axis line next to the label: the curve, the icons, the wind and the bars.
-    Line,
-    /// A rule across the whole gutter that meets the y-axis with this character.
-    Rule(char),
-}
-
-/// One row of a band: the label in the gutter and the cells right of it.
-#[derive(Debug, Clone)]
-struct Row {
-    label: String,
-    label_style: Style,
-    /// A glyph in its own style before the label.
-    mark: Option<Cell>,
-    axis: Axis,
-    kind: Kind,
-    cells: Vec<Cell>,
 }
 
 /// The days of one band and the columns of their hours.
@@ -402,116 +285,4 @@ impl<'a> Band<'a> {
             .enumerate()
             .map(|(index, (&start, end))| start + index..end + index)
     }
-
-    /// The screen column of the current time, if the band holds today. The line moves through
-    /// the hour with the minutes.
-    fn now_column(&self, now: DateTime) -> Option<usize> {
-        if self.width == 0 || !self.days.iter().any(|day| day.date == now.date()) {
-            return None;
-        }
-        let index = self.hours.iter().rposition(|hour| hour.time <= now)?;
-        let into = now.duration_since(self.hours[index].time).as_secs_f64() / 3600.0;
-        let time = index as f64 + into.clamp(0.0, 1.0);
-        let column = cells::trunc_to_usize(time * self.width as f64 / self.hours.len() as f64);
-        Some(self.shift(column.min(self.width - 1)))
-    }
-}
-
-/// Draws the red line of the current time through the curve, the bars and the rule above the
-/// hour axis. The cells before it keep their colors. The axis row shows `NOW` around it instead.
-fn mark_now(row: &mut Row, now: usize) {
-    match row.kind {
-        Kind::Chart => {
-            if let Some(cell) = row.cells.get_mut(now) {
-                *cell = (NOW_LINE, now_style());
-            }
-        }
-        Kind::Axis => now_label(&mut row.cells, now),
-        Kind::Free => {}
-    }
-}
-
-/// Writes `NOW` into the axis row with its middle letter at the current time. The hour labels
-/// that touch it give way.
-fn now_label(cells: &mut [Cell], now: usize) {
-    let length = NOW_LABEL.len();
-    let Some(last) = cells.len().checked_sub(length) else {
-        return;
-    };
-    let start = now.saturating_sub(length / 2).min(last);
-    let touched = start.saturating_sub(1)..start + length + 1;
-    let mut column = 0;
-    while column < cells.len() {
-        let is_text = |cell: &Cell| cell.0 != ' ' && cell.0 != MIDNIGHT;
-        if !is_text(&cells[column]) {
-            column += 1;
-            continue;
-        }
-        let end = cells[column..]
-            .iter()
-            .position(|cell| !is_text(cell))
-            .map_or(cells.len(), |offset| column + offset);
-        if column < touched.end && touched.start < end {
-            for cell in &mut cells[column..end] {
-                cell.0 = ' ';
-            }
-        }
-        column = end;
-    }
-    for (cell, letter) in cells[start..].iter_mut().zip(NOW_LABEL.chars()) {
-        *cell = (letter, now_style());
-    }
-}
-
-/// The style of the line and the label of the current time: red and bold, as the now line of
-/// agendr. The maintainer chose this exception to the rule that every highlight goes through
-/// `frame::accent()`. `src/chart/colors.rs` names it next to the gradient exception.
-const fn now_style() -> Style {
-    Style::new().fg(Color::Red).add_modifier(Modifier::BOLD)
-}
-
-/// The line of a row: the gutter, then the cells with their styles.
-fn line(row: Row) -> Line<'static> {
-    let mut spans = gutter(&row);
-    let mut text = String::new();
-    let mut style = None;
-    for (character, cell_style) in row.cells {
-        if let Some(previous) = style
-            && previous != cell_style
-        {
-            spans.push(Span::styled(std::mem::take(&mut text), previous));
-        }
-        style = Some(cell_style);
-        text.push(character);
-    }
-    if let Some(style) = style {
-        spans.push(Span::styled(text, style));
-    }
-    Line::from(spans)
-}
-
-/// The gutter of a row: the label right-aligned with its glyph slot before it, then the
-/// y-axis. A rule row draws its rule across the whole gutter instead.
-fn gutter(row: &Row) -> Vec<Span<'static>> {
-    let axis = match row.axis {
-        Axis::None => ' ',
-        Axis::Line => HEADING_MIDNIGHT,
-        Axis::Rule(crossing) => {
-            let rule = RULE.to_string().repeat(GUTTER - 1);
-            return vec![Span::styled(format!("{rule}{crossing}"), frame::dim())];
-        }
-    };
-    let mark = row
-        .mark
-        .map(|(glyph, style)| Span::styled(format::slot(glyph), style));
-    let columns = LABEL_COLUMNS - mark.as_ref().map_or(0, Span::width);
-    let label = truncate_width(&row.label, columns);
-    let padding = " ".repeat(columns - display_width(&label));
-    std::iter::once(Span::raw(padding))
-        .chain(mark)
-        .chain([
-            Span::styled(label, row.label_style),
-            Span::styled(axis.to_string(), frame::dim()),
-        ])
-        .collect()
 }

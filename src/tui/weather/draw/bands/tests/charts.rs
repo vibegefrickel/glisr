@@ -1,7 +1,13 @@
 //! The curve over the whole band, the midnight lines, the colors and the labels in the gutter.
 
+use ratatui::style::Color;
+use tuilibr::cells;
+
 use super::*;
-use crate::chart::{braille, rain};
+use crate::{
+    chart::{braille, rain},
+    tui::weather::format,
+};
 
 /// The scale of the band of `values` on a curve `rows` rows high: 1 °C of room on each side,
 /// rounded out to the steps of the labels.

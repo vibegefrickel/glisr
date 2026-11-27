@@ -1,8 +1,10 @@
 //! The split of the chart rows, the padded scales, the ticks at the midnight lines, the line of
 //! 0 °C and the style of the headings.
 
+use ratatui::style::{Color, Modifier};
+
 use super::*;
-use crate::chart::rain;
+use crate::{chart::rain, tui::weather::format};
 
 /// A forecast of `days` days with `celsius` at every hour and no rain.
 fn flat(days: usize, celsius: f64) -> Forecast {

@@ -1,6 +1,9 @@
 //! The red line of the current time, `NOW` in the axis and the same colors on both sides of it.
 
+use ratatui::style::{Color, Modifier};
+
 use super::*;
+use crate::tui::weather::draw::bands::now::now_label;
 
 /// The screen column of 15:04 on the first day: 72 hours on 60 chart columns, so 15.07 hours
 /// fall on the column 12.
