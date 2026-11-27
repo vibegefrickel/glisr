@@ -10,29 +10,25 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: 3b1ea0d
-- Done: H4 to H8, the decided items of the maintainer, and three review rounds. 30 commits since
-  `89ca23d`, every one with a pre-review and a merge check. The final review found 10 issues,
-  14 suggestions and 5 notes. The second round found 4 points, the third 1 issue. The agents
-  fixed all of them.
+- Commit: 6d969fd
+- Done: H4 to H8 with three review rounds, the STE cleanup of the docs and the comments, and a
+  refactor batch of seven workers: the large files split by responsibility, the test-only store
+  methods gone, the stale config texts fixed, and both plans trimmed to the current state.
 - Done: 41 merges in the real database, from 104 to 63 adventures. The backup from before is
   `~/.local/share/glisr/glisr-backup-before-merge-2026-11-26.sqlite3`.
 - Open (user): back up `glisr.sqlite3`, run `just install` and start glisr. The real database
-  migrates from version 7 to 10. In the review, a copy of it migrated to version 9 without an
-  error.
-- Open (user): try H3 to H8 in Ghostty. No test asked a real service. Overpass answered 502 the
-  whole day. When it answers, test the POIs and the areas abroad, and tune `QUERY_LIMIT`.
-- Open (user): the `od` format of bahn.de comes from a forum. l.de has no format, so `ol` opens
-  its planner. `opening_hours` shows raw: decide between an own parser and a deny exception for
-  `chrono`.
-- Open (user): send a request to tuilibr for a picture with a source crop, so that the map
-  scrolls smoothly. Also open: the request about wettr, the short tabs and the Gear items of
-  `PLAN.md`.
-- Open (user): decide on the doubtful merges 24/57, 39 + 90, 27 and 28, and on the removal of
-  the two backups.
+  migrates from version 7 to 10. In the review, a copy migrated to version 9 without an error.
+- Open (user): try H3 to H8 in Ghostty. No test asked a real service. When Overpass answers,
+  test the POIs and the areas abroad, and tune `QUERY_LIMIT`.
+- Open (user): the `od` format of bahn.de comes from a forum, and `ol` opens the planner of
+  l.de. For `opening_hours`, decide between an own parser and a deny exception for `chrono`.
+- Open (user): send tuilibr the request for a picture with a source crop and the request about
+  wettr. Copy the summary line of `audit` in the `justfile` to wettr, youtr, agendr and tuilibr.
+- Open (user): the short tabs, the Gear items of `PLAN.md`, the doubtful merges 24/57, 39 + 90,
+  27 and 28, and the removal of the two backups.
 - Open (agent): no milestone is open. The next step is a test of Overpass against the real
   service.
-- Health: `just check` is green with 1487 tests. No worker is live.
+- Health: `just check` is green with 1499 tests. No worker is live.
 
 ## The workflow of the maintainer
 

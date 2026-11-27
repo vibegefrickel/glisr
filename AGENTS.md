@@ -126,30 +126,27 @@ src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item
                    Coordinate, and the import targets AdventureTarget, TrackDraft. trip.rs:
                    Direction, TransitStop, Leg, Itinerary, Trip, TripDraft. area.rs: AreaSource,
                    AreaClass, AreaSection. poi.rs: Poi, PoiCategory
-src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the
-                   searches and the names of the Weather tab, `ShapesLoaded`,
-                   `MapRendered`, `ImportLoaded`, `ImportDrafted` and `PlacesFound` of the
-                   Routes tab,
-                   `TripsFound` of the Transport tab, `AreasFetched` and `PoisFetched`
+src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the searches
+                   and the names of the Weather tab, `ShapesLoaded`, `MapRendered`, `ImportLoaded`,
+                   `ImportDrafted` and `PlacesFound` of the Routes tab, `TripsFound` of the
+                   Transport tab, `AreasFetched` and `PoisFetched`
 src/totals.rs      the weight totals of a list and of a category, pure
-src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
-                   Library (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a
-                   list and of an adventure (links.rs), the
-                   edits with a new category or closet category in one transaction (drafts.rs),
-                   the places of the Weather tab (places.rs), the trips of the Transport tab
-                   (trips.rs), the protected areas and the POIs of a track (areas.rs,
-                   pois.rs), the adventures and
-                   their tracks
-                   (adventures.rs), the edits of an adventure: the name, the dates, the notes,
-                   the status, the Outdooractive page, the removal of an adventure or a track
-                   (adventure_edits.rs), the dense positions
-                   (positions.rs), the import transaction (import.rs), tests/
-src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export`
-                   and `glisr export --all` (export.rs), fixtures/example.csv, tests/
+src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a Library
+                   (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a list and of an
+                   adventure (links.rs), the edits with a new category or closet category in one
+                   transaction (drafts.rs), the places of the Weather tab (places.rs), the trips of
+                   the Transport tab (trips.rs), the protected areas and the POIs of a track
+                   (areas.rs, pois.rs), the read of the adventures and their tracks (adventures.rs),
+                   the save of an imported track (tracks.rs), the merge of two adventures
+                   (merge.rs), the edits of an adventure: the name, the dates, the notes, the
+                   status, the Outdooractive page, the map layer, the packing list, the removal of
+                   an adventure or a track (adventure_edits.rs), the dense positions (positions.rs),
+                   the import transaction (import.rs), tests/
+src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
+                   `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config.rs      config.toml: Config with a frame::Layout, `pictures`, `forecast_days`,
-                   `map.cache_mib`, `map.saturation`, `map.fade` and
-                   `routes.brouter_profile`, `pois.categories`, `pois.corridor_m`, the
-                   defaults for a missing file
+                   `map.cache_mib`, `map.saturation`, `map.fade` and `routes.brouter_profile`,
+                   `pois.categories`, `pois.corridor_m`, the defaults for a missing file
 src/http/          the reqwest client, the form POST with the backoff, and its test server
                    (server.rs) with JSON fixtures
 src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
@@ -171,32 +168,29 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    tab and their per-kind result `Shapes` (shape.rs), the adventure lookup and the
                    stats summary (mod.rs), the days of an append (import/days.rs, pure), fixtures/
                    with invented GPX files
-src/transit/       the plan request of Transitous (mod.rs), the read of an itinerary of
-                   MOTIS 2 (itinerary.rs, pure), the URLs of bahn.de and l.de (booking.rs,
-                   pure), fixtures/
+src/transit/       the plan request of Transitous (mod.rs), the read of an itinerary of MOTIS 2
+                   (itinerary.rs, pure), the URLs of bahn.de and l.de (booking.rs, pure), fixtures/
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
-src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers,
-                   the URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM
-                   (layer.rs, pure), the tile cache with the expiry and the cap (cache/), the
-                   fetch through the cache (fetch/), the picture with the softened tiles, the
-                   WMS overlay of the BfN, the area sections and the tracks (render/, pure,
-                   with the lines and the dots of the tracks, the sections and the POIs in
-                   strokes.rs). layer.rs also holds the WMS of the BfN (`TileLayer`)
-src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of
-                   the GeoJSON answer in geojson.rs), Overpass
-                   (overpass.rs), the outline of Germany from Natural Earth (germany.rs,
-                   pure), the sections of a track inside each area, the drop of OSM doubles
-                   and the stats (sections/, pure), the fetch (mod.rs)
-src/pois/          the POIs along a track: the OSM tags of each category (categories.rs,
-                   pure), the Overpass query with `around` in each tag statement and the
-                   simplified track (query/, pure), the km and the distance from the track
-                   (along.rs, pure), the fetch (mod.rs)
-src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
-                   braille curve (braille/), the rain bars (rain.rs), the hour axis (axis.rs)
-                   and the 256-color indexes (colors.rs) of the weather bands, the map of the
-                   tracks in braille dots (track.rs), the samples of the profile (profile.rs),
-                   and the fit of the tracks into the box that the braille map and the tile
-                   map share (fit.rs)
+src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
+                   URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM (layer.rs,
+                   pure), the tile cache with the expiry and the cap (cache/), the fetch through the
+                   cache (fetch/), the picture with the softened tiles, the WMS overlay of the BfN,
+                   the area sections and the tracks (render/, pure, with the lines and the dots of
+                   the tracks, the sections and the POIs in strokes.rs). layer.rs also holds the WMS
+                   of the BfN (`TileLayer`)
+src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of the
+                   GeoJSON answer in geojson.rs), Overpass (overpass.rs), the outline of Germany
+                   from Natural Earth (germany.rs, pure), the sections of a track inside each area,
+                   the drop of OSM doubles and the stats (sections/, pure), the fetch (mod.rs)
+src/pois/          the POIs along a track: the OSM tags of each category (categories.rs, pure), the
+                   Overpass query with `around` in each tag statement and the simplified track
+                   (query/, pure), the km and the distance from the track (along.rs, pure), the
+                   fetch (mod.rs)
+src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the braille
+                   curve (braille/), the rain bars (rain.rs), the hour axis (axis.rs) and the
+                   256-color indexes (colors.rs) of the weather bands, the map of the tracks in
+                   braille dots (track.rs), the samples of the profile (profile.rs), and the fit of
+                   the tracks into the box that the braille map and the tile map share (fit.rs)
 src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the tab
                    group of the bar), links.rs (pure: the request `Navigate` of a tab for another
                    tab, and the packing lists and the linked adventures that the loop shares at each
@@ -215,13 +209,13 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the save,
                    places.rs: the place search of `ob`, pois.rs: the task of the POIs and `r`),
                    gear/, weather/ and routes/ (one tab each)
-src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
-                   the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
-                   order.rs (the `o` order of the rows), edit/ with the Edit type and the edit
-                   keys per view, links.rs for the details, routes.rs for `gr`), draw/
-                   (entries, closet, lists, list, details (the chart, the note, the links and
-                   the section `Routes`), chart, body, form, picker,
-                   status, icon), colors (the category colours), mouse/, keys, format, help
+src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter, the
+                   status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs, order.rs
+                   (the `o` order of the rows), edit/ with the Edit type and the edit keys per view,
+                   links.rs for the details, routes.rs for `gr`), draw/ (entries, closet, lists,
+                   list, details (the chart, the note, the links and the section `Routes`), chart,
+                   body, form, picker, status, icon), colors (the category colours), mouse/, keys,
+                   format, help
 src/tui/weather/   app/ (the state: the places, the navigation, the filter, the add dialog with
                    `push_place`, open.rs for the place of `gw` and the scroll to a day), draw/
                    (places, weather, bands/ for the bands of 3 to 5 days with the layout of the
