@@ -99,14 +99,14 @@ config, data and state directories below one root.
   directory, never the database of the maintainer.
 - The gear and the tracks in tests, fixtures and docs are invented. The exports of the
   maintainer in `lists/` and the GPX files in `_srcs/` are not fixtures and stay out of git.
-- **Read the coverage before and after a change** (`just coverage`). New code needs tests. A
-  pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`,
-  `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`,
-  `tui/routes/dates`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
-  `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
-  `areas/overpass`, `chart/fit`, `pois/categories`, `pois/query`, `pois/along`) reaches 90 %
-  line coverage or more. The report of a worker gives the line coverage of each file that it
-  changed.
+- **Read the coverage before and after a change** (`just coverage`). New code needs tests. A pure
+  module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`, `map/tiles`,
+  `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`, `tui/routes/dates`,
+  `tui/routes/path`, `tracks/import/days`, `transit/itinerary`, `transit/booking`,
+  `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`, `areas/overpass`,
+  `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `pois/categories`, `pois/query`, `pois/along`)
+  reaches 90 % line coverage or more. The report of a worker gives the line coverage of each file
+  that it changed.
 
 ## Layout
 
@@ -135,13 +135,14 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a list and of an
                    adventure (links.rs), the edits with a new category or closet category in one
                    transaction (drafts.rs), the places of the Weather tab (places.rs), the trips of
-                   the Transport tab (trips.rs), the protected areas and the POIs of a track
-                   (areas.rs, pois.rs), the read of the adventures and their tracks (adventures.rs),
-                   the save of an imported track (tracks.rs), the merge of two adventures
-                   (merge.rs), the edits of an adventure: the name, the dates, the notes, the
-                   status, the Outdooractive page, the map layer, the packing list, the removal of
-                   an adventure or a track (adventure_edits.rs), the dense positions (positions.rs),
-                   the import transaction (import.rs), tests/
+                   the Transport tab (trips.rs), the protected areas with one mark per source in
+                   `area_fetches` and the POIs of a track (areas.rs, pois.rs), the read of the
+                   adventures and their tracks (adventures.rs), the save of an imported track
+                   (tracks.rs), the merge of two adventures (merge.rs), the edits of an adventure:
+                   the name, the dates, the notes, the status, the Outdooractive page, the map
+                   layer, the packing list, the removal of an adventure or a track
+                   (adventure_edits.rs), the dense positions (positions.rs), the import transaction
+                   (import.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
                    `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
@@ -179,9 +180,12 @@ src/map/           the tile map of the Routes tab: the tile math (tiles/, pure),
                    the tracks, the sections and the POIs in strokes.rs). layer.rs also holds the WMS
                    of the BfN (`TileLayer`)
 src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of the
-                   GeoJSON answer in geojson.rs), Overpass (overpass.rs), the outline of Germany
-                   from Natural Earth (germany.rs, pure), the sections of a track inside each area,
-                   the drop of OSM doubles and the stats (sections/, pure), the fetch (mod.rs)
+                   GeoJSON answer in geojson.rs and the `Intersects` filters along the track in
+                   filter.rs), Overpass (overpass.rs), the parts of a track near a region, the
+                   simplification and the fit to a byte limit that `pois::query` shares (corridor/,
+                   pure), the outline of Germany from Natural Earth (germany.rs, pure), the sections
+                   of a track inside each area, the drop of OSM doubles and the stats (sections/,
+                   pure), the fetch (mod.rs)
 src/pois/          the POIs along a track: the OSM tags of each category (categories.rs, pure), the
                    Overpass query with `around` in each tag statement and the simplified track
                    (query/, pure), the km and the distance from the track (along.rs, pure), the
@@ -265,8 +269,13 @@ A milestone that adds a module adds its line here.
 - A tab asks for another tab only through `take_navigation()`. The loop owns the `TabBar` and
   calls `left_tab()` of the old tab. The adventures of the Routes tab can hold the id of a list
   that the Gear tab removed. Read a link only through `App::packing_list`.
-- Overpass gets POST requests, and a test reads the form body with `Server::bodies()`. A partial
-  `AreasFetched` (a failed layer or service, or a `remark`) keeps the stored areas. The status
+- Overpass gets POST requests, and a test reads the form body with `Server::bodies()`. The areas
+  go into the store per source: a complete source replaces its rows and gets a mark in
+  `area_fetches`, and a failed source (a failed layer, a failed service or a `remark`) keeps its
+  rows and gets no mark. The marks load into `Track::area_marks`. The automatic fetch asks only
+  the unmarked sources, and `r` asks all. A session test that stores invented areas and wants no
+  fetch writes both marks and loads the adventures again. A test that rolls the schema back below
+  version 11 drops `area_fetches` first. The status
   row shows the error or the note of a fetch only while its track is in view (`App::shows`), and
   a fetch clears only the error that its own kind wrote (`Fetches::shown`). `Shape` holds the
   metres of each point.
@@ -276,13 +285,21 @@ A milestone that adds a module adds its line here.
   The session drops a `PoisFetched` of a changed track (`Stamp`). A `PoisFetched` with a note
   keeps the stored POIs. `App::stops` depends on the view: a change of the stops goes through
   `cursor_place` and `restore_cursor`, so the cursor keeps its line.
-- No test asks the BfN or Overpass. The session tests of Routes set `Session::area_sites` to
-  `None`, and a test of the areas sets `AreaSites::below(server.base())`. The WMS overlay uses
+- No test asks the BfN or Overpass. The session tests of Routes set `Session::area_sites` to `None`,
+  and a test of the areas sets `AreaSites::below(server.base())`. The WMS overlay uses
   `Sources::below` with `<base>/wms`. The BfN wants the parameter order `SERVICE`, `REQUEST`,
-  `VERSION`. A track fully inside Germany asks only the BfN, so a test of Overpass needs a
-  point abroad. The session drops an `AreasFetched` of a changed track (`Stamp`). A failing
-  overlay pauses for 10 minutes. The map scrolls as one unit, because the picture store of
-  tuilibr places only whole pictures.
+  `VERSION`. The WFS gets one GET per layer and per filter: an `Intersects` on `shape` with a
+  `gml:MultiCurve` of the track parts near Germany, each URL 7000 bytes or less. A POST answers with
+  a redirect, and `DWithin` and `fes:Or` answer 400. A BfN request gets one retry after
+  `RETRY_WAIT`, only after a network error, a 5xx or 429, and `AreaSites::below` sets the wait to
+  zero. Overpass gets only the parts abroad, with `around` and at most 8 `is_in` statements, and a
+  query over `QUERY_LIMIT` sends no request. The simplification of a BfN filter is
+  `corridor::within`, not the Douglas-Peucker of `geo`, because it measures in metres. A track fully
+  inside Germany asks only the BfN, so a test of Overpass needs a point abroad. The session drops an
+  `AreasFetched` of a changed track (`Stamp`). The WMS overlay shows from zoom 8. A half of the
+  overlay that loaded stays, and only an overlay without any half pauses for 10 minutes. The tile
+  client has a connect timeout of 3 s, and only a connect error sets `offline`. The map scrolls as
+  one unit, because the picture store of tuilibr places only whole pictures.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` to the test server and `App::zone` to UTC. The bar of the
   Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or more. The

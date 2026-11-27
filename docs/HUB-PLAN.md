@@ -10,14 +10,16 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: 6d969fd
+- Commit: ced3e0b
 - Done: H4 to H8 with three review rounds, the STE cleanup of the docs and the comments, and a
   refactor batch of seven workers: the large files split by responsibility, the test-only store
   methods gone, the stale config texts fixed, and both plans trimmed to the current state.
+- Done: the protected areas of long tracks: the BfN and Overpass get the line of the track, not
+  its box, the areas go into the store per source (schema 11), and the overlay starts at zoom 8.
 - Done: 41 merges in the real database, from 104 to 63 adventures. The backup from before is
   `~/.local/share/glisr/glisr-backup-before-merge-2026-11-26.sqlite3`.
 - Open (user): back up `glisr.sqlite3`, run `just install` and start glisr. The real database
-  migrates from version 7 to 10. In the review, a copy migrated to version 9 without an error.
+  migrates from version 7 to 11. A copy of version 10 migrated to version 11 with every row.
 - Open (user): try H3 to H8 in Ghostty. No test asked a real service. When Overpass answers,
   test the POIs and the areas abroad, and tune `QUERY_LIMIT`.
 - Open (user): the `od` format of bahn.de comes from a forum, and `ol` opens the planner of
@@ -28,7 +30,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   27 and 28, and the removal of the two backups.
 - Open (agent): no milestone is open. The next step is a test of Overpass against the real
   service.
-- Health: `just check` is green with 1499 tests. No worker is live.
+- Health: `just check` is green with 1531 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -107,6 +109,16 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   - The name is `NAME`. The zone of a biosphere reserve is `ZONIERUNG`: `Kernzone`,
     `Pflegezone` or `Entwicklungszone`.
   - The id of an area is `BFN_ID`, then `GmlID`, then the feature id.
+- The facts of the live tests on 2026-11-27:
+  - The WFS takes a `FILTER` parameter in a GET, FES 2.0. A POST answers 302 to the
+    capabilities. The geometry property is `shape`. `Intersects` works with a `gml:LineString`,
+    a `gml:Polygon` and a `gml:MultiCurve`, with `gml:posList` in latitude longitude.
+    `DWithin` and `fes:Or` answer 400.
+  - A URL of 7244 bytes works, 7904 bytes answers 400, 9444 bytes answers 414.
+  - A WMS tile with the five layers of the overlay takes 7.5 s to 15 s at zoom 5, 6.0 s at
+    zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at zoom 9 and 0.2 s at zoom 12.
+  - The planned track of 3192 km of the maintainer gives 21 filters of 6577 bytes at most,
+    168 requests in 56 s, 465 areas and 833 sections.
 - OSM marks protected areas with `boundary=protected_area` and `leisure=nature_reserve`. The
   Overpass API returns them and the POIs.
 
@@ -363,9 +375,18 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   no legal advice.
 - **The count of the areas.** The header counts the areas by `areas.area_id`, the OSM id or the
   BfN id.
-- **A partial fetch of the areas.** A failed layer, a failed service or a `remark` of Overpass
-  gives a partial result. A partial result stores nothing, keeps the stored areas and shows the
-  note. A BfN feature that does not read drops alone.
+- **The areas by corridor** (2026-11-27). glisr asks along the line of the track, not in its
+  box: the box of a long track holds all areas of Germany. The BfN gets the parts near Germany,
+  simplified to 50 m with a distance bound, as `Intersects` filters of 7000 bytes of URL at
+  most. A failed request gets one retry after 2 s, only after a network error, a 5xx or 429.
+  Overpass gets the parts abroad as `around` lines, and at most 8 `is_in` statements find a
+  park that holds the whole track. The WMS overlay shows from zoom 8, because a tile below that
+  zoom takes longer than the timeout of 10 s.
+- **The areas per source** (2026-11-27). The store keeps one mark per track and source in
+  `area_fetches`. A complete source replaces its rows and gets its mark. A failed layer, a
+  failed service or a `remark` of Overpass keeps the rows of that source and shows the note.
+  The automatic fetch asks only the unmarked sources, so a failed Overpass does not make the
+  next start ask the BfN again. `r` asks all. A BfN feature that does not read drops alone.
 - **POIs in Routes.** Overpass gives the POIs in a corridor along the track, sorted by the km of
   the track. The default categories are supermarket, bakery, drinking water, water tap,
   cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
@@ -431,7 +452,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 Schema version 6 adds `places`. Schema version 7 adds `adventures`, `tracks` and
 `adventure_links`. Schema version 8 adds `trips`. Schema version 9 adds `areas` and `pois`.
-Schema version 10 adds `areas.area_id`. Every id is an `INTEGER PRIMARY KEY`.
+Schema version 10 adds `areas.area_id`. Schema version 11 adds `area_fetches`. Every id is an
+`INTEGER PRIMARY KEY`.
 
 ```sql
 CREATE TABLE places (                      -- schema v6
@@ -497,6 +519,12 @@ CREATE TABLE areas (                       -- schema v9, one row per section of 
     from_m INTEGER NOT NULL,               -- the section, in metres from the start
     to_m INTEGER NOT NULL,
     fetched_at TEXT NOT NULL
+);
+CREATE TABLE area_fetches (                -- schema v11, one mark per complete source
+    track_id INTEGER NOT NULL REFERENCES tracks(id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK (source IN ('bfn', 'osm')),
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (track_id, source)
 );
 CREATE TABLE pois (
     id INTEGER PRIMARY KEY,
@@ -681,7 +709,8 @@ No milestone is open. A new milestone goes here with its tasks.
 2. **The format of bahn.de.** Nobody opened the URL of `od` in a browser. The maintainer must
    make sure that bahn.de finds the DELFI names, for example `Leipzig Hbf`.
 3. **The values of the match and of the corridor.** The match (5 km, 3 days), the corridor
-   (1000 m) and `QUERY_LIMIT` need a test. The test uses the real tracks of the maintainer and
-   the real Overpass.
+   (1000 m), `QUERY_LIMIT` and the 8 `is_in` statements need a test with the real tracks of the
+   maintainer and the real Overpass. The values of the BfN (50 m, 7000 bytes, the retry after
+   2 s) passed one live run on 2026-11-27.
 4. **A smooth scroll of the map.** The picture store of tuilibr places only whole pictures, so
    the map scrolls as one unit. A picture with a source crop in tuilibr can change this.
