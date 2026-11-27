@@ -23,6 +23,8 @@ pub(crate) enum Action {
     Search,
     /// `x`: the removal of the trip of the box after `y`.
     Remove,
+    /// `a`: the picker of the adventures without transport.
+    Add,
     /// `g r`: the adventure in the Routes tab.
     OpenRoutes,
     /// `g p`: the packing list of the adventure in the Gear tab.
@@ -93,6 +95,7 @@ impl KeyMap {
             KeyCode::Tab | KeyCode::BackTab => Action::NextBox,
             KeyCode::Char('f') => Action::Search,
             KeyCode::Char('x') => Action::Remove,
+            KeyCode::Char('a') => Action::Add,
             KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Char('?') => Action::Help,
             KeyCode::Esc => Action::Back,
@@ -142,6 +145,7 @@ mod tests {
             (KeyCode::BackTab, Action::NextBox),
             (KeyCode::Char('f'), Action::Search),
             (KeyCode::Char('x'), Action::Remove),
+            (KeyCode::Char('a'), Action::Add),
             (KeyCode::Char('B'), Action::ToggleLayout),
             (KeyCode::Char('?'), Action::Help),
             (KeyCode::Esc, Action::Back),

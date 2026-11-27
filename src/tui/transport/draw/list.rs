@@ -1,5 +1,5 @@
-//! The list pane: the two groups of the Routes tab. Row 2 of an entry shows the departure of the
-//! outbound trip, or `no trip`.
+//! The list pane: the adventures with transport in the two groups of the Routes tab. Row 2 of an
+//! entry shows the departure of the outbound trip, or `no trip`.
 
 use ratatui::{
     Frame,
@@ -45,7 +45,11 @@ fn lines(app: &App) -> Vec<Line> {
 pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Option<u16> {
     app.layout.entries.clear();
     if app.order.is_empty() {
-        let note = "No adventures yet. Add one in the Routes tab.";
+        let note = if app.adventures.is_empty() {
+            "No adventures yet. Add one in the Routes tab."
+        } else {
+            "No transport yet.\nPress a to pick an adventure, or g t in the Routes tab."
+        };
         let paragraph = Paragraph::new(note)
             .style(frame::note())
             .wrap(Wrap { trim: true });

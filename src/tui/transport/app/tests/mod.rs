@@ -1,6 +1,7 @@
 //! The tests of the state of the Transport tab, and the invented home, app and itinerary that the
 //! draw tests share. The adventures come from the tests of the Routes tab.
 
+mod add;
 mod links;
 mod list;
 mod picker;
@@ -30,10 +31,33 @@ pub(crate) fn home() -> Place {
     }
 }
 
-/// The app in UTC on the invented adventures. The list is Valley Walk, Lake Loop, Ridge Trail
-/// and Heath Day.
+/// The app in UTC on the invented adventures, each with a stored return trip, so the list shows
+/// all of them: Valley Walk, Lake Loop, Ridge Trail and Heath Day.
 pub(crate) fn app() -> App {
+    let mut app = bare_app();
+    let trips = app
+        .adventures
+        .iter()
+        .map(|adventure| Trip {
+            adventure: adventure.id,
+            ..ridge_trip(Direction::Return)
+        })
+        .collect();
+    app.set_trips(trips);
+    app
+}
+
+/// The app in UTC on the invented adventures without a stored trip: the list is empty.
+pub(crate) fn bare_app() -> App {
     App::new(adventures(), Layout::Maximal, TimeZone::UTC)
+}
+
+/// Stores `trip` in place of the trip of its adventure and its direction.
+pub(crate) fn store_trip(app: &mut App, trip: Trip) {
+    let mut trips = app.trips.clone();
+    trips.retain(|old| (old.adventure, old.direction) != (trip.adventure, trip.direction));
+    trips.push(trip);
+    app.set_trips(trips);
 }
 
 /// The app on Ridge Trail, with both dates and both tracks, and with home.
@@ -86,7 +110,7 @@ fn found(departure: &str, arrival: &str) -> Found {
 }
 
 /// A stored trip of Ridge Trail.
-fn ridge_trip(direction: Direction) -> Trip {
+pub(crate) fn ridge_trip(direction: Direction) -> Trip {
     Trip {
         adventure: AdventureId(1),
         direction,

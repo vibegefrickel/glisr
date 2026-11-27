@@ -60,11 +60,11 @@ fn no_text_starts_in_the_cell_after_a_glyph() {
 fn a_tall_screen_shows_every_glyph_with_its_slot() {
     let mut app = content_app(Selection::List(ListId(1)));
     let terminal = drawn(&mut app, 80, 40);
-    // The 7 flags of the rows, the 5 icons of the entries, the icon of the header and the 2
-    // flags that fit the flags row of the header.
+    // The 7 flags of the rows, the 5 icons of the entries, the icon of the header, the 2 flags
+    // that fit the flags row of the header and the 4 glyphs of the tab group.
     assert_eq!(
         assert_free_slots(&terminal),
-        7 + 5 + 1 + 2,
+        7 + 5 + 1 + 2 + 4,
         "{}",
         shown(&terminal)
     );
@@ -75,8 +75,8 @@ fn the_selected_row_keeps_its_glyph_slots() {
     let mut app = content_app(Selection::List(ListId(1)));
     app.apply(Action::Last);
     let terminal = drawn(&mut app, 80, 26);
-    // The flags row of the header has room for 2 flags at 80 columns.
-    assert_eq!(assert_free_slots(&terminal), 7 + 5 + 1 + 2);
+    // The flags row of the header has room for 2 flags at 80 columns. The tab group has 4 glyphs.
+    assert_eq!(assert_free_slots(&terminal), 7 + 5 + 1 + 2 + 4);
 }
 
 #[test]

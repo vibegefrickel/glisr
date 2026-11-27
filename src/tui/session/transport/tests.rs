@@ -50,7 +50,8 @@ fn home() -> Place {
 }
 
 /// A store with one planned adventure from 18 to 20 May 2026 with the planned fixture track, and
-/// the session in UTC on it with home and the recorder of the URLs.
+/// the session in UTC on it with home and the recorder of the URLs. The adventure has no trip, so
+/// it shows as the pending adventure of `a`, without the prompt.
 fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>, AdventureId) {
     let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
     let segments = file::segments(&file::read(PLANNED.as_bytes()).unwrap());
@@ -78,6 +79,8 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>, A
     session.app.zone = TimeZone::UTC;
     session.open_url = record_open;
     session.share(&adventures, &[home()], &[]);
+    session.app.pending = Some(id);
+    session.app.sync_list(Some(id));
     opened();
     (session, messages, id)
 }
@@ -109,6 +112,37 @@ fn type_text(session: &mut Session, text: &str) {
         KeyModifiers::CONTROL,
     )));
     press(session, text);
+}
+
+#[tokio::test]
+async fn a_picks_the_adventure_the_first_trip_keeps_it_and_x_of_the_last_trip_drops_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages, id) = session(&dir);
+    session.app.release_pending();
+    assert!(session.app.order.is_empty());
+    let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
+    session.site = server.base().to_owned();
+    press(&mut session, "a");
+    assert_eq!(session.app.mode(), Mode::Pick);
+    assert!(session.takes_letters());
+    press(&mut session, "q");
+    assert_eq!(session.app.mode(), Mode::Pick);
+    session.on_event(&key(KeyCode::Backspace));
+    session.on_event(&key(KeyCode::Enter));
+    assert_eq!(session.app.mode(), Mode::Edit);
+    assert_eq!(session.app.pending, Some(id));
+    assert_eq!(session.app.order.len(), 1);
+    session.on_event(&key(KeyCode::Enter));
+    assert!(settle(&mut session, &mut messages).await);
+    session.on_event(&key(KeyCode::Enter));
+    assert_eq!(session.app.status.text, "stored the outbound trip");
+    assert_eq!(session.app.pending, None);
+    // The boxes have the focus: `j` and `k` change the box, and the adventure stays.
+    press(&mut session, "jk");
+    assert_eq!(session.app.order.len(), 1);
+    press(&mut session, "xy");
+    assert_eq!(session.app.status.text, "removed the outbound trip");
+    assert!(session.app.order.is_empty());
 }
 
 #[tokio::test]

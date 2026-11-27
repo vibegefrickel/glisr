@@ -11,7 +11,7 @@ fn o_d_o_l_and_g_r_open_the_sites_and_the_routes_tab() {
         app.apply(Action::OpenBahn),
         Some(Command::Open(booking::BAHN_SEARCH.to_owned()))
     );
-    app.trips = vec![ridge_trip(Direction::Outbound)];
+    store_trip(&mut app, ridge_trip(Direction::Outbound));
     let Some(Command::Open(url)) = app.apply(Action::OpenBahn) else {
         panic!("no URL");
     };

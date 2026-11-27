@@ -91,13 +91,15 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
 /// The main keys of the pane with the focus. `?` shows every key.
 fn hint(app: &App) -> &'static str {
     if app.selected().is_none() {
-        return "H L tabs · ? help · q quit";
+        return "a add · H L tabs · ? help · q quit";
     }
     match app.pane {
         Pane::Adventures => {
-            "f search · x remove · tab box · l trips · g r routes · o d bahn.de · o l l.de · ? help"
+            "f search · x remove · a add · tab box · l trips · g r routes · o d bahn.de · o l l.de · ? help"
         }
-        Pane::Trips => "f search · x remove · tab box · h list · o d bahn.de · o l l.de · ? help",
+        Pane::Trips => {
+            "f search · x remove · a add · tab box · h list · o d bahn.de · o l l.de · ? help"
+        }
     }
 }
 

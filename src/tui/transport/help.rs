@@ -36,6 +36,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("tab", "outbound / return box"),
                 ("f", "search: d 7:00 or a 10:00"),
                 ("x", "remove the box trip"),
+                ("a", "add: pick an adventure"),
                 ("o d", "bahn.de with the trip"),
                 ("o l", "trip planner of l.de"),
                 ("g r", "adventure in Routes"),

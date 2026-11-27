@@ -101,8 +101,12 @@ impl Session {
         self.routes.app.trips.clone_from(&self.transport.app.trips);
     }
 
-    /// Changes the tab. The tab that goes away drops its pending first key of a pair.
+    /// Changes the tab. The tab that goes away drops its pending first key of a pair, and the
+    /// Transport tab drops the adventure of a flow without transport.
     fn change_tab(&mut self, tab: Tab) {
+        if self.bar.current == Tab::Transport && tab != Tab::Transport {
+            self.transport.leave();
+        }
         self.weather.left_tab();
         self.routes.left_tab();
         self.transport.left_tab();

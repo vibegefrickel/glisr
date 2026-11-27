@@ -1,8 +1,12 @@
 //! The state of the Transport tab. Nothing here touches the terminal, the network or the disk,
 //! so the tests drive it with plain values. The loop hands in the adventures of the Routes tab
-//! and the places of the Weather tab at each tab change, and the session the stored trips.
+//! and the places of the Weather tab at each tab change, and the session the stored trips. The
+//! list shows only the adventures with transport: the stored trips.
 
 mod actions;
+mod add;
+
+pub(crate) use add::ADVENTURE_PICKER_TITLE;
 mod search;
 #[cfg(test)]
 pub(crate) mod tests;
@@ -89,12 +93,20 @@ pub(crate) struct TripPicker {
     pub(crate) cursor: usize,
 }
 
+/// The picker of `a`: the adventures without transport.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct AdventurePicker {
+    pub(crate) filter: TextField,
+    pub(crate) cursor: usize,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Overlay {
     Help,
     Prompt(Prompt),
     Question(Question),
     Picker(TripPicker),
+    Adventures(AdventurePicker),
 }
 
 /// The mode block of the status bar.
@@ -151,8 +163,12 @@ pub(crate) struct App {
     pub(crate) trips: Vec<Trip>,
     /// The places of the Weather tab. The first starred place is home.
     pub(crate) places: Vec<Place>,
-    /// The indices into `adventures` in the order of the list: the planned group first.
+    /// The indices into `adventures` in the order of the list: the planned group first. Only
+    /// the adventures with transport and the adventure of a running flow of `a` or `gt` show.
     pub(crate) order: Vec<usize>,
+    /// The adventure without transport that `a` or `gt` picked. It shows in the list until the
+    /// cursor, Esc or a tab change leaves it.
+    pub(crate) pending: Option<AdventureId>,
     /// The planned adventures at the start of `order`.
     pub(crate) planned: usize,
     pub(crate) cursor: usize,
@@ -186,6 +202,7 @@ impl App {
             trips: Vec::new(),
             places: Vec::new(),
             order: Vec::new(),
+            pending: None,
             planned: 0,
             cursor: 0,
             scroll: 0,
@@ -209,10 +226,15 @@ impl App {
     pub(crate) fn set_adventures(&mut self, adventures: Vec<Adventure>) {
         let selected = self.selected().map(|adventure| adventure.id);
         self.adventures = adventures;
-        self.refresh_order();
-        if let Some(id) = selected {
-            self.select_adventure(id);
-        }
+        self.sync_list(selected);
+    }
+
+    /// Takes the stored trips. An adventure without trips leaves the list, and the cursor stays
+    /// on its adventure.
+    pub(crate) fn set_trips(&mut self, trips: Vec<Trip>) {
+        let selected = self.selected().map(|adventure| adventure.id);
+        self.trips = trips;
+        self.sync_list(selected);
     }
 
     /// Puts the cursor on the adventure `id`, if the list shows it.
@@ -230,7 +252,7 @@ impl App {
     /// focus. A prompt of `f` belongs to the selected adventure and holds no id, so it closes
     /// for another adventure. The picker and the question hold their adventure, so they stay,
     /// and the cursor stays on their adventure: Enter or `y` works on the adventure that the
-    /// list shows.
+    /// list shows. An adventure without transport starts the flow of `a`.
     pub(crate) fn open_adventure(&mut self, id: AdventureId) {
         if !self.adventures.iter().any(|adventure| adventure.id == id) {
             self.status.error = Some("The adventure is gone.".to_owned());
@@ -243,6 +265,12 @@ impl App {
             self.keep_cursor_visible();
             "Esc closes the open dialog, then gt opens the other adventure."
                 .clone_into(&mut self.status.text);
+            return;
+        }
+        if self.held_adventure().is_none() && !self.has_transport(id) {
+            self.overlay = None;
+            self.panes.show_list();
+            self.start_transport(id);
             return;
         }
         let other = self.selected().is_none_or(|adventure| adventure.id != id);
@@ -264,18 +292,33 @@ impl App {
         }
     }
 
-    /// Sorts the adventures into the two groups of the Routes tab: the planned ones by the start
-    /// date, the earliest first and the ones without a date last, the done ones by the start
-    /// date, the latest first.
+    /// Puts the adventures that the list shows into the two groups of the Routes tab.
     pub(crate) fn refresh_order(&mut self) {
-        let (mut planned, mut done): (Vec<usize>, Vec<usize>) = (0..self.adventures.len())
+        let shown: Vec<usize> = (0..self.adventures.len())
+            .filter(|&index| self.shows(self.adventures[index].id))
+            .collect();
+        let (planned, done) = self.grouped(shown);
+        self.planned = planned.len();
+        self.order = planned.into_iter().chain(done).collect();
+        self.cursor = self.cursor.min(self.order.len().saturating_sub(1));
+    }
+
+    /// Sorts the `indices` into `adventures` into the two groups of the Routes tab: the planned
+    /// ones by the start date, the earliest first and the ones without a date last, the done
+    /// ones by the start date, the latest first.
+    pub(crate) fn grouped(&self, indices: Vec<usize>) -> (Vec<usize>, Vec<usize>) {
+        let (mut planned, mut done): (Vec<usize>, Vec<usize>) = indices
+            .into_iter()
             .partition(|&index| self.adventures[index].status == AdventureStatus::Planned);
         let start = |index: &usize| self.adventures[*index].start_date;
         planned.sort_by_key(|index| (start(index).is_none(), start(index)));
         done.sort_by_key(|index| Reverse(start(index)));
-        self.planned = planned.len();
-        self.order = planned.into_iter().chain(done).collect();
-        self.cursor = self.cursor.min(self.order.len().saturating_sub(1));
+        (planned, done)
+    }
+
+    /// `true` for an adventure with a stored trip: its transport.
+    pub(crate) fn has_transport(&self, id: AdventureId) -> bool {
+        self.trips.iter().any(|trip| trip.adventure == id)
     }
 
     /// The selected adventure. `None` without adventures.
@@ -323,7 +366,7 @@ impl App {
             Some(Overlay::Help) => Mode::Help,
             Some(Overlay::Prompt(_)) => Mode::Edit,
             Some(Overlay::Question(_)) => Mode::Confirm,
-            Some(Overlay::Picker(_)) => Mode::Pick,
+            Some(Overlay::Picker(_) | Overlay::Adventures(_)) => Mode::Pick,
         }
     }
 

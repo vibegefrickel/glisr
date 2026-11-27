@@ -78,7 +78,7 @@ fn x_asks_before_it_removes_the_trip_of_the_box() {
         app.status.error.as_deref(),
         Some("\"Ridge Trail\" has no outbound trip")
     );
-    app.trips = vec![ridge_trip(Direction::Outbound)];
+    store_trip(&mut app, ridge_trip(Direction::Outbound));
     app.apply(Action::Remove);
     assert_eq!(app.mode(), Mode::Confirm);
     let Some(Overlay::Question(question)) = &app.overlay else {

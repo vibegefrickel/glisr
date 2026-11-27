@@ -16,8 +16,15 @@ use crate::{
 };
 
 impl App {
-    /// Gives the action its meaning.
+    /// Gives the action its meaning. A cursor that leaves the pending adventure drops it.
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
+        let command = self.act(action);
+        self.follow_cursor();
+        command
+    }
+
+    /// The meaning of each action.
+    fn act(&mut self, action: Action) -> Option<Command> {
         match action {
             Action::Quit => return Some(Command::Quit),
             Action::Help => self.overlay = Some(Overlay::Help),
@@ -30,9 +37,10 @@ impl App {
             }
             Action::NextBox => self.direction = self.direction.other(),
             Action::Right | Action::Enter => self.pane = Pane::Trips,
-            Action::Left | Action::Back => {
-                self.pane = Pane::Adventures;
-                self.panes.show_list();
+            Action::Left => self.focus_list(),
+            Action::Back => {
+                self.focus_list();
+                self.release_pending();
             }
             Action::Down => self.move_cursor(1),
             Action::Up => self.move_cursor(-1),
@@ -40,6 +48,7 @@ impl App {
             Action::Last => self.cursor = self.order.len().saturating_sub(1),
             Action::Search => return self.search_key(),
             Action::Remove => self.remove_key(),
+            Action::Add => self.add_key(),
             Action::OpenRoutes => {
                 return self
                     .selected()
@@ -54,6 +63,12 @@ impl App {
             }
         }
         None
+    }
+
+    /// `h` and Esc: the list shows and takes the focus.
+    const fn focus_list(&mut self) {
+        self.pane = Pane::Adventures;
+        self.panes.show_list();
     }
 
     /// In the list, `j` and `k` move the cursor. In the boxes, they change the box.
@@ -117,6 +132,7 @@ impl App {
             MouseEventKind::ScrollUp if self.layout.adventures.contains(at) => self.move_list(-1),
             _ => {}
         }
+        self.follow_cursor();
     }
 
     fn move_list(&mut self, step: isize) {

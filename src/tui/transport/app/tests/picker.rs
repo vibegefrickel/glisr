@@ -96,7 +96,7 @@ fn an_error_or_no_result_shows_in_the_message_row() {
 #[test]
 fn results_wait_under_a_question_and_open_when_it_closes() {
     let mut app = on_ridge();
-    app.trips = vec![ridge_trip(Direction::Outbound)];
+    store_trip(&mut app, ridge_trip(Direction::Outbound));
     let running = ridge_search(&mut app);
     app.searching = Some(running.clone());
     app.apply(Action::Remove);

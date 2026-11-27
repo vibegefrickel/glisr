@@ -17,7 +17,17 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
         "{hint}"
     );
     assert!(
-        hint.contains("ob brouter-web · oa outdooractive · p packing list · ? help"),
+        hint.contains(
+            "ob brouter-web · oa outdooractive · p packing list · g t add transport · ? help"
+        ),
+        "{hint}"
+    );
+    app.trips = vec![crate::tui::transport::app::tests::ridge_trip(
+        crate::model::Direction::Return,
+    )];
+    let hint = last_row(&drawn(&mut app, 160, 34));
+    assert!(
+        hint.contains("p packing list · g t transport · ? help"),
         "{hint}"
     );
     app.apply(Action::Enter);

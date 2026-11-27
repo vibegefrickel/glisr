@@ -76,7 +76,8 @@ impl Session {
         self.navigation.take()
     }
 
-    /// `gt` of the Routes tab: selects the adventure, with the focus on the list.
+    /// `gt` of the Routes tab: selects the adventure, with the focus on the list. An adventure
+    /// without transport starts the flow of `a`.
     pub(crate) fn open_adventure(&mut self, id: AdventureId) {
         self.app.open_adventure(id);
     }
@@ -84,6 +85,11 @@ impl Session {
     /// The tab goes away: a pending first key of a pair drops.
     pub(crate) fn left_tab(&mut self) {
         self.keys.reset();
+    }
+
+    /// Another tab shows: the adventure without transport of `a` or `gt` drops from the list.
+    pub(crate) fn leave(&mut self) {
+        self.app.release_pending();
     }
 
     /// Takes the adventures of the Routes tab, the places of the Weather tab and the packing
@@ -128,8 +134,8 @@ impl Session {
         let command = if self.app.mode() == Mode::Help {
             self.app.overlay = None;
             None
-        } else if self.app.picker().is_some() {
-            self.app.picker_key(key)
+        } else if self.app.mode() == Mode::Pick {
+            self.app.pick_key(key)
         } else if self.app.takes_letters() {
             self.app.dialog_key(key)
         } else {
@@ -220,7 +226,7 @@ impl Session {
     /// Reads the trips of the store. An error keeps the old trips and shows in the message row.
     fn reload_trips(&mut self) {
         match self.store.trips() {
-            Ok(trips) => self.app.trips = trips,
+            Ok(trips) => self.app.set_trips(trips),
             Err(error) => self.app.status.error = Some(format!("{error:#}")),
         }
     }

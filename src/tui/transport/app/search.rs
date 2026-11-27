@@ -109,10 +109,13 @@ impl App {
     }
 
     /// Enter takes the text, Esc closes the prompt, and the other keys edit the text. A bad text
-    /// closes the prompt with an error.
+    /// closes the prompt with an error. Esc ends the flow of a pending adventure.
     fn prompt_key(&mut self, mut prompt: Prompt, key: &KeyEvent) -> Option<Command> {
         match key.code {
-            KeyCode::Esc => None,
+            KeyCode::Esc => {
+                self.release_pending();
+                None
+            }
             KeyCode::Enter => match self.prompt_enter(&prompt.kind, prompt.field.text()) {
                 Ok(command) => command,
                 Err(error) => {
@@ -203,7 +206,8 @@ impl App {
     }
 
     /// The end of the search of the session. The picker opens on the adventure and the box of
-    /// the search. An error or no result shows in the message row.
+    /// the search. An error or no result shows in the message row, and an adventure without
+    /// transport and outside a flow leaves the list.
     pub(crate) fn found(&mut self, search: Search, result: Result<Vec<Found>, String>) {
         self.searching = None;
         match result {
@@ -223,6 +227,8 @@ impl App {
                 self.open_ready();
             }
         }
+        let selected = self.selected().map(|adventure| adventure.id);
+        self.sync_list(selected);
     }
 
     /// Opens the picker of the waiting results on the adventure and the box of their search.
@@ -278,7 +284,8 @@ impl App {
             .collect()
     }
 
-    /// A key while the picker is open. Enter stores the itinerary under the cursor.
+    /// A key while the picker is open. Enter stores the itinerary under the cursor. Esc ends the
+    /// flow of a pending adventure.
     pub(crate) fn picker_key(&mut self, key: &KeyEvent) -> Option<Command> {
         let Some(Overlay::Picker(mut picker)) = self.overlay.take() else {
             return None;
@@ -286,7 +293,10 @@ impl App {
         let choices = self.picker_choices(&picker);
         let mut cursor = picker.cursor;
         match picker_key(&mut picker.filter, &mut cursor, choices.len(), key) {
-            PickerKey::Close => None,
+            PickerKey::Close => {
+                self.release_pending();
+                None
+            }
             PickerKey::Take => {
                 let Some(choice) = choices.get(cursor) else {
                     self.overlay = Some(Overlay::Picker(picker));

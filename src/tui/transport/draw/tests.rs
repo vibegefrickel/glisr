@@ -14,7 +14,7 @@ use crate::{
         transport::{
             app::{
                 Command,
-                tests::{app, home, itinerary},
+                tests::{app, bare_app, home, itinerary, store_trip},
             },
             keys::Action,
         },
@@ -35,7 +35,7 @@ fn screen(app: &mut App, height: u16) -> String {
     frame::buffer::joined(terminal.backend().buffer())
 }
 
-/// The app on Ridge Trail with home and a stored outbound trip.
+/// The app on Ridge Trail with home and a stored outbound trip, and no return trip.
 fn ridge() -> App {
     let mut app = app();
     app.places = vec![home()];
@@ -48,14 +48,24 @@ fn ridge() -> App {
     walk.from.platform = Some("2".to_owned());
     trip_itinerary.legs[0].from.platform = Some("12".to_owned());
     trip_itinerary.legs.push(walk);
-    app.trips = vec![Trip {
-        adventure: AdventureId(1),
-        direction: Direction::Outbound,
-        origin: "Ashford".to_owned(),
-        destination: "Example Village".to_owned(),
-        itinerary: trip_itinerary,
-        fetched_at: "2026-05-01T10:00:00Z".parse().unwrap(),
-    }];
+    store_trip(
+        &mut app,
+        Trip {
+            adventure: AdventureId(1),
+            direction: Direction::Outbound,
+            origin: "Ashford".to_owned(),
+            destination: "Example Village".to_owned(),
+            itinerary: trip_itinerary,
+            fetched_at: "2026-05-01T10:00:00Z".parse().unwrap(),
+        },
+    );
+    let trips = app
+        .trips
+        .iter()
+        .filter(|trip| (trip.adventure, trip.direction) != (AdventureId(1), Direction::Return))
+        .cloned()
+        .collect();
+    app.set_trips(trips);
     app.select_adventure(AdventureId(1));
     app
 }
@@ -105,9 +115,12 @@ fn the_boxes_show_the_summary_and_one_row_per_leg() {
 fn the_bar_shows_the_tabs_the_name_and_the_attribution() {
     let mut app = ridge();
     let text = screen(&mut app, 30);
-    assert!(text.contains("Weather  Routes  Transport  Gear"), "{text}");
+    assert!(text.contains(&crate::tui::tabs::group_text()), "{text}");
     assert!(text.contains(SOURCES), "{text}");
-    assert!(text.contains("f search · x remove · tab box"), "{text}");
+    assert!(
+        text.contains("f search · x remove · a add · tab box"),
+        "{text}"
+    );
     app.apply(Action::Right);
     let text = screen(&mut app, 30);
     assert!(text.contains("h list"), "{text}");
@@ -197,15 +210,42 @@ fn the_minimal_layout_and_an_empty_list() {
     let mut empty = App::new(Vec::new(), frame::Layout::Maximal, TimeZone::UTC);
     let text = screen(&mut empty, 20);
     assert!(text.contains("No adventures yet."), "{text}");
-    assert!(text.contains("H L tabs · ? help · q quit"), "{text}");
+    assert!(
+        text.contains("a add · H L tabs · ? help · q quit"),
+        "{text}"
+    );
     assert!(empty.layout.boxes.is_empty());
+}
+
+#[test]
+fn a_list_without_transport_says_how_to_add_it_and_a_shows_its_picker() {
+    let mut app = bare_app();
+    let text = screen(&mut app, 30);
+    assert!(text.contains("No transport yet."), "{text}");
+    assert!(text.contains("Press a to pick an"), "{text}");
+    assert!(text.contains("Routes tab."), "{text}");
+    assert!(!text.contains("Valley Walk"), "{text}");
+    assert!(app.layout.boxes.is_empty());
+    app.apply(Action::Add);
+    let text = screen(&mut app, 30);
+    assert!(text.contains("Adventures without transport"), "{text}");
+    assert!(text.contains("Valley Walk"), "{text}");
+    assert!(text.contains("14 Jun 2026"), "{text}");
+    assert!(text.contains("Heath Day"), "{text}");
+    assert!(text.contains("enter take · esc cancel"), "{text}");
 }
 
 #[test]
 fn without_home_the_header_asks_for_a_star_and_a_trip_without_legs_says_so() {
     let mut app = ridge();
     app.places.clear();
-    app.trips[0].itinerary.legs.clear();
+    app.trips
+        .iter_mut()
+        .find(|trip| (trip.adventure, trip.direction) == (AdventureId(1), Direction::Outbound))
+        .unwrap()
+        .itinerary
+        .legs
+        .clear();
     let text = screen(&mut app, 30);
     assert!(text.contains("home: star a place in Weather"), "{text}");
     assert!(

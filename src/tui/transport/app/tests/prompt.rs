@@ -62,7 +62,7 @@ fn the_prompt_starts_with_a_default_time_or_the_stored_departure() {
     assert_eq!(app.mode(), Mode::Edit);
     app.dialog_key(&key(KeyCode::Esc));
     assert_eq!(app.overlay, None);
-    app.trips = vec![ridge_trip(Direction::Return)];
+    store_trip(&mut app, ridge_trip(Direction::Return));
     app.apply(Action::NextBox);
     app.apply(Action::Search);
     let Some(Overlay::Prompt(prompt)) = &app.overlay else {

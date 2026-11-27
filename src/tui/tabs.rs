@@ -27,13 +27,14 @@ impl Tab {
     /// Every tab, in the order of the bar.
     pub(crate) const ALL: [Self; 4] = [Self::Weather, Self::Routes, Self::Transport, Self::Gear];
 
-    /// The name on the bar.
-    pub(crate) const fn name(self) -> &'static str {
+    /// The Nerd Font glyph on the bar. The code points come from `glyphnames.json` of Nerd Fonts
+    /// 3.5.1.
+    pub(crate) const fn glyph(self) -> char {
         match self {
-            Self::Weather => "Weather",
-            Self::Routes => "Routes",
-            Self::Transport => "Transport",
-            Self::Gear => "Gear",
+            Self::Weather => '\u{F0595}',   // md-weather_partly_cloudy
+            Self::Routes => '\u{F0D7F}',    // md-hiking
+            Self::Transport => '\u{F052C}', // md-train
+            Self::Gear => '\u{F0E10}',      // md-bag_personal
         }
     }
 
@@ -77,8 +78,9 @@ impl TabBar {
         }
     }
 
-    /// The tabs as the first parts of the left group of the bar. The current tab is bold on the
-    /// ground of a selected row in an unfocused list, as in schnattr.
+    /// The tabs as the first parts of the left group of the bar, one glyph each, as the network
+    /// tabs of schnattr. The glyph takes a slot of 2 cells, so each tab takes 4 cells. The
+    /// current tab is bold on the ground of a selected row in an unfocused list.
     pub(crate) fn spans(&self) -> Vec<Span<'static>> {
         Tab::ALL
             .into_iter()
@@ -88,7 +90,7 @@ impl TabBar {
                 } else {
                     Style::new()
                 };
-                Span::styled(format!(" {} ", tab.name()), style)
+                Span::styled(format!(" {}  ", tab.glyph()), style)
             })
             .collect()
     }
@@ -108,6 +110,16 @@ impl TabBar {
             .find(|(area, _)| area.contains(position))
             .map(|(_, tab)| tab)
     }
+}
+
+/// The text of the whole tab group, for the tests that read the bar.
+#[cfg(test)]
+pub(crate) fn group_text() -> String {
+    TabBar::default()
+        .spans()
+        .iter()
+        .map(|span| span.content.as_ref())
+        .collect()
 }
 
 #[cfg(test)]
@@ -132,11 +144,14 @@ mod tests {
     }
 
     #[test]
-    fn the_spans_name_every_tab_and_mark_the_current_one() {
+    fn the_spans_show_the_glyph_of_every_tab_and_mark_the_current_one() {
         let bar = TabBar::new(Tab::Gear);
         let spans = bar.spans();
-        let names: Vec<_> = spans.iter().map(|span| span.content.trim()).collect();
-        assert_eq!(names, ["Weather", "Routes", "Transport", "Gear"]);
+        let glyphs: Vec<_> = spans.iter().map(|span| span.content.trim()).collect();
+        assert_eq!(glyphs, ["\u{F0595}", "\u{F0D7F}", "\u{F052C}", "\u{F0E10}"]);
+        for span in &spans {
+            assert_eq!(span.width(), 4, "{span:?}");
+        }
         assert!(spans[3].style.add_modifier.contains(Modifier::BOLD));
         assert!(!spans[0].style.add_modifier.contains(Modifier::BOLD));
     }

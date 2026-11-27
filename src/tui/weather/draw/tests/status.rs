@@ -8,8 +8,9 @@ fn the_bar_shows_the_tabs_the_current_weather_the_place_the_range_and_the_clock(
     let mut app = app_in(FrameLayout::Maximal);
     let terminal = drawn(&mut app, 170, 40);
     let bar = row_of(&terminal, 38);
+    let tabs = format!(" NORMAL {}", crate::tui::tabs::group_text());
     for part in [
-        " NORMAL  Weather  Routes  Transport  Gear ",
+        tabs.as_str(),
         "\u{e318}  Slight rain",
         "+11°C",
         "feels like +8°C",
@@ -112,5 +113,5 @@ fn the_bar_shows_that_a_fetch_runs() {
     app.fetching = true;
     let terminal = drawn(&mut app, 120, 40);
     let bar = row_of(&terminal, 38);
-    assert!(bar.contains(" Gear  fetching…"), "{bar}");
+    assert!(bar.contains("\u{F0E10}   fetching…"), "{bar}");
 }

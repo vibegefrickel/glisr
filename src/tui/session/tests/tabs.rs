@@ -95,10 +95,7 @@ fn ctrl_h_and_a_release_change_no_tab() {
 fn a_click_on_a_tab_selects_it() {
     let (_dir, mut session) = session();
     let screen = drawn(&mut session);
-    assert!(
-        screen.contains("Weather  Routes  Transport  Gear"),
-        "{screen}"
-    );
+    assert!(screen.contains(&crate::tui::tabs::group_text()), "{screen}");
     assert_eq!(session.bar.areas.len(), 4);
     let gear = session.bar.areas[3];
     assert!(!session.on_event(&click(gear.x, gear.y)));

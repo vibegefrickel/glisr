@@ -11,7 +11,7 @@ use ratatui::{
 use tuilibr::time;
 
 use crate::{
-    model::Status,
+    model::{Direction, Status},
     tui::{
         clock::Clock,
         frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
@@ -209,7 +209,19 @@ fn hint(app: &App, width: usize) -> String {
         None => String::new(),
     };
     let linked = app.packing_list(adventure).is_some();
-    let extras = [Some(PICKER_HINT), linked.then_some(GEAR_HINT)];
+    let transport = [Direction::Outbound, Direction::Return]
+        .into_iter()
+        .any(|direction| app.trip(adventure.id, direction).is_some());
+    let transport_hint = if transport {
+        TRANSPORT_HINT
+    } else {
+        ADD_TRANSPORT_HINT
+    };
+    let extras = [
+        Some(PICKER_HINT),
+        linked.then_some(GEAR_HINT),
+        Some(transport_hint),
+    ];
     let mut parts: Vec<&str> = Vec::new();
     if !keys.is_empty() {
         parts.push(&keys);
@@ -235,6 +247,10 @@ const HELP_HINT: &str = "? help";
 const PICKER_HINT: &str = "p packing list";
 /// The hint of `gp`, for an adventure with a packing list.
 const GEAR_HINT: &str = "g p gear";
+/// The hint of `gt`, for an adventure with a stored trip.
+const TRANSPORT_HINT: &str = "g t transport";
+/// The hint of `gt`, for an adventure without a stored trip.
+const ADD_TRANSPORT_HINT: &str = "g t add transport";
 
 /// The colour of the mode block names the mode without the text, as in the Weather tab.
 const fn mode_color(mode: Mode) -> Color {
