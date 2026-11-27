@@ -12,7 +12,7 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: bc6a3b5
+- Commit: c337d7e
 - Done: H4 (the links between the tabs), H5 (the edits, `i`, the links, `oa`, `ob`), and the
   map layers OSM Standard, basemap.de grey and CyclOSM with softened tiles. OpenTopoMap is
   gone. The view of `Tab` goes back to "both" on another adventure. Four workers, merged.
@@ -25,15 +25,14 @@ milestones H0 to H8.
   of the tile map at the place of the braille line. The map scrolls as one unit: a smooth
   scroll needs a crop of a picture in tuilibr (`PictureStore::place` with a source rect), a
   request for the session of tuilibr.
-- Decided (2026-11-27), work in `routes-polish`: `p` and `g p` in the Routes hints, the place
-  search and the route zoom of `ob`, `oA`, an unknown layer key reads as the default. `i`
-  saves a track when the network fails, as the CLI does.
+- Done: the decided Routes items (`p` and `g p` in the hints, the place search and the route
+  zoom of `ob`, `oA`, an unknown layer key as the default), the departures in the Routes header
+  and `gt`. `i` saves a track when the network fails, as the CLI does.
 - Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
   the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
 - Done: H8 (the Transport tab), except the departures in the Routes header and `gt`.
-- Open (agent): the worker `routes-polish` (the decided Routes items, the departures and `gt`),
-  then H7. Overpass was at capacity all day: check `glisr` against it when it answers.
-- Health: `just check` is green with 1390 tests.
+- Open (agent): the worker `pois` (H7), then the final review. Overpass was at capacity all day: check `glisr` against it when it answers.
+- Health: `just check` is green with 1404 tests.
 
 ## The workflow of the maintainer
 
@@ -435,7 +434,8 @@ other tabs. `o` holds the external websites.
 | `f` | Transport | searches the trip of the box under the cursor |
 | `x` | Routes | removes the adventure after `y`. In the view "planned" or "tracked", removes only that track after `y` |
 | `x` | Transport | removes the trip of the box under the cursor after `y` |
-| `ob` | Routes | opens brouter-web |
+| `ob` | Routes | opens brouter-web at the whole track. Without a track, a prompt for a place name or coordinates |
+| `oA` | Routes | the prompt with the stored Outdooractive URL. Enter stores a new URL, the empty text removes it |
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
 | `od` | Transport | opens bahn.de with the trip under the cursor |
@@ -595,10 +595,16 @@ Decisions of the work:
   the two dates can hold a typo. A year needs 4 digits. The empty text removes the dates.
 - `D` writes at once, without a question. After a removal, the cursor stays on the same row.
 - `ob` uses the format of brouter-web, read in its source on 2026-11-26:
-  `https://brouter.de/brouter-web/#map=12/<lat>/<lon>/standard&lonlats=<lon>,<lat>;<lon>,<lat>&profile=<profile>`.
+  `https://brouter.de/brouter-web/#map=<zoom>/<lat>/<lon>/standard&lonlats=<lon>,<lat>;<lon>,<lat>&profile=<profile>`.
   The planned track gives the start and the end. Without it, the tracked track gives the start.
-  Without a track, `ob` asks for coordinates, not for a place name. One point gives no
-  `lonlats`. The profile is the config key `routes.brouter_profile`.
+  The zoom fits the box of the track into 1280×800 px less 10 % on each side, from 5 to 17, and
+  the centre is the middle of the box. One point gives zoom 12 and no `lonlats`. Without a
+  track, the prompt takes a place name (the Open-Meteo search, the hits in the picker) or
+  coordinates. The profile is the config key `routes.brouter_profile`.
+- `oA` opens the prompt with the stored Outdooractive URL. Enter stores a new URL and adds its
+  link. The empty text removes the URL, and the old links stay.
+- An unknown map layer key reads as OSM Standard with a warning, so an older build never stops
+  the load of the adventures. The Routes hints name `p` and `g p` when the row has room.
 
 - Add the prompts and the drafts of the keys table: `a`, `R`, `d`, `e`, `D`, `x`.
 - Add `i`, the GPX import in the TUI. It uses the code of H1 and reloads the adventure.
@@ -651,8 +657,9 @@ orchestrator made sure of the BfN services on 2026-11-27 with 6 requests:
 
 ### H8: the Transport tab
 
-Status: done on 2026-11-27 except the departures in the Routes header and `gt`, which follow
-the merge of H6. The code is in `src/transit/`, `src/store/trips.rs`, `src/model/trip.rs`,
+Status: done on 2026-11-27. The departures in the Routes header and `gt` came with the worker
+`routes-polish` after H6: the header row reads `out <day> <time> <origin> · back <day> <time>
+<origin>`, and `gt` to another adventure closes an open prompt of `f`. The code is in `src/transit/`, `src/store/trips.rs`, `src/model/trip.rs`,
 `src/tui/transport/` and `src/tui/session/transport/`. Schema version 8 adds `trips`, because
 H8 merged before H6. Decisions of the work:
 

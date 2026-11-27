@@ -123,7 +123,8 @@ src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, 
                    area.rs: AreaSource, AreaClass, AreaSection
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the
                    searches and the names of the Weather tab, `ShapesLoaded`,
-                   `MapRendered`, `ImportLoaded` and `ImportDrafted` of the Routes tab,
+                   `MapRendered`, `ImportLoaded`, `ImportDrafted` and `PlacesFound` of the
+                   Routes tab,
                    `TripsFound` of the Transport tab, `AreasFetched` of the protected areas
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
@@ -197,7 +198,7 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    `spawn_blocking`, one task at a time, and map.rs: the task of the
                    map with the fetch, the render and the trim, edit.rs: the edits through
                    the store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the
-                   save), gear/, weather/ and
+                   save, places.rs: the place search of `ob`), gear/, weather/ and
                    routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
@@ -217,7 +218,7 @@ src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Ta
                    dialog.rs for the prompts, the draft of the notes and the questions,
                    details.rs for the cursor below the map and the link keys, edits.rs for
                    the adventure keys and the reload after an edit, editor.rs for Ctrl-G,
-                   import.rs for `i`),
+                   import.rs for `i`, places.rs for the place search and the picker of `ob`),
                    draw/ (list, details with the header, map with the tiles or the braille map,
                    the attribution, the profile, the notes and the links, status), mouse, keys,
                    format, help, dates.rs (the dates of `d`, pure), path.rs (the path of `i`
@@ -262,6 +263,10 @@ its line here.
   search sets `Session::site` to the test server and `App::zone` to UTC. The bar of the
   Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or more. The
   Transport tab reads a packing list only through `App::packing_list`, as the Routes tab does.
+- A test of the place search of `ob` sets `Session::place_site` to the test server. The Routes
+  tab gets the trips from the Transport tab in `share_links`, and a test of the trips row sets
+  `App::zone` to UTC. `Navigate` has a variant for each tab. A `Navigate` to another adventure
+  in the Transport tab closes an open prompt of `f`, because a prompt holds no adventure.
 - The view of `Tab` belongs to one adventure. Only `App::follow_selection` resets it. The session
   calls it after each event and each message. A new path that changes the selection outside
   the session must call it too.
