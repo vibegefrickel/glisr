@@ -24,6 +24,12 @@ pub(crate) enum Msg {
         query: String,
         result: Result<Vec<Hit>, String>,
     },
+    /// The place search of `ob` in the Routes tab ended. `query` is the typed name, so the
+    /// loop can drop an old answer.
+    PlacesFound {
+        query: String,
+        result: Result<Vec<Hit>, String>,
+    },
     /// A reverse lookup ended: the closest name of the place `id`, or the error.
     NameFound {
         id: PlaceId,

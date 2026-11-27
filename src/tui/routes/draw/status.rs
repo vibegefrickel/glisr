@@ -121,7 +121,8 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
             ask.both_planned,
         ))
     } else {
-        let hint = hint(app);
+        // The omnibox keeps one column of padding at the right.
+        let hint = hint(app, usize::from(inset.width.saturating_sub(1)));
         frame::draw_omnibox(frame, inset, &message_view(app, &hint));
         return;
     };
@@ -138,7 +139,7 @@ pub(super) fn message_rows(app: &App, width: u16) -> u16 {
     if app.merging() || app.merge_asks() {
         return 1;
     }
-    let hint = hint(app);
+    let hint = hint(app, usize::from(width.saturating_sub(2)));
     frame::omnibox_rows(&message_view(app, &hint), width.saturating_sub(1))
 }
 
@@ -178,7 +179,9 @@ fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
 }
 
 /// The main keys of the pane with the focus and the line under the cursor. `?` shows every key.
-fn hint(app: &App) -> String {
+/// On an adventure line, `p` and `g p` join before `? help` while the row of `width` cells has
+/// room, so a narrow row never cuts `? help`.
+fn hint(app: &App, width: usize) -> String {
     let Some(adventure) = app.selected() else {
         return "a add an adventure · / filter · ? help".to_owned();
     };
@@ -186,24 +189,48 @@ fn hint(app: &App) -> String {
         Status::Planned => "D done",
         Status::Done => "D planned",
     };
-    match app.detail_stop() {
+    let keys = match app.detail_stop() {
         Some(Stop::Links | Stop::Link(_)) => {
-            "a add link · e edit · x remove · J K move · enter open · ? help".to_owned()
+            return "a add link · e edit · x remove · J K move · enter open · ? help".to_owned();
         }
         Some(Stop::Areas) => {
-            "r fetch the areas again · ga areas on the map · gm layer · ? help".to_owned()
+            return "r fetch the areas again · ga areas on the map · gm layer · ? help".to_owned();
         }
         Some(Stop::Notes(_)) => {
-            format!(
-                "e edit · d dates · {status} · i import · ob brouter-web · oa outdooractive · ? help"
-            )
+            format!("e edit · d dates · {status} · i import · ob brouter-web · oa outdooractive")
         }
         None if app.pane == Pane::Adventures => format!(
-            "a add · R rename · d dates · e notes · {status} · i import · x remove · ob brouter-web · oa outdooractive · ? help"
+            "a add · R rename · d dates · e notes · {status} · i import · x remove · ob brouter-web · oa outdooractive"
         ),
-        None => "? help".to_owned(),
+        None => String::new(),
+    };
+    let linked = app.packing_list(adventure).is_some();
+    let extras = [Some(PICKER_HINT), linked.then_some(GEAR_HINT)];
+    let mut parts: Vec<&str> = Vec::new();
+    if !keys.is_empty() {
+        parts.push(&keys);
     }
+    for extra in extras.into_iter().flatten() {
+        let length: usize = parts
+            .iter()
+            .chain([&extra, &HELP_HINT])
+            .map(|part| part.chars().count() + SEPARATOR.chars().count())
+            .sum();
+        if length - SEPARATOR.chars().count() <= width {
+            parts.push(extra);
+        }
+    }
+    parts.push(HELP_HINT);
+    parts.join(SEPARATOR)
 }
+
+/// The parts of a hint and the line between them.
+const SEPARATOR: &str = " · ";
+const HELP_HINT: &str = "? help";
+/// The hint of `p`, the picker of the packing list.
+const PICKER_HINT: &str = "p packing list";
+/// The hint of `gp`, for an adventure with a packing list.
+const GEAR_HINT: &str = "g p gear";
 
 /// The colour of the mode block names the mode without the text, as in the Weather tab.
 const fn mode_color(mode: Mode) -> Color {

@@ -5,7 +5,7 @@
 
 pub(crate) mod app;
 pub(crate) mod draw;
-mod format;
+pub(crate) mod format;
 mod help;
 pub(crate) mod keys;
 mod when;

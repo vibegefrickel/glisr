@@ -17,7 +17,7 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
         "{hint}"
     );
     assert!(
-        hint.contains("ob brouter-web · oa outdooractive · ? help"),
+        hint.contains("ob brouter-web · oa outdooractive · p packing list · ? help"),
         "{hint}"
     );
     app.apply(Action::Enter);
@@ -47,6 +47,40 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
     let hint = last_row(&drawn(&mut empty, 160, 34));
     assert!(
         hint.contains("a add an adventure · / filter · ? help"),
+        "{hint}"
+    );
+}
+
+#[test]
+fn p_and_g_p_join_the_hint_while_the_row_has_room() {
+    let mut app = on_ridge();
+    app.lists = vec![crate::tui::links::PackingList {
+        id: crate::model::ListId(1),
+        name: "Summer Hike".to_owned(),
+        base: crate::model::Grams::new(4200),
+    }];
+    let index = app.order[app.cursor];
+    app.adventures[index].list_id = Some(crate::model::ListId(1));
+    let hint = last_row(&drawn(&mut app, 140, 34));
+    assert!(
+        hint.contains("oa outdooractive · p packing list · ? help"),
+        "{hint}"
+    );
+    // `g p` needs 11 more cells than the row of 140 has.
+    let hint = last_row(&drawn(&mut app, 160, 34));
+    assert!(
+        hint.contains("oa outdooractive · p packing list · g p gear · ? help"),
+        "{hint}"
+    );
+    // A narrow row drops both and keeps `? help`.
+    let hint = last_row(&drawn(&mut app, 120, 34));
+    assert!(hint.contains("oa outdooractive · ? help"), "{hint}");
+    // The heading of the notes has a shorter hint, so both fit.
+    app.apply(Action::Enter);
+    app.apply(Action::Down);
+    let hint = last_row(&drawn(&mut app, 120, 34));
+    assert!(
+        hint.contains("oa outdooractive · p packing list · g p gear · ? help"),
         "{hint}"
     );
 }

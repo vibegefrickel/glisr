@@ -52,8 +52,7 @@ impl Store {
                 links: links.remove(&id.0).unwrap_or_default(),
                 outdooractive_url: row.get(10)?,
                 tracks: own,
-                map_layer: MapLayer::from_key(&layer)
-                    .with_context(|| format!("the adventure {} has the map layer {layer}", id.0))?,
+                map_layer: layer_or_default(id, &layer),
                 list_id: row.get::<_, Option<i64>>(9)?.map(ListId),
             });
         }
@@ -404,4 +403,17 @@ fn date(text: Option<&str>) -> Result<Option<Date>> {
             .with_context(|| format!("the store holds the date {text}"))
     })
     .transpose()
+}
+
+/// The tile layer of the column `map_layer`. An unknown key reads as the default layer with a
+/// warning, so one bad row does not stop the load of all adventures.
+fn layer_or_default(id: AdventureId, key: &str) -> MapLayer {
+    MapLayer::from_key(key).unwrap_or_else(|| {
+        tracing::warn!(
+            id = id.0,
+            layer = key,
+            "an unknown map layer reads as the default"
+        );
+        MapLayer::default()
+    })
 }

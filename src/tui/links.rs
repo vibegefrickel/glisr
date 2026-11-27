@@ -16,6 +16,8 @@ pub(crate) enum Navigate {
     Gear(ListId),
     /// `gr`: the Routes tab selects the adventure.
     Routes(AdventureId),
+    /// `gt`: the Transport tab selects the adventure.
+    Transport(AdventureId),
     /// `gw`: the Weather tab selects the place, or adds it. With a day in the forecast, the
     /// Weather tab scrolls to that day.
     Weather { place: Place, day: Option<Date> },

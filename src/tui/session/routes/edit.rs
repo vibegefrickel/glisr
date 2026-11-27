@@ -21,7 +21,10 @@ fn write(store: &Store, edit: &Edit) -> Result<Option<AdventureId>> {
         Edit::Dates(id, days) => store.set_dates(*id, *days)?,
         Edit::Notes(id, kind, text) => store.set_notes(*id, *kind, text)?,
         Edit::Status(id, status) => store.set_status(*id, *status)?,
-        Edit::Outdooractive(id, url) => store.set_outdooractive_url(*id, url)?,
+        Edit::Outdooractive(id, url) | Edit::ChangeOutdooractive(id, Some(url)) => {
+            store.set_outdooractive_url(*id, url)?;
+        }
+        Edit::ChangeOutdooractive(id, None) => store.remove_outdooractive_url(*id)?,
         Edit::RemoveAdventure(id) => store.remove_adventure(*id)?,
         Edit::RemoveTrack(id, kind) => store.remove_track(*id, *kind)?,
         Edit::AddLink(id, LinkDraft { label, url }) => {

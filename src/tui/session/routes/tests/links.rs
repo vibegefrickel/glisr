@@ -1,5 +1,5 @@
-//! The keys `p`, `gp` and `gw`: the store write of the packing list, and the requests for the
-//! other tabs.
+//! The keys `p`, `gp`, `gw` and `gt`: the store write of the packing list, and the requests for
+//! the other tabs.
 
 use super::{key, session};
 use crate::{
@@ -102,6 +102,27 @@ async fn g_w_asks_for_the_start_place_and_without_a_track_gives_a_message() {
     assert!(session.app.status.text.contains("no start point"));
     // A command for an adventure that is gone asks for nothing.
     session.run(Some(Command::OpenWeather(AdventureId(99))));
+    assert_eq!(session.take_navigation(), None);
+}
+
+#[tokio::test]
+async fn g_t_asks_the_loop_for_the_transport_tab_with_the_selected_adventure() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _list) = with_list(&dir);
+    let selected = session.app.selected().unwrap().id;
+    press(&mut session, "gt");
+    assert_eq!(
+        session.take_navigation(),
+        Some(Navigate::Transport(selected))
+    );
+    press(&mut session, "jgt");
+    let next = session.app.selected().unwrap().id;
+    assert_ne!(next, selected);
+    assert_eq!(session.take_navigation(), Some(Navigate::Transport(next)));
+    // Without an adventure, `gt` asks for nothing.
+    session.app.adventures.clear();
+    session.app.refresh_order();
+    press(&mut session, "gt");
     assert_eq!(session.take_navigation(), None);
 }
 

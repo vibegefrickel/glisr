@@ -7,9 +7,8 @@ use jiff::civil::Date;
 use tuilibr::text_field::{Edit as TextEdit, TextField, edit_for_key, line_edit_for_key};
 
 use crate::{
-    geo::coordinates,
     model::{AdventureId, LinkId, NoteKind, Status, TrackKind},
-    tracks::{brouter, file::outdooractive_url},
+    tracks::file::outdooractive_url,
     tui::{
         frame::{Choice, QuestionView, question_answer},
         routes::{
@@ -31,6 +30,9 @@ pub(crate) enum Edit {
     Status(AdventureId, Status),
     /// Stores the page on outdooractive.com, then opens it.
     Outdooractive(AdventureId, String),
+    /// `oA`: stores another page on outdooractive.com, or removes the page with `None`. Nothing
+    /// opens.
+    ChangeOutdooractive(AdventureId, Option<String>),
     RemoveAdventure(AdventureId),
     RemoveTrack(AdventureId, TrackKind),
     AddLink(AdventureId, LinkDraft),
@@ -49,6 +51,7 @@ impl Edit {
             | Self::Notes(id, ..)
             | Self::Status(id, _)
             | Self::Outdooractive(id, _)
+            | Self::ChangeOutdooractive(id, _)
             | Self::RemoveAdventure(id)
             | Self::RemoveTrack(id, _)
             | Self::AddLink(id, _)
@@ -69,7 +72,9 @@ pub(crate) enum PromptKind {
     NewLink(AdventureId),
     EditLink(AdventureId, LinkId),
     Outdooractive(AdventureId),
-    /// `ob` without a track: the coordinates of the start in brouter-web.
+    /// `oA`: the stored page on outdooractive.com. The empty text removes it.
+    ChangeOutdooractive(AdventureId),
+    /// `ob` without a track: a place name or the coordinates of the start in brouter-web.
     Brouter,
     /// `i`: the path of a GPX file for a track of the kind.
     Import(AdventureId, TrackKind),
@@ -86,7 +91,8 @@ impl PromptKind {
             Self::Notes(_, NoteKind::After) => "post-trip notes: ",
             Self::NewLink(_) | Self::EditLink(..) => "link (label url): ",
             Self::Outdooractive(_) => "outdooractive url: ",
-            Self::Brouter => "brouter-web at (latitude, longitude): ",
+            Self::ChangeOutdooractive(_) => "outdooractive url (empty removes): ",
+            Self::Brouter => "brouter-web at (place or latitude, longitude): ",
             Self::Import(_, TrackKind::Planned) => "planned gpx file: ",
             Self::Import(_, TrackKind::Tracked) => "tracked gpx file: ",
         }
@@ -199,7 +205,7 @@ impl App {
         }
     }
 
-    /// The command of the typed text: an edit, or the URL of brouter-web.
+    /// The command of the typed text: an edit, the URL of brouter-web or a place search.
     fn prompt_command(&self, kind: PromptKind, typed: &str) -> Result<Command, String> {
         let text = typed.trim();
         let name = || {
@@ -216,23 +222,16 @@ impl App {
             PromptKind::Notes(id, note) => Edit::Notes(id, note, text.to_owned()),
             PromptKind::NewLink(id) => Edit::AddLink(id, LinkDraft::parse(text)?),
             PromptKind::EditLink(id, link) => Edit::UpdateLink(id, link, LinkDraft::parse(text)?),
-            PromptKind::Outdooractive(id) => {
-                let url = outdooractive_url(text)
-                    .ok_or("the link must be an http or https page on outdooractive.com")?;
-                Edit::Outdooractive(id, url)
-            }
-            PromptKind::Brouter => {
-                let at = coordinates::parse(text).map_err(|error| format!("{error:#}"))?;
-                let centre = crate::model::Coordinate {
-                    latitude: at.latitude,
-                    longitude: at.longitude,
+            PromptKind::Outdooractive(id) => Edit::Outdooractive(id, outdooractive_page(text)?),
+            PromptKind::ChangeOutdooractive(id) => {
+                let url = if text.is_empty() {
+                    None
+                } else {
+                    Some(outdooractive_page(text)?)
                 };
-                return Ok(Command::Open(brouter::url(
-                    centre,
-                    &[],
-                    &self.brouter_profile,
-                )));
+                Edit::ChangeOutdooractive(id, url)
             }
+            PromptKind::Brouter => return self.brouter_command(text),
             PromptKind::Import(id, kind) => {
                 let file = path::parse(typed, self.home.as_deref())?;
                 return Ok(Command::Import { id, kind, file });
@@ -266,6 +265,12 @@ impl App {
             (QuestionKind::Import, Choice::Cancel) => Some(Command::ImportAnswer(false)),
         }
     }
+}
+
+/// The checked page on outdooractive.com, for `oa` and `oA`.
+fn outdooractive_page(text: &str) -> Result<String, String> {
+    outdooractive_url(text)
+        .ok_or_else(|| "the link must be an http or https page on outdooractive.com".to_owned())
 }
 
 /// `true` when `key` is Enter with Alt or Shift in a multi-line prompt.

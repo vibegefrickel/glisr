@@ -76,7 +76,8 @@ impl Session {
             | Msg::ImportLoaded(_)
             | Msg::ImportDrafted(_)
             | Msg::TripsFound { .. }
-            | Msg::AreasFetched { .. } => {
+            | Msg::AreasFetched { .. }
+            | Msg::PlacesFound { .. } => {
                 return false;
             }
             Msg::SearchFinished { query, result } => {

@@ -42,6 +42,8 @@ pub(crate) enum Action {
     OpenList,
     /// `gw`: opens the start point in the Weather tab.
     OpenWeather,
+    /// `gt`: opens the adventure in the Transport tab.
+    OpenTransport,
     /// `a`: a new adventure, or a new link on a link line.
     Add,
     /// `R`: renames the adventure.
@@ -60,6 +62,8 @@ pub(crate) enum Action {
     MoveUp,
     /// `oa`: opens the page of the tour on Outdooractive.
     OpenOutdooractive,
+    /// `oA`: the prompt with the stored page on Outdooractive, to change or remove it.
+    ChangeOutdooractive,
     /// `ob`: opens brouter-web.
     OpenBrouter,
     /// `i`: the import of a GPX file into the adventure.
@@ -71,9 +75,9 @@ pub(crate) enum Action {
 /// The first key of a pair, because one key event alone cannot tell `g g` from `g m`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pending {
-    /// `g g`, `g m`, `g p` and `g w`.
+    /// `g g`, `g m`, `g a`, `g p`, `g w` and `g t`.
     G,
-    /// `o a` and `o b`.
+    /// `o a`, `o A` and `o b`.
     O,
 }
 
@@ -154,7 +158,9 @@ const fn pair_action(pending: Pending, code: KeyCode) -> Option<Action> {
         (Pending::G, KeyCode::Char('a')) => Some(Action::ToggleAreas),
         (Pending::G, KeyCode::Char('p')) => Some(Action::OpenList),
         (Pending::G, KeyCode::Char('w')) => Some(Action::OpenWeather),
+        (Pending::G, KeyCode::Char('t')) => Some(Action::OpenTransport),
         (Pending::O, KeyCode::Char('a')) => Some(Action::OpenOutdooractive),
+        (Pending::O, KeyCode::Char('A')) => Some(Action::ChangeOutdooractive),
         (Pending::O, KeyCode::Char('b')) => Some(Action::OpenBrouter),
         _ => None,
     }
@@ -268,7 +274,7 @@ mod tests {
     }
 
     #[test]
-    fn g_p_and_g_w_open_the_other_tabs_and_a_lone_p_opens_the_picker() {
+    fn g_p_g_w_and_g_t_open_the_other_tabs_and_a_lone_p_opens_the_picker() {
         let mut map = KeyMap::default();
         press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
         assert_eq!(
@@ -279,6 +285,11 @@ mod tests {
         assert_eq!(
             press(&mut map, KeyCode::Char('w'), KeyModifiers::NONE),
             Some(Action::OpenWeather)
+        );
+        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('t'), KeyModifiers::NONE),
+            Some(Action::OpenTransport)
         );
         assert_eq!(
             press(&mut map, KeyCode::Char('p'), KeyModifiers::NONE),
@@ -291,7 +302,7 @@ mod tests {
     }
 
     #[test]
-    fn o_a_and_o_b_open_the_planners_and_another_second_key_keeps_its_meaning() {
+    fn o_a_o_capital_a_and_o_b_open_the_planners_and_another_second_key_keeps_its_meaning() {
         let mut map = KeyMap::default();
         assert_eq!(
             press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE),
@@ -300,6 +311,11 @@ mod tests {
         assert_eq!(
             press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
             Some(Action::OpenOutdooractive)
+        );
+        press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('A'), KeyModifiers::SHIFT),
+            Some(Action::ChangeOutdooractive)
         );
         press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
         assert_eq!(

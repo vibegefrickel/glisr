@@ -13,6 +13,7 @@ impl App {
             Overlay::Filter => (&self.filter, false),
             Overlay::Prompt(prompt) => (&prompt.field, prompt.kind.multi_line()),
             Overlay::ListPicker(picker) => (&picker.filter, false),
+            Overlay::PlacePicker(picker) => (&picker.filter, false),
             Overlay::Help | Overlay::Merge(_) | Overlay::MergeAsk(_) | Overlay::Question(_) => {
                 return None;
             }
@@ -33,6 +34,10 @@ impl App {
                 prompt.field.set_text(text);
             }
             Some(Overlay::ListPicker(picker)) => {
+                picker.filter.set_text(text);
+                picker.cursor = 0;
+            }
+            Some(Overlay::PlacePicker(picker)) => {
                 picker.filter.set_text(text);
                 picker.cursor = 0;
             }

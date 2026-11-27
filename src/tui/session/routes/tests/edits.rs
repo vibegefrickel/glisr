@@ -52,7 +52,7 @@ pub(super) fn prompt_text(session: &Session) -> String {
 }
 
 /// Clears the text of the prompt.
-fn clear_prompt(session: &mut Session) {
+pub(super) fn clear_prompt(session: &mut Session) {
     let control_u = KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL);
     session.on_event(&crossterm::event::Event::Key(control_u));
 }

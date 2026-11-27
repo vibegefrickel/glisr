@@ -1,5 +1,5 @@
 //! The links of the Routes tab to the other tabs: the picker of `p` for the packing list of the
-//! adventure, and the requests of `gp` and `gw`. The loop hands in the packing lists of the
+//! adventure, and the requests of `gp`, `gw` and `gt`. The loop hands in the packing lists of the
 //! Gear tab, and the session hands a request to the loop.
 
 use crossterm::event::KeyEvent;
@@ -161,6 +161,12 @@ impl App {
             return None;
         }
         Some(Command::OpenWeather(adventure.id))
+    }
+
+    /// `gt`: the selected adventure opens in the Transport tab.
+    pub(super) fn open_transport(&self) -> Option<Command> {
+        self.selected()
+            .map(|adventure| Command::OpenTransport(adventure.id))
     }
 
     /// The loop asks for the adventure `id`, for `gr` of the Gear tab. A filter that hides it

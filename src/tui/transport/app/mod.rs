@@ -228,6 +228,24 @@ impl App {
         }
     }
 
+    /// `gt` of the Routes tab: the cursor goes to the adventure `id`, and the list takes the
+    /// focus. A prompt of `f` belongs to the selected adventure and holds no id, so it closes
+    /// for another adventure. The picker and the question hold their adventure, so they stay.
+    pub(crate) fn open_adventure(&mut self, id: AdventureId) {
+        if !self.adventures.iter().any(|adventure| adventure.id == id) {
+            self.status.error = Some("The adventure is gone.".to_owned());
+            return;
+        }
+        let other = self.selected().is_none_or(|adventure| adventure.id != id);
+        if other && matches!(self.overlay, Some(Overlay::Prompt(_))) {
+            self.overlay = None;
+        }
+        self.select_adventure(id);
+        self.keep_cursor_visible();
+        self.pane = Pane::Adventures;
+        self.panes.show_list();
+    }
+
     /// Sorts the adventures into the two groups of the Routes tab: the planned ones by the start
     /// date, the earliest first and the ones without a date last, the done ones by the start
     /// date, the latest first.

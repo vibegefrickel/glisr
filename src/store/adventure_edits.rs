@@ -63,6 +63,18 @@ impl Store {
         })
     }
 
+    /// `oA` with the empty text: the adventure has no page on outdooractive.com. The link
+    /// `Outdooractive planned` stays in the links.
+    pub(crate) fn remove_outdooractive_url(&self, id: AdventureId) -> Result<()> {
+        self.edit(|connection| {
+            let changed = connection.execute(
+                "UPDATE adventures SET outdooractive_url = NULL, updated_at = ?2 WHERE id = ?1",
+                (id.0, now()),
+            )?;
+            expect_changed(changed, &format!("the adventure {}", id.0))
+        })
+    }
+
     /// `x`: removes the adventure. Its tracks and its links go with it.
     pub(crate) fn remove_adventure(&self, id: AdventureId) -> Result<()> {
         self.edit(|connection| {

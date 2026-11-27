@@ -129,7 +129,8 @@ impl Session {
 
     /// Hands each tab the view of the other tab: the Routes tab gets the packing lists with
     /// their base weights, the Gear tab gets the adventures with a list, and the Transport tab
-    /// gets the adventures and the places. Only the tab on the screen edits, so a change of the
+    /// gets the adventures and the places. The Routes tab also gets the trips that the
+    /// Transport tab loads from the store. Only the tab on the screen edits, so a change of the
     /// tab is the moment to share.
     fn share_links(&mut self) {
         self.routes.app.lists = links::packing_lists(&self.gear.app.library);
@@ -139,6 +140,7 @@ impl Session {
             &self.weather.app.places,
             &self.routes.app.lists,
         );
+        self.routes.app.trips.clone_from(&self.transport.app.trips);
     }
 
     /// Changes the tab. The tab that goes away drops its pending first key of a pair.
@@ -165,6 +167,10 @@ impl Session {
             Navigate::Weather { place, day } => {
                 self.change_tab(Tab::Weather);
                 self.weather.open_place(&place, day);
+            }
+            Navigate::Transport(id) => {
+                self.change_tab(Tab::Transport);
+                self.transport.open_adventure(id);
             }
         }
     }
@@ -312,14 +318,15 @@ impl Session {
         changed
     }
 
-    /// The Routes tab takes the shapes, the imports, the areas and the maps of its tasks, and
-    /// the Transport tab its searches. The Weather tab takes the other messages.
+    /// The Routes tab takes the shapes, the imports, the areas, the places and the maps of its
+    /// tasks, and the Transport tab its searches. The Weather tab takes the other messages.
     fn on_message(&mut self, message: Msg) -> bool {
         match message {
             Msg::ShapesLoaded { .. }
             | Msg::ImportLoaded(_)
             | Msg::ImportDrafted(_)
-            | Msg::AreasFetched { .. } => self.routes.on_message(message),
+            | Msg::AreasFetched { .. }
+            | Msg::PlacesFound { .. } => self.routes.on_message(message),
             Msg::MapRendered { spec, result } => {
                 self.routes.map_rendered(spec, result, &mut self.pictures)
             }

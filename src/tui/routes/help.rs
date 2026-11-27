@@ -34,7 +34,8 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             &[
                 ("p", "pick the packing list"),
                 ("g p", "packing list in Gear"),
-                ("g w", "weather at the start"),
+                ("g w  g t", "weather / Transport trips"),
+                ("o A", "change Outdooractive url"),
             ],
         ),
     ],
@@ -112,8 +113,9 @@ mod tests {
         assert!(text.contains("view both/planned/tracked"), "{text}");
         assert!(text.contains("map: OSM/basemap/CyclOSM"), "{text}");
         assert!(text.contains("pick the packing list"), "{text}");
-        assert!(text.contains("weather at the start"), "{text}");
+        assert!(text.contains("weather / Transport trips"), "{text}");
         assert!(text.contains("brouter / Outdooractive"), "{text}");
+        assert!(text.contains("change Outdooractive url"), "{text}");
         assert!(text.contains("add / edit / remove link"), "{text}");
         assert!(text.contains("toggle planned / done"), "{text}");
         assert!(text.contains("import GPX into the view"), "{text}");

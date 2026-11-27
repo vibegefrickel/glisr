@@ -1,12 +1,13 @@
-//! The texts of the Routes tab: the dates of an adventure, its days and the second row of its
-//! entry.
+//! The texts of the Routes tab: the dates of an adventure, its days, the second row of its
+//! entry and the departures of its trips.
 
-use jiff::civil::Date;
+use jiff::{civil::Date, tz::TimeZone};
 
 use crate::{
     areas::sections,
-    model::{Adventure, AreaSection, Stats, Status, TrackKind},
+    model::{Adventure, AreaSection, Stats, Status, TrackKind, Trip},
     tracks::summary,
+    tui::transport::format::{clock, day},
 };
 
 /// The dates as short as they stay clear: `18 May 2026`, `18–20 May 2026`,
@@ -84,6 +85,33 @@ pub(crate) fn track_row(kind: TrackKind, adventure: &Adventure) -> Option<String
     };
     let areas = area_stats(&track.areas).map_or_else(String::new, |text| format!(" · {text}"));
     Some(format!("{:<7}  {}{areas}", kind.key(), summary(&stats)))
+}
+
+/// The row of the trips in the header: `out Mon 18 May 06:12 Leipzig Hbf · back Wed 20 May
+/// 16:48 Blankenstein`, with the departure and the start place of each stored trip. `None`
+/// without a trip.
+pub(crate) fn trips_row(
+    outbound: Option<&Trip>,
+    back: Option<&Trip>,
+    zone: &TimeZone,
+) -> Option<String> {
+    let departure = |word: &str, trip: &Trip| {
+        let at = trip.itinerary.departure;
+        format!(
+            "{word} {} {} {}",
+            day(at, zone),
+            clock(at, zone),
+            trip.origin
+        )
+    };
+    let parts: Vec<String> = [
+        outbound.map(|trip| departure("out", trip)),
+        back.map(|trip| departure("back", trip)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 /// `2 areas, 6.1 km`: the number of the areas and the km of the track inside them. `None`
@@ -218,5 +246,43 @@ mod tests {
             Some("2 areas, 6.1 km")
         );
         assert_eq!(area_stats(&[]), None);
+    }
+
+    fn trip(direction: crate::model::Direction, origin: &str, departure: &str) -> Trip {
+        let departure: jiff::Timestamp = departure.parse().unwrap();
+        Trip {
+            adventure: AdventureId(1),
+            direction,
+            origin: origin.to_owned(),
+            destination: "Fernhill".to_owned(),
+            itinerary: crate::model::Itinerary {
+                departure,
+                arrival: departure,
+                transfers: 0,
+                legs: Vec::new(),
+            },
+            fetched_at: departure,
+        }
+    }
+
+    #[test]
+    fn the_trips_row_shows_each_departure_with_its_start_place() {
+        use crate::model::Direction::{Outbound, Return};
+        let zone = TimeZone::UTC;
+        let out = trip(Outbound, "Ashford Hbf", "2026-05-18T05:12:00Z");
+        let back = trip(Return, "Fernhill", "2026-05-20T16:48:00Z");
+        assert_eq!(trips_row(None, None, &zone), None);
+        assert_eq!(
+            trips_row(Some(&out), Some(&back), &zone).as_deref(),
+            Some("out Mon 18 May 05:12 Ashford Hbf · back Wed 20 May 16:48 Fernhill")
+        );
+        assert_eq!(
+            trips_row(None, Some(&back), &zone).as_deref(),
+            Some("back Wed 20 May 16:48 Fernhill")
+        );
+        assert_eq!(
+            trips_row(Some(&out), None, &zone).as_deref(),
+            Some("out Mon 18 May 05:12 Ashford Hbf")
+        );
     }
 }

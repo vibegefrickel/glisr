@@ -76,6 +76,11 @@ impl Session {
         self.navigation.take()
     }
 
+    /// `gt` of the Routes tab: selects the adventure, with the focus on the list.
+    pub(crate) fn open_adventure(&mut self, id: AdventureId) {
+        self.app.open_adventure(id);
+    }
+
     /// The tab goes away: a pending first key of a pair drops.
     pub(crate) fn left_tab(&mut self) {
         self.keys.reset();

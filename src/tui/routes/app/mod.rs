@@ -13,6 +13,7 @@ mod lists;
 mod map;
 mod merge;
 mod navigation;
+mod places;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -22,11 +23,12 @@ use std::{
 };
 
 use crossterm::event::{KeyCode, KeyEvent};
+use jiff::tz::TimeZone;
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
     config::RoutesConfig,
-    model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind},
+    model::{Adventure, AdventureId, Direction, KeepPlanned, ListId, MapLayer, TrackKind, Trip},
     tracks::shape::Shapes,
     tui::{
         frame::{Layout, Panes},
@@ -44,6 +46,7 @@ pub(crate) use map::MapState;
 #[cfg(test)]
 pub(crate) use map::OVERLAY_PAUSE;
 pub(crate) use merge::{MergeAsk, merge_answer_count, merge_answers, merge_question};
+pub(crate) use places::{PLACE_PICKER_TITLE, PlacePicker};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
@@ -104,10 +107,14 @@ pub(crate) enum Command {
     OpenList(ListId),
     /// `gw`: the loop opens the start point of the adventure in the Weather tab.
     OpenWeather(AdventureId),
+    /// `gt`: the loop opens the adventure in the Transport tab.
+    OpenTransport(AdventureId),
     /// A write of the store, then the load of the adventures.
     Edit(Edit),
     /// Opens a web URL in the browser: a link, Outdooractive or brouter-web.
     Open(String),
+    /// `ob` without a track: searches the place name for brouter-web.
+    SearchPlace(String),
     /// `i`: imports the GPX file as the track of the kind into the adventure.
     Import {
         id: AdventureId,
@@ -124,7 +131,7 @@ pub(crate) enum Command {
 }
 
 /// What takes the keys before the panes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Overlay {
     /// The user types the `/` filter, so the letters go into it.
     Filter,
@@ -136,6 +143,8 @@ pub(crate) enum Overlay {
     MergeAsk(MergeAsk),
     /// `p`: the picker of the packing list over the details.
     ListPicker(ListPicker),
+    /// `ob`: the picker of the hits of the place search over the details.
+    PlacePicker(PlacePicker),
     /// A prompt or the draft of the notes in the message row.
     Prompt(Prompt),
     /// A question before a removal waits for `y` or Esc.
@@ -249,6 +258,12 @@ pub(crate) struct App {
     pub(crate) importing: Option<String>,
     /// The home directory for a path with `~` in the prompt of `i`.
     pub(crate) home: Option<PathBuf>,
+    /// The place name that the search of `ob` looks for now. Only its answer counts.
+    pub(crate) place_search: Option<String>,
+    /// The stored trips of the Transport tab. The loop hands them in at each tab change.
+    pub(crate) trips: Vec<Trip>,
+    /// The zone of the departures of the trips in the header.
+    pub(crate) zone: TimeZone,
 }
 
 impl App {
@@ -285,6 +300,9 @@ impl App {
             brouter_profile: RoutesConfig::default().brouter_profile,
             importing: None,
             home: None,
+            place_search: None,
+            trips: Vec::new(),
+            zone: TimeZone::system(),
         };
         app.refresh_order();
         app
@@ -329,7 +347,7 @@ impl App {
             None => Mode::Normal,
             Some(Overlay::Filter) => Mode::Filter,
             Some(Overlay::Merge(_) | Overlay::MergeAsk(_)) => Mode::Merge,
-            Some(Overlay::ListPicker(_)) => Mode::Pick,
+            Some(Overlay::ListPicker(_) | Overlay::PlacePicker(_)) => Mode::Pick,
             Some(Overlay::Help) => Mode::Help,
             Some(Overlay::Prompt(_)) => Mode::Edit,
             Some(Overlay::Question(_)) => Mode::Confirm,
@@ -339,6 +357,29 @@ impl App {
     /// `true` while the user types the filter, so the session sends the letters there.
     pub(crate) fn filtering(&self) -> bool {
         self.overlay == Some(Overlay::Filter)
+    }
+
+    /// `true` while a picker takes the keys: the packing lists of `p` or the places of `ob`.
+    pub(crate) const fn picking(&self) -> bool {
+        matches!(
+            self.overlay,
+            Some(Overlay::ListPicker(_) | Overlay::PlacePicker(_))
+        )
+    }
+
+    /// A key of the open picker.
+    pub(crate) fn picker_key(&mut self, key: &KeyEvent) -> Option<Command> {
+        if self.place_picker().is_some() {
+            return self.place_picker_key(key);
+        }
+        self.list_picker_key(key)
+    }
+
+    /// The stored trip of one direction of `adventure`.
+    pub(crate) fn trip(&self, adventure: AdventureId, direction: Direction) -> Option<&Trip> {
+        self.trips
+            .iter()
+            .find(|trip| trip.adventure == adventure && trip.direction == direction)
     }
 
     /// `true` while the help waits. Then a click counts as a key, and the wheel does nothing.
@@ -393,6 +434,7 @@ impl App {
             Action::PackingList => self.open_list_picker(),
             Action::OpenList => return self.open_list(),
             Action::OpenWeather => return self.open_weather(),
+            Action::OpenTransport => return self.open_transport(),
             Action::Add
             | Action::Rename
             | Action::Dates
@@ -402,6 +444,7 @@ impl App {
             | Action::MoveDown
             | Action::MoveUp
             | Action::OpenOutdooractive
+            | Action::ChangeOutdooractive
             | Action::OpenBrouter => return self.edit_key(action),
             Action::Import => self.import_key(),
             _ => match self.pane {

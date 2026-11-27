@@ -16,8 +16,12 @@ fn each_prompt_has_its_label_and_only_the_notes_have_line_breaks() {
         (PromptKind::EditLink(id, link), "link (label url): "),
         (PromptKind::Outdooractive(id), "outdooractive url: "),
         (
+            PromptKind::ChangeOutdooractive(id),
+            "outdooractive url (empty removes): ",
+        ),
+        (
             PromptKind::Brouter,
-            "brouter-web at (latitude, longitude): ",
+            "brouter-web at (place or latitude, longitude): ",
         ),
         (
             PromptKind::Import(id, TrackKind::Planned),
@@ -78,4 +82,32 @@ fn a_new_filter_from_the_editor_moves_the_cursor_to_the_first_match() {
     app.take_editor_text("ridge".to_owned());
     assert_eq!(app.selected().unwrap().name, "Ridge Trail");
     assert_eq!(app.editor_text(), Some(("ridge".to_owned(), false)));
+}
+
+#[test]
+fn the_editor_takes_the_filter_of_the_picker_of_the_places() {
+    let mut app = app();
+    let hit = crate::geo::search::Hit {
+        name: "Leipzig".to_owned(),
+        region: Some("Saxony".to_owned()),
+        country: Some("Germany".to_owned()),
+        country_code: Some("DE".to_owned()),
+        latitude: 51.34,
+        longitude: 12.37,
+        timezone: None,
+    };
+    app.search_place("Leipzig".to_owned());
+    assert!(app.places_found("Leipzig", Ok(vec![hit])));
+    assert_eq!(app.mode(), Mode::Pick);
+    assert!(app.picking());
+    assert_eq!(app.editor_text(), Some((String::new(), false)));
+    app.take_editor_text("saxony".to_owned());
+    let picker = app.place_picker().unwrap();
+    assert_eq!(picker.filter.text(), "saxony");
+    assert_eq!(App::place_choices(picker).len(), 1);
+    // An unknown filter leaves no choice, so Enter opens nothing and closes the picker.
+    app.take_editor_text("halle".to_owned());
+    assert_eq!(app.picker_key(&KeyEvent::from(KeyCode::Enter)), None);
+    assert_eq!(app.overlay, None);
+    assert_eq!(app.place_picker_key(&KeyEvent::from(KeyCode::Enter)), None);
 }

@@ -22,7 +22,7 @@ use crate::{
         picker::{PickerView, draw_picker},
         pictures::PictureCache,
         routes::{
-            app::{App, LIST_PICKER_TITLE, Mode, Pane},
+            app::{App, LIST_PICKER_TITLE, Mode, PLACE_PICKER_TITLE, Pane},
             help,
             mouse::ScreenLayout,
         },
@@ -96,6 +96,17 @@ pub(crate) fn draw(
         let choices = app.list_choices(picker);
         let view = PickerView {
             title: LIST_PICKER_TITLE,
+            filter: &picker.filter,
+            cursor: picker.cursor,
+            choices: &choices,
+        };
+        draw_picker(frame, &view, panes.details);
+    }
+    if let Some(picker) = app.place_picker() {
+        pictures.hide();
+        let choices = App::place_choices(picker);
+        let view = PickerView {
+            title: PLACE_PICKER_TITLE,
             filter: &picker.filter,
             cursor: picker.cursor,
             choices: &choices,

@@ -272,7 +272,7 @@ fn an_adventure_on_the_retired_opentopomap_reads_as_osm_standard() {
 }
 
 #[test]
-fn an_unknown_map_layer_in_the_file_is_an_error() {
+fn an_unknown_map_layer_in_the_file_reads_as_osm_standard() {
     let bench = Bench::new();
     let id = bench
         .store
@@ -285,8 +285,9 @@ fn an_unknown_map_layer_in_the_file_is_an_error() {
             [id.0],
         )
         .unwrap();
-    let error = bench.store.adventures().unwrap_err();
-    assert!(error.to_string().contains("satellite"), "{error}");
+    let adventures = bench.store.adventures().unwrap();
+    assert_eq!(adventures[0].map_layer, MapLayer::OsmStandard);
+    assert_eq!(adventures[0].name, "Ridge");
 }
 
 /// The Outdooractive page of the adventure, which the model does not load before H5.

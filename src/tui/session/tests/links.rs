@@ -1,5 +1,5 @@
-//! The links between the tabs: `gp` and `gw` of the Routes tab and `gr` of the Gear tab change
-//! the tab and select the entry. The loop shares the packing lists and the adventures. No test
+//! The links between the tabs: `gp`, `gw` and `gt` of the Routes tab and `gr` of the Gear tab
+//! change the tab and select the entry. The loop shares the packing lists and the adventures. No test
 //! asks a real service: the forecast comes from the test server.
 
 use std::time::Duration;
@@ -253,4 +253,62 @@ async fn g_p_of_the_transport_tab_opens_the_packing_list_in_the_gear_tab() {
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Transport);
     assert!(drawn(&mut session).contains("No packing list. p in Routes links one."));
+}
+
+#[tokio::test]
+async fn the_routes_header_shows_the_stored_trips_and_g_t_opens_the_adventure_in_transport() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths::below(dir.path());
+    let store = Store::open(paths.database_file()).unwrap();
+    let first = store.add_adventure("Ridge").unwrap();
+    let second = store.add_adventure("Coast").unwrap();
+    let trip = |direction, departure: &str| crate::model::TripDraft {
+        direction,
+        origin: "Ashford".to_owned(),
+        destination: "Fernhill".to_owned(),
+        itinerary: crate::model::Itinerary {
+            departure: departure.parse().unwrap(),
+            arrival: departure.parse().unwrap(),
+            transfers: 0,
+            legs: Vec::new(),
+        },
+        json: "{}".to_owned(),
+    };
+    store
+        .save_trip(
+            second,
+            &trip(crate::model::Direction::Outbound, "2026-05-18T05:12:00Z"),
+        )
+        .unwrap();
+    let adventures = store.adventures().unwrap();
+    let (tx, _messages) = mpsc::unbounded_channel();
+    let data = (
+        crate::tui::gear::app::tests::library(),
+        Vec::new(),
+        adventures,
+    );
+    let mut session = Session::new(
+        &Config::default(),
+        paths,
+        store,
+        data,
+        Start::without_kitty(),
+        tx,
+    );
+    // The loop hands the trips of the store to the Routes tab.
+    assert_eq!(session.routes.app.trips.len(), 1);
+    session.routes.app.zone = jiff::tz::TimeZone::UTC;
+    session.change_tab(Tab::Routes);
+    assert_eq!(session.routes.app.selected().unwrap().id, first);
+    assert!(!drawn(&mut session).contains("out Mon 18 May"));
+    press(&mut session, "j");
+    assert_eq!(session.routes.app.selected().unwrap().id, second);
+    assert!(drawn(&mut session).contains("out Mon 18 May 05:12 Ashford"));
+    press(&mut session, "gt");
+    assert_eq!(session.bar.current, Tab::Transport);
+    assert_eq!(session.transport.app.selected().unwrap().id, second);
+    press(&mut session, "gr");
+    press(&mut session, "kgt");
+    assert_eq!(session.bar.current, Tab::Transport);
+    assert_eq!(session.transport.app.selected().unwrap().id, first);
 }

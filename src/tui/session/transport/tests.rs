@@ -339,3 +339,32 @@ async fn a_click_that_closes_the_help_opens_the_waiting_results() {
     }));
     assert_eq!(session.app.mode(), Mode::Pick);
 }
+
+#[test]
+fn g_t_to_another_adventure_closes_a_prompt_of_f_and_keeps_a_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages, ridge) = session(&dir);
+    let coast = session.store.add_adventure("Coast").unwrap();
+    let adventures = session.store.adventures().unwrap();
+    session.share(&adventures, &[home()], &[]);
+    assert_eq!(session.app.selected().unwrap().id, ridge);
+    press(&mut session, "f");
+    assert_eq!(session.app.mode(), Mode::Edit);
+    // The same adventure keeps the prompt.
+    session.open_adventure(ridge);
+    assert_eq!(session.app.mode(), Mode::Edit);
+    // Another adventure closes it, so Enter can never search the trip of the wrong adventure.
+    session.open_adventure(coast);
+    assert_eq!(session.app.overlay, None);
+    assert_eq!(session.app.selected().unwrap().id, coast);
+    // A question holds its adventure, so it stays.
+    let question = crate::tui::transport::app::Question {
+        text: "remove the outbound trip".to_owned(),
+        adventure: coast,
+        direction: Direction::Outbound,
+    };
+    session.app.overlay = Some(Overlay::Question(question.clone()));
+    session.open_adventure(ridge);
+    assert_eq!(session.app.overlay, Some(Overlay::Question(question)));
+    assert_eq!(session.app.selected().unwrap().id, ridge);
+}

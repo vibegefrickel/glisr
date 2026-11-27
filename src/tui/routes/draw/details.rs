@@ -17,7 +17,7 @@ use ratatui::{
 use tuilibr::frame::scroll_to_show;
 
 use crate::{
-    model::{Adventure, TrackKind},
+    model::{Adventure, Direction, TrackKind},
     tui::{
         clock::Clock,
         frame::{self, lines::rule, spread},
@@ -233,7 +233,8 @@ fn draw_lines(frame: &mut Frame<'_>, lines: &[Line<'static>], skip: usize, area:
 }
 
 /// The header: the name and the status, the dates, the region and the packing list with its
-/// base weight, one row per track, and the legend with the view of `Tab`.
+/// base weight, one row per track, the departures of the trips, and the legend with the view of
+/// `Tab`.
 fn header_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut lines = vec![spread(
@@ -261,6 +262,12 @@ fn header_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'sta
             .filter_map(|kind| format::track_row(kind, adventure))
             .map(Line::from),
     );
+    let trips = format::trips_row(
+        app.trip(adventure.id, Direction::Outbound),
+        app.trip(adventure.id, Direction::Return),
+        &app.zone,
+    );
+    lines.extend(trips.map(Line::from));
     lines.push(legend(app, adventure, width));
     lines
 }

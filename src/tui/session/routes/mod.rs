@@ -9,6 +9,7 @@ mod edit;
 mod editor;
 mod import;
 mod map;
+mod places;
 #[cfg(test)]
 mod tests;
 
@@ -28,6 +29,7 @@ use tuilibr::text_field::{
 use crate::{
     areas::AreaSites,
     config::Config,
+    geo::search,
     map::layer::Sources,
     model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind},
     msg::Msg,
@@ -55,7 +57,7 @@ pub(crate) struct Session {
     keys: KeyMap,
     /// The servers and the cache of the map tiles.
     tiles: MapTiles,
-    /// `gp` and `gw` ask the loop for another tab. The loop takes the request after the key.
+    /// `gp`, `gw` and `gt` ask the loop for another tab. The loop takes the request after the key.
     navigation: Option<Navigate>,
     /// Opens a URL in the browser. The tests put a function here that opens no browser.
     open_url: OpenUrl,
@@ -73,6 +75,8 @@ pub(crate) struct Session {
     /// The services of the protected areas. A test points them at the test server, or turns
     /// the fetch off with `None`.
     area_sites: Option<AreaSites>,
+    /// The place search of Open-Meteo for `ob`. A test points it at the test server.
+    place_site: String,
 }
 
 impl Session {
@@ -104,6 +108,7 @@ impl Session {
             import_sites: import::ImportSites::default(),
             zone: TimeZone::system(),
             area_sites: Some(AreaSites::default()),
+            place_site: search::BASE_URL.to_owned(),
         };
         session.app.home = std::env::home_dir();
         session
@@ -120,7 +125,7 @@ impl Session {
         self.app.filtering()
             || self.app.waits_for_a_key()
             || self.app.merging()
-            || self.app.list_picker().is_some()
+            || self.app.picking()
             || self.app.in_dialog()
     }
 
@@ -161,9 +166,7 @@ impl Session {
             // A pointer move carries no action and keeps the text on the screen. The picker and
             // a dialog keep the list under them still.
             Event::Mouse(mouse)
-                if mouse_acts(mouse.kind)
-                    && self.app.list_picker().is_none()
-                    && !self.app.in_dialog() =>
+                if mouse_acts(mouse.kind) && !self.app.picking() && !self.app.in_dialog() =>
             {
                 self.app.mouse(*mouse);
                 return false;
@@ -193,9 +196,10 @@ impl Session {
             self.app.overlay = None;
             return false;
         }
-        // The picker of `p` takes every key: the letters go into its filter.
-        if self.app.list_picker().is_some() {
-            let command = self.app.list_picker_key(key);
+        // The picker of `p` or of the places of `ob` takes every key: the letters go into its
+        // filter.
+        if self.app.picking() {
+            let command = self.app.picker_key(key);
             return self.run(command);
         }
         // A prompt or a question takes every key, so its letters never reach the key map.
@@ -226,6 +230,8 @@ impl Session {
             Some(Command::OpenWeather(id)) => {
                 self.navigation = self.app.adventure_by_id(id).and_then(weather_request);
             }
+            Some(Command::OpenTransport(id)) => self.navigation = Some(Navigate::Transport(id)),
+            Some(Command::SearchPlace(query)) => self.start_place_search(query),
             Some(Command::Edit(edit)) => self.edit(&edit),
             Some(Command::Open(url)) => self.open(&url),
             Some(Command::Import { id, kind, file }) => self.start_import(id, kind, file),
@@ -351,6 +357,7 @@ impl Session {
                 stamp,
                 result,
             } => return self.areas_fetched(id, kind, &stamp, result),
+            Msg::PlacesFound { query, result } => return self.app.places_found(&query, result),
             _ => return false,
         };
         // A merge changed the tracks while the task ran, so the result is old.

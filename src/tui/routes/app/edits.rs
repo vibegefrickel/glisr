@@ -1,7 +1,7 @@
 //! The edits of an adventure: `a` adds one, `R` renames it, `d` sets its dates, `e` drafts its
 //! notes, `D` toggles its status, and `x` removes it or the track of the view after `y`. `oa`
-//! and `ob` open the planners. After the store writes an edit, the app takes the new adventures
-//! and puts the cursor on the edited one.
+//! and `ob` open the planners, and `oA` changes the page on Outdooractive. After the store
+//! writes an edit, the app takes the new adventures and puts the cursor on the edited one.
 
 use crate::{
     model::{Adventure, AdventureId, NoteKind, Status, TrackKind},
@@ -52,6 +52,10 @@ impl App {
             }
             Action::Remove => self.ask_remove(&adventure),
             Action::OpenOutdooractive => return self.open_outdooractive(&adventure),
+            Action::ChangeOutdooractive => {
+                let url = adventure.outdooractive_url.as_deref().unwrap_or_default();
+                self.prompt(PromptKind::ChangeOutdooractive(id), url);
+            }
             Action::OpenBrouter => return self.open_brouter(&adventure),
             _ => {}
         }
@@ -193,7 +197,10 @@ impl App {
             Edit::Notes(_, NoteKind::Before, _) => "notes saved".to_owned(),
             Edit::Notes(_, NoteKind::After, _) => "post-trip notes saved".to_owned(),
             Edit::Status(id, status) => format!("\"{}\" is {}", name(*id), status.key()),
-            Edit::Outdooractive(..) => "outdooractive link saved".to_owned(),
+            Edit::Outdooractive(..) | Edit::ChangeOutdooractive(_, Some(_)) => {
+                "outdooractive link saved".to_owned()
+            }
+            Edit::ChangeOutdooractive(_, None) => "outdooractive link removed".to_owned(),
             Edit::RemoveAdventure(_) => format!("removed \"{old_name}\""),
             Edit::RemoveTrack(_, kind) => {
                 format!("removed the {} track of \"{old_name}\"", kind.key())

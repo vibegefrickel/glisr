@@ -577,3 +577,17 @@ fn g_p_opens_the_linked_packing_list_and_a_removed_list_counts_as_no_link() {
         Some(Command::Navigate(Navigate::Gear(ListId(7))))
     );
 }
+
+#[test]
+fn g_t_of_the_routes_tab_selects_the_adventure_with_the_focus_on_the_list() {
+    let mut app = app();
+    app.pane = Pane::Trips;
+    app.open_adventure(AdventureId(3));
+    assert_eq!(app.selected().unwrap().id, AdventureId(3));
+    assert_eq!(app.pane, Pane::Adventures);
+    assert_eq!(app.status.error, None);
+    // An adventure that is gone keeps the cursor and shows a message.
+    app.open_adventure(AdventureId(99));
+    assert_eq!(app.selected().unwrap().id, AdventureId(3));
+    assert_eq!(app.status.error.as_deref(), Some("The adventure is gone."));
+}
