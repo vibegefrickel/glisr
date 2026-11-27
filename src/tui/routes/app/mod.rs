@@ -41,7 +41,7 @@ use crate::{
 
 pub(crate) use details::Stop;
 pub(crate) use dialog::{Edit, Prompt, Question};
-pub(crate) use fetches::{Fetches, PAUSE as FETCH_PAUSE};
+pub(crate) use fetches::{Fetches, PAUSE as FETCH_PAUSE, TrackKey};
 pub(crate) use links::{LIST_PICKER_TITLE, ListPicker};
 pub(crate) use lists::Line;
 pub(crate) use map::MapState;

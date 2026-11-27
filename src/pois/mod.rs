@@ -36,7 +36,15 @@ pub(crate) async fn fetch(
     lines: Vec<Vec<Coordinate>>,
     config: &PoisConfig,
 ) -> Result<Fetched, String> {
-    let Some(query) = query::build(&lines, &config.categories, config.corridor_m) else {
+    // The simplification runs up to 40 times over each point of a long track.
+    let (categories, corridor_m) = (config.categories.clone(), config.corridor_m);
+    let (lines, query) = tokio::task::spawn_blocking(move || {
+        let query = query::build(&lines, &categories, corridor_m);
+        (lines, query)
+    })
+    .await
+    .map_err(|error| format!("build the query: {error}"))?;
+    let Some(query) = query else {
         return Ok(Fetched::default());
     };
     let client = http::http_client(TIMEOUT).map_err(|error| format!("{error:#}"))?;

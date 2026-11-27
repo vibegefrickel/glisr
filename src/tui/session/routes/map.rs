@@ -61,7 +61,7 @@ impl Session {
             .filter_map(|mark| {
                 let shape = shapes.get(mark.kind)?;
                 Some(Highlight {
-                    lines: sections::pieces(&shape.lines, mark.from_m, mark.to_m),
+                    lines: sections::pieces(&shape.lines, &shape.metres, mark.from_m, mark.to_m),
                     color: if mark.no_night {
                         NO_NIGHT_COLOR
                     } else {

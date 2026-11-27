@@ -107,12 +107,8 @@ async fn an_adventure_fetches_its_pois_once_and_shows_them_from_the_store() {
     assert!(pois[0].off_m < 200, "{}", pois[0].off_m);
     assert_eq!(session.app.pois.loading, None);
     let requests = server.requests();
-    assert_eq!(requests.len(), 1);
-    assert!(
-        requests[0].starts_with("/overpass?data="),
-        "{}",
-        requests[0]
-    );
+    assert_eq!(requests, ["/overpass"]);
+    assert!(server.bodies()[0].starts_with("data="));
     // The POIs are there, so a new event asks nothing.
     session.on_event(&Event::FocusGained);
     assert_eq!(session.app.pois.loading, None);
@@ -264,4 +260,49 @@ async fn the_cursor_stops_on_a_poi_where_enter_centres_the_map_and_og_opens_it()
     session.on_event(&key(KeyCode::Char('h')));
     session.on_event(&key(KeyCode::Char('k')));
     assert_eq!(session.app.poi_focus, None);
+}
+
+#[tokio::test]
+async fn a_failed_fetch_out_of_view_stays_out_of_the_status_and_the_view_fetches_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(Vec::new()).await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let id = session.app.selected().unwrap().id;
+    session.on_event(&key(KeyCode::Char('r')));
+    assert_eq!(session.app.pois.loading, Some((id, TrackKind::Tracked)));
+    session.on_event(&key(KeyCode::Tab));
+    settle(&mut session, &mut messages).await;
+    assert!(
+        session
+            .app
+            .pois
+            .error_of((id, TrackKind::Tracked))
+            .is_some()
+    );
+    assert_eq!(session.app.status.error, None);
+    assert_eq!(session.app.pois.loading, Some((id, TrackKind::Planned)));
+}
+
+#[tokio::test]
+async fn a_stored_fetch_clears_only_the_error_of_the_pois() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = services().await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    session.on_event(&key(KeyCode::Char('r')));
+    let area_error = "The areas do not load: no network".to_owned();
+    session
+        .app
+        .areas
+        .show(&mut session.app.status.error, area_error.clone());
+    settle(&mut session, &mut messages).await;
+    assert_eq!(shown(&session).len(), 2);
+    assert_eq!(session.app.status.error, Some(area_error));
+    session.app.pois.started = None;
+    session.on_event(&key(KeyCode::Char('r')));
+    session.app.pois.show(
+        &mut session.app.status.error,
+        "The POIs do not load: no network".to_owned(),
+    );
+    settle(&mut session, &mut messages).await;
+    assert_eq!(session.app.status.error, None);
 }

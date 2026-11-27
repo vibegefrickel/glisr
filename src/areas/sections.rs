@@ -21,6 +21,8 @@ pub(crate) struct Area {
     pub(crate) source: AreaSource,
     pub(crate) class: AreaClass,
     pub(crate) name: String,
+    /// The id of the area at its source, so two areas with one name stay two.
+    pub(crate) id: String,
     pub(crate) shape: MultiPolygon<f64>,
 }
 
@@ -30,8 +32,9 @@ struct Along {
     metres: f64,
 }
 
-/// The points of each segment with their distance from the start.
-fn along(lines: &[Vec<Coordinate>]) -> Vec<Vec<Along>> {
+/// The distance of each point of each segment from the start in metres. The gap between two
+/// segments adds no distance.
+pub(crate) fn metres_along(lines: &[Vec<Coordinate>]) -> Vec<Vec<f64>> {
     let mut metres = 0.0;
     lines
         .iter()
@@ -43,10 +46,24 @@ fn along(lines: &[Vec<Coordinate>]) -> Vec<Vec<Along>> {
                         metres += distance(previous, coordinate);
                     }
                     previous = Some(coordinate);
-                    Along {
-                        point: Point::new(coordinate.longitude, coordinate.latitude),
-                        metres,
-                    }
+                    metres
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// The points of each segment with their distance from the start.
+fn along(lines: &[Vec<Coordinate>]) -> Vec<Vec<Along>> {
+    lines
+        .iter()
+        .zip(metres_along(lines))
+        .map(|(line, metres)| {
+            line.iter()
+                .zip(metres)
+                .map(|(coordinate, metres)| Along {
+                    point: Point::new(coordinate.longitude, coordinate.latitude),
+                    metres,
                 })
                 .collect()
         })
@@ -75,6 +92,7 @@ pub(crate) fn sections(lines: &[Vec<Coordinate>], areas: &[Area]) -> Vec<AreaSec
                     source: area.source,
                     class: area.class,
                     name: area.name.clone(),
+                    area_id: area.id.clone(),
                     from_m: metres(from),
                     to_m: metres(to),
                 }),
@@ -177,13 +195,26 @@ fn union_m(parts: impl Iterator<Item = (u32, u32)>) -> u32 {
 
 /// The stats of the header: the number of the areas, and the metres of the track inside at
 /// least one area. An area with two sections counts one time, and an overlap of two areas
-/// counts one time.
+/// counts one time. Two areas with one name and two ids count two times. A section of an old
+/// fetch without an id counts by its name.
 pub(crate) fn summary(sections: &[AreaSection]) -> (usize, u32) {
-    let mut names: Vec<(AreaSource, AreaClass, &str)> = sections
+    let mut names: Vec<(&str, &str, &str, &str)> = sections
         .iter()
-        .map(|section| (section.source, section.class, section.name.as_str()))
+        .map(|section| {
+            let name = if section.area_id.is_empty() {
+                section.name.as_str()
+            } else {
+                ""
+            };
+            (
+                section.source.key(),
+                section.class.key(),
+                section.area_id.as_str(),
+                name,
+            )
+        })
         .collect();
-    names.sort_by_key(|(source, class, name)| (source.key(), class.key(), *name));
+    names.sort_unstable();
     names.dedup();
     let inside = union_m(
         sections
@@ -193,31 +224,29 @@ pub(crate) fn summary(sections: &[AreaSection]) -> (usize, u32) {
     (names.len(), inside)
 }
 
-/// The pieces of the track `lines` from `from_m` to `to_m` along it, for the map. A piece
-/// starts and ends at the points closest inside the span, so it never leaves its section.
-pub(crate) fn pieces(lines: &[Vec<Coordinate>], from_m: u32, to_m: u32) -> Vec<Vec<Coordinate>> {
+/// The pieces of the track `lines` from `from_m` to `to_m` along it, for the map. `metres`
+/// holds the distance of each point from the start, from `metres_along`, so the map does not
+/// measure the track again on each draw. A binary search finds the ends of the piece in each
+/// segment. A piece starts and ends at the points closest inside the span, so it never leaves
+/// its section.
+pub(crate) fn pieces(
+    lines: &[Vec<Coordinate>],
+    metres: &[Vec<f64>],
+    from_m: u32,
+    to_m: u32,
+) -> Vec<Vec<Coordinate>> {
     let (from, to) = (f64::from(from_m), f64::from(to_m));
-    let mut metres = 0.0;
-    let mut pieces = Vec::new();
-    for line in lines {
-        let mut piece = Vec::new();
-        let mut previous: Option<Coordinate> = None;
-        for &coordinate in line {
-            if let Some(previous) = previous {
-                metres += distance(previous, coordinate);
-            }
-            previous = Some(coordinate);
-            if (from..=to).contains(&metres) {
-                piece.push(coordinate);
-            } else if !piece.is_empty() {
-                pieces.push(std::mem::take(&mut piece));
-            }
-        }
-        if !piece.is_empty() {
-            pieces.push(piece);
-        }
-    }
-    pieces
+    lines
+        .iter()
+        .zip(metres)
+        .filter_map(|(line, metres)| {
+            let start = metres.partition_point(|&metre| metre < from);
+            let end = metres.partition_point(|&metre| metre <= to);
+            line.get(start..end)
+                .filter(|piece| !piece.is_empty())
+                .map(<[Coordinate]>::to_vec)
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -248,6 +277,7 @@ mod tests {
             source: AreaSource::Bfn,
             class,
             name: name.to_owned(),
+            id: format!("id-{name}"),
             shape: MultiPolygon::new(vec![shape]),
         }
     }
@@ -272,6 +302,7 @@ mod tests {
             source,
             class: AreaClass::Naturschutzgebiet,
             name: "Invented Moor".to_owned(),
+            area_id: "NSG01".to_owned(),
             from_m,
             to_m,
         }
@@ -407,15 +438,19 @@ mod tests {
         let along_first = to_point(&first, 4);
         let from = metres(to_point(&first, 2)) - 1;
         let to = metres(along_first + to_point(&second, 2)) + 1;
-        let found = pieces(&[first.clone(), second.clone()], from, to);
+        let lines = [first.clone(), second.clone()];
+        let distances = metres_along(&lines);
+        assert_eq!(distances[1][0], distances[0][4], "the gap adds no distance");
+        let found = pieces(&lines, &distances, from, to);
         assert_eq!(found, [first[2..].to_vec(), second[..3].to_vec()]);
-        assert!(pieces(&[first], 900_000, 900_100).is_empty());
+        assert!(pieces(&lines, &distances, 900_000, 900_100).is_empty());
     }
 
     #[test]
     fn the_summary_counts_an_area_and_an_overlap_one_time() {
         let mut other = section(AreaSource::Bfn, 2000, 5000);
         other.name = "Invented Heath".to_owned();
+        other.area_id = "NSG02".to_owned();
         let sections = [
             section(AreaSource::Bfn, 0, 1000),
             section(AreaSource::Bfn, 3000, 4000),
@@ -423,5 +458,34 @@ mod tests {
         ];
         assert_eq!(summary(&sections), (2, 4000));
         assert_eq!(summary(&[]), (0, 0));
+    }
+
+    #[test]
+    fn the_summary_counts_two_unnamed_areas_by_their_ids() {
+        let unnamed = |area_id: &str, from_m: u32| AreaSection {
+            source: AreaSource::Osm,
+            class: AreaClass::NatureReserve,
+            name: "unnamed area".to_owned(),
+            area_id: area_id.to_owned(),
+            from_m,
+            to_m: from_m + 100,
+        };
+        let two = [unnamed("way/1", 0), unnamed("way/2", 500)];
+        assert_eq!(summary(&two), (2, 200));
+        let one = [unnamed("way/1", 0), unnamed("way/1", 500)];
+        assert_eq!(summary(&one), (1, 200));
+        // A section of schema version 9 has no id, so its name counts.
+        let old = [unnamed("", 0), unnamed("", 500)];
+        assert_eq!(summary(&old), (1, 200));
+    }
+
+    #[test]
+    fn a_section_keeps_the_id_of_its_area() {
+        let line = east(9.955, 21);
+        let found = sections(
+            &[line],
+            &[area(AreaClass::Naturschutzgebiet, "Moor", square())],
+        );
+        assert_eq!(found[0].area_id, "id-Moor");
     }
 }

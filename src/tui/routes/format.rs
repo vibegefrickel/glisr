@@ -231,6 +231,7 @@ mod tests {
             source: crate::model::AreaSource::Bfn,
             class: crate::model::AreaClass::Naturschutzgebiet,
             name: name.to_owned(),
+            area_id: format!("NSG-{name}"),
             from_m,
             to_m,
         };

@@ -10,6 +10,7 @@ use crate::{
     areas::{self, Fetched, Stamp},
     model::{AdventureId, TrackKind},
     msg::Msg,
+    tui::routes::app::TrackKey,
 };
 
 impl Session {
@@ -85,8 +86,8 @@ impl Session {
         Refetch::Started
     }
 
-    /// A fetch ended. The sections go into the store, and the adventures load again. A result
-    /// for a track that changed meanwhile drops.
+    /// A fetch ended. Its result goes into the app, then the selected adventure gets its own
+    /// fetch, if it needs one.
     pub(super) fn areas_fetched(
         &mut self,
         id: AdventureId,
@@ -94,7 +95,16 @@ impl Session {
         stamp: &Stamp,
         result: Result<Fetched, String>,
     ) -> bool {
-        let key = (id, kind);
+        self.keep_areas((id, kind), stamp, result);
+        self.follow_selection();
+        true
+    }
+
+    /// The sections of a complete result go into the store, and the adventures load again. A
+    /// result for a track that changed meanwhile drops. An error or a partial result keeps the
+    /// stored areas. The status row shows the error or the note only while the track is in view.
+    fn keep_areas(&mut self, key: TrackKey, stamp: &Stamp, result: Result<Fetched, String>) {
+        let (id, kind) = key;
         let current = self
             .app
             .adventure_by_id(id)
@@ -102,27 +112,47 @@ impl Session {
             .map(Stamp::of);
         if current.as_ref() != Some(stamp) {
             self.app.areas.ended(key, None);
-            self.follow_selection();
-            return true;
+            return;
         }
-        let fetched = match result {
-            Ok(fetched) => fetched,
+        let shows = self.app.shows(key);
+        let (sections, note) = match result {
+            Ok(Fetched::Complete { sections, note }) => (sections, note),
+            Ok(Fetched::Partial(note)) => {
+                self.app.areas.ended(key, None);
+                if shows {
+                    self.app
+                        .areas
+                        .show(&mut self.app.status.error, note.clone());
+                }
+                self.app.areas.noted(key, Some(note));
+                return;
+            }
             Err(error) => {
-                self.app.status.error = Some(format!("The areas do not load: {error}"));
+                if shows {
+                    let text = format!("The areas do not load: {error}");
+                    self.app.areas.show(&mut self.app.status.error, text);
+                }
                 self.app.areas.ended(key, Some(error));
-                return true;
+                return;
             }
         };
         let stored = self
             .store
-            .replace_areas(id, kind, &fetched.sections)
+            .replace_areas(id, kind, &sections)
             .and_then(|()| self.store.adventures());
         match stored {
             Ok(adventures) => {
                 self.app.areas.ended(key, None);
                 self.app.areas_stored(adventures);
-                self.app.status.error.clone_from(&fetched.note);
-                self.app.areas.noted(key, fetched.note);
+                match &note {
+                    Some(note) if shows => {
+                        self.app
+                            .areas
+                            .show(&mut self.app.status.error, note.clone());
+                    }
+                    _ => self.app.areas.clear(&mut self.app.status.error),
+                }
+                self.app.areas.noted(key, note);
             }
             Err(error) => {
                 tracing::warn!(error = %error, "store the protected areas");
@@ -131,7 +161,5 @@ impl Session {
                     .ended(key, Some(format!("The areas do not save: {error:#}")));
             }
         }
-        self.follow_selection();
-        true
     }
 }

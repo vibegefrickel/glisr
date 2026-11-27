@@ -99,8 +99,24 @@ fn route(layer: &str) -> String {
     format!("TYPENAMES=schutzgebiet%3A{layer}")
 }
 
+/// The sections and the note of a complete result.
+fn complete(fetched: Fetched) -> (Vec<AreaSection>, Option<String>) {
+    match fetched {
+        Fetched::Complete { sections, note } => (sections, note),
+        Fetched::Partial(note) => panic!("a partial result: {note}"),
+    }
+}
+
+/// The note of a partial result.
+fn partial(fetched: Fetched) -> String {
+    match fetched {
+        Fetched::Partial(note) => note,
+        Fetched::Complete { sections, .. } => panic!("a complete result: {sections:?}"),
+    }
+}
+
 #[tokio::test]
-async fn a_track_in_germany_asks_only_the_bfn_and_names_the_layers_that_fail_or_overflow() {
+async fn a_track_in_germany_asks_only_the_bfn_and_names_a_full_layer() {
     let many: Vec<Value> = (0..1000)
         .map(|index| feature("Far Heath", 6.0, 6.001, 47.0 + f64::from(index) / 1000.0))
         .collect();
@@ -109,7 +125,6 @@ async fn a_track_in_germany_asks_only_the_bfn_and_names_the_layers_that_fail_or_
             route("Naturschutzgebiete").as_str(),
             Reply::ok(wfs(&[feature("Invented Moor", 10.05, 10.1, 50.05)])),
         ),
-        (route("Vogelschutzgebiete").as_str(), Reply::status(500)),
         (
             route("Landschaftsschutzgebiete").as_str(),
             Reply::ok(wfs(&many)),
@@ -122,18 +137,15 @@ async fn a_track_in_germany_asks_only_the_bfn_and_names_the_layers_that_fail_or_
     let fetched = fetch(&AreaSites::below(server.base()), lines, bounds)
         .await
         .unwrap();
-    let names: Vec<&str> = fetched
-        .sections
+    let (sections, note) = complete(fetched);
+    let names: Vec<&str> = sections
         .iter()
         .map(|section| section.name.as_str())
         .collect();
     assert_eq!(names, ["Invented Moor"]);
-    assert_eq!(fetched.sections[0].class, AreaClass::Naturschutzgebiet);
-    let note = fetched.note.unwrap();
-    assert!(
-        note.contains("The BfN layer Vogelschutzgebiete does not answer."),
-        "{note}"
-    );
+    assert_eq!(sections[0].class, AreaClass::Naturschutzgebiet);
+    assert_eq!(sections[0].area_id, "NSG01");
+    let note = note.unwrap();
     assert!(
         note.contains("The BfN layer Landschaftsschutzgebiete has 1000 areas or more here"),
         "{note}"
@@ -144,6 +156,29 @@ async fn a_track_in_germany_asks_only_the_bfn_and_names_the_layers_that_fail_or_
     assert!(requests[0].starts_with("/wfs?SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&"));
     assert!(requests[0].contains("OUTPUTFORMAT=GEOJSON"));
     assert!(requests[0].contains("SRSNAME=urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4326"));
+}
+
+#[tokio::test]
+async fn a_layer_that_fails_gives_a_partial_result_that_names_it() {
+    let server = Server::start(vec![
+        (
+            route("Naturschutzgebiete").as_str(),
+            Reply::ok(wfs(&[feature("Invented Moor", 10.05, 10.1, 50.05)])),
+        ),
+        (route("Vogelschutzgebiete").as_str(), Reply::status(500)),
+        ("/wfs", Reply::ok(wfs(&[]))),
+    ])
+    .await;
+    let lines = in_germany();
+    let bounds = bounds_of(&lines);
+    let fetched = fetch(&AreaSites::below(server.base()), lines, bounds)
+        .await
+        .unwrap();
+    let note = partial(fetched);
+    assert_eq!(
+        note,
+        "The BfN layer Vogelschutzgebiete does not answer. The stored areas stay."
+    );
 }
 
 #[tokio::test]
@@ -171,8 +206,8 @@ async fn a_track_into_czechia_also_asks_overpass_and_drops_the_doubles() {
     let fetched = fetch(&AreaSites::below(server.base()), lines, bounds)
         .await
         .unwrap();
-    let found: Vec<(AreaSource, &str)> = fetched
-        .sections
+    let (sections, note) = complete(fetched);
+    let found: Vec<(AreaSource, &str)> = sections
         .iter()
         .map(|section| (section.source, section.name.as_str()))
         .collect();
@@ -183,10 +218,37 @@ async fn a_track_into_czechia_also_asks_overpass_and_drops_the_doubles() {
             (AreaSource::Osm, "Invented Czech Park")
         ]
     );
-    assert_eq!(fetched.note, None);
+    assert_eq!(note, None);
     let requests = server.requests();
     assert_eq!(requests.len(), 9, "{requests:?}");
-    assert!(requests[8].starts_with("/overpass?data="));
+    assert_eq!(requests[8], "/overpass");
+    let bodies = server.bodies();
+    assert_eq!(bodies.len(), 1);
+    assert!(bodies[0].starts_with("data=%5Bout%3Ajson%5D"), "{bodies:?}");
+}
+
+#[tokio::test]
+async fn a_remark_of_overpass_gives_a_partial_result() {
+    let server = Server::start(vec![(
+        "/overpass",
+        Reply::ok(
+            json!({
+                "elements": [osm_way(&json!({ "boundary": "national_park" }), -9.25, -9.15, 38.68)],
+                "remark": "runtime error: Query timed out"
+            })
+            .to_string(),
+        ),
+    )])
+    .await;
+    let lines = vec![vec![at(38.70, -9.20), at(38.71, -9.19)]];
+    let bounds = bounds_of(&lines);
+    let fetched = fetch(&AreaSites::below(server.base()), lines, bounds)
+        .await
+        .unwrap();
+    assert_eq!(
+        partial(fetched),
+        "Overpass stopped early, so OSM areas can be missing: runtime error: Query timed out. The stored areas stay."
+    );
 }
 
 #[tokio::test]
@@ -203,7 +265,7 @@ async fn a_track_abroad_asks_only_overpass_and_its_error_is_the_result() {
 }
 
 #[tokio::test]
-async fn without_overpass_the_bfn_areas_stay_with_a_note() {
+async fn without_overpass_the_result_is_partial() {
     let server = Server::start(vec![
         (
             route("Nationalparke").as_str(),
@@ -218,12 +280,11 @@ async fn without_overpass_the_bfn_areas_stay_with_a_note() {
     let fetched = fetch(&AreaSites::below(server.base()), lines, bounds)
         .await
         .unwrap();
-    assert_eq!(fetched.sections.len(), 1);
+    let note = partial(fetched);
+    assert!(note.starts_with("Overpass does not answer"), "{note}");
     assert!(
-        fetched
-            .note
-            .as_deref()
-            .is_some_and(|note| note.starts_with("Overpass does not answer"))
+        note.ends_with("504 Gateway Timeout. The stored areas stay."),
+        "{note}"
     );
 }
 

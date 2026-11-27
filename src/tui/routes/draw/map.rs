@@ -360,7 +360,7 @@ fn draw_braille(
     }
     for mark in marks {
         if let Some(shape) = shapes.get(mark.kind) {
-            let pieces = sections::pieces(&shape.lines, mark.from_m, mark.to_m);
+            let pieces = sections::pieces(&shape.lines, &shape.metres, mark.from_m, mark.to_m);
             layers.push((pieces, Style::new().fg(mark_color(mark))));
         }
     }

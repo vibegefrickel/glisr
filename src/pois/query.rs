@@ -1,22 +1,33 @@
 //! The Overpass query of the POIs along a track, pure.
 //!
-//! Each tag statement carries its own `around` filter with the line of the track, so Overpass
-//! looks only into the corridor, also for a long diagonal track with a large box. The line is
-//! the track simplified with Visvalingam–Whyatt (`geo`), so the query stays below
-//! `QUERY_LIMIT`, although the line repeats in each statement. The radius of `around` is the corridor plus the largest distance of a point of
-//! the track from the simplified line. The exact distance from the full track follows in
-//! `along`, which drops a POI outside the corridor. Douglas–Peucker of `geo` recurses once per
-//! kept point and overflows the stack of a task on a long track, so glisr does not use it.
+//! Each tag statement carries its own `around` filter with the line of one segment of the track,
+//! so Overpass looks only into the corridor, also for a long diagonal track with a large box.
+//! The gap between two segments, for example a train ride between two days, is no corridor. Two
+//! segments with a gap shorter than the corridor join first, so a recorder that starts a new
+//! segment after each pause gives one line. Each line costs about 750 bytes over the six tag
+//! statements of the default categories. When the separate lines need a larger radius than one
+//! joined line, the query takes the joined line: a large radius widens the whole corridor, the
+//! joined line only the chord over a gap. The
+//! lines are the segments simplified with Visvalingam–Whyatt (`geo`), so the query stays below
+//! `QUERY_LIMIT`, although each line repeats in each statement. The radius of `around` is the
+//! corridor plus the largest distance of a point of the track from the simplified line. The
+//! exact distance from the full track follows in `along`, which drops a POI outside the
+//! corridor. Douglas–Peucker of `geo` recurses once per kept point and overflows the stack of a
+//! task on a long track, so glisr does not use it.
 
 use geo::{LineString, SimplifyVwIdx};
 
 use super::categories;
-use crate::model::{Coordinate, PoiCategory};
+use crate::{
+    model::{Coordinate, PoiCategory},
+    tracks::stats::distance,
+};
 
-/// The most bytes of the URL-encoded query. glisr sends the query as the parameter `data` of a
-/// GET request. Apache and nginx refuse a request line of more than 8 KiB by default, so the
-/// limit leaves 1 KiB for the method, the host and the path.
-pub(crate) const QUERY_LIMIT: usize = 7000;
+/// The most bytes of the form-encoded query. glisr sends the query as the form field `data` of
+/// a POST request, so the limit of a request line does not apply. Overpass tests each candidate
+/// against each point of the line, so a longer line costs Overpass more time. 32 KiB keep about
+/// 300 points per line with the default categories.
+pub(crate) const QUERY_LIMIT: usize = 32 * 1024;
 
 /// The metres per degree of latitude on the sphere of `geo::Haversine`.
 const METRES_PER_DEGREE: f64 = 111_195.08;
@@ -31,6 +42,11 @@ const STEPS: u32 = 40;
 
 /// The margin of the radius in metres for the rounding of the coordinates to 5 decimals.
 const ROUNDING_M: f64 = 5.0;
+
+/// The margin of the radius for the plane of `simplified`. The plane at the latitude of each
+/// point differs from the sphere of `geo::Haversine` by less than 1 % for a distance of a few
+/// kilometres.
+const STRETCH: f64 = 1.05;
 
 /// A query of the POIs and the radius of its `around`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,50 +63,99 @@ pub(crate) fn build(
     corridor_m: u32,
 ) -> Option<Query> {
     let filters = categories::filters(categories);
-    let points: Vec<Coordinate> = lines.iter().flatten().copied().collect();
-    if points.is_empty() || filters.is_empty() {
+    let segments = joined(lines, corridor_m);
+    if segments.is_empty() || filters.is_empty() {
         return None;
     }
+    let (separate, fits) = fitted(&segments, corridor_m, &filters);
+    if segments.len() == 1 {
+        return Some(separate);
+    }
+    let (single, single_fits) = fitted(&[segments.concat()], corridor_m, &filters);
+    let keep_separate = fits && (separate.radius_m <= single.radius_m || !single_fits);
+    Some(if keep_separate { separate } else { single })
+}
+
+/// The segments of `lines` with a point. A segment that starts closer than `corridor_m` to the
+/// end of the one before it joins it.
+fn joined(lines: &[Vec<Coordinate>], corridor_m: u32) -> Vec<Vec<Coordinate>> {
+    let mut joined: Vec<Vec<Coordinate>> = Vec::new();
+    for line in lines {
+        let Some(&first) = line.first() else {
+            continue;
+        };
+        match joined.last_mut() {
+            Some(last)
+                if last
+                    .last()
+                    .is_some_and(|&end| distance(end, first) < f64::from(corridor_m)) =>
+            {
+                last.extend_from_slice(line);
+            }
+            _ => joined.push(line.clone()),
+        }
+    }
+    joined
+}
+
+/// The query of `lines` with the smallest tolerance that fits `QUERY_LIMIT`, and `true` when it
+/// fits. Without a fit after `STEPS` steps, the last query.
+fn fitted(
+    lines: &[Vec<Coordinate>],
+    corridor_m: u32,
+    filters: &[(&str, Vec<&str>)],
+) -> (Query, bool) {
     let mut tolerance = FIRST_TOLERANCE;
-    let mut query = None;
+    let mut query = Query {
+        text: String::new(),
+        radius_m: corridor_m,
+    };
     for _ in 0..STEPS {
-        let (line, deviation) = simplified(&points, tolerance);
-        // The plane of `simplified` stretches a distance by a few percent at most.
-        let radius = f64::from(corridor_m) + deviation * 1.05 + ROUNDING_M;
+        let mut deviation = 0.0_f64;
+        let kept: Vec<Vec<Coordinate>> = lines
+            .iter()
+            .map(|line| {
+                let (line, off) = simplified(line, tolerance);
+                deviation = deviation.max(off);
+                line
+            })
+            .collect();
+        let radius = f64::from(corridor_m) + deviation * STRETCH + ROUNDING_M;
         let radius_m =
             u32::try_from(tuilibr::cells::trunc_to_i64(radius.ceil())).unwrap_or(u32::MAX);
-        let text = text(&line, radius_m, &filters);
+        let text = text(&kept, radius_m, filters);
         let fits = encoded_len(&text) <= QUERY_LIMIT;
-        query = Some(Query { text, radius_m });
+        query = Query { text, radius_m };
         if fits {
-            break;
+            return (query, true);
         }
         tolerance *= std::f64::consts::SQRT_2;
     }
-    query
+    (query, false)
 }
 
 /// The points of the line that Visvalingam–Whyatt keeps with the tolerance `tolerance_m`, and
-/// the largest distance in metres of a point of the line from the kept line. The points go into
-/// a plane in metres around the mean latitude first.
+/// the largest distance in metres of a point of the line from the kept line. The simplification
+/// works in a plane in metres around the mean latitude. Each distance uses a plane at the
+/// latitude of its point, because the plane of the mean latitude stretches a distance by 7 %
+/// on a track from Flensburg to Garmisch.
 fn simplified(points: &[Coordinate], tolerance_m: f64) -> (Vec<Coordinate>, f64) {
     let count = f64::from(u32::try_from(points.len()).unwrap_or(u32::MAX));
     let mean = points.iter().map(|point| point.latitude).sum::<f64>() / count;
-    let scale = mean.to_radians().cos() * METRES_PER_DEGREE;
-    let flat: Vec<(f64, f64)> = points
-        .iter()
-        .map(|point| (point.longitude * scale, point.latitude * METRES_PER_DEGREE))
-        .collect();
-    let kept = LineString::from(flat.clone()).simplify_vw_idx(tolerance_m * tolerance_m);
+    let flat: Vec<(f64, f64)> = points.iter().map(|&point| plane(point, mean)).collect();
+    let kept = LineString::from(flat).simplify_vw_idx(tolerance_m * tolerance_m);
     let deviation = kept
         .windows(2)
         .filter_map(|pair| {
             let (&from, &to) = (pair.first()?, pair.last()?);
-            let (start, end) = (*flat.get(from)?, *flat.get(to)?);
-            flat.get(from + 1..to).map(|inside| {
+            let (start, end) = (*points.get(from)?, *points.get(to)?);
+            points.get(from + 1..to).map(|inside| {
                 inside
                     .iter()
-                    .map(|&point| off_segment(point, start, end))
+                    .map(|&point| {
+                        let at = |coordinate| plane(coordinate, point.latitude);
+                        off_segment(at(point), at(start), at(end))
+                    })
                     .fold(0.0, f64::max)
             })
         })
@@ -100,6 +165,12 @@ fn simplified(points: &[Coordinate], tolerance_m: f64) -> (Vec<Coordinate>, f64)
         .filter_map(|index| points.get(index).copied())
         .collect();
     (line, deviation)
+}
+
+/// The position of `point` in metres in the plane that keeps the distances at `latitude`.
+fn plane(point: Coordinate, latitude: f64) -> (f64, f64) {
+    let scale = latitude.to_radians().cos() * METRES_PER_DEGREE;
+    (point.longitude * scale, point.latitude * METRES_PER_DEGREE)
 }
 
 /// The distance of `point` from the segment from `from` to `to`, in the plane.
@@ -117,19 +188,29 @@ fn off_segment(point: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
         .hypot(share.mul_add(-step_y, rest_y))
 }
 
-/// The text of the query: one tag statement per key, each with `around` along `line`. A way or
-/// a relation gives its centre.
-fn text(line: &[Coordinate], radius_m: u32, filters: &[(&str, Vec<&str>)]) -> String {
-    let coordinates: Vec<String> = line
+/// The text of the query: one tag statement per key and per line, each with `around` along
+/// its line. A way or a relation gives its centre.
+fn text(lines: &[Vec<Coordinate>], radius_m: u32, filters: &[(&str, Vec<&str>)]) -> String {
+    let arounds: Vec<String> = lines
         .iter()
-        .map(|point| format!("{:.5},{:.5}", point.latitude, point.longitude))
+        .map(|line| {
+            let coordinates: Vec<String> = line
+                .iter()
+                .map(|point| format!("{:.5},{:.5}", point.latitude, point.longitude))
+                .collect();
+            format!("(around:{radius_m},{})", coordinates.join(","))
+        })
         .collect();
-    let around = format!("(around:{radius_m},{})", coordinates.join(","));
     let statements: String = filters
         .iter()
-        .map(|(key, values)| match values.as_slice() {
-            [value] => format!("nwr[\"{key}\"=\"{value}\"]{around};"),
-            _ => format!("nwr[\"{key}\"~\"^({})$\"]{around};", values.join("|")),
+        .flat_map(|(key, values)| {
+            let filter = match values.as_slice() {
+                [value] => format!("[\"{key}\"=\"{value}\"]"),
+                _ => format!("[\"{key}\"~\"^({})$\"]", values.join("|")),
+            };
+            arounds
+                .iter()
+                .map(move |around| format!("nwr{filter}{around};"))
         })
         .collect();
     format!("[out:json][timeout:60];({statements});out center;")
@@ -228,9 +309,83 @@ mod tests {
                 .text
                 .contains("nwr[\"railway\"~\"^(station|halt)$\"](around:")
         );
-        // Six keys, so the line is in the query six times.
-        assert_eq!(query.text.matches("(around:").count(), 6);
+        // Six keys and two segments, so each line is in the query six times.
+        assert_eq!(query.text.matches("(around:").count(), 12);
         assert!(query.text.ends_with(";);out center;"));
+    }
+
+    #[test]
+    fn each_segment_gets_its_own_around_so_the_gap_is_no_corridor() {
+        let morning = vec![at(50.9, 10.3), at(50.91, 10.31)];
+        let evening = vec![at(52.5, 13.4), at(52.51, 13.41)];
+        let query = build(
+            &[morning, Vec::new(), evening],
+            &[PoiCategory::Bakery, PoiCategory::TrainStation],
+            1000,
+        )
+        .unwrap();
+        assert_eq!(
+            query.text,
+            "[out:json][timeout:60];(\
+             nwr[\"shop\"=\"bakery\"](around:1005,50.90000,10.30000,50.91000,10.31000);\
+             nwr[\"shop\"=\"bakery\"](around:1005,52.50000,13.40000,52.51000,13.41000);\
+             nwr[\"railway\"~\"^(station|halt)$\"](around:1005,50.90000,10.30000,50.91000,10.31000);\
+             nwr[\"railway\"~\"^(station|halt)$\"](around:1005,52.50000,13.40000,52.51000,13.41000);\
+             );out center;"
+        );
+    }
+
+    #[test]
+    fn a_segment_that_starts_within_the_corridor_joins_the_one_before() {
+        let morning = vec![at(50.9, 10.3), at(50.91, 10.31)];
+        // A pause: the next segment starts about 110 m from the end of the morning.
+        let afternoon = vec![at(50.911, 10.31), at(50.92, 10.32)];
+        let query = build(&[morning, afternoon], &[PoiCategory::Bakery], 1000).unwrap();
+        assert_eq!(query.text.matches("(around:").count(), 1, "{}", query.text);
+        assert_eq!(
+            joined(&[vec![at(50.9, 10.3)], vec![at(50.9, 10.3)]], 0).len(),
+            2
+        );
+    }
+
+    #[test]
+    fn many_segments_far_apart_fall_back_to_one_line() {
+        // 50 short zigzags, each 0.1° east of the one before. One line each costs more than
+        // `QUERY_LIMIT` at any tolerance, and the chord of a zigzag is about 600 m off.
+        let segments: Vec<Vec<Coordinate>> = (0..50)
+            .map(|day| {
+                let west = 10.0 + f64::from(day) * 0.1;
+                [(0.0, 0.0), (0.01, 0.005), (0.0, 0.01), (0.01, 0.015)]
+                    .iter()
+                    .map(|&(north, east)| at(50.9 + north, west + east))
+                    .collect()
+            })
+            .collect();
+        let filters = categories::filters(&PoiCategory::ALL);
+        let (separate, fits) = fitted(&segments, 1000, &filters);
+        assert!(!fits);
+        assert!(separate.radius_m > 1500, "{}", separate.radius_m);
+        let query = build(&segments, &PoiCategory::ALL, 1000).unwrap();
+        assert_eq!(query.text.matches("(around:").count(), 6);
+        assert!(encoded_len(&query.text) <= QUERY_LIMIT);
+        assert_eq!(query.radius_m, 1005);
+    }
+
+    #[test]
+    fn the_distance_from_the_line_holds_at_the_latitude_of_the_point() {
+        // A meridian from Garmisch to Flensburg, and one point 0.05° east of it at 54.5° north.
+        let mut line: Vec<Coordinate> = (0..=100)
+            .map(|index| at(47.5 + f64::from(index) * 0.073, 10.0))
+            .collect();
+        let off = at(54.5, 10.05);
+        line.insert(96, off);
+        let (kept, deviation) = simplified(&line, 5000.0);
+        assert_eq!(kept, [line[0], line[101]]);
+        let exact = distance(off, at(54.5, 10.0));
+        assert!(
+            (deviation - exact).abs() < exact * 0.005,
+            "{deviation} {exact}"
+        );
     }
 
     #[test]

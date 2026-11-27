@@ -11,7 +11,7 @@ use crate::{
     model::{AdventureId, TrackKind},
     msg::Msg,
     pois::{self, Fetched},
-    tui::routes::app::FETCH_PAUSE,
+    tui::routes::app::{FETCH_PAUSE, TrackKey},
 };
 
 /// What `r` did for one kind of data.
@@ -139,9 +139,8 @@ impl Session {
         Refetch::Started
     }
 
-    /// A fetch ended. The POIs go into the store, and the adventures load again. A result for
-    /// a track that changed meanwhile drops. An error, or an answer that stopped early, keeps
-    /// the stored POIs.
+    /// A fetch ended. Its result goes into the app, then the selected adventure gets its own
+    /// fetch, if it needs one.
     pub(super) fn pois_fetched(
         &mut self,
         id: AdventureId,
@@ -149,7 +148,16 @@ impl Session {
         stamp: &Stamp,
         result: Result<Fetched, String>,
     ) -> bool {
-        let key = (id, kind);
+        self.keep_pois((id, kind), stamp, result);
+        self.follow_selection();
+        true
+    }
+
+    /// The POIs go into the store, and the adventures load again. A result for a track that
+    /// changed meanwhile drops. An error, or an answer that stopped early, keeps the stored
+    /// POIs. The status row shows the error or the note only while the track is in view.
+    fn keep_pois(&mut self, key: TrackKey, stamp: &Stamp, result: Result<Fetched, String>) {
+        let (id, kind) = key;
         let current = self
             .app
             .adventure_by_id(id)
@@ -157,24 +165,29 @@ impl Session {
             .map(Stamp::of);
         if current.as_ref() != Some(stamp) {
             self.app.pois.ended(key, None);
-            self.follow_selection();
-            return true;
+            return;
         }
+        let shows = self.app.shows(key);
         let fetched = match result {
             Ok(fetched) => fetched,
             Err(error) => {
-                self.app.status.error = Some(format!("The POIs do not load: {error}"));
+                if shows {
+                    let text = format!("The POIs do not load: {error}");
+                    self.app.pois.show(&mut self.app.status.error, text);
+                }
                 self.app.pois.ended(key, Some(error));
-                return true;
+                return;
             }
         };
         // A remark means that the query stopped early, mostly with no elements at all. The
         // stored POIs stay, and the note shows.
         if let Some(note) = fetched.note {
             self.app.pois.ended(key, None);
-            self.app.status.error = Some(note.clone());
+            if shows {
+                self.app.pois.show(&mut self.app.status.error, note.clone());
+            }
             self.app.pois.noted(key, Some(note));
-            return true;
+            return;
         }
         let stored = self
             .store
@@ -184,7 +197,7 @@ impl Session {
             Ok(adventures) => {
                 self.app.pois.ended(key, None);
                 self.app.areas_stored(adventures);
-                self.app.status.error = None;
+                self.app.pois.clear(&mut self.app.status.error);
                 self.app.pois.noted(key, None);
             }
             Err(error) => {
@@ -194,8 +207,6 @@ impl Session {
                     .ended(key, Some(format!("The POIs do not save: {error:#}")));
             }
         }
-        self.follow_selection();
-        true
     }
 }
 

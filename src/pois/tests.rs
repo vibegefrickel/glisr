@@ -62,11 +62,10 @@ async fn the_fetch_asks_overpass_once_and_places_the_wanted_pois() {
     assert_eq!(fetched.pois[0].name, None);
     let requests = server.requests();
     assert_eq!(requests.len(), 1);
-    assert!(
-        requests[0].starts_with("/overpass?data="),
-        "{}",
-        requests[0]
-    );
+    assert_eq!(requests[0], "/overpass");
+    let bodies = server.bodies();
+    assert!(bodies[0].starts_with("data=%5Bout%3Ajson%5D"), "{bodies:?}");
+    assert!(server.heads()[0].starts_with("post /overpass "));
     assert!(server.heads()[0].contains("user-agent: glisr/"));
 }
 

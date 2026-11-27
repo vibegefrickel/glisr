@@ -58,7 +58,9 @@ impl Interpreter {
     }
 }
 
-/// The answer of `query`. The request waits for the slot, so one request runs at a time.
+/// The answer of `query`. The request waits for the slot, so one request runs at a time. The
+/// query goes as the form field `data` of a POST request, which Overpass accepts, so a long
+/// line of a track does not meet the limit of a request line.
 pub(crate) async fn ask<T: DeserializeOwned>(
     client: &reqwest::Client,
     interpreter: &Interpreter,
@@ -68,8 +70,9 @@ pub(crate) async fn ask<T: DeserializeOwned>(
         .acquire()
         .await
         .context("wait for the slot of Overpass")?;
-    let url = http::url(&interpreter.url, "", &[("data", query)])?;
-    http::get_json_with_backoff(client, url, &interpreter.waits).await
+    let url = reqwest::Url::parse(&interpreter.url)
+        .with_context(|| format!("build the URL {}", interpreter.url))?;
+    http::post_form_with_backoff(client, url, &[("data", query)], &interpreter.waits).await
 }
 
 /// The attribution of the OSM areas below the map.
@@ -98,29 +101,46 @@ fn query((south_west, north_east): (Coordinate, Coordinate)) -> String {
     lines.concat()
 }
 
+/// The areas of an answer, and the remark of a query that stopped early.
+#[derive(Debug)]
+pub(crate) struct Found {
+    pub(crate) areas: Vec<Area>,
+    /// Overpass answers with the status 200 and a remark after a timeout or without memory. The
+    /// areas can then miss some or all, so the fetch stores none of them.
+    pub(crate) remark: Option<String>,
+}
+
 /// The areas in the box.
 pub(crate) async fn areas(
     client: &reqwest::Client,
     interpreter: &Interpreter,
     bounds: (Coordinate, Coordinate),
-) -> Result<Vec<Area>> {
-    let answer: Answer = ask(client, interpreter, &query(bounds))
+) -> Result<Found> {
+    let mut answer: Answer = ask(client, interpreter, &query(bounds))
         .await
         .context("the protected areas of OSM")?;
-    Ok(parse(answer))
+    let remark = answer.remark.take();
+    Ok(Found {
+        areas: parse(answer),
+        remark,
+    })
 }
 
-/// An answer of Overpass with `out geom`.
+/// An answer of Overpass with `out geom`. A query that runs out of time or memory still answers
+/// with the status 200 and explains it in `remark`.
 #[derive(Debug, Deserialize)]
 struct Answer {
     #[serde(default)]
     elements: Vec<Element>,
+    remark: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct Element {
     #[serde(rename = "type")]
     kind: String,
+    #[serde(default)]
+    id: u64,
     #[serde(default)]
     tags: HashMap<String, String>,
     #[serde(default)]
@@ -175,6 +195,7 @@ fn parse(answer: Answer) -> Vec<Area> {
                 source: AreaSource::Osm,
                 class,
                 name,
+                id: format!("{}/{}", element.kind, element.id),
                 shape,
             })
         })
@@ -305,8 +326,8 @@ mod tests {
     #[test]
     fn a_closed_way_gives_an_area_of_its_class() {
         let areas = parse(answer(&json!([
-            { "type": "way", "tags": { "leisure": "nature_reserve", "name": "Invented Marsh" }, "geometry": positions(&SQUARE) },
-            { "type": "way", "tags": { "boundary": "national_park" }, "geometry": positions(&SQUARE) },
+            { "type": "way", "id": 11, "tags": { "leisure": "nature_reserve", "name": "Invented Marsh" }, "geometry": positions(&SQUARE) },
+            { "type": "way", "id": 12, "tags": { "boundary": "national_park" }, "geometry": positions(&SQUARE) },
             { "type": "way", "tags": { "boundary": "protected_area", "protect_class": "5" }, "geometry": positions(&SQUARE) },
         ])));
         let classes: Vec<AreaClass> = areas.iter().map(|area| area.class).collect();
@@ -321,6 +342,8 @@ mod tests {
         assert_eq!(areas[0].name, "Invented Marsh");
         assert_eq!(areas[1].name, "unnamed area");
         assert_eq!(areas[0].source, AreaSource::Osm);
+        let ids: Vec<&str> = areas.iter().map(|area| area.id.as_str()).collect();
+        assert_eq!(ids, ["way/11", "way/12", "way/0"]);
     }
 
     #[test]

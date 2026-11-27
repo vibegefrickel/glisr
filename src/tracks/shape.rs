@@ -12,6 +12,10 @@ pub(crate) struct Shape {
     /// The distance from the start in metres and the elevation of each point with an elevation.
     /// The gap between two segments adds no distance.
     pub(crate) series: Vec<(f64, f64)>,
+    /// The distance from the start in metres of each point of `lines`, for the sections of the
+    /// protected areas on the map. The map cuts the sections on each draw, so the shape measures
+    /// the track one time.
+    pub(crate) metres: Vec<Vec<f64>>,
 }
 
 impl Shape {
@@ -19,17 +23,21 @@ impl Shape {
     pub(crate) fn of(segments: &[Vec<Point>]) -> Self {
         let mut along = 0.0;
         let mut series = Vec::new();
+        let mut metres = Vec::with_capacity(segments.len());
         for segment in segments {
             let mut previous: Option<Coordinate> = None;
+            let mut segment_metres = Vec::with_capacity(segment.len());
             for point in segment {
                 if let Some(previous) = previous {
                     along += distance(previous, point.coordinate);
                 }
                 previous = Some(point.coordinate);
+                segment_metres.push(along);
                 if let Some(elevation) = point.elevation {
                     series.push((along, elevation));
                 }
             }
+            metres.push(segment_metres);
         }
         Self {
             lines: segments
@@ -37,6 +45,7 @@ impl Shape {
                 .map(|segment| segment.iter().map(|point| point.coordinate).collect())
                 .collect(),
             series,
+            metres,
         }
     }
 }
@@ -120,5 +129,10 @@ mod tests {
             .collect();
         assert_eq!(distances, [0, 2224, 2224, 3336]);
         assert_eq!(shape.series[1].1, 320.0);
+        assert_eq!(
+            shape.metres,
+            crate::areas::sections::metres_along(&shape.lines)
+        );
+        assert_eq!(shape.metres[1][0], shape.metres[0][2]);
     }
 }

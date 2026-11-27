@@ -74,10 +74,42 @@ pub(crate) async fn get_json_with_backoff<T: DeserializeOwned>(
     waits: &[Duration],
 ) -> anyhow::Result<T> {
     let host = url.host_str().unwrap_or_default().to_owned();
+    json_with_backoff(&host, waits, || client.get(url.clone())).await
+}
+
+/// Posts `parameters` as a form and reads the JSON answer, with the waits of
+/// `get_json_with_backoff`. A long Overpass query does not fit into the request line of a GET
+/// request.
+pub(crate) async fn post_form_with_backoff<T: DeserializeOwned>(
+    client: &reqwest::Client,
+    url: reqwest::Url,
+    parameters: &[(&str, &str)],
+    waits: &[Duration],
+) -> anyhow::Result<T> {
+    let host = url.host_str().unwrap_or_default().to_owned();
+    let body = form(parameters);
+    json_with_backoff(&host, waits, || {
+        client
+            .post(url.clone())
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(body.clone())
+    })
+    .await
+}
+
+/// Sends the request of `request` until the answer is not busy or no wait is left, and parses
+/// the JSON answer of `host`.
+async fn json_with_backoff<T: DeserializeOwned>(
+    host: &str,
+    waits: &[Duration],
+    request: impl Fn() -> reqwest::RequestBuilder,
+) -> anyhow::Result<T> {
     let mut waits = waits.iter();
     loop {
-        let response = client
-            .get(url.clone())
+        let response = request()
             .send()
             .await
             .with_context(|| format!("request to {host}"))?;
@@ -100,6 +132,27 @@ pub(crate) async fn get_json_with_backoff<T: DeserializeOwned>(
         return serde_json::from_slice(&bytes)
             .with_context(|| format!("parse the answer of {host}"));
     }
+}
+
+/// The body of a form, `application/x-www-form-urlencoded`: a letter, a digit and `*-._` stay,
+/// a space becomes `+`, and every other byte becomes `%` and two hex digits.
+fn form(parameters: &[(&str, &str)]) -> String {
+    let encode = |text: &str| -> String {
+        text.bytes()
+            .map(|byte| match byte {
+                b' ' => "+".to_owned(),
+                _ if byte.is_ascii_alphanumeric() || b"*-._".contains(&byte) => {
+                    char::from(byte).to_string()
+                }
+                _ => format!("%{byte:02X}"),
+            })
+            .collect()
+    };
+    parameters
+        .iter()
+        .map(|(name, value)| format!("{}={}", encode(name), encode(value)))
+        .collect::<Vec<_>>()
+        .join("&")
 }
 
 #[cfg(test)]
@@ -189,6 +242,38 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(server.requests().len(), 4);
+    }
+
+    #[test]
+    fn the_form_encodes_as_the_query_of_a_url() {
+        let parameters = [("data", "[out:json];nwr(around:5,1.5,-2);ü ~*")];
+        let encoded = url("http://x", "", &parameters).unwrap();
+        assert_eq!(form(&parameters), encoded.query().unwrap());
+        assert_eq!(form(&[("a", "b"), ("c", "d e")]), "a=b&c=d+e");
+    }
+
+    #[tokio::test]
+    async fn a_form_posts_its_body_and_waits_while_busy() {
+        let server = Server::start(vec![
+            ("/busy", Reply::status(429)),
+            ("/ok", Reply::ok("[7]")),
+        ])
+        .await;
+        let waits = [Duration::from_millis(1)];
+        let ok = reqwest::Url::parse(&format!("{}/ok", server.base())).unwrap();
+        let answer: Vec<u32> = post_form_with_backoff(&client(), ok, &[("data", "a b")], &waits)
+            .await
+            .unwrap();
+        assert_eq!(answer, [7]);
+        assert!(server.heads()[0].starts_with("post /ok "));
+        assert!(server.heads()[0].contains("content-type: application/x-www-form-urlencoded"));
+        assert_eq!(server.bodies(), ["data=a+b"]);
+        let busy = reqwest::Url::parse(&format!("{}/busy", server.base())).unwrap();
+        let error = post_form_with_backoff::<Vec<u32>>(&client(), busy, &[], &waits)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("429"), "{error:#}");
+        assert_eq!(server.requests().len(), 3);
     }
 
     #[tokio::test]

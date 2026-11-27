@@ -83,6 +83,7 @@ pub(crate) struct Server {
     base: String,
     requests: Arc<Mutex<Vec<String>>>,
     heads: Arc<Mutex<Vec<String>>>,
+    bodies: Arc<Mutex<Vec<String>>>,
     task: JoinHandle<()>,
 }
 
@@ -96,7 +97,12 @@ impl Server {
         let base = format!("http://{}", listener.local_addr().unwrap());
         let requests = Arc::new(Mutex::new(Vec::new()));
         let heads = Arc::new(Mutex::new(Vec::new()));
-        let seen = (Arc::clone(&requests), Arc::clone(&heads));
+        let bodies = Arc::new(Mutex::new(Vec::new()));
+        let seen = (
+            Arc::clone(&requests),
+            Arc::clone(&heads),
+            Arc::clone(&bodies),
+        );
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 tokio::spawn(answer(stream, routes.clone(), seen.clone()));
@@ -106,6 +112,7 @@ impl Server {
             base,
             requests,
             heads,
+            bodies,
             task,
         }
     }
@@ -124,6 +131,11 @@ impl Server {
     pub(crate) fn heads(&self) -> Vec<String> {
         self.heads.lock().unwrap().clone()
     }
+
+    /// The bodies of the requests with a body, in arrival order.
+    pub(crate) fn bodies(&self) -> Vec<String> {
+        self.bodies.lock().unwrap().clone()
+    }
 }
 
 impl Drop for Server {
@@ -138,7 +150,7 @@ type Seen = Arc<Mutex<Vec<String>>>;
 async fn answer(
     mut stream: TcpStream,
     routes: Vec<(String, Reply)>,
-    (requests, heads): (Seen, Seen),
+    (requests, heads, bodies): (Seen, Seen, Seen),
 ) {
     let mut request = Vec::new();
     let mut buffer = [0_u8; 1024];
@@ -148,7 +160,29 @@ async fn answer(
             Ok(count) => request.extend_from_slice(&buffer[..count]),
         }
     }
-    let text = String::from_utf8_lossy(&request);
+    let end = request
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .map_or(request.len(), |start| start + 4);
+    let text = String::from_utf8_lossy(&request[..end]).into_owned();
+    let length = text
+        .to_lowercase()
+        .lines()
+        .find_map(|line| line.strip_prefix("content-length:")?.trim().parse().ok())
+        .unwrap_or(0_usize);
+    let mut body = request[end..].to_vec();
+    while body.len() < length {
+        match stream.read(&mut buffer).await {
+            Ok(0) | Err(_) => return,
+            Ok(count) => body.extend_from_slice(&buffer[..count]),
+        }
+    }
+    if length > 0 {
+        bodies
+            .lock()
+            .unwrap()
+            .push(String::from_utf8_lossy(&body).into_owned());
+    }
     let target = text
         .split_whitespace()
         .nth(1)

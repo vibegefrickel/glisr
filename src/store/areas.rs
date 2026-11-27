@@ -30,8 +30,8 @@ impl Store {
             connection.execute("DELETE FROM areas WHERE track_id = ?1", [track])?;
             let fetched_at = now();
             let mut insert = connection.prepare(
-                "INSERT INTO areas (track_id, source, class, name, from_m, to_m, fetched_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                "INSERT INTO areas (track_id, source, class, name, area_id, from_m, to_m, fetched_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             )?;
             for section in sections {
                 insert.execute((
@@ -39,6 +39,7 @@ impl Store {
                     section.source.key(),
                     section.class.key(),
                     &section.name,
+                    &section.area_id,
                     section.from_m,
                     section.to_m,
                     &fetched_at,
@@ -53,7 +54,8 @@ impl Store {
 /// unknown class reads as a plain protected area.
 pub(super) fn read_areas(connection: &Connection) -> Result<HashMap<i64, Vec<AreaSection>>> {
     let mut statement = connection.prepare(
-        "SELECT track_id, source, class, name, from_m, to_m FROM areas ORDER BY track_id, from_m, id",
+        "SELECT track_id, source, class, name, area_id, from_m, to_m FROM areas
+         ORDER BY track_id, from_m, id",
     )?;
     let mut areas: HashMap<i64, Vec<AreaSection>> = HashMap::new();
     let mut rows = statement.query([])?;
@@ -65,8 +67,9 @@ pub(super) fn read_areas(connection: &Connection) -> Result<HashMap<i64, Vec<Are
                 .with_context(|| format!("an area has the source {source}"))?,
             class: AreaClass::from_key(&class).unwrap_or(AreaClass::ProtectedArea),
             name: row.get(3)?,
-            from_m: row.get(4)?,
-            to_m: row.get(5)?,
+            area_id: row.get(4)?,
+            from_m: row.get(5)?,
+            to_m: row.get(6)?,
         });
     }
     Ok(areas)

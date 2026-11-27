@@ -7,7 +7,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use crate::model::{AdventureId, TrackKind};
+use crate::{
+    model::{AdventureId, TrackKind},
+    tui::routes::app::App,
+};
 
 /// The wait after the start of a fetch before `r` starts the next one.
 pub(crate) const PAUSE: Duration = Duration::from_secs(30);
@@ -29,6 +32,9 @@ pub(crate) struct Fetches {
     /// The note of the last fetch that kept a part of the data: a layer or a service that did
     /// not answer, or an answer that can miss a part.
     pub(crate) note: Option<(TrackKey, String)>,
+    /// The text that this kind put into the error of the status row. A later fetch of this
+    /// kind clears only this text, never the error of the other kind.
+    pub(crate) shown: Option<String>,
 }
 
 impl Fetches {
@@ -87,11 +93,35 @@ impl Fetches {
             .is_some_and(|started| now.saturating_duration_since(started) < PAUSE)
     }
 
+    /// Puts `text` into the error of the status row `status_error`.
+    pub(crate) fn show(&mut self, status_error: &mut Option<String>, text: String) {
+        self.shown = Some(text.clone());
+        *status_error = Some(text);
+    }
+
+    /// Clears the error of the status row, if this kind put it there.
+    pub(crate) fn clear(&mut self, status_error: &mut Option<String>) {
+        if let Some(shown) = self.shown.take()
+            && status_error.as_ref() == Some(&shown)
+        {
+            *status_error = None;
+        }
+    }
+
     /// The error of the last fetch of `key`, if it failed.
     pub(crate) fn error_of(&self, key: TrackKey) -> Option<&str> {
         self.failed
             .as_ref()
             .filter(|(failed, _)| *failed == key)
             .map(|(_, error)| error.as_str())
+    }
+}
+
+impl App {
+    /// `true` while the selected adventure shows the track of `key`, so the status row can
+    /// show the error or the note of its fetch.
+    pub(crate) fn shows(&self, (id, kind): TrackKey) -> bool {
+        self.selected()
+            .is_some_and(|adventure| adventure.id == id && self.top_track(adventure) == Some(kind))
     }
 }

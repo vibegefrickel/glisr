@@ -9,6 +9,7 @@ fn section(name: &str, from_m: u32, to_m: u32) -> AreaSection {
         source: AreaSource::Bfn,
         class: AreaClass::Naturschutzgebiet,
         name: name.to_owned(),
+        area_id: format!("NSG-{name}"),
         from_m,
         to_m,
     }
@@ -92,4 +93,26 @@ fn a_new_import_of_the_track_drops_its_sections_and_an_unknown_class_reads_as_an
         )
         .unwrap();
     assert_eq!(bench.count("areas"), 0);
+}
+
+#[test]
+fn a_version_9_file_keeps_its_sections_with_an_empty_area_id() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, &[section("Moor", 100, 900)])
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch("ALTER TABLE areas DROP COLUMN area_id; PRAGMA user_version=9;")
+        .unwrap();
+    let store = crate::store::Store::open(&bench.path).unwrap();
+    let adventures = store.adventures().unwrap();
+    let areas = &adventures[0].track(TrackKind::Planned).unwrap().areas;
+    let expected = AreaSection {
+        area_id: String::new(),
+        ..section("Moor", 100, 900)
+    };
+    assert_eq!(areas.as_slice(), [expected]);
 }

@@ -19,6 +19,7 @@ fn section(
         source,
         class,
         name: name.to_owned(),
+        area_id: format!("{}-{name}", class.key()),
         from_m,
         to_m,
     }

@@ -127,6 +127,10 @@ pub(crate) struct AreaSection {
     pub(crate) source: AreaSource,
     pub(crate) class: AreaClass,
     pub(crate) name: String,
+    /// The id of the area at its source: the OSM id, for example `relation/123`, or the BfN id
+    /// of the feature. Two areas with one name keep two ids. A row of schema version 9 has an
+    /// empty id.
+    pub(crate) area_id: String,
     pub(crate) from_m: u32,
     pub(crate) to_m: u32,
 }
@@ -178,6 +182,7 @@ mod tests {
             source: AreaSource::Bfn,
             class: AreaClass::Naturpark,
             name: "Invented Park".to_owned(),
+            area_id: "NRP01".to_owned(),
             from_m: 1200,
             to_m: 4700,
         };

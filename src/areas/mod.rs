@@ -48,13 +48,22 @@ impl AreaSites {
     }
 }
 
-/// The result of a fetch: the sections, and a note when a service or a layer did not answer or
-/// can miss areas.
+/// The result of a fetch that one service or more answered.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Fetched {
-    pub(crate) sections: Vec<AreaSection>,
-    pub(crate) note: Option<String>,
+pub(crate) enum Fetched {
+    /// Every service and every layer answered, so the sections go into the store. The note
+    /// names a layer with the most features of one answer: a new fetch gives the same answer.
+    Complete {
+        sections: Vec<AreaSection>,
+        note: Option<String>,
+    },
+    /// A layer or a service did not answer, or Overpass stopped early. The sections can miss
+    /// areas, so the stored areas stay, and the note names the cause.
+    Partial(String),
 }
+
+/// The end of the note of a partial result.
+const KEPT: &str = "The stored areas stay.";
 
 /// What names a track at the start of a fetch. A new import or a merge changes the files or the
 /// distance, and the result of the fetch belongs to the old track.
@@ -75,30 +84,44 @@ impl Stamp {
 }
 
 /// The sections of the track `lines` with the box `bounds`. When every service that the fetch
-/// asks fails, the result is the error.
+/// asks fails, the result is the error. When a part fails, the result is `Partial`.
 pub(crate) async fn fetch(
     sites: &AreaSites,
     lines: Vec<Vec<Coordinate>>,
     bounds: (Coordinate, Coordinate),
 ) -> Result<Fetched, String> {
     let client = http::http_client(TIMEOUT).map_err(|error| format!("{error:#}"))?;
+    let ask_bfn = bfn::touches_germany(bounds);
+    // The test against the outline of Germany walks each point of a long track.
+    let (lines, inside) = tokio::task::spawn_blocking(move || {
+        let inside = germany::holds(&lines);
+        (lines, inside)
+    })
+    .await
+    .map_err(|error| format!("test the track against Germany: {error}"))?;
+    let ask_osm = !inside;
     let mut areas = Vec::new();
     let mut errors = Vec::new();
-    let mut notes = Vec::new();
-    let ask_bfn = bfn::touches_germany(bounds);
-    let ask_osm = !germany::holds(&lines);
+    let mut missing = Vec::new();
+    let mut full = Vec::new();
     if ask_bfn {
         match bfn::areas(&client, &sites.bfn, bounds).await {
             Ok(layers) => {
                 areas.extend(layers.areas);
-                notes.extend(layers.problems);
+                missing.extend(layers.failed);
+                full.extend(layers.full);
             }
             Err(error) => errors.push(format!("The BfN does not answer: {error:#}")),
         }
     }
     if ask_osm {
         match overpass::areas(&client, &sites.overpass, bounds).await {
-            Ok(found) => areas.extend(found),
+            Ok(found) => match found.remark {
+                None => areas.extend(found.areas),
+                Some(remark) => missing.push(format!(
+                    "Overpass stopped early, so OSM areas can be missing: {remark}."
+                )),
+            },
             Err(error) => errors.push(format!("Overpass does not answer: {error:#}")),
         }
     }
@@ -106,15 +129,20 @@ pub(crate) async fn fetch(
     if !errors.is_empty() && errors.len() == asked {
         return Err(errors.join(" · "));
     }
+    if !errors.is_empty() || !missing.is_empty() {
+        let mut note: Vec<String> = errors.iter().map(|error| format!("{error}.")).collect();
+        note.extend(missing);
+        note.push(KEPT.to_owned());
+        return Ok(Fetched::Partial(note.join(" ")));
+    }
     let sections = tokio::task::spawn_blocking(move || {
         sections::without_doubles(sections::sections(&lines, &areas))
     })
     .await
     .map_err(|error| format!("find the sections: {error}"))?;
-    errors.extend(notes);
-    Ok(Fetched {
+    Ok(Fetched::Complete {
         sections,
-        note: (!errors.is_empty()).then(|| errors.join(" ")),
+        note: (!full.is_empty()).then(|| full.join(" ")),
     })
 }
 

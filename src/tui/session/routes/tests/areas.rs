@@ -154,6 +154,7 @@ async fn without_a_network_the_areas_of_the_store_show_and_nothing_asks() {
         source: AreaSource::Osm,
         class: AreaClass::NatureReserve,
         name: "Invented Marsh".to_owned(),
+        area_id: "way/7".to_owned(),
         from_m: 100,
         to_m: 900,
     };
@@ -201,7 +202,7 @@ async fn r_on_stored_areas_shows_the_fetch_and_its_error_and_a_note_stays() {
 }
 
 #[tokio::test]
-async fn a_layer_that_does_not_answer_leaves_a_note_with_the_stored_areas() {
+async fn a_layer_that_does_not_answer_keeps_the_stored_areas_and_leaves_a_note() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(vec![
         (
@@ -215,16 +216,87 @@ async fn a_layer_that_does_not_answer_leaves_a_note_with_the_stored_areas() {
     ])
     .await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let id = session.app.selected().unwrap().id;
+    let stored = AreaSection {
+        source: AreaSource::Bfn,
+        class: AreaClass::Naturschutzgebiet,
+        name: "Invented Moor".to_owned(),
+        area_id: "NSG01".to_owned(),
+        from_m: 100,
+        to_m: 900,
+    };
+    session
+        .store
+        .replace_areas(id, TrackKind::Tracked, std::slice::from_ref(&stored))
+        .unwrap();
+    session
+        .app
+        .areas_stored(session.store.adventures().unwrap());
     session.on_event(&key(KeyCode::Char('r')));
     settle(&mut session, &mut messages).await;
-    let id = session.app.selected().unwrap().id;
     let note = session.app.areas.note_of((id, TrackKind::Tracked)).unwrap();
-    assert_eq!(note, "The BfN layer Naturschutzgebiete does not answer.");
+    assert_eq!(
+        note,
+        "The BfN layer Naturschutzgebiete does not answer. The stored areas stay."
+    );
     assert_eq!(session.app.status.error.as_deref(), Some(note));
+    assert_eq!(ridge_areas(&session), std::slice::from_ref(&stored));
+    let adventures = session.store.adventures().unwrap();
+    let ridge = adventures
+        .iter()
+        .find(|adventure| adventure.id == id)
+        .unwrap();
+    assert_eq!(ridge.track(TrackKind::Tracked).unwrap().areas, [stored]);
     assert!(
         server
             .requests()
             .iter()
             .all(|request| request.starts_with("/wfs?"))
     );
+}
+
+#[tokio::test]
+async fn a_failed_fetch_out_of_view_stays_out_of_the_status_and_the_view_fetches_next() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(Vec::new()).await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let id = session.app.selected().unwrap().id;
+    session.on_event(&key(KeyCode::Char('r')));
+    assert_eq!(session.app.areas.loading, Some((id, TrackKind::Tracked)));
+    // `Tab` shows the planned track while the fetch of the tracked track runs.
+    session.on_event(&key(KeyCode::Tab));
+    assert_eq!(session.app.areas.loading, Some((id, TrackKind::Tracked)));
+    settle(&mut session, &mut messages).await;
+    let error = session.app.areas.error_of((id, TrackKind::Tracked));
+    assert!(error.is_some_and(|error| error.contains("The BfN does not answer")));
+    assert_eq!(session.app.status.error, None);
+    // The end of the failed fetch starts the fetch of the track in view, without a key.
+    assert_eq!(session.app.areas.loading, Some((id, TrackKind::Planned)));
+    settle(&mut session, &mut messages).await;
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.starts_with("The areas do not load: "), "{error}");
+}
+
+#[tokio::test]
+async fn a_stored_fetch_clears_only_the_error_of_the_areas() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = services().await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    session.on_event(&key(KeyCode::Char('r')));
+    let poi_error = "The POIs do not load: no network".to_owned();
+    session
+        .app
+        .pois
+        .show(&mut session.app.status.error, poi_error.clone());
+    settle(&mut session, &mut messages).await;
+    assert_eq!(ridge_areas(&session).len(), 1);
+    assert_eq!(session.app.status.error, Some(poi_error));
+    session.app.areas.started = None;
+    session.on_event(&key(KeyCode::Char('r')));
+    session.app.areas.show(
+        &mut session.app.status.error,
+        "The areas do not load: no network".to_owned(),
+    );
+    settle(&mut session, &mut messages).await;
+    assert_eq!(session.app.status.error, None);
 }

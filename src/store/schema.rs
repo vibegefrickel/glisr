@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 9;
+pub(super) const SCHEMA_VERSION: u32 = 10;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -55,6 +55,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 9 {
         migrate_to_v9(connection)?;
+    }
+    if current < 10 {
+        migrate_to_v10(connection)?;
     }
     Ok(())
 }
@@ -308,6 +311,18 @@ fn migrate_to_v9(connection: &mut Connection) -> Result<()> {
          CREATE INDEX areas_track_idx ON areas(track_id);
          CREATE INDEX pois_track_idx ON pois(track_id);
          PRAGMA user_version=9;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the id of each area at its source, so the header counts two areas with one name two
+/// times. A row of version 9 gets an empty id, and the count falls back to the name.
+fn migrate_to_v10(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE areas ADD COLUMN area_id TEXT NOT NULL DEFAULT '';
+         PRAGMA user_version=10;",
     )?;
     transaction.commit()?;
     Ok(())
