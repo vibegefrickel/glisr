@@ -1,0 +1,274 @@
+//! `M` and the merge through the store, and the trips in memory after a merge or a removal.
+
+use super::*;
+use crate::{model::Direction, tracks::merge};
+
+/// The session on the list "Broken" (planned, no tracks that load), "Ridge" (both tracks).
+/// Both have a planned track, so the question has two answers.
+#[tokio::test]
+async fn m_merges_the_selected_adventure_and_keeps_the_cursor_on_the_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let broken = session.app.selected().unwrap().id;
+    press(&mut session, "Mj");
+    assert_eq!(session.app.mode(), Mode::Merge);
+    assert!(session.takes_letters());
+    session.on_event(&key(KeyCode::Enter));
+    assert!(session.app.merge_asks());
+    let ridge = session.app.selected().unwrap().id;
+    session.on_event(&key(KeyCode::Char('y')));
+    assert_eq!(session.app.status.text, "merged \"Broken\" into \"Ridge\"");
+    assert_eq!(session.app.status.error, None);
+    assert_eq!(session.app.mode(), Mode::Normal);
+    assert_eq!(session.app.adventures.len(), 1);
+    assert_eq!(session.app.selected().unwrap().id, ridge);
+    assert!(session.app.adventure_by_id(broken).is_none());
+    assert_eq!(session.store.adventures().unwrap().len(), 1);
+    // The task of the cursor move started before the merge, so its result drops. A second task
+    // loads the shapes of the target again.
+    assert!(session.app.stale.contains(&ridge));
+    settle(&mut session, &mut messages).await;
+    assert!(session.app.loading.contains(&ridge));
+    settle(&mut session, &mut messages).await;
+    assert!(session.app.shapes.contains_key(&ridge));
+}
+
+/// A stored trip of one direction, with no legs.
+fn trip_draft(direction: Direction) -> crate::model::TripDraft {
+    let departure = "2026-05-18T05:00:00Z";
+    crate::model::TripDraft {
+        direction,
+        origin: "Ashford".to_owned(),
+        destination: "Fernhill".to_owned(),
+        itinerary: crate::model::Itinerary {
+            departure: departure.parse().unwrap(),
+            arrival: departure.parse().unwrap(),
+            transfers: 0,
+            legs: Vec::new(),
+        },
+        json: "{}".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_merge_moves_the_trips_in_memory_without_a_change_of_the_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let broken = session.app.selected().unwrap().id;
+    let outbound = Direction::Outbound;
+    session
+        .store
+        .save_trip(broken, &trip_draft(outbound))
+        .unwrap();
+    session.reload_trips();
+    assert_eq!(session.app.trips.len(), 1);
+    press(&mut session, "Mj");
+    session.on_event(&key(KeyCode::Enter));
+    session.on_event(&key(KeyCode::Char('y')));
+    assert_eq!(session.app.status.error, None);
+    let ridge = session.app.selected().unwrap().id;
+    let trips: Vec<_> = session
+        .app
+        .trips
+        .iter()
+        .map(|trip| trip.adventure)
+        .collect();
+    assert_eq!(trips, [ridge]);
+}
+
+#[tokio::test]
+async fn an_adventure_removal_drops_its_trips_in_memory() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let broken = session.app.selected().unwrap().id;
+    session
+        .store
+        .save_trip(broken, &trip_draft(Direction::Return))
+        .unwrap();
+    session.reload_trips();
+    assert_eq!(session.app.trips.len(), 1);
+    session.edit(&crate::tui::routes::app::Edit::RemoveAdventure(broken));
+    assert!(session.app.trips.is_empty());
+}
+
+#[tokio::test]
+async fn o_keeps_the_planned_track_of_the_adventure_that_goes_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    press(&mut session, "Mj");
+    session.on_event(&key(KeyCode::Enter));
+    session.on_event(&key(KeyCode::Char('o')));
+    assert_eq!(session.app.status.error, None);
+    let merged = session.app.selected().unwrap().clone();
+    assert_eq!(merged.name, "Ridge");
+    let bytes = session
+        .store
+        .track_file(merged.id, TrackKind::Planned)
+        .unwrap()
+        .unwrap();
+    // The planned file of "Broken" replaced the planned file of "Ridge".
+    assert_eq!(bytes, b"not a gpx file");
+}
+
+#[tokio::test]
+async fn a_cancel_at_each_step_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    press(&mut session, "M");
+    session.on_event(&key(KeyCode::Esc));
+    assert_eq!(session.app.mode(), Mode::Normal);
+    press(&mut session, "Mj");
+    session.on_event(&key(KeyCode::Enter));
+    assert!(session.app.merge_asks());
+    // A key without a meaning keeps the question.
+    press(&mut session, "x");
+    assert!(session.app.merge_asks());
+    session.on_event(&key(KeyCode::Esc));
+    assert_eq!(session.app.mode(), Mode::Normal);
+    assert_eq!(session.app.adventures.len(), 2);
+    assert_eq!(session.store.adventures().unwrap().len(), 2);
+    // Enter on the adventure itself does nothing.
+    press(&mut session, "M");
+    session.on_event(&key(KeyCode::Enter));
+    assert!(session.app.merging() && !session.app.merge_asks());
+}
+
+#[tokio::test]
+async fn a_merge_error_shows_in_red_and_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let broken = session.app.selected().unwrap().id;
+    let ridge = session.app.adventures[0].id;
+    // The store merged the two behind the back of the list, so the adventure is gone.
+    let (from, into) = (
+        session.app.adventure_by_id(broken).unwrap().clone(),
+        session.app.adventure_by_id(ridge).unwrap().clone(),
+    );
+    merge::merge(
+        &session.store,
+        &from,
+        &into,
+        KeepPlanned::Into,
+        &TimeZone::UTC,
+    )
+    .unwrap();
+    press(&mut session, "Mj");
+    session.on_event(&key(KeyCode::Enter));
+    session.on_event(&key(KeyCode::Char('y')));
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.starts_with("The merge failed: "), "{error}");
+    assert_eq!(session.app.adventures.len(), 2);
+    assert_eq!(session.app.selected().unwrap().id, ridge);
+    assert_eq!(session.app.mode(), Mode::Normal);
+}
+
+#[tokio::test]
+async fn the_result_of_a_task_that_started_before_the_merge_is_dropped() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    let broken = session.app.selected().unwrap().id;
+    assert!(session.app.loading.contains(&broken));
+    session.app.drop_shapes(broken);
+    assert!(session.app.stale.contains(&broken));
+    // The old result: marked shapes that must not reach the cache.
+    let old = Shapes {
+        planned: Some(crate::tui::routes::app::tests::shape(3, 1.0)),
+        ..Shapes::default()
+    };
+    assert!(session.on_message(Msg::ShapesLoaded {
+        id: broken,
+        shapes: old
+    }));
+    assert!(session.app.stale.is_empty());
+    assert!(!session.app.shapes.contains_key(&broken));
+    // A second task loads the adventure again.
+    assert!(session.app.loading.contains(&broken));
+    settle(&mut session, &mut messages).await;
+    assert!(session.app.shapes.contains_key(&broken));
+}
+
+#[tokio::test]
+async fn the_wheel_over_the_details_does_not_move_the_pick() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    press(&mut session, "M");
+    session.app.mouse.layout.screen = ratatui::layout::Rect::new(0, 0, 100, 40);
+    session.app.mouse.layout.details = ratatui::layout::Rect::new(50, 0, 40, 30);
+    session.app.mouse.layout.adventures = ratatui::layout::Rect::new(0, 0, 40, 30);
+    let wheel = |column| {
+        Event::Mouse(MouseEvent {
+            kind: crossterm::event::MouseEventKind::ScrollDown,
+            column,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        })
+    };
+    session.on_event(&wheel(60));
+    assert_eq!(session.app.cursor, 0);
+    session.on_event(&wheel(5));
+    assert_eq!(session.app.cursor, 1);
+}
+
+#[tokio::test]
+async fn a_merge_of_an_adventure_that_the_list_does_not_know_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let ridge = session.app.adventures[0].id;
+    session.app.status.clear();
+    session.merge(AdventureId(99), ridge, KeepPlanned::Into);
+    assert_eq!(session.app.status.error, None);
+    assert_eq!(session.app.status.text, "");
+    assert_eq!(session.store.adventures().unwrap().len(), 2);
+}
+
+/// A third adventure with a start date that does not parse makes the load after the merge fail.
+#[tokio::test]
+async fn a_load_error_after_the_merge_says_that_the_merge_happened() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let broken = session.app.selected().unwrap().id;
+    let ridge = session.app.adventures[0].id;
+    let other = session.store.add_adventure("Other").unwrap();
+    rusqlite::Connection::open(Paths::below(dir.path()).database_file())
+        .unwrap()
+        .execute(
+            "UPDATE adventures SET start_date = 'not a date' WHERE id = ?1",
+            [other.0],
+        )
+        .unwrap();
+    session.merge(broken, ridge, KeepPlanned::Into);
+    let error = session.app.status.error.clone().unwrap();
+    assert!(
+        error.starts_with("Merged, but the list does not load: "),
+        "{error}"
+    );
+    assert_eq!(session.app.overlay, None);
+}
+
+#[tokio::test]
+async fn a_load_error_of_the_trips_keeps_the_old_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let adventure = session.app.selected().unwrap().id;
+    session
+        .store
+        .save_trip(adventure, &trip_draft(Direction::Return))
+        .unwrap();
+    session.reload_trips();
+    rusqlite::Connection::open(Paths::below(dir.path()).database_file())
+        .unwrap()
+        .execute_batch("DROP TABLE trips;")
+        .unwrap();
+    session.reload_trips();
+    assert_eq!(session.app.trips.len(), 1);
+}

@@ -11,6 +11,7 @@ mod merge;
 mod navigation;
 mod pois;
 
+use crossterm::event::KeyCode;
 use jiff::civil::{Date, date};
 
 use super::*;
@@ -216,6 +217,16 @@ fn the_filter_narrows_the_list_and_esc_clears_it() {
     app.filter_key(KeyEvent::from(KeyCode::Esc));
     assert_eq!(app.order.len(), 4);
     assert!(app.filter.is_empty());
+}
+
+#[test]
+fn a_filter_key_that_changes_no_text_keeps_the_cursor() {
+    let mut app = app();
+    app.apply(Action::Down);
+    app.apply(Action::Filter);
+    app.filter_key(KeyEvent::from(KeyCode::Left));
+    assert_eq!(app.cursor, 1);
+    assert_eq!(app.mode(), Mode::Filter);
 }
 
 #[test]

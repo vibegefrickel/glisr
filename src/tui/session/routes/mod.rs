@@ -11,6 +11,7 @@ mod import;
 mod map;
 mod places;
 mod pois;
+mod shapes;
 #[cfg(test)]
 mod tests;
 
@@ -18,7 +19,6 @@ pub(crate) use map::MapTiles;
 
 use std::path::PathBuf;
 
-use anyhow::Result;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use jiff::tz::TimeZone;
 use tokio::sync::mpsc;
@@ -32,13 +32,9 @@ use crate::{
     config::{Config, PoisConfig},
     geo::search,
     map::{fetch::Blocked, layer::Sources},
-    model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind},
+    model::{Adventure, AdventureId, TrackKind},
     msg::Msg,
     store::Store,
-    tracks::{
-        file, merge,
-        shape::{Shape, Shapes},
-    },
     tui::{
         links::{Navigate, weather_request},
         routes::{
@@ -263,121 +259,6 @@ impl Session {
         }
     }
 
-    /// `gm`: stores the next layer, then loads the adventures again. An error shows in the
-    /// message row and changes nothing.
-    fn set_layer(&mut self, id: AdventureId, layer: MapLayer) {
-        let stored = self
-            .store
-            .set_map_layer(id, layer)
-            .and_then(|()| self.store.adventures());
-        match stored {
-            Ok(adventures) => self.app.layer_stored(adventures, id),
-            Err(error) => {
-                tracing::warn!(error = %error, "store the map layer");
-                self.app.status.error = Some(format!("The map layer does not change: {error:#}"));
-            }
-        }
-    }
-
-    /// `p`: stores the packing list, then loads the adventures again. An error shows in the
-    /// message row and changes nothing.
-    fn set_list(&mut self, id: AdventureId, list: Option<ListId>) {
-        let stored = self
-            .store
-            .set_packing_list(id, list)
-            .and_then(|()| self.store.adventures());
-        match stored {
-            Ok(adventures) => self.app.list_stored(adventures, id),
-            Err(error) => {
-                tracing::warn!(error = %error, "store the packing list");
-                self.app.status.error =
-                    Some(format!("The packing list does not change: {error:#}"));
-            }
-        }
-    }
-
-    /// Reads the trips of the store again, after an edit that moved or removed some. An error
-    /// keeps the old trips, and the next change of the tab loads them again.
-    pub(super) fn reload_trips(&mut self) {
-        match self.store.trips() {
-            Ok(trips) => self.app.trips = trips,
-            Err(error) => tracing::warn!(error = %error, "load the trips"),
-        }
-    }
-
-    /// The same merge as `glisr route merge`. The adventures load again from the store and the
-    /// cursor goes to `into`. An error shows in the message row and changes nothing.
-    fn merge(&mut self, from: AdventureId, into: AdventureId, keep: KeepPlanned) {
-        let (Some(source), Some(target)) = (
-            self.app.adventure_by_id(from).cloned(),
-            self.app.adventure_by_id(into).cloned(),
-        ) else {
-            return;
-        };
-        if let Err(error) = merge::merge(&self.store, &source, &target, keep, &self.zone) {
-            tracing::warn!(error = %error, "merge adventures");
-            self.app.status.error = Some(format!("The merge failed: {error:#}"));
-            return;
-        }
-        self.adventure_gone(from);
-        // The merge moved the trips of `from`, so the rows of the gone id must not stay.
-        self.reload_trips();
-        // The tracks of both adventures changed, so their map draws again.
-        self.app.map.shown = None;
-        self.app.map.failed = None;
-        // The store has merged. A reload error must not say that the merge failed.
-        match self.store.adventures() {
-            Ok(adventures) => {
-                self.app.merged(adventures, from, into);
-                self.app.status.text =
-                    format!("merged \"{}\" into \"{}\"", source.name, target.name);
-            }
-            Err(error) => {
-                tracing::warn!(error = %error, "load the adventures after a merge");
-                self.app.overlay = None;
-                self.app.status.error =
-                    Some(format!("Merged, but the list does not load: {error:#}"));
-            }
-        }
-    }
-
-    /// Follows the selected adventure after each change: the view of `Tab` goes back to "both"
-    /// for another adventure, and the load of its shapes starts, if the app has none and no
-    /// task loads them. The task sends `Msg::ShapesLoaded`. With the shapes, a track without
-    /// areas or without POIs starts their fetch.
-    fn follow_selection(&mut self) {
-        self.app.follow_selection();
-        let Some(adventure) = self.app.selected() else {
-            return;
-        };
-        let id = adventure.id;
-        if self.app.shapes.contains_key(&id) {
-            self.app.touch_shapes(id);
-            self.follow_areas();
-            self.follow_pois();
-            return;
-        }
-        // One task at a time, so a held `j` parses only the adventure that the user reaches.
-        // The end of the task starts the load of the selected adventure.
-        if !self.app.loading.is_empty() {
-            return;
-        }
-        let kinds: Vec<TrackKind> = adventure.tracks.iter().map(|track| track.kind).collect();
-        if kinds.is_empty() {
-            self.app.store_shapes(id, Shapes::default());
-            return;
-        }
-        self.app.loading.insert(id);
-        let store = self.store.clone();
-        let tx = self.tx.clone();
-        tokio::task::spawn_blocking(move || {
-            let shapes = read_shapes(&store, id, &kinds);
-            if tx.send(Msg::ShapesLoaded { id, shapes }).is_err() {
-                tracing::debug!(id = id.0, "the loop ended before the shapes arrived");
-            }
-        });
-    }
-
     /// Keeps the shapes of a task, also for an adventure that the user left. When the message
     /// changes nothing on the screen, the result is `false`.
     pub(crate) fn on_message(&mut self, message: Msg) -> bool {
@@ -424,25 +305,4 @@ impl Session {
         self.follow_selection();
         true
     }
-}
-
-/// Reads and parses the GPX files of one adventure. A track that does not load keeps its error.
-fn read_shapes(store: &Store, id: AdventureId, kinds: &[TrackKind]) -> Shapes {
-    let mut shapes = Shapes::default();
-    for &kind in kinds {
-        shapes.set(
-            kind,
-            shape(store, id, kind).map_err(|error| format!("{error:#}")),
-        );
-    }
-    shapes
-}
-
-/// The shape of one track from its GPX file in the store.
-fn shape(store: &Store, id: AdventureId, kind: TrackKind) -> Result<Option<Shape>> {
-    let Some(bytes) = store.track_file(id, kind)? else {
-        return Ok(None);
-    };
-    let gpx = file::read(&bytes)?;
-    Ok(Some(Shape::of(&file::segments(&gpx))))
 }

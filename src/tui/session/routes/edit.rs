@@ -1,11 +1,13 @@
-//! The edits of the Routes tab through the store, one transaction each. The app then takes the
+//! The edits of the Routes tab through the store, one transaction each: the edits of the dialogs,
+//! the tile layer of `gm`, the packing list of `p` and the merge of `M`. The app then takes the
 //! new adventures before the next draw.
 
 use anyhow::Result;
 
 use crate::{
-    model::AdventureId,
+    model::{AdventureId, KeepPlanned, ListId, MapLayer},
     store::Store,
+    tracks::merge,
     tui::{
         routes::app::Edit,
         session::routes::Session,
@@ -72,6 +74,84 @@ impl Session {
         match web::open(self.open_url, url) {
             Ok(text) => self.app.status.text = text,
             Err(error) => self.app.status.error = Some(error),
+        }
+    }
+
+    /// `gm`: stores the next layer, then loads the adventures again. An error shows in the
+    /// message row and changes nothing.
+    pub(super) fn set_layer(&mut self, id: AdventureId, layer: MapLayer) {
+        let stored = self
+            .store
+            .set_map_layer(id, layer)
+            .and_then(|()| self.store.adventures());
+        match stored {
+            Ok(adventures) => self.app.layer_stored(adventures, id),
+            Err(error) => {
+                tracing::warn!(error = %error, "store the map layer");
+                self.app.status.error = Some(format!("The map layer does not change: {error:#}"));
+            }
+        }
+    }
+
+    /// `p`: stores the packing list, then loads the adventures again. An error shows in the
+    /// message row and changes nothing.
+    pub(super) fn set_list(&mut self, id: AdventureId, list: Option<ListId>) {
+        let stored = self
+            .store
+            .set_packing_list(id, list)
+            .and_then(|()| self.store.adventures());
+        match stored {
+            Ok(adventures) => self.app.list_stored(adventures, id),
+            Err(error) => {
+                tracing::warn!(error = %error, "store the packing list");
+                self.app.status.error =
+                    Some(format!("The packing list does not change: {error:#}"));
+            }
+        }
+    }
+
+    /// Reads the trips of the store again, after an edit that moved or removed some. An error
+    /// keeps the old trips, and the next change of the tab loads them again.
+    pub(super) fn reload_trips(&mut self) {
+        match self.store.trips() {
+            Ok(trips) => self.app.trips = trips,
+            Err(error) => tracing::warn!(error = %error, "load the trips"),
+        }
+    }
+
+    /// The same merge as `glisr route merge`. The adventures load again from the store and the
+    /// cursor goes to `into`. An error shows in the message row and changes nothing.
+    pub(super) fn merge(&mut self, from: AdventureId, into: AdventureId, keep: KeepPlanned) {
+        let (Some(source), Some(target)) = (
+            self.app.adventure_by_id(from).cloned(),
+            self.app.adventure_by_id(into).cloned(),
+        ) else {
+            return;
+        };
+        if let Err(error) = merge::merge(&self.store, &source, &target, keep, &self.zone) {
+            tracing::warn!(error = %error, "merge adventures");
+            self.app.status.error = Some(format!("The merge failed: {error:#}"));
+            return;
+        }
+        self.adventure_gone(from);
+        // The merge moved the trips of `from`, so the rows of the gone id must not stay.
+        self.reload_trips();
+        // The tracks of both adventures changed, so their map draws again.
+        self.app.map.shown = None;
+        self.app.map.failed = None;
+        // The store has merged. A reload error must not say that the merge failed.
+        match self.store.adventures() {
+            Ok(adventures) => {
+                self.app.merged(adventures, from, into);
+                self.app.status.text =
+                    format!("merged \"{}\" into \"{}\"", source.name, target.name);
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "load the adventures after a merge");
+                self.app.overlay = None;
+                self.app.status.error =
+                    Some(format!("Merged, but the list does not load: {error:#}"));
+            }
         }
     }
 }

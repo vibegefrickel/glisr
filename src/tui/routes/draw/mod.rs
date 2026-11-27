@@ -1,6 +1,7 @@
 //! The screen of the Routes tab: the list of the adventures and the details of the selected
 //! adventure, beside each other, and the status bar and the message row at the bottom.
 
+mod below;
 mod details;
 mod list;
 mod map;

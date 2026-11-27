@@ -24,7 +24,7 @@ use crate::{
         pictures::PictureCache,
         routes::{
             app::{App, Pane},
-            draw::{PLANNED_COLOR, TRACKED_COLOR, map},
+            draw::{PLANNED_COLOR, TRACKED_COLOR, below, map},
             format,
         },
     },
@@ -124,7 +124,7 @@ pub(super) fn draw_details(
     let header = header_lines(app, &adventure, usize::from(text_area.width));
     let header_rows = tuilibr::cells::to_u16(header.len()).min(area.height);
     let rest = area.height.saturating_sub(header_rows + 1);
-    let (below, stops) = map::below_lines(app, &adventure, usize::from(text_area.width));
+    let (below, stops) = below::below_lines(app, &adventure, usize::from(text_area.width));
     let column = Column {
         header,
         map_rows: usize::from(map_rows(area.height, rest)),

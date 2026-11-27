@@ -130,3 +130,32 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     let terminal = drawn(&mut app, 120, 60);
     assert_eq!(find(&terminal, '◆'), None);
 }
+
+#[test]
+fn a_poi_beyond_the_box_after_enter_has_no_mark() {
+    let mut app = with_pois();
+    let tracked = app.adventures[0]
+        .tracks
+        .iter_mut()
+        .find(|track| track.kind == TrackKind::Tracked)
+        .unwrap();
+    tracked.pois.insert(
+        1,
+        Poi {
+            at: Coordinate {
+                latitude: 49.98,
+                longitude: 10.06,
+            },
+            ..poi("node/3", PoiCategory::WaterTap, 20_000, 0.0)
+        },
+    );
+    app.pane = Pane::Details;
+    app.apply(Action::Down);
+    app.apply(Action::Enter);
+    let terminal = drawn(&mut app, 120, 60);
+    let text = screen(&terminal);
+    assert!(text.contains("◆ km  12.4"), "{text}");
+    // The bakery lies 4 km north-east of the tap and the third POI 4 km south-east, beyond the
+    // box of 1500 m.
+    assert_eq!(rows(&terminal).join("").matches('•').count(), 0);
+}

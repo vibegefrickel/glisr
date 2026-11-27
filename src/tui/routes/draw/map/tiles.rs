@@ -1,0 +1,93 @@
+//! The picture of the tiles in the map box, and the attribution of the layer and of the areas
+//! in the row below it.
+
+use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+
+use crate::{
+    areas::{bfn, overpass},
+    map::{MapSpec, layer},
+    model::{Adventure, AreaSource, MapLayer},
+    tui::{
+        frame::{self, display_width},
+        pictures::PictureCache,
+        routes::app::App,
+    },
+};
+
+/// The sources of the areas that the map shows, for the attribution.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Sources {
+    bfn: bool,
+    osm: bool,
+}
+
+impl Sources {
+    /// The BfN with its overlay or its sections, OSM with its sections.
+    pub(super) fn of(app: &App, adventure: &Adventure, overlay: bool) -> Self {
+        let shown = app
+            .shown_areas(adventure)
+            .map_or(&[][..], |(_, areas)| areas);
+        let has = |source: AreaSource| shown.iter().any(|area| area.source == source);
+        Self {
+            bfn: overlay || has(AreaSource::Bfn),
+            osm: has(AreaSource::Osm),
+        }
+    }
+}
+
+/// The attribution of the layer and of the areas that fits `width` columns: the full forms,
+/// else the short forms. The OSM areas need no own text on a layer of OSM.
+fn credit(layer: MapLayer, sources: Sources, width: usize, year: i16) -> String {
+    let osm = sources.osm && layer == MapLayer::BasemapDe;
+    let forms = [
+        (bfn::attribution(), overpass::ATTRIBUTION.to_owned()),
+        (bfn::short_attribution(), "© OSM contributors".to_owned()),
+    ];
+    let mut text = String::new();
+    for (bfn_text, osm_text) in forms {
+        let tail: String = [(sources.bfn, bfn_text), (osm, osm_text)]
+            .into_iter()
+            .filter(|(shown, _)| *shown)
+            .flat_map(|(_, text)| [" · ".to_owned(), text])
+            .collect();
+        let room = width.saturating_sub(display_width(&tail));
+        text = format!("{}{tail}", layer::attribution(layer, room, year));
+        if display_width(&text) <= width {
+            break;
+        }
+    }
+    text
+}
+
+/// Places the picture of `spec` on the box, with the attribution in the row below. Without the
+/// picture, the row says why. The app keeps `spec` as the wanted picture. `true` when the
+/// picture shows.
+pub(super) fn draw_tiles(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    spec: MapSpec,
+    (inner, credit, year, sources): (Rect, Rect, i16, Sources),
+) -> bool {
+    let layer = spec.layer;
+    let width = usize::from(credit.width.saturating_sub(1));
+    let shown = app.map.shown.as_ref() == Some(&spec) && pictures.place_map(inner);
+    let text = if shown {
+        self::credit(layer, sources, width, year)
+    } else if let Some(error) = app.map.error_of(&spec) {
+        format!("The {} tiles do not load: {error}", layer.name())
+    } else {
+        format!("Loading the {} tiles…", layer.name())
+    };
+    frame.render_widget(
+        Paragraph::new(text).style(frame::note()),
+        Rect {
+            x: credit.x + 1,
+            width: credit.width.saturating_sub(1),
+            ..credit
+        },
+    );
+    // The session decides if the picture needs a task: a picture with gaps loads again later.
+    app.map.wanted = Some(spec);
+    shown
+}

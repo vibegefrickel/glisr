@@ -8,6 +8,7 @@ mod dialog;
 mod editor;
 mod edits;
 mod fetches;
+mod filter;
 mod import;
 mod links;
 mod lists;
@@ -16,17 +17,20 @@ mod merge;
 mod navigation;
 mod places;
 mod pois;
+mod shapes;
+mod status;
 #[cfg(test)]
 pub(crate) mod tests;
+mod view;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
 };
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::KeyEvent;
 use jiff::tz::TimeZone;
-use tuilibr::text_field::{TextField, line_edit_for_key};
+use tuilibr::text_field::TextField;
 
 use crate::{
     config::RoutesConfig,
@@ -50,40 +54,15 @@ pub(crate) use map::OVERLAY_PAUSE;
 pub(crate) use merge::{MergeAsk, merge_answer_count, merge_answers, merge_question};
 pub(crate) use places::{PLACE_PICKER_TITLE, PlacePicker};
 pub(crate) use pois::PoiFocus;
+#[cfg(test)]
+pub(crate) use shapes::SHAPE_CACHE;
+pub(crate) use status::{Mode, Overlay, Status};
+pub(crate) use view::View;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
     Adventures,
     Details,
-}
-
-/// The track that the map draws on top, and that the profile shows. `Tab` cycles the views.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum View {
-    /// Both tracks in their colours. The tracked track is on top, if there is one.
-    Both,
-    Planned,
-    Tracked,
-}
-
-impl View {
-    /// The word on the legend row.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Both => "both",
-            Self::Planned => "planned",
-            Self::Tracked => "tracked",
-        }
-    }
-
-    /// `Tab`: both, planned, tracked, then both again.
-    const fn next(self) -> Self {
-        match self {
-            Self::Both => Self::Planned,
-            Self::Planned => Self::Tracked,
-            Self::Tracked => Self::Both,
-        }
-    }
 }
 
 /// Work that the app state cannot do itself. The session runs it.
@@ -132,74 +111,6 @@ pub(crate) enum Command {
         kind: TrackKind,
     },
 }
-
-/// What takes the keys before the panes.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Overlay {
-    /// The user types the `/` filter, so the letters go into it.
-    Filter,
-    /// The help screen.
-    Help,
-    /// `M`: the user picks the adventure that takes the selected one (`from`).
-    Merge(AdventureId),
-    /// The question of the merge waits for `y`, `o` or Esc.
-    MergeAsk(MergeAsk),
-    /// `p`: the picker of the packing list over the details.
-    ListPicker(ListPicker),
-    /// `ob`: the picker of the hits of the place search over the details.
-    PlacePicker(PlacePicker),
-    /// A prompt or the draft of the notes in the message row.
-    Prompt(Prompt),
-    /// A question before a removal waits for `y` or Esc.
-    Question(Question),
-}
-
-/// The mode of the status bar, as in vim.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Mode {
-    Normal,
-    Filter,
-    Merge,
-    Pick,
-    Help,
-    /// The user types into a prompt or the draft of the notes.
-    Edit,
-    /// A question waits for `y` or Esc.
-    Confirm,
-}
-
-impl Mode {
-    /// The name in the long block.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Normal => "NORMAL",
-            Self::Filter => "FILTER",
-            Self::Merge => "MERGE",
-            Self::Pick => "PICK",
-            Self::Help => "HELP",
-            Self::Edit => "EDIT",
-            Self::Confirm => "CONFIRM",
-        }
-    }
-}
-
-/// A text or an error shows in the message row until the next key.
-#[derive(Debug, Default)]
-pub(crate) struct Status {
-    pub(crate) text: String,
-    pub(crate) error: Option<String>,
-}
-
-impl Status {
-    /// The next key or click clears the text and the error.
-    pub(crate) fn clear(&mut self) {
-        self.text.clear();
-        self.error = None;
-    }
-}
-
-/// The adventures whose shapes stay in memory. The cache drops the oldest one after that.
-pub(crate) const SHAPE_CACHE: usize = 8;
 
 pub(crate) struct App {
     /// The adventures in the order of their ids, as the store gives them.
@@ -320,67 +231,6 @@ impl App {
         app
     }
 
-    /// Keeps the shapes of an adventure and drops the oldest ones above `SHAPE_CACHE`.
-    pub(crate) fn store_shapes(&mut self, id: AdventureId, shapes: Shapes) {
-        self.loading.remove(&id);
-        self.shape_order.retain(|known| *known != id);
-        self.shape_order.push_back(id);
-        self.shapes.insert(id, shapes);
-        while self.shape_order.len() > SHAPE_CACHE {
-            if let Some(oldest) = self.shape_order.pop_front() {
-                self.shapes.remove(&oldest);
-            }
-        }
-    }
-
-    /// Drops the shapes of an adventure whose tracks changed. A task that still loads them has
-    /// an old result, so the adventure becomes stale. The new tracks ask for their areas and
-    /// their POIs.
-    pub(crate) fn drop_shapes(&mut self, id: AdventureId) {
-        self.shapes.remove(&id);
-        self.shape_order.retain(|known| *known != id);
-        self.areas.forget(id);
-        self.pois.forget(id);
-        if self.loading.contains(&id) {
-            self.stale.insert(id);
-        }
-    }
-
-    /// Marks the shapes of a selected adventure as the newest, so the cache drops the adventure
-    /// that the user left longest ago.
-    pub(crate) fn touch_shapes(&mut self, id: AdventureId) {
-        if let Some(position) = self.shape_order.iter().position(|known| *known == id) {
-            self.shape_order.remove(position);
-            self.shape_order.push_back(id);
-        }
-    }
-
-    /// The mode of the status bar follows the overlay.
-    pub(crate) const fn mode(&self) -> Mode {
-        match self.overlay {
-            None => Mode::Normal,
-            Some(Overlay::Filter) => Mode::Filter,
-            Some(Overlay::Merge(_) | Overlay::MergeAsk(_)) => Mode::Merge,
-            Some(Overlay::ListPicker(_) | Overlay::PlacePicker(_)) => Mode::Pick,
-            Some(Overlay::Help) => Mode::Help,
-            Some(Overlay::Prompt(_)) => Mode::Edit,
-            Some(Overlay::Question(_)) => Mode::Confirm,
-        }
-    }
-
-    /// `true` while the user types the filter, so the session sends the letters there.
-    pub(crate) fn filtering(&self) -> bool {
-        self.overlay == Some(Overlay::Filter)
-    }
-
-    /// `true` while a picker takes the keys: the packing lists of `p` or the places of `ob`.
-    pub(crate) const fn picking(&self) -> bool {
-        matches!(
-            self.overlay,
-            Some(Overlay::ListPicker(_) | Overlay::PlacePicker(_))
-        )
-    }
-
     /// A key of the open picker.
     pub(crate) fn picker_key(&mut self, key: &KeyEvent) -> Option<Command> {
         if self.place_picker().is_some() {
@@ -394,33 +244,6 @@ impl App {
         self.trips
             .iter()
             .find(|trip| trip.adventure == adventure && trip.direction == direction)
-    }
-
-    /// `true` while the help waits. Then a click counts as a key, and the wheel does nothing.
-    pub(crate) fn waits_for_a_key(&self) -> bool {
-        self.overlay == Some(Overlay::Help)
-    }
-
-    /// The track that the map draws on top and that the profile shows. The view "both" takes
-    /// the tracked track, if there is one. A view without its track has none.
-    pub(crate) fn top_track(&self, adventure: &Adventure) -> Option<TrackKind> {
-        let kind = match self.view {
-            View::Both if adventure.track(TrackKind::Tracked).is_some() => TrackKind::Tracked,
-            View::Both | View::Planned => TrackKind::Planned,
-            View::Tracked => TrackKind::Tracked,
-        };
-        adventure.track(kind).map(|_| kind)
-    }
-
-    /// `Tab`: the next view. The map shows the whole track again, and the cursor stays on its
-    /// line, also when the other track has other POIs.
-    fn next_view(&mut self) {
-        let place = self.cursor_place();
-        self.view = self.view.next();
-        self.poi_focus = None;
-        self.detail_scroll = 0;
-        self.detail_follow = true;
-        self.restore_cursor(place);
     }
 
     /// The focus goes to the list, and a hidden list shows again.
@@ -476,40 +299,5 @@ impl App {
             },
         }
         None
-    }
-
-    /// A key while the user types the filter. Enter keeps the filter, and Esc clears it. The
-    /// other keys edit the text.
-    pub(crate) fn filter_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Enter => self.overlay = None,
-            KeyCode::Esc => {
-                self.overlay = None;
-                self.set_filter("");
-            }
-            _ => {
-                if line_edit_for_key(&key).is_some_and(|edit| self.filter.edit_text(edit)) {
-                    self.filter_changed();
-                }
-            }
-        }
-        if !self.filtering() && !self.filter.is_empty() {
-            self.status.text = format!("filter: {} · Esc clears", self.filter.text());
-        }
-    }
-
-    /// A new filter puts the cursor on the first adventure that matches.
-    pub(crate) fn set_filter(&mut self, filter: &str) {
-        self.filter = TextField::from(filter);
-        self.filter_changed();
-    }
-
-    /// The text of the filter changed, so the order, the cursor and the scroll start again.
-    pub(super) fn filter_changed(&mut self) {
-        self.refresh_order();
-        self.cursor = 0;
-        self.scroll = 0;
-        self.detail_scroll = 0;
-        self.detail_cursor = 0;
     }
 }
