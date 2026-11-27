@@ -111,20 +111,21 @@ config, data and state directories below one root.
 ## Layout
 
 ```
-src/main.rs        clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
+src/main.rs        the start: logging, the TLS provider, the tokio runtime, the open of the
+                   store and the TUI
+src/cli/           clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
                    `glisr weather list`, `glisr weather add`, `glisr route import`,
                    `glisr route export`, `glisr route list`, `glisr route merge`,
-                   `glisr paths`, logging, the TLS provider, the tokio runtime, the open of
-                   the store
+                   `glisr paths`, and the run of each command (mod.rs), tests.rs
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
-src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, Link, Category,
-                   Row, Flags, Measure, Totals, and the edit targets RowPlace, ClosetPlace,
-                   ItemDraft. weather.rs: PlaceId, Place, Forecast, Current (each value optional),
-                   Hour, Day, and the fetch result Fetched with its Dropped places.
-                   route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource,
-                   Stats, Coordinate, and the import targets AdventureTarget, TrackDraft.
-                   trip.rs: Direction, TransitStop, Leg, Itinerary, Trip, TripDraft.
-                   area.rs: AreaSource, AreaClass, AreaSection. poi.rs: Poi, PoiCategory
+src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item, ClosetCategory,
+                   List, Category, Row, Flags, Measure, Totals, and the edit targets RowPlace,
+                   ClosetPlace, ItemDraft. weather.rs: PlaceId, Place, Forecast, Current (each value
+                   optional), Hour, Day, and the fetch result Fetched with its Dropped places.
+                   route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource, Stats,
+                   Coordinate, and the import targets AdventureTarget, TrackDraft. trip.rs:
+                   Direction, TransitStop, Leg, Itinerary, Trip, TripDraft. area.rs: AreaSource,
+                   AreaClass, AreaSection. poi.rs: Poi, PoiCategory
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the
                    searches and the names of the Weather tab, `ShapesLoaded`,
                    `MapRendered`, `ImportLoaded`, `ImportDrafted` and `PlacesFound` of the
@@ -201,16 +202,17 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    tab change), picker.rs (the keys and the box of the picker of `PLAN.md`, for Gear
                    and Routes), web.rs (the link prompt parse, the check of a web URL and the open
                    with `open`, for Gear and Routes), clock.rs, pictures/ (the shared picture store:
-                   the icons and the one map picture, `PictureKey`), session/ (mod.rs: the tokio
-                   loop over the events and the `Msg`, `H`, `L`, the tab clicks, `navigate` and
-                   `share_links`, tests/. gear/: the edits through the store and the editor of
-                   Ctrl-G. weather/: the fetch, the lookups, the commands and the messages. routes/:
-                   `follow_selection`, the reset of the view of `Tab` and the load of the track
-                   shapes in `spawn_blocking`, one task at a time, and map.rs: the task of the map
-                   with the fetch, the render and the trim, edit.rs: the edits through the store,
-                   editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the save, places.rs: the
-                   place search of `ob`, pois.rs: the task of the POIs and `r`), gear/, weather/ and
-                   routes/ (one tab each)
+                   the icons and the one map picture, `PictureKey`), session/ (mod.rs: `H`, `L`, the
+                   tab clicks, `navigate`, `share_links` and the dispatch of the events and the
+                   messages, event_loop.rs: the tokio loop over the events and the `Msg`, the draw
+                   and the editors of Ctrl-G, tests/. gear/: the edits through the store and the
+                   editor of Ctrl-G. weather/: the fetch, the lookups, the commands and the
+                   messages. routes/: `follow_selection`, the reset of the view of `Tab` and the
+                   load of the track shapes in `spawn_blocking`, one task at a time, and map.rs: the
+                   task of the map with the fetch, the render and the trim, edit.rs: the edits
+                   through the store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the
+                   save, places.rs: the place search of `ob`, pois.rs: the task of the POIs and
+                   `r`), gear/, weather/ and routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
                    order.rs (the `o` order of the rows), edit/ with the Edit type and the edit
@@ -237,8 +239,9 @@ src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Ta
                    format, help, dates.rs (the dates of `d`, pure), path.rs (the path of `i`
                    with `~`, quotes and backslashes, pure)
 src/tui/transport/ app/ (the state: the two groups, the boxes, the search, the picker of the
-                   results), draw/, format, help, keys, when.rs (the time of `f`, pure). The
-                   session is src/tui/session/transport/
+                   results, actions.rs for the keys, the cursor, the scroll and the mouse, tests/
+                   with one file per topic), draw/, format, help, keys, when.rs (the time of `f`,
+                   pure). The session is src/tui/session/transport/
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
