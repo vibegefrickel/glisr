@@ -1,8 +1,8 @@
 # glisr plan
 
-glisr is lighterpack in the terminal: a gear closet and packing lists for hiking and bikepacking.
-It is a Rust TUI on the shared frame of `../tuilibr`, the sixth app next to schnattr, youtr,
-phewr, agendr and wettr. The left pane lists the closet, the lists overview and the packing
+This file is the plan of the Gear tab of glisr. `HUB-PLAN.md` holds the plan of the hub and the
+other three tabs. The Gear tab is lighterpack in the terminal: a gear closet and packing lists
+for hiking and bikepacking. The left pane lists the closet, the lists overview and the packing
 lists. The right pane shows the items of the selected list, grouped by category, with the
 weight totals and a bar chart per category. The data lives in one SQLite file.
 
@@ -18,8 +18,8 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 
 ## Facts that the plan rests on
 
-The facts below come from the lighterpack source (`client/dataTypes.js`, 2026-11-20), the 18
-exports of the maintainer in `lists/` and the sibling projects.
+The facts below come from the lighterpack source (`client/dataTypes.js`, 2026-11-20) and the 18
+exports of the maintainer in `lists/`.
 
 - A lighterpack export has these columns, in this order: `Item Name`, `Category`, `desc`,
   `qty`, `weight`, `unit`, `url`, `price`, `worn`, `consumable`. The unit is `gram`, `oz`, `lb`
@@ -44,69 +44,48 @@ exports of the maintainer in `lists/` and the sibling projects.
   two descriptions. 40 names have several weights, for example `Battery Pack` with 151, 157 and
   186 g, and `Rain Jacket` with 181 and 397 g. Some are different gear, some are the same gear
   after a new weighing.
-- The maintainer uses `qty` 0 for three things: gear that the wife carries (`Other shared gear
-  carried by my wife`, 15 rows), comparison lists (`Hammock vs Hammock`) and sub-kits that
-  another list counts as one item (`Bike repair kit`, `see cook-kit`).
+- The maintainer uses `qty` 0 for three things:
+  - gear that the wife carries (`Other shared gear carried by my wife`, 15 rows),
+  - comparison lists (`Hammock vs Hammock`),
+  - sub-kits that another list counts as one item (`Bike repair kit`, `see cook-kit`).
 - The files have 54 distinct category names, with case variants: `Worn items` and `Worn Items`,
   `Fanny Pack`, `Fanny pack` and `Fannypack`, `Frame Bag` and `Framebag`. Many names are places
   on the bike (`Cockpit`, `Left pannier`), not kinds of gear.
 - Seven lists have the pair `Bandana`, 7 g two times. One has `Cuben Stuff Sack`, 7 g two times.
 - lighterpack writes `_` for every character of the list name that is not a letter or a digit:
   `__-10__C__Winter_Hammocking.csv`, `Nur_mal_kurz_in_den_Biergarten_r_ber_____2021.csv`.
-- agendr is the sibling with SQLite: `rusqlite 0.43` with the feature `bundled`, WAL,
-  `PRAGMA user_version` for the schema version, one migration function per version
-  (`src/cache/schema.rs`). rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64`.
-- wettr is the newest sibling. Its scaffolding is the template: `Cargo.toml` with the lint table
-  of tuilibr, `justfile`, `clippy.toml`, `deny.toml`, `rustfmt.toml`, `rust-toolchain.toml`,
-  `rust-analyzer.toml`, `.taplo.toml`, `_typos.toml`, `.editorconfig`, `.config/nextest.toml`,
-  `.claude/worker-rules.md`, `.claude/merge-check`, `AGENTS.md`, `README.md` and `docs/PLAN.md`.
-- tuilibr builds without the feature `pictures` (`default-features = false`, as agendr). The
-  frame then still has the `Pictures` trait, and `draw_entry` takes a `&mut dyn Pictures`. An
-  implementation with `shows_pictures() == false` gives the text the full width.
-- tuilibr has no tokio dependency. `terminal::reader::spawn_reader` runs a thread that hands each
-  crossterm event to a callback. The frame gives `Layout`, `split`, `draw_entry`, `draw_header`,
-  `draw_bar`, `draw_omnibox`, `draw_question`, `draw_text_field`, `draw_help`, `dialog_box`,
-  `scroll_to_show` and the styles `accent`, `selection`, `pill`, `dim`, `note`, `alert`.
-- The justfile of tuilibr lists the apps in `apps`, and `lints-allow.toml` has one `[app.<name>]`
-  table per app. The session tuilibr-82 added glisr to both on 2026-11-20. `just lints-diff`
-  there must show no drift between the lint table of glisr and the table of the crate.
-- tuilibr-82 names the parts of the crate for glisr: `frame` (bar, omnibox, two panes, dialog
-  box, help, question row, `Layout` with maximal as the default, `buffer`), `text_field`
-  (`edit_for_key`, `line_edit_for_key`, Ctrl-G opens the editor), `terminal` (`Session`,
-  `spawn_reader`, the panic hook, `lend_keeping`), `time`, `cells::to_u16`, `dirs::AppDirs`,
-  `files::write_atomic`, `log_file::CappedLog`, `programs::open` and `copy`. A change of the
-  crate goes as a request to tuilibr-82. Worker briefs go to `/tmp/glisr-brief-<topic>.md`.
 
 ## Decisions
 
-The maintainer made these decisions on 2026-11-20.
+The maintainer made these decisions on 2026-11-20, unless a decision gives another date. The
+decision "One app" of `HUB-PLAN.md` (2026-11-21) gives glisr the tokio loop with `Msg` and the
+feature `pictures` of tuilibr.
 
 - **Wording** (2026-11-21). Item names and categories use sentence case. Brand names keep their
   case. Compound gear words are two words: water bottle, stuff sack, rain jacket. A note starts
   with a capital letter. "Cold-soaking" keeps its hyphen.
-- **Storage.** One SQLite file through `rusqlite` with the feature `bundled`, as agendr. The
-  file is `~/.local/share/glisr/glisr.sqlite3`, the XDG data directory of
-  `tuilibr::dirs::AppDirs`. It is the only copy of the data, not a cache. The store uses WAL mode,
-  foreign keys, `PRAGMA user_version` as the schema version and one migration function per
-  version.
+- **Storage.** One SQLite file through `rusqlite` with the feature `bundled`. The file is
+  `~/.local/share/glisr/glisr.sqlite3`, the XDG data directory of `tuilibr::dirs::AppDirs`. It
+  is the only copy of the data, not a cache. The store uses WAL mode, foreign keys,
+  `PRAGMA user_version` as the schema version and one migration function per version.
 - **Units.** Grams only. The weight is an integer of grams. Every text shows grams, also above
   1000 g: `10065 g`, never `10.1 kg`. The import converts `oz`, `lb` and `kg` to grams and rounds
   to the nearest gram. No config key changes the unit.
 - **Where the flags live.** The closet item holds the name, the description, the weight and the
   closet category. The list row holds `qty` and the flags. The same item can be worn in one list
   and packed in another, as on lighterpack.
-- **Flags of a list row.** Six flags. Two change the totals: `worn` and `consumable`. One zeroes
-  the row: `partner`, for a part that the hiking partner carries. Three are marks only:
-  `undecided`, `reweigh` (the weight is a guess, weigh it again) and `luxury`.
+- **Flags of a list row.** Seven flags. Two change the totals: `worn` and `consumable`. One
+  zeroes the row: `partner`, for a part that the hiking partner carries. Four are marks only:
+  `undecided`, `reweigh` (the weight is a guess, weigh it again), `luxury` and `review` (look
+  at the row again).
 - **Import matching.** `glisr import` matches a CSV row to a closet item on the name and the
   weight in grams, after a trim of the name. A match links the row to the item and keeps the
   description of the item. No match creates the item with the description of the row. The two
   `Bandana` rows of the example become one closet item and two list rows. The import never asks.
-- **Closet categories are kinds of gear, list categories are places or functions.** The closet
-  holds generic buckets, for example clothing, insulation, shelter, sleeping gear and cooking
-  gear. A list sorts its rows by function or by place on the bike: `Cockpit`, `Left pannier`,
-  `Kitchen`, `Electronics`. A list category never becomes a closet category (decision of the
-  maintainer, 2026-11-21).
+- **Closet categories are kinds of gear, list categories are places or functions** (2026-11-21).
+  The closet holds generic buckets, for example clothing, insulation, shelter, sleeping gear and
+  cooking gear. A list sorts its rows by function or by place on the bike: `Cockpit`,
+  `Left pannier`, `Kitchen`, `Electronics`. A list category never becomes a closet category.
 - **Closet categories from the import.** A new item goes into the closet category `Unsorted`.
   The user sorts it from there with `c`. The categories of a list match with no regard to case,
   so `Worn items` and `Worn Items` are one list category.
@@ -119,13 +98,11 @@ The maintainer made these decisions on 2026-11-20.
 - **The list name of an import.** `--name`, or the file stem with every run of `_` as one space,
   trimmed: `Kelten__April_2026` becomes `Kelten April 2026`. `R` in the TUI fixes the rest.
 - **Flag glyphs.** The flag column shows Nerd Font glyphs of the set `nf-md`, one slot of 2
-  cells per flag, as the weather glyphs of wettr. The section "Icons" lists them. An unset flag
-  leaves its slot empty. The column is 12 cells wide. In a narrow pane, the description drops
-  first and the flags stay.
+  cells per flag. The section "Icons" lists them. An unset flag leaves its slot empty. The
+  column is 14 cells wide. In a narrow pane, the description drops first and the flags stay.
 - **The exports stay out of git.** `.gitignore` lists `lists/`. The real gear of the maintainer
   never goes into the repository. The fixtures use invented gear.
 - **Backup.** `glisr export --all <dir>` writes one lighterpack CSV per list into the directory.
-  It is part of milestone 3.
 - **Fallback category.** When a closet category with items goes away, its items move to the
   closet category `Miscellaneous`. If `Miscellaneous` does not exist, glisr creates it.
 - **No url, no price, no images.** The maintainer did not pick `url` and `price`. The data model
@@ -136,26 +113,15 @@ The maintainer made these decisions on 2026-11-20.
 - **Vim keys.** `j` `k` `gg` `G` move the cursor. `J` `K` move a row or a category. `dd` cuts a
   row, `yy` copies it, `p` and `P` put it. `x` removes a row without the cut buffer.
 - **Chart.** One horizontal bar per category of the list. `t` cycles the measure: total, base,
-  worn, consumable. The bars use `frame::accent()` for the selected category and `dim` for the
-  others. The chart has no own colour.
+  worn, consumable. Each bar takes the colour of its category from `tui::colors`, as the heading
+  block of the category. A partial cell uses the eighth blocks `▏` to `▉`, so a difference below
+  one cell shows.
 - **CLI.** `glisr` starts the TUI. `glisr import <file.csv> [--name NAME]`, `glisr export
   <list> [--out FILE]`, `glisr export --all <dir>`, `glisr list` and `glisr paths` run without
-  the TUI. The TUI has no import.
-- **No tokio, no `Msg`.** The decision "One app" of `HUB-PLAN.md` replaced this decision on
-  2026-11-21: glisr now has the tokio loop with `Msg` of wettr. The text below is the old
-  decision. glisr has no network and no background task. The event loop is a plain loop over a
-  `std::sync::mpsc` channel that the reader thread of tuilibr fills. `recv_timeout` wakes the
-  loop for the minute clock of the bar. Every write goes to SQLite before the next draw. wettr
-  and youtr differ on purpose.
-- **No pictures.** A decision before the hub replaced this decision: glisr uses the feature
-  `pictures` for the icons of the list kinds. The text below is the old decision.
-  `tuilibr = { path = "../tuilibr", default-features = false }`, as agendr.
-  `src/tui/draw/pictures.rs` holds `NoPictures`, an implementation of `frame::Pictures` with
-  `shows_pictures() == false`. If a second app needs it, it moves to tuilibr.
-- **Base.** glisr copies the structure of wettr: the XDG paths, the justfile, the lints,
-  `deny.toml`, `AGENTS.md`, the worker rules, the test layout and the coverage rule of 90 % for
-  a pure module. The TUI copies the two panes, the status bar, the message row, the `/` filter,
-  the `?` help, the `B` layout toggle and the mouse support of wettr.
+  the TUI. The TUI has no CSV import.
+- **Base.** The TUI copies the parts of the sibling apps: the two panes, the status bar and the
+  message row. It also copies the `/` filter, the `?` help, the `B` layout toggle and the mouse
+  support. A pure module reaches 90 % line coverage.
 - **Test data.** The gear in tests, fixtures and docs is invented. The real export of the
   maintainer never goes into a fixture. The fixture `src/import/fixtures/example.csv` has about
   12 invented rows with every unit, a quoted description, a duplicate name and empty columns.
@@ -166,9 +132,11 @@ The maintainer made these decisions on 2026-11-20.
 
 ## Data model
 
-The schema version is 5. Version 2 adds `items.position`, dense per closet category. Version 3 adds
-`rows.review`, version 4 adds `lists.kind`, and version 5 adds the table `list_links`. Every id is
-an `INTEGER PRIMARY KEY`. Every `position` is the order inside its parent, from 0.
+The Gear tab uses the schema versions 1 to 5. Version 2 adds `items.position`, dense per closet
+category, filled in id order by the migration. Version 3 adds `rows.review`, version 4 adds
+`lists.kind`, and version 5 adds the table `list_links`. `HUB-PLAN.md` holds the versions 6 to
+10. Every id is an `INTEGER PRIMARY KEY`. Every `position` is the order inside its parent, from
+0.
 
 ```sql
 CREATE TABLE closet_categories (
@@ -233,38 +201,50 @@ Rules of the model:
 - An item has exactly one closet category. A category of a list is a name and an order. It has
   no link to a closet category. When a row joins a list, the row goes into the category with the
   name of the closet category of the item. If the list has no such category, glisr creates it at
-  the end.
+  the end. The TUI picks this category. The store does not apply this rule.
 - A row has no unique key on `(category_id, item_id)`. The same item can sit two times in a list.
-- An item that a row uses cannot go away. `x` on an item in the closet asks `y`, then removes
-  the item and all its rows. The message names the number of rows.
-- A closet category without an item can go away. A closet category with items asks `y`, then
-  the items move to the category `Miscellaneous`.
+- An item goes away only together with its rows. `x` on an item in the closet asks `y` and names
+  the number of rows. Then the store removes the item and all its rows in one transaction, so no
+  row points to a missing item.
+- A closet category without an item goes away at once. A closet category with items asks `y`,
+  then the items move to the category `Miscellaneous`. `Miscellaneous` with items cannot go away.
 - The times are RFC 3339 texts from `jiff::Timestamp`. The TUI shows none of them today.
 - A link holds a web URL with `https://` or `http://` and a free label. An empty label shows
   the host of the URL without `www.`. The CSV of lighterpack has no links, so the import and
   the export ignore them.
 
-The in-memory types in `src/model.rs`:
+The in-memory types in `src/model/mod.rs`:
 
 ```
 ItemId, ListId, CategoryId, RowId, ClosetCategoryId,
 LinkId                                                newtypes over i64
 Grams(u32)                                            Display `{n} g`
+Library { closet_categories, items, lists }
 Item { id, name, description, weight, closet_category }
 ClosetCategory { id, name, position }
 List { id, name, description, starred, kind, position, categories: Vec<Category>,
        links: Vec<Link> }
+ListKind                                              the icon of a list, 11 kinds
 Link { id, label, url, position }                     shown_label: the label or the host
 Category { id, name, position, rows: Vec<Row> }
 Row { id, item, position, qty, flags }
 Flags { worn, consumable, partner, undecided, reweigh, luxury, review }
 Totals { total, pack, base, worn, consumable, rows, items }
 Measure { Total, Base, Worn, Consumable }             the chart toggle
+RowPlace, ClosetPlace, ItemDraft                      the targets of an edit
 ```
 
-`src/store/` loads the whole database into a `Library { closet_categories, items, lists }` at
-the start. Each edit is one method of `Store`. The method writes one transaction and then changes
-the `Library`. The TUI reads only the `Library`. A test opens the store below a `tempdir()`.
+The rules of the store:
+
+- `src/store/` loads the whole database into a `Library`. Each edit is one method of `Store` and
+  one transaction. After each edit, the session loads the `Library` again, so the rules of the
+  merges and the removals live in SQLite only. The TUI reads only the `Library`.
+- An edit that adds a new category or a new closet category with its row or item runs in one
+  transaction (`src/store/drafts.rs`). A failed step leaves no new category without its row.
+- An unknown id is an error in every edit. A move to a position past the end puts the entry at
+  the end. Every move keeps the `position` values dense, from 0.
+- The integrity check runs at the start. A database from a newer schema is an error.
+- A test opens the store below a `tempdir()`.
 
 ## Totals
 
@@ -292,9 +272,8 @@ value. A second test uses invented rows with `qty > 1`, `worn`, `consumable` and
 ## Icons
 
 The code points come from `glyphnames.json` of the Nerd Fonts repository (2026-11-20). Each glyph
-takes a slot of 2 cells, as in wettr, because `unicode-width` gives 1 for the Private Use Area and
-many terminals draw the glyph wider. A test makes sure that no text starts in the cell after a
-glyph.
+takes a slot of 2 cells, because `unicode-width` gives 1 for the Private Use Area and many
+terminals draw the glyph wider. A test makes sure that no text starts in the cell after a glyph.
 
 | Flag | Glyph | Code point |
 |---|---|---|
@@ -306,87 +285,89 @@ glyph.
 | luxury | `md-diamond_stone` | U+F01C8 |
 | review | `md-flag_outline` | U+F023D |
 
-The star of a list is the plain `★`, as the favorite of wettr.
-
-## Files
-
-```
-~/.config/glisr/config.toml          layout
-~/.local/share/glisr/glisr.sqlite3   the closet and the lists
-~/.local/state/glisr/glisr.log       the log, capped at 10 MiB
-```
-
-`config.toml` has one key today: `layout`, as in wettr. `GLISR_HOME=/tmp/x` moves all three
-directories below one root. `GLISR_LOG=debug` raises the log level.
+The star of a list is the plain `★`.
 
 ## The screen
 
 The sketch shows the minimal layout with the list `Kelten, April 2026` selected and the row
-`Tarp` under the cursor:
+`Tarp` under the cursor. The right pane shows the rows. `Tab` changes it to the details with the
+chart.
 
 ```
- Closet                      66 ⎸ Kelten, April 2026 ★                 total 10065 g
-   7 categories · 11850 g       ⎸ With a good friend. Three days, Bad Königshofen to Haßfurt.
- Lists                        3 ⎸ pack 8084 g · base 5159 g · worn 1981 g · consumable 2925 g
-   2 starred                    ⎸─────────────────────────────────────────────────────────────
-────────────────────────────────⎸ Worn Items               ████████████████████        2779 g
- ★ Kelten, April 2026       66 ⎸ Pack, Sleeping & Shelter ███████████████             2085 g
-   base 5159 g · total 10065 g  ⎸ Additional Clothing      ███████                      985 g
- ★ Bikepacking Elbe          41 ⎸ Small stuff              ███                          474 g
-   base 4210 g · total 7900 g   ⎸ Kitchen & Water          ██                           294 g
-────────────────────────────────⎸ Miscellaneous            ████                         523 g
- Winter Overnighter          52 ⎸ Consumables              █████████████████████       2925 g
-   base 6300 g · total 9800 g   ⎸─────────────────────────────────────────────────────────────
-                                ⎸ Pack, Sleeping & Shelter                     9 rows  2085 g
-                                ⎸   1  Backpack      Palante V2 Laminate large         481 g
-                                ⎸   1  Pack liner    Exped Schnozzel Pumpsack           57 g
-                                ⎸ ▸ 1  Tarp          YMG Custom DCF 8/6x10, cordage    217 g
+ Closet                      66 ⎸ ╭──────╮ Kelten, April 2026 ★
+   7 categories · 11850 g       ⎸ │ icon │ base 5159 g · total 10065 g
+ Lists                        3 ⎸ │      │ 7 categories · 66 rows · 70 items
+   2 starred                    ⎸ ╰──────╯ W 12 worn · C 9 consumable
+────────────────────────────────⎸─────────────────────────────────────────────────────────────
+ ★ Kelten, April 2026        66 ⎸ Worn Items                                  12 rows  1981 g
+   base 5159 g · total 10065 g  ⎸   1  Hiking shoes  trail runners, size 44     W      612 g
+ ★ Bikepacking Elbe          41 ⎸   1  Hiking poles  Black Diamond Distance FLZ W      428 g
+   base 4210 g · total 7900 g   ⎸ Pack, Sleeping & Shelter                     9 rows  2085 g
+────────────────────────────────⎸   1  Backpack      Palante V2 Laminate large         481 g
+ Winter Overnighter          52 ⎸   1  Pack liner    Exped Schnozzel Pumpsack           57 g
+   base 6300 g · total 9800 g   ⎸ ▸ 1  Tarp          YMG Custom DCF 8/6x10, cordage    217 g
                                 ⎸   1  Stakes        8 total, 2 long ones               66 g
-                                ⎸ W 1  Hiking Poles  Black Diamond Distance FLZ        428 g
-                                ⎸ C 2  Water         one liter carried at least  2000 g
- glisr · 3 lists · 66 items                                         Lists  Items  20:14
+                                ⎸ Consumables                                  9 rows  2925 g
+                                ⎸   2  Water         one liter carried at least C     2000 g
+ NORMAL  Weather  Routes  Transport  Gear   3 lists · 66 items   gear: Kelten, April 2026  20:14
  t: total · dd cut · p put · ? help
 ```
 
 - **Left pane.** The pane shows two fixed entries, `Closet` and `Lists`, then a rule, then the
   starred lists, then a rule, then the other lists. Only the lists under the second rule
-  scroll, as the favorites of wettr. A short pane scrolls the whole list. The pill shows the row
-  count of a list or the item count of the closet. The second row shows the base and the total
-  weight.
-  `s` stars a list. `J` and `K` move a list in its group. The order goes to `lists.position`.
+  scroll. A short pane scrolls the whole list. The pill shows the row count of a list or the
+  item count of the closet. The second row shows the base and the total weight. `s` stars a
+  list. `J` and `K` move a list in its group. The order goes to `lists.position`.
+- **Right pane.** The right pane always shows the entry under the cursor of the left pane.
+  `Enter` and `l` move the focus there. A new entry in the left pane drops the filter of the
+  right pane.
 - **Right pane, `Closet`.** The items grouped by closet category, with the subtotal and the item
   count on each heading. A row shows the name, the description, the weight and the number of
-  lists that use the item. `a` adds an item, `e` edits it, `c` moves it to another closet
-  category through a picker, `x` removes it after `y`. `A` adds a closet category, `R` renames
-  the one under the cursor.
+  lists that use the item. An item that no list uses shows `unused`. `a` adds an item, `e` edits
+  it, `c` moves it to another closet category through a picker, `x` removes it after `y`. `A`
+  adds a closet category, `R` renames the one under the cursor.
 - **Right pane, `Lists`.** One row per list: star, name, rows, total, base, worn, consumable,
   description. `a` adds a list, `R` renames it, `e` edits the description, `s` stars it, `x`
-  removes it after `y`, Enter opens it.
+  removes it after `y`, Enter opens it. In the lists table, the bar names the list under the
+  cursor. A narrow table drops the description first, then the number columns from the right.
+  The name keeps at least 8 cells.
 - **Right pane, a list.** The header of 4 rows beside the icon of the kind: the name with the
-  star, the totals row, the counts and the flag counts. Then the categories with their rows. The
-  details show the chart and the note. A heading shows the name, the row count and the
-  subtotal. A row shows `qty`, the name and the description at the left, the flag column and the
-  weight × qty at the right. The cursor moves over the headings and the rows.
+  star, the totals row, the counts and the flag counts. A totals row that does not fit leaves
+  out the unit `g`. Then the categories with their rows. A heading shows the name, the row count
+  and the subtotal. A row shows `qty`, the name and the description at the left, the flag column
+  and the weight × qty at the right. The cursor moves over the headings and the rows. `o`
+  changes the order of the rows inside each category for the run: the store order, the weight
+  or the name.
 - **Right pane, the details of a list.** With the focus on a list in the right pane, `Tab`
-  toggles the rows and the details. The header stays. The details show the chart: one row per
-  category with the name, the bar in the colour of the category and the weight, at most 12
-  rows. Then comes the total of the measure in bold, with `TOTAL`, `BASE`, `WORN` or
-  `CONSUMABLE` directly left of the value. `t` changes the measure. Below the chart come the
-  full note, the links and the section `Routes` with the adventures that link to the list
-  (H4 of `HUB-PLAN.md`). The cursor moves over the heading `Links` and the links. When the left
-  pane selects another list, the view stays. A short pane drops the chart.
+  toggles the rows and the details. The header stays.
+  - The details show the chart, at most 12 rows. Each row shows a category with its name, the
+    bar in the colour of the category and the weight.
+  - Then comes the total of the measure in bold, with `TOTAL`, `BASE`, `WORN` or `CONSUMABLE`
+    directly left of the value. `t` changes the measure.
+  - Below the chart come the full note, the links and the section `Routes` with the adventures
+    that link to the list (`HUB-PLAN.md`).
+  - The cursor moves over the heading `Links` and the links.
+  - When the left pane selects another list, the view stays. A short pane drops the chart.
+- **The filter.** A filter of the left pane puts the cursor on the first list that matches. The
+  `/` filter of the lists table matches the names and the descriptions. In the closet and in a
+  list, it matches the item names and the descriptions.
 - **Flag column.** One slot of 2 cells per flag, in this order: worn, consumable, partner,
-  undecided, reweigh, luxury. The glyphs are in the section "Icons". The sketch above shows one
-  letter in place of the glyph, because the pane is narrow in the sketch. The real column is 12
-  cells wide.
-- **Status bar.** The mode block, the item of the buffer, the counts, the selected list with its
-  kind (`gear: Bavarian Forest`, at most 40 cells, as the chat title of schnattr), the measure or
-  the order, and the clock, through `frame::draw_bar`. In the lists table, the bar names the
-  list under the cursor. The message row shows a hint, a prompt, a question or an error.
+  undecided, reweigh, luxury, review. The glyphs are in the section "Icons". The sketch above
+  shows one letter in place of the glyph, because the pane is narrow in the sketch. The real
+  column is 14 cells wide.
+- **Status bar.** `frame::draw_bar` draws the bar. The bar shows these parts:
+  - the mode block, the tab group of `HUB-PLAN.md` and the item of the buffer as a pill,
+  - the counts,
+  - the selected list with its kind (`gear: Bavarian Forest`, at most 40 cells),
+  - the measure or the order, and the clock.
+
+  The message row shows a hint, a prompt, a question or an error.
+- **Help.** The help box writes each Control key with `^`. It has no `?` row, because the
+  message row shows `? help` in every view.
 
 ## Keys
 
-The keys of wettr stay. The new keys follow vim.
+The new keys follow vim.
 
 | Key | Where | What |
 |---|---|---|
@@ -396,7 +377,8 @@ The keys of wettr stay. The new keys follow vim.
 | `Tab` | a list, the right pane | toggles the rows and the details |
 | `Tab` | the left pane, the closet, `Lists` | the other pane |
 | `Enter` | left pane | opens the entry in the right pane |
-| `/` | all | the filter of the pane, as in wettr |
+| `Enter` | `Lists` | opens the list under the cursor |
+| `/` | all | the filter of the pane |
 | `?` `B` `q` `Esc` | all | help, layout, quit, back |
 | `Ctrl-B` | all | hides the left pane and sets the minimal layout, or shows the left pane again |
 | `J` `K` | left pane | moves the list one step in its group |
@@ -414,11 +396,13 @@ The keys of wettr stay. The new keys follow vim.
 | `R` | all | renames the entry under the cursor: a list, a category or a closet category |
 | `c` | a list | moves the row to another category through a picker |
 | `c` | the closet | on an item, moves it to another closet category through a picker. On a heading, moves every item of the category to a picked category and removes the category |
+| `i` | a list, the details, `Lists` | the picker of the kind of the list |
 | `M` | the closet | merges the item into a picked item: every row moves, the item goes away |
 | `+` `-` | a list | `qty` one up or one down. `-` stops at 0 |
-| `w` `C` `%` `u` `!` `$` | a list | toggles worn, consumable, partner, undecided, reweigh, luxury |
+| `w` `C` `%` `u` `!` `$` `v` | a list | toggles worn, consumable, partner, undecided, reweigh, luxury, review |
 | `s` | the left pane, `Lists` | stars the list |
 | `t` | a list | the next measure of the chart |
+| `o` | a list | the next order of the rows: the store order, the weight, the name |
 | `y` | all | the answer to a question in the message row |
 | `a` | the details | the prompt `link (label url): ` for a new link. The word with `https://` or `http://` is the URL, the other words are the label |
 | `e` | the details | the prompt of the link under the cursor |
@@ -427,33 +411,36 @@ The keys of wettr stay. The new keys follow vim.
 | `Enter` | the details | opens the URL of the link with `open` |
 
 `yy` on an item in the closet, then `p` in a list, adds the item as a new row. The buffer holds one
-row: the item id, `qty` and the flags. The buffer lives in the app state and ends with the run.
+row: the item id, `qty` and the flags. The buffer lives in the app state and ends with the run. A
+removed or merged item empties the buffer.
 
 ## Dialogs
 
-- **Prompts.** A one-line text field in the message row, as the rename of wettr: a list name, a
-  category name, a link. The description is the multi-line draft of schnattr
-  (`OmniboxView::Draft`): the message row grows with the text, up to a third of the screen.
-  Alt-Enter and Shift-Enter break the line, Enter saves, Esc cancels. The bar shows these keys.
-  Shift-Enter needs a terminal that reports Shift. The text is `<label>: <text>` with
-  `enter save · esc cancel` at the right. A closet category name that exists, with no regard to
-  case, is an error before the store.
+- **Prompts.** A one-line text field in the message row: a list name, a category name, a link.
+  The description is the multi-line draft of schnattr (`OmniboxView::Draft`): the message row
+  grows with the text, up to a third of the screen. Alt-Enter and Shift-Enter break the line,
+  Enter saves, Esc cancels. The bar shows these keys. Shift-Enter needs a terminal that reports
+  Shift. The text is `<label>: <text>` with `enter save · esc cancel` at the right. A closet
+  category name that exists, with no regard to case, is an error before the store.
 - **Editor.** Ctrl-G in each text field opens the editor of the user (`$VISUAL`, `$EDITOR`, else
-  `nvim`) with the text of the field, as in schnattr: the `/` filter, a prompt, the draft of a
-  description, the filter of a picker and the text fields of the item form. The Routes tab uses
-  it too: its filter, its prompts, the draft of the notes and the picker of `p`. The
-  description keeps its line breaks. In a field of one line, the lines of the result join with
-  one space. The weight keeps its digits only. `tuilibr::text_field::editor::edit_field` lends
-  the terminal through `tuilibr::terminal::Session::lend_keeping`. The pausable reader of
-  tuilibr pauses while the editor runs. A failed editor keeps the text and shows the error in
-  the message row. After the editor, `PictureStore::cleared` sends and places every picture
-  again.
+  `nvim`) with the text of the field, as in schnattr.
+  - The Gear tab has these text fields: the `/` filter, a prompt and the draft of a
+    description. The filter of a picker and the fields of the item form are text fields too.
+  - The Routes tab uses Ctrl-G too: its filter, its prompts, the draft of the notes and the
+    picker of `p`.
+  - The description keeps its line breaks. In a field of one line, the lines of the result join
+    with one space. The weight keeps its digits only.
+  - `tuilibr::text_field::editor::edit_field` lends the terminal through
+    `tuilibr::terminal::Session::lend_keeping`. The pausable reader of tuilibr pauses while the
+    editor runs.
+  - A failed editor keeps the text and shows the error in the message row.
+  - After the editor, `PictureStore::cleared` sends and places every picture again.
 - **Picker.** A `frame::dialog_box` over the right pane: the filter line through
   `frame::draw_omnibox`, a rule, then up to 10 choices. Every letter goes into the filter, as in
   fzf. `↓` `↑`, `Ctrl-j` `Ctrl-k` and `Ctrl-n` `Ctrl-p` move the cursor. Enter takes, Esc
   cancels. The cursor stays in view in a short pane. The item picker, the category picker and
-  the closet category picker use it. The code is `src/tui/picker.rs`, and the list picker of
-  `p` in the Routes tab uses it too. If a sibling needs it, it moves to tuilibr.
+  the closet category picker use it. The code is `src/tui/picker.rs`. The Routes tab and the
+  Transport tab use it too. If a sibling needs it, it moves to tuilibr.
 - **Item form.** A `frame::dialog_box` with four fields: name, description, weight in grams,
   closet category. `Tab` and `Shift-Tab` move between the fields. Enter on the first three
   fields goes to the next field. Enter on the closet category opens the picker, and the choice
@@ -461,17 +448,18 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
   in the form closes it. The weight field takes digits only. The picker of the form offers
   `New closet category "<text>"` as its last choice.
 - **The closet category of a new item.** In the closet, a new item gets the closet category of
-  the cursor. From the item picker of a list, it gets an existing closet category with the name
-  of the category of the cursor, with no regard to case. Else it gets `Miscellaneous`. The form
+  the cursor. From the item picker of a list, it gets the closet category with the name of the
+  category of the cursor. The match has no regard to case. If no such closet category exists,
+  it gets `Miscellaneous`. The form
   can change it.
-- **Questions.** `frame::draw_question` in the message row, as the remove of wettr.
+- **Questions.** `frame::draw_question` in the message row.
 
 ## Import and export
 
 `glisr import <file.csv> [--name NAME]`:
 
-1. Reads the file with the `csv` crate, as `youtr import`. The header names select the columns,
-   with no regard to case. A missing `Item Name`, `Category` or `weight` column is an error.
+1. Reads the file with the `csv` crate. The header names select the columns, with no regard to
+   case. A missing `Item Name`, `Category` or `weight` column is an error.
 2. The list name is `--name`, or the file stem with every run of `_` as one space, trimmed.
    `Kelten__April_2026` becomes `Kelten April 2026`. `R` renames it in the TUI.
 3. Each row takes the weight in grams from `weight` and `unit`. An empty `qty` means 1. If the
@@ -490,7 +478,8 @@ row: the item id, `qty` and the flags. The buffer lives in the app state and end
   name are an error that names both ids.
 - The columns and their order are the lighterpack columns. `unit` is `gram`, `url` is empty,
   `price` is `0`. `worn` is `Worn` or empty. `consumable` is `Consumable` or empty. The flags
-  `partner`, `undecided`, `reweigh` and `luxury` do not exist in the format, so they stay out.
+  `partner`, `undecided`, `reweigh`, `luxury` and `review` do not exist in the format, so they
+  stay out.
 - Without `--out`, the CSV goes to stdout.
 - `--all <dir>` writes one file per list into the directory: `<name>.csv`, with `/` and the
   control characters of the name as `_`. The export writes over a file of the same name. If two
@@ -505,141 +494,32 @@ base, the same as lighterpack.com. The maintainer tested this by hand on 2026-11
 imports the fixture and compares the totals. A second test exports the import and compares the
 CSV with the input, except for the merged `Bandana` description.
 
-Run `glisr import` while the TUI is closed. The TUI loads the database once at the start.
+The TUI loads the database at the start and after each of its own edits. Run `glisr import`
+while the TUI is closed. If the TUI runs, it shows the new list only after its next edit.
 
 ## Code layout
 
-```
-src/main.rs           clap: `glisr`, `glisr import`, `glisr export`, `glisr list`,
-                      `glisr paths`, logging
-src/paths.rs          the file names on the XDG directories of `tuilibr::dirs::AppDirs`
-src/config.rs         config.toml (Config with a frame::Layout)
-src/model.rs          the ids, Grams, Item, ClosetCategory, List, Link, Category, Row, Flags,
-                      Measure
-src/totals.rs         Totals of a list and of a category, pure
-src/store/            mod.rs (Store, Library, load), schema.rs (version, migrations),
-                      items.rs, lists.rs, links.rs, rows.rs (the edits, one transaction each),
-                      tests/ with a tempdir database
-src/import/           mod.rs (`glisr import`), csv.rs (the parse, the units), export.rs
-                      (`glisr export`), fixtures/example.csv
-src/chart/            bars.rs: the horizontal bars as strings, pure and without ratatui
-src/tui/              mod.rs (terminal setup, the reader thread), session/ (the loop), app/
-                      (state, content, lists, navigation, filter, status; milestones 5 and 6
-                      add the edits, the picker, the form and the buffer, edit/links.rs the
-                      links), draw/ (entries, closet, lists, list, details, chart, body,
-                      status, pictures), mouse/, keys,
-                      format, help
-../tuilibr/           the shared screen frame, a sibling crate (path dependency)
-docs/PLAN.md          this file
-```
+The `## Layout` section of `AGENTS.md` holds the code layout.
 
 ## Milestones
 
 Each milestone ends with `just check` green and a coverage report of the changed files. A pure
 module reaches 90 % line coverage. The milestone that needs a crate adds it to `Cargo.toml`.
 
-### Milestone 0: the scaffolding
+The milestones 0 to 7 are done:
 
-- Copy from wettr: `Cargo.toml` (name, description, the lint table, `[profile]`), `justfile`
-  (`test_profile := "--release"`, the binary name), `clippy.toml`, `deny.toml`, `rustfmt.toml`,
-  `rust-toolchain.toml`, `rust-analyzer.toml`, `.taplo.toml`, `_typos.toml`, `.editorconfig`,
-  `.gitignore` (plus `lists/`), `.config/nextest.toml`, `.claude/worker-rules.md`,
-  `.claude/merge-check`, `LICENSE`.
-- Write `AGENTS.md` and `README.md` for glisr, in the structure of wettr.
-- `src/main.rs` with clap and `glisr paths`, `src/paths.rs` (config, data, state), the log
-  through `CappedLog`. Dependencies: anyhow, clap, serde, toml, tracing, tracing-subscriber,
-  tuilibr without default features.
-- Read `tuilibr/AGENTS.md` and `tuilibr/docs/plan.md` ("Decisions of the maintainer", "Rules for
-  the work") first. tuilibr-82 registered glisr in the crate already.
-- Done: `just check` is green, `glisr paths` prints the three paths, and `just lints-diff` in
-  `../tuilibr` shows no drift for glisr.
+- Milestone 0: the scaffolding.
+- Milestone 1: the model and the totals.
+- Milestone 2: the store.
+- Milestone 3: the import, the export and the CLI.
+- Milestone 4: the TUI, read only.
+- Milestone 5: the edits.
+- Milestone 6: the vim moves and the buffer.
+- Milestone 7: the chart.
 
-### Milestone 1: the model and the totals
-
-- `src/model.rs` and `src/totals.rs`, pure. No new dependency. Done in `25d1f4a`.
-- Tests: `Grams` display, the totals with every flag, `qty > 1`, the lighterpack worn rule.
-- Done: the totals of an invented list match hand-computed values.
-
-### Milestone 2: the store
-
-- `src/store/` with the schema v1, the load into `Library` and every edit: add, rename, remove,
-  move, star, flags, `qty`, category changes. Dependency: rusqlite with `bundled`.
-- The integrity check at the start, as agendr. A database from a newer schema is an error.
-- Tests below a `tempdir()`: the migration from an empty file, every edit, the cascade of a list
-  removal, the refusal of a newer version, the move of `position` values.
-- Done: the store round-trips a `Library` with two lists.
-- Store facts: an unknown id is an error in every edit. `reorder` clamps a position past the
-  end. `Miscellaneous` with items cannot go away. The store does not apply the rule "a row joins
-  the category with the name of the closet category of its item". The edits of milestone 5
-  apply it.
-
-### Milestone 3: the import, the export and the CLI
-
-- `src/import/` with the CSV parse, the unit table, the match rule, the transaction and the
-  report. `glisr import`, `glisr export`, `glisr export --all`, `glisr list`. Dependency: csv.
-  Done in `2452df4`.
-- Tests with `fixtures/example.csv`: the totals, the merge of a duplicate name, the units, a BOM,
-  a missing column, `qty` 0, the case variants of a category, the list name from the file stem,
-  the export round trip.
-- Done: the import of the real export of the maintainer gives 10065 g, 1981 g, 2925 g and
-  5159 g. The maintainer runs this test by hand.
-
-### Milestone 4: the TUI, read only
-
-- `src/tui/` with the terminal setup, the reader thread, the loop, the two panes, the three
-  views of the right pane, the status bar, the message row, the `/` filter, the help, `B`, the
-  mouse and `NoPictures`. Dependencies: ratatui, crossterm.
-- Draw tests through `frame::buffer` with an invented library: the left pane with and without
-  starred lists, the compact list, the closet view, the lists view, a list view, the narrow pane.
-- Done: the TUI shows an imported list, and every read-only key of the table works.
-  Done in `650158c`.
-- Behavior: the right pane always shows the entry under the cursor of the left pane, as the
-  weather pane of wettr. `Enter` and `l` move the focus there. `Enter` on a row of the lists
-  table opens that list. A filter of the left pane puts the cursor on the first list that
-  matches. The `/` filter of the lists table matches the names and the descriptions. In the
-  closet and in a list, it matches the item names and the descriptions. A new entry in the left
-  pane drops the filter of the right pane.
-- Behavior: a narrow lists table drops the description first, then the number columns from the
-  right. The name keeps at least 8 cells. A totals row that does not fit leaves out the unit
-  `g`. In a short pane, the chart drops first, because the categories below it need 3 rows. The
-  closet view shows `unused` for an item that no list uses.
-
-### Milestone 5: the edits
-
-- The prompts, the picker, the item form, the questions and the two merge commands. Every edit
-  key of the table except the moves and the buffer. Each edit goes through `Store` before the
-  next draw.
-- Tests on the app state: each edit changes the `Library` and the store below a `tempdir()`.
-- Done: a user can build a list from an empty database without the CLI. Done in `03e7922`.
-- After each edit, the session loads the `Library` again, so the rules of the merges and the
-  removals live in SQLite only. An edit that adds a new category or closet category with its
-  row or item runs two transactions. An error between them leaves an empty category and loses
-  no data. One transaction for both is later work.
-
-### Milestone 6: the vim moves and the buffer
-
-- `J` `K` over rows, over the border of a category, over categories and over lists. `dd`, `yy`,
-  `p`, `P`, `x`. The `position` values after each move.
-- Tests on the app state and the store: every move keeps the `position` values dense, from 0.
-- Done: a row moves from the first to the last category with `J` only. Done in `a5ae3c9`.
-- The store moved to schema version 2: `items.position`, dense per closet category, filled in id
-  order by the migration. The maintainer chose this over moves of the headings only. New store
-  methods: `reorder_item`, `reorder_closet_category` and `put_row`.
-- A removed or merged item empties the cut buffer. The status bar shows the item of the buffer
-  as a pill. The help box writes each Control key with `^`, and it has no `?` row, because the
-  message row shows `? help` in every view.
-
-### Milestone 7: the chart
-
-- `src/chart/bars.rs`, pure: the rows of the bars for a width. The longest bar fills the width.
-  The draw in the list view, the `t` toggle, the selected category in the accent colour.
-- Tests: the bar lengths for known subtotals, a category of 0 g, the toggle order.
-- Done: the chart of the real export matches the lighterpack pie by proportion.
-- The module, the draw, the `t` toggle (in a list only) and the accent are done in `650158c`.
-  A partial cell uses the eighth blocks `▏` to `▉`, so a difference below one cell shows. The
-  check against the lighterpack pie is open. The maintainer does it by hand.
+One task stays open: the maintainer compares the chart of the real export with the pie of
+lighterpack by hand.
 
 ## Open questions
 
-None today. The maintainer answered every question on 2026-11-20. A new question goes here with
-a number and the options.
+None today. A new question goes here with a number and the options.
