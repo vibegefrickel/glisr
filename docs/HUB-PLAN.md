@@ -144,7 +144,8 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 - **Gaps in the forecast.** A `null` of Open-Meteo drops only its value: an hour or a day with
   a `null` drops out, and a `null` in the current weather takes the value of the current hour
   or shows no value. A place without a new forecast keeps its old one, and the message row
-  says `No new forecast for <place>: <reason>. The forecast stays as it was.` (2026-11-27)
+  says `No new forecast for <place>: <reason>. The forecast stays as it was.` A place without
+  an old forecast says `No forecast for <place>: <reason>.` (2026-11-27)
 - **The tracks live in SQLite.** The GPX file of a track goes into a BLOB column. The SQLite
   file stays the only copy of the data. `glisr route export` writes the GPX file again. The TUI
   loads the BLOB only for the selected adventure.
@@ -760,6 +761,11 @@ of the work:
 - `od` uses a format of bahn.de that comes from a forum and a third-party page, not from
   official docs. l.de answers an automated read with 403 and has no known format for a
   prefilled trip, so `ol` opens its trip planner page.
+
+Fixes of the final review (2026-11-27): a merge moves the trips of `from` into the missing
+directions of `into`. An itinerary that does not read drops out with a warning, and the search
+fails only when no itinerary reads. The picker title names the direction and the adventure, and
+while a picker or a question is open, `gt` keeps the cursor on its adventure.
 
 Facts of the work (2026-11-27):
 

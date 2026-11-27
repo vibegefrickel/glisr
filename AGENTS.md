@@ -280,6 +280,12 @@ its line here.
   tab gets the trips from the Transport tab in `share_links`, and a test of the trips row sets
   `App::zone` to UTC. `Navigate` has a variant for each tab. A `Navigate` to another adventure
   in the Transport tab closes an open prompt of `f`, because a prompt holds no adventure.
+- SQLite reuses the id of the newest removed row (no `AUTOINCREMENT`). The tab change loads the
+  adventures of the Routes tab again from the store (`share_links`), so a session test that
+  builds invented adventures writes them into the tempdir store. A list removal in the Gear tab
+  drops its links from `gear.app.adventures` at once. A removal or a merge of the adventure of
+  a pending `i` ends the import (`adventure_gone`). The join of `i` runs outside the loop
+  (`tracks::import::loaded`).
 - The view of `Tab` belongs to one adventure. Only `App::follow_selection` resets it. The session
   calls it after each event and each message. A new path that changes the selection outside
   the session must call it too.
