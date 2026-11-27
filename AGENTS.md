@@ -104,9 +104,9 @@ config, data and state directories below one root.
   `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`, `tui/routes/dates`,
   `tui/routes/path`, `tracks/import/days`, `transit/itinerary`, `transit/booking`,
   `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`, `areas/overpass`,
-  `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`, `pois/categories`, `pois/query`,
-  `pois/along`) reaches 90 % line coverage or more. The report of a worker gives the line coverage
-  of each file that it changed.
+  `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`, `tracks/matching`,
+  `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`) reaches 90 % line coverage or
+  more. The report of a worker gives the line coverage of each file that it changed.
 
 ## Layout
 
@@ -115,8 +115,9 @@ src/main.rs        the start: logging, the TLS provider, the tokio runtime, the 
                    and the TUI
 src/cli/           clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
                    `glisr weather list`, `glisr weather add`, `glisr route import`,
-                   `glisr route export`, `glisr route list`, `glisr route merge`, `glisr paths`, and
-                   the run of each command (mod.rs), tests.rs
+                   `glisr route export`, `glisr route list`, `glisr route merge`,
+                   `glisr route split`, `glisr paths`, and the run of each command (mod.rs),
+                   tests.rs
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
 src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item, ClosetCategory,
                    List, Category, Row, Flags, Measure, Totals, and the edit targets RowPlace,
@@ -142,7 +143,8 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    two adventures (merge.rs), the edits of an adventure: the name, the dates, the
                    notes, the status, the Outdooractive page, the map layer, the packing list, the
                    removal of an adventure or a track (adventure_edits.rs), the dense positions
-                   (positions.rs), the import transaction (import.rs), tests/
+                   (positions.rs), the import transaction (import.rs), the split of an adventure
+                   (split.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
                    `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
@@ -159,16 +161,17 @@ src/meteo/         the forecast request (forecast/mod.rs) and the parse of its a
                    (cache.rs)
 src/tracks/        the GPX file: the read, the points, the elevations, the append and the write
                    (file/), the stats (stats/, pure), the Elevation API of Open-Meteo
-                   (elevation.rs), the match with a planned adventure (matching.rs, pure), the merge
-                   of two adventures (merge/, with the pure plan in plan.rs), `glisr route import`
-                   (import/mod.rs) and its steps `load`, `join` and `draft`, one file each
-                   (import/load.rs, join.rs, draft.rs), which `i` of the Routes tab shares, the join
-                   outside the loop (import/loaded.rs), tests/ with one file per topic,
-                   `glisr route export` (export.rs), `glisr route list` (list.rs), the URL of
-                   brouter-web (brouter.rs, pure), the lines and the elevation series of the Routes
-                   tab and their per-kind result `Shapes` (shape.rs), the adventure lookup and the
-                   stats summary (mod.rs), the days of an append (import/days.rs, pure), fixtures/
-                   with invented GPX files
+                   (elevation.rs), the match with a planned adventure and the share of the recording
+                   on the plan (matching/, pure), the split of an adventure (split/, with the pure
+                   plan in plan.rs), the merge of two adventures (merge/, with the pure plan in
+                   plan.rs), `glisr route import` (import/mod.rs) and its steps `load`, `join` and
+                   `draft`, one file each (import/load.rs, join.rs, draft.rs), which `i` of the
+                   Routes tab shares, the join outside the loop (import/loaded.rs), tests/ with one
+                   file per topic, `glisr route export` (export.rs), `glisr route list` (list.rs),
+                   the URL of brouter-web (brouter.rs, pure), the lines and the elevation series of
+                   the Routes tab and their per-kind result `Shapes` (shape.rs), the adventure
+                   lookup and the stats summary (mod.rs), the days of an append (import/days.rs,
+                   pure), fixtures/ with invented GPX files
 src/transit/       the plan request of Transitous (mod.rs), the read of an itinerary of MOTIS 2
                    (itinerary.rs, pure), the URLs of bahn.de and l.de (booking.rs, pure), fixtures/
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
@@ -378,6 +381,7 @@ A milestone that adds a module adds its line here.
 - The map draws no band along the sections of the areas. `ga` toggles the overlay of the BfN
   only. The profile gets its rows before the map (`details::map_rows`). The axis corner of the
   profile is a `└`, so a draw test that finds the map box counts `┘`.
+- The share of `tracks::matching` uses `areas::corridor::plane` and `off_segment`.
 
 ## Workflow for agents
 

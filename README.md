@@ -11,9 +11,9 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   The tab shows the stats, the tracks on a map and the elevation profile.
   - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `g m` changes the
     layer. Without Kitty graphics, the map is in braille.
-  - `glisr route import` or `i` in the tab adds the tracks. In the tab, `a` adds an adventure,
-    `R` renames it, `d` sets the dates, `e` edits the notes, `D` toggles planned and done, and
-    `x` removes it or one track.
+  - `glisr route import` or `i` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
+    renames it, `d` sets the dates, `e` edits the notes, `D` toggles planned and done, `S` splits
+    the track of the view into a new adventure, and `x` removes it or one track.
   - The links below the map take the keys of the list links of Gear. `oa` opens the
     Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
     or at a place that you name. `gt` opens the transports of the adventure in Transport, or
@@ -109,7 +109,11 @@ install into another prefix. `just uninstall` removes the binary.
 - `glisr route merge <from> <into>` merges one adventure into another: the tracks, the links,
   the notes and the dates. It asks `y` first. If both have a planned track, it asks which one
   stays. Two tracked tracks join as segments of several days. In the Routes tab, `M` does the
-  same: it marks the selected adventure, `j` `k` pick the target and Enter asks.
+  same: it marks the selected adventure, `j` `k` pick the target and Enter asks. The question
+  shows how much of the recording lies on each planned track that the merge can keep.
+- `glisr route split <adventure> --planned|--tracked [--yes]` moves the track into a new
+  adventure with its POIs, areas and Outdooractive link. It asks `y` first, and `--yes` skips
+  the question. In the Routes tab, `S` does the same in the view planned or tracked.
 - `glisr paths` shows where glisr keeps its files.
 
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its

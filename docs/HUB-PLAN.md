@@ -10,7 +10,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: 7c7d022
+- Commit: b946e40
 - Done: H4 to H8 with three review rounds, the STE cleanup of the docs and the comments, and a
   refactor batch of seven workers: the large files split by responsibility, the test-only store
   methods gone, the stale config texts fixed, and both plans trimmed to the current state.
@@ -30,7 +30,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   27 and 28, and the removal of the two backups.
 - Open (agent): no milestone is open. The next step is a test of Overpass against the real
   service.
-- Health: `just check` is green with 1691 tests. The worker `split` runs.
+- Health: `just check` is green with 1732 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -275,10 +275,19 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   - If no segment is new, the import refuses the file.
   - The question and the text after the save name the skipped and the added days.
 - **Suggest a planned adventure.** The import of a tracked track without `--to` looks for a
-  planned adventure. The match needs a planned start point within 5 km and a start date within
-  3 days of the first timestamp. One match asks `y` to attach the track. No match or no `y`
+  planned adventure. The match needs a planned start point within 5 km, a start date within
+  3 days of the first timestamp, and 50 % of the points of the recording within 200 m of the plan
+  (2026-11-27): the merged "Tharandt v2" (18.8 km) and a tracked tour (24.2 km) shared only 26 to
+  30 %. The share of the plan does not count, because one day of a plan of several days covers
+  only a part of it. One match asks `y` to attach the track. No match or no `y`
   creates a new adventure. Only the CLI suggests an adventure: `i` of the Routes tab imports
   into the selected adventure.
+- **The split** (2026-11-27). `S` and `glisr route split` move a track into a new adventure in
+  one transaction. The name comes from the file name without the id `t<6+ digits>_`, the status
+  and the dates from the kind (a tracked track: done with the days of the file), the region from
+  the old adventure. The POIs, the areas and their marks move with the track, and so do the
+  links with the label of the kind. The page moves when the `<link>` of the moved file or the id
+  in its name names it.
 - **Stats at the import.** The import calculates the stats of a track one time and stores them.
   - The stats are the distance, the ascent, the descent, the lowest point, the highest point,
     the bounding box, the start point and the end point.
@@ -698,7 +707,8 @@ other tabs. `o` holds the external websites.
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
 | `gt` | Routes | selects the first linked transport. Without one, or without a return trip, it fills the search of the missing direction |
 | `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, it opens a picker. In Gear, it also works on a row of the lists table. Enter on an adventure line of the details opens it too |
-| `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels |
+| `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels. The question shows the share of the recording on each planned track that the merge can keep |
+| `S` | Routes, the view planned or tracked | moves the track of the view into a new adventure after `y`. Esc keeps all |
 | `p` | Routes | the list picker for the packing list of the adventure |
 | `a` | Routes | a name prompt for a new adventure |
 | `R` | Routes | renames the adventure |
@@ -745,9 +755,9 @@ No milestone is open. A new milestone goes here with its tasks.
    the tag, or a deny exception for `chrono` and the crate `opening-hours`.
 2. **The format of bahn.de.** Nobody opened the URL of `od` in a browser. The maintainer must
    make sure that bahn.de finds the DELFI names, for example `Leipzig Hbf`.
-3. **The values of the match and of the corridor.** The match (5 km, 3 days), the corridor
-   (1000 m), `QUERY_LIMIT` and the 8 `is_in` statements need a test with the real tracks of the
-   maintainer and the real Overpass. The values of the BfN (50 m, 7000 bytes, the retry after
-   2 s) passed one live run on 2026-11-27.
+3. **The values of the match and of the corridor.** The match (5 km, 3 days, 50 % within 200 m), the
+   corridor (1000 m), `QUERY_LIMIT` and the 8 `is_in` statements need a test with the real tracks of
+   the maintainer and the real Overpass. The values of the BfN (50 m, 7000 bytes, the retry after 2
+   s) passed one live run on 2026-11-27.
 4. **A smooth scroll of the map.** The picture store of tuilibr places only whole pictures, so
    the map scrolls as one unit. A picture with a source crop in tuilibr can change this.
