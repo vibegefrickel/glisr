@@ -1,10 +1,6 @@
-//! The parse of the commands and their run on a temporary store.
+//! The parse of the arguments: the commands, their flags and the errors of clap.
 
 use super::*;
-
-fn cli(arguments: &[&str]) -> Result<Cli, clap::Error> {
-    Cli::try_parse_from(std::iter::once("glisr").chain(arguments.iter().copied()))
-}
 
 #[test]
 fn the_commands_parse() {
@@ -18,13 +14,6 @@ fn the_commands_parse() {
 #[test]
 fn an_unknown_command_is_an_error() {
     cli(&["weigh"]).unwrap_err();
-}
-
-#[test]
-fn paths_runs_without_files() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::below(dir.path());
-    run(&Command::Paths, &paths).unwrap();
 }
 
 #[test]
@@ -105,54 +94,6 @@ fn the_route_commands_parse_and_need_one_kind() {
 }
 
 #[test]
-fn the_route_list_and_export_run_on_a_temporary_store() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::below(dir.path());
-    let list = Command::Route {
-        command: RouteCommand::List,
-    };
-    run(&list, &paths).unwrap();
-    let export = Command::Route {
-        command: RouteCommand::Export {
-            adventure: "Ridge".to_owned(),
-            kind: KindFlags {
-                planned: true,
-                tracked: false,
-            },
-            out: None,
-        },
-    };
-    run(&export, &paths).unwrap_err();
-    let merge = Command::Route {
-        command: RouteCommand::Merge {
-            from: "Day 2".to_owned(),
-            into: "Ridge".to_owned(),
-        },
-    };
-    run(&merge, &paths).unwrap_err();
-}
-
-#[test]
-fn the_commands_run_on_a_temporary_store() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::below(dir.path());
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/import/fixtures/example.csv");
-    let import = Command::Import {
-        file: fixture,
-        name: None,
-    };
-    run(&import, &paths).unwrap();
-    run(&Command::List, &paths).unwrap();
-    let export = Command::Export {
-        list: Some("example".to_owned()),
-        out: Some(dir.path().join("example.csv")),
-        all: None,
-    };
-    run(&export, &paths).unwrap();
-    assert!(dir.path().join("example.csv").exists());
-}
-
-#[test]
 fn the_weather_commands_parse() {
     assert!(matches!(
         cli(&["weather", "list"]).unwrap().command,
@@ -169,19 +110,4 @@ fn the_weather_commands_parse() {
     assert_eq!(query, ["Bad", "Ems"]);
     cli(&["weather", "add"]).unwrap_err();
     cli(&["weather"]).unwrap_err();
-}
-
-#[test]
-fn the_first_open_creates_an_empty_store() {
-    let dir = tempfile::tempdir().unwrap();
-    let paths = Paths::below(dir.path());
-    assert!(open_store(&paths).unwrap().places().unwrap().is_empty());
-    assert!(paths.database_file().exists());
-    run(
-        &Command::Weather {
-            command: WeatherCommand::List,
-        },
-        &paths,
-    )
-    .unwrap();
 }

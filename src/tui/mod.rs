@@ -153,3 +153,19 @@ fn terminal_events(
         .context("start the terminal reader")?;
     Ok(rx)
 }
+
+#[cfg(test)]
+mod tests {
+    //! The parts of the setup that run without a terminal. The raw mode, the reader thread, the
+    //! start queries and the panic hook need a tty.
+
+    use super::*;
+
+    #[test]
+    fn without_pictures_the_start_asks_the_terminal_nothing() {
+        let start = query_terminal(false);
+        assert!(!start.shows_pictures());
+        assert!(!start.kitty);
+        assert_eq!(start.owed, LateAnswers::default());
+    }
+}

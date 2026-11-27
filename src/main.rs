@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use anyhow::Context;
 use clap::Parser;
-use tracing_subscriber::EnvFilter;
+use tracing_subscriber::{EnvFilter, util::SubscriberInitExt};
 use tuilibr::log_file::{CappedLog, DEFAULT_CAP};
 
 use crate::config::Config;
@@ -55,11 +55,17 @@ fn main() -> anyhow::Result<()> {
 /// changes, so an error shows on a normal screen. The tokio runtime carries the TUI loop and the
 /// fetches. The commands without network need none.
 fn start_tui(paths: &Paths) -> anyhow::Result<()> {
+    let (config, store, data) = prepare(paths)?;
+    runtime()?.block_on(tui::run(&config, paths.clone(), store, data))
+}
+
+/// The steps of the start before the terminal changes. A test runs them without a terminal.
+fn prepare(paths: &Paths) -> anyhow::Result<(Config, Store, tui::Data)> {
     let store = open_store(paths)?;
     let config = Config::load(paths)?;
     meteo::cache::remove_stale_temps(paths, STALE_TEMP_AGE);
     let data = (store.load()?, store.places()?, store.adventures()?);
-    runtime()?.block_on(tui::run(&config, paths.clone(), store, data))
+    Ok((config, store, data))
 }
 
 /// The tokio runtime of the TUI and of the commands that ask the network.
@@ -84,18 +90,129 @@ pub(crate) fn install_tls_provider() {
 /// Logs go to a file in the state directory, because the TUI owns the terminal. `GLISR_LOG`
 /// sets the filter, for example `GLISR_LOG=debug` or `GLISR_LOG=glisr::store=trace`.
 fn init_logging(paths: &Paths) -> anyhow::Result<()> {
+    logger(paths, std::env::var("GLISR_LOG").ok().as_deref())?.init();
+    Ok(())
+}
+
+/// The subscriber of `init_logging`. A test gives the filter in place of `GLISR_LOG` and sets
+/// the subscriber for its own thread only.
+fn logger(
+    paths: &Paths,
+    directives: Option<&str>,
+) -> anyhow::Result<impl tracing::Subscriber + Send + Sync + 'static> {
     let log_file = CappedLog::open(paths.log_file(), DEFAULT_CAP)
         .with_context(|| format!("open {}", paths.log_file().display()))?;
-    let filter = EnvFilter::try_from_env("GLISR_LOG").unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
+    let filter = directives
+        .and_then(|directives| EnvFilter::try_new(directives).ok())
+        .unwrap_or_else(|| EnvFilter::new("info"));
+    Ok(tracing_subscriber::fmt()
         .with_env_filter(filter)
         .with_writer(std::sync::Arc::new(log_file))
         .with_ansi(false)
-        .init();
-    Ok(())
+        .finish())
 }
 
 /// Opens the database of the maintainer, and creates it when it is missing.
 fn open_store(paths: &Paths) -> anyhow::Result<Store> {
     Store::open(paths.database_file())
+}
+
+#[cfg(test)]
+mod tests {
+    //! The steps of the start that run without a terminal: the logging, the runtime and the
+    //! preparation of the TUI.
+
+    use std::{
+        fs::{self, File},
+        time::SystemTime,
+    };
+
+    use super::*;
+
+    /// Writes one info and one debug line through the logger with `directives`, and returns the
+    /// log file.
+    fn logged(directives: Option<&str>) -> String {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        let subscriber = logger(&paths, directives).unwrap();
+        tracing::subscriber::with_default(subscriber, || {
+            tracing::info!(place = "Example Hut", "an info line");
+            tracing::debug!("a debug line");
+        });
+        fs::read_to_string(paths.log_file()).unwrap()
+    }
+
+    #[test]
+    fn the_log_goes_to_the_file_at_info_without_colours() {
+        let log = logged(None);
+        assert!(log.contains("an info line place=\"Example Hut\""), "{log}");
+        assert!(!log.contains("a debug line"));
+        assert!(!log.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn the_filter_raises_the_level_and_a_bad_filter_keeps_info() {
+        assert!(logged(Some("debug")).contains("a debug line"));
+        let log = logged(Some("glisr=nonsense["));
+        assert!(log.contains("an info line"));
+        assert!(!log.contains("a debug line"));
+    }
+
+    #[test]
+    fn a_log_file_that_cannot_open_names_its_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        fs::create_dir_all(paths.log_file()).unwrap();
+        let error = logger(&paths, None).err().unwrap();
+        assert_eq!(
+            error.to_string(),
+            format!("open {}", paths.log_file().display())
+        );
+    }
+
+    #[test]
+    fn the_runtime_has_workers_a_timer_and_sockets() {
+        let runtime = runtime().unwrap();
+        assert_eq!(
+            runtime.handle().runtime_flavor(),
+            tokio::runtime::RuntimeFlavor::MultiThread
+        );
+        let answer = runtime.block_on(async {
+            tokio::time::sleep(Duration::ZERO).await;
+            tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            tokio::spawn(async { 42 }).await.unwrap()
+        });
+        assert_eq!(answer, 42);
+    }
+
+    #[test]
+    fn the_start_creates_the_store_and_removes_only_old_temp_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        fs::create_dir_all(paths.forecast_dir()).unwrap();
+        let stale = paths.forecast_dir().join(".a.json.1.1.tmp");
+        let fresh = paths.forecast_dir().join(".b.json.1.1.tmp");
+        File::create(&stale)
+            .unwrap()
+            .set_modified(SystemTime::now() - 2 * STALE_TEMP_AGE)
+            .unwrap();
+        File::create(&fresh).unwrap();
+        let (config, _store, (library, places, adventures)) = prepare(&paths).unwrap();
+        assert!(paths.database_file().exists());
+        assert!(library.lists.is_empty() && library.items.is_empty());
+        assert!(places.is_empty() && adventures.is_empty());
+        assert!(config.pictures);
+        assert!(!stale.exists());
+        assert!(fresh.exists());
+    }
+
+    #[test]
+    fn a_bad_config_stops_the_start_before_the_terminal() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        fs::create_dir_all(paths.config_file().parent().unwrap()).unwrap();
+        fs::write(paths.config_file(), "forecast_days = \"many\"").unwrap();
+        let error = prepare(&paths).err().unwrap();
+        assert!(format!("{error:#}").contains("forecast_days"), "{error:#}");
+    }
 }

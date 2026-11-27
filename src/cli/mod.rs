@@ -4,11 +4,13 @@
 mod tests;
 
 use std::{
+    io::{BufRead, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
 
 use clap::{Parser, Subcommand};
+use jiff::tz::TimeZone;
 
 use crate::model::TrackKind;
 use crate::paths::Paths;
@@ -135,9 +137,58 @@ pub(super) enum WeatherCommand {
     },
 }
 
-/// Runs one command without the TUI. The commands write their report to stdout.
+/// The services that the commands ask. A test points them at the test server.
+pub(super) struct Sites<'a> {
+    /// The place search of Open-Meteo.
+    pub(super) search: &'a str,
+    /// The reverse lookup of Nominatim.
+    pub(super) reverse: &'a str,
+    /// The Elevation API of Open-Meteo.
+    pub(super) elevation: &'a str,
+    /// The wait between two files of `glisr route import`.
+    pub(super) pause: Duration,
+}
+
+impl Sites<'static> {
+    /// The real services.
+    const LIVE: Self = Self {
+        search: geo::search::BASE_URL,
+        reverse: geo::reverse::BASE_URL,
+        elevation: tracks::elevation::BASE_URL,
+        pause: tracks::import::PAUSE,
+    };
+}
+
+/// Runs one command without the TUI. The commands write their report to stdout, and the
+/// questions read stdin.
 pub(super) fn run(command: &Command, paths: &Paths) -> anyhow::Result<()> {
-    let mut out = std::io::stdout().lock();
+    let terminal = Terminal {
+        zone: TimeZone::system(),
+        input: &mut std::io::stdin().lock(),
+        out: &mut std::io::stdout().lock(),
+    };
+    run_with(command, paths, &Sites::LIVE, terminal)
+}
+
+/// The time zone, the answers and the report of a command. A test gives UTC and bytes.
+pub(super) struct Terminal<'a> {
+    pub(super) zone: TimeZone,
+    pub(super) input: &'a mut dyn BufRead,
+    pub(super) out: &'a mut dyn Write,
+}
+
+/// `run` with the services and the terminal as parameters.
+pub(super) fn run_with(
+    command: &Command,
+    paths: &Paths,
+    sites: &Sites<'_>,
+    terminal: Terminal<'_>,
+) -> anyhow::Result<()> {
+    let Terminal {
+        zone,
+        mut input,
+        mut out,
+    } = terminal;
     match command {
         Command::Paths => {
             paths.print();
@@ -163,8 +214,11 @@ pub(super) fn run(command: &Command, paths: &Paths) -> anyhow::Result<()> {
         } => geo::list::list(&open_store(paths)?, &mut out),
         Command::Weather {
             command: WeatherCommand::Add { query },
-        } => run_add(query, &open_store(paths)?),
-        Command::Route { command } => run_route(command, &open_store(paths)?, &mut out),
+        } => run_add(query, &open_store(paths)?, sites, &mut input, &mut out),
+        Command::Route { command } => {
+            let terminal = Terminal { zone, input, out };
+            run_route(command, &open_store(paths)?, sites, terminal)
+        }
     }
 }
 
@@ -173,8 +227,14 @@ pub(super) fn run(command: &Command, paths: &Paths) -> anyhow::Result<()> {
 fn run_route(
     command: &RouteCommand,
     store: &Store,
-    out: &mut impl std::io::Write,
+    sites: &Sites<'_>,
+    terminal: Terminal<'_>,
 ) -> anyhow::Result<()> {
+    let Terminal {
+        zone,
+        mut input,
+        mut out,
+    } = terminal;
     match command {
         RouteCommand::Import {
             files,
@@ -185,11 +245,10 @@ fn run_route(
             let client = http::http_client(Duration::from_secs(30))?;
             let services = tracks::import::Services {
                 client: &client,
-                elevation: tracks::elevation::BASE_URL,
-                reverse: geo::reverse::BASE_URL,
-                pause: tracks::import::PAUSE,
+                elevation: sites.elevation,
+                reverse: sites.reverse,
+                pause: sites.pause,
             };
-            let zone = jiff::tz::TimeZone::system();
             let request = tracks::import::Request {
                 file: Path::new(""),
                 kind: kind.kind(),
@@ -198,45 +257,41 @@ fn run_route(
                 zone: &zone,
             };
             runtime()?.block_on(tracks::import::import_files(
-                &services,
-                store,
-                files,
-                &request,
-                &mut std::io::stdin().lock(),
-                out,
+                &services, store, files, &request, &mut input, &mut out,
             ))
         }
         RouteCommand::Export {
             adventure,
             kind,
             out: file,
-        } => tracks::export::export(store, adventure, kind.kind(), file.as_deref(), out),
-        RouteCommand::Merge { from, into } => tracks::merge::run(
-            store,
-            from,
-            into,
-            &jiff::tz::TimeZone::system(),
-            &mut std::io::stdin().lock(),
-            out,
-        ),
-        RouteCommand::List => tracks::list::list(store, out),
+        } => tracks::export::export(store, adventure, kind.kind(), file.as_deref(), &mut out),
+        RouteCommand::Merge { from, into } => {
+            tracks::merge::run(store, from, into, &zone, &mut input, &mut out)
+        }
+        RouteCommand::List => tracks::list::list(store, &mut out),
     }
 }
 
 /// `glisr weather add`: the question and the answer use the terminal on purpose.
-fn run_add(query: &[String], store: &Store) -> anyhow::Result<()> {
+fn run_add(
+    query: &[String],
+    store: &Store,
+    sites: &Sites<'_>,
+    input: &mut impl BufRead,
+    out: &mut impl Write,
+) -> anyhow::Result<()> {
     let client = http::http_client(Duration::from_secs(10))?;
     let bases = geo::add::Bases {
-        search: geo::search::BASE_URL,
-        reverse: geo::reverse::BASE_URL,
+        search: sites.search,
+        reverse: sites.reverse,
     };
     runtime()?.block_on(geo::add::add(
         &client,
         &bases,
         store,
         &query.join(" "),
-        &mut std::io::stdin().lock(),
-        &mut std::io::stdout().lock(),
+        input,
+        out,
     ))?;
     Ok(())
 }
