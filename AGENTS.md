@@ -104,9 +104,9 @@ config, data and state directories below one root.
   `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`, `tui/routes/dates`,
   `tui/routes/path`, `tracks/import/days`, `transit/itinerary`, `transit/booking`,
   `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`, `areas/overpass`,
-  `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `pois/categories`, `pois/query`, `pois/along`)
-  reaches 90 % line coverage or more. The report of a worker gives the line coverage of each file
-  that it changed.
+  `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`, `pois/categories`, `pois/query`,
+  `pois/along`) reaches 90 % line coverage or more. The report of a worker gives the line coverage
+  of each file that it changed.
 
 ## Layout
 
@@ -203,16 +203,20 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    web URL and the open with `open`, for Gear and Routes), clock.rs, pictures/ (the
                    shared picture store: the icons and the one map picture, `PictureKey`), session/
                    (mod.rs: `H`, `L`, the tab clicks, `navigate`, `share_links` and the dispatch of
-                   the events and the messages, event_loop.rs: the tokio loop over the events and
-                   the `Msg`, the draw and the editors of Ctrl-G, tests/ with one file per topic.
-                   gear/: the edits through the store and the editor of Ctrl-G. weather/: the fetch,
-                   the lookups, the commands and the messages. routes/: the reset of the view of
-                   `Tab`, shapes.rs: `follow_selection` and the load of the track shapes in
+                   the events and the messages, command.rs: the run of the command line and the
+                   trait `CommandTab`, event_loop.rs: the tokio loop over the events and the `Msg`,
+                   the draw and the editors of Ctrl-G, tests/ with one file per topic. gear/: the
+                   edits through the store and the editor of Ctrl-G. weather/: the fetch, the
+                   lookups, the commands and the messages. routes/: the reset of the view of `Tab`,
+                   shapes.rs: `follow_selection` and the load of the track shapes in
                    `spawn_blocking`, one task at a time, map.rs: the task of the map with the fetch,
                    the render and the trim, edit.rs: the edits, the layer of `gm`, the packing list
                    of `p` and the merge of `M` through the store, editor.rs: Ctrl-G, import.rs: the
                    two tasks of `i` and the save, places.rs: the place search of `ob`, pois.rs: the
                    task of the POIs and `r`), gear/, weather/ and routes/ (one tab each)
+src/tui/command/   the command line of `:`: the commands of each tab, the parse with `!`, the
+                   completion of Tab, the line and its view (mod.rs, pure), the box of `:help`
+                   (help.rs), tests.rs
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter, the
                    status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs, order.rs
                    (the `o` order of the rows), edit/ with the Edit type and the edit keys per view,
@@ -356,6 +360,12 @@ A milestone that adds a module adds its line here.
   headings take `DarkGray` with `White`.
 - Each Nerd Font glyph takes a slot of 2 cells, because `unicode-width` gives 1 for the Private
   Use Area and many terminals draw the glyph wider. No text starts in the cell after a glyph.
+- The loop gives each key to an open command line first (`session/command.rs`), before `H`, `L`
+  and the tab. A tab gives its actions through `CommandTab`, and a command runs the action of
+  its key, so a new remove key or fetch key changes its command too. `:delete!` answers the
+  question of `x` with a `y` key. Enter closes the line, runs the command, then calls
+  `CommandTab::after_command`: a waiting question or waiting results open only there, never in
+  `close_command_line`. Else the `y` of `:delete!` can answer another question.
 
 ## Workflow for agents
 

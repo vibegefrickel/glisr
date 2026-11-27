@@ -10,7 +10,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: 1aeb662
+- Commit: bcedca1
 - Done: H4 to H8 with three review rounds, the STE cleanup of the docs and the comments, and a
   refactor batch of seven workers: the large files split by responsibility, the test-only store
   methods gone, the stale config texts fixed, and both plans trimmed to the current state.
@@ -30,7 +30,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   27 and 28, and the removal of the two backups.
 - Open (agent): no milestone is open. The next step is a test of Overpass against the real
   service.
-- Health: `just check` is green with 1542 tests. The worker `command-line` runs.
+- Health: `just check` is green with 1571 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -664,6 +664,7 @@ other tabs. `o` holds the external websites.
 | Key | Where | What |
 |---|---|---|
 | `H` `L` | all tabs | the previous or the next tab |
+| `:` | all tabs | the command line (2026-11-27): `:delete`, `:delete!`, `:reload` (Weather, Routes), `:weather`, `:routes`, `:transport`, `:gear`, `:help`, `:quit`. A command runs the action of its key |
 | `s` `J` `K` | Weather | stars a place, moves it one step |
 | `Tab` | Routes, both panes | the next view: both, planned, tracked |
 | `Tab` | Transport, both panes | the other box: outbound, return |

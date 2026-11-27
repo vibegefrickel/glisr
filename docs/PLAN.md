@@ -380,6 +380,7 @@ The new keys follow vim.
 | `Enter` | `Lists` | opens the list under the cursor |
 | `/` | all | the filter of the pane |
 | `?` `B` `q` `Esc` | all | help, layout, quit, back |
+| `:` | all | the command line: `:delete` runs `x` of the view, `:help` lists the commands. The help shows `:` in the row of `B ^b` |
 | `Ctrl-B` | all | hides the left pane and sets the minimal layout, or shows the left pane again |
 | `J` `K` | left pane | moves the list one step in its group |
 | `J` `K` | a list | moves the row one step, also over the border of a category. On a heading, moves the category |

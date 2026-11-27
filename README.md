@@ -71,7 +71,7 @@ install into another prefix. `just uninstall` removes the binary.
 
 ## Usage
 
-- `glisr` starts the TUI. `?` shows the keys.
+- `glisr` starts the TUI. `?` shows the keys, and `:` opens the command line ("Commands" below).
 - `glisr import <file.csv> [--name NAME]` imports a lighterpack export as a new list. Close the
   TUI before the import. The TUI loads the database only once, at the start.
 - `glisr export <list> [--out FILE]` writes a list as a lighterpack CSV.
@@ -106,6 +106,24 @@ install into another prefix. `just uninstall` removes the binary.
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its
 rows by function or by place, for example `Cockpit` or `Left pannier`. The import puts each new
 item into the closet category `Unsorted`. Sort it from there with `c` in the closet.
+
+### Commands
+
+`:` opens the command line in each tab. Tab completes a name, and with several matches the
+message row shows the names. Esc closes the line.
+
+| Command | Tabs | What it does |
+|---|---|---|
+| `:delete` | all | Removes the selection of the tab, as `x` does. The question of `x` waits for `y`. |
+| `:delete!` | all | Removes the selection without the question. |
+| `:reload` | Weather, Routes | Fetches again, as `r` does. |
+| `:weather` `:routes` `:transport` `:gear` | all | Changes the tab, as a click on the tab does. |
+| `:help` | all | Shows the commands of the tab. `?` shows the keys. |
+| `:quit` | all | Quits glisr, as `q` does. |
+
+`:delete` removes the selected place in Weather, the adventure, the track of the view or the
+link under the cursor in Routes, the trip of the box in Transport, and the row, item, category,
+link or list of the view in Gear.
 
 ## Configuration
 
