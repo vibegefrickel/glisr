@@ -4,8 +4,8 @@
 use super::*;
 use crate::model::{Link, LinkId};
 
-/// The details of the list `Bavarian Forest` with `note` and two links in a pane of 20 rows, the
-/// cursor in the right pane on its first line.
+/// The details of the list `Bavarian Forest` with `note` and two links in a pane of 20 rows. The
+/// cursor stands in the right pane on its first line.
 fn ridge_with_note(note: &str) -> App {
     let mut app = app_on(Selection::List(ListId(1)));
     app.library.lists[0].description = note.to_owned();

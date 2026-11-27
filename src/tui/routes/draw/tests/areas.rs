@@ -1,6 +1,6 @@
-//! The protected areas on the screen: the stats of the header, the section below the map with
-//! the "no night" mark and the note of the BfN, the state of a fetch, and the colours of the
-//! sections on the braille map.
+//! The protected areas on the screen. The tests cover the stats of the header, the section
+//! below the map, the state of a fetch and the colours of the sections on the braille map. The
+//! section shows the "no night" mark and the note of the BfN.
 
 use super::*;
 use crate::{

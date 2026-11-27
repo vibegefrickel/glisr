@@ -108,7 +108,7 @@ impl App {
     }
 
     /// `true` when the filter of the right pane is empty or matches the name or the description
-    /// of `item`, without a difference between upper and lower case.
+    /// of `item`. The match ignores the case.
     pub(crate) fn item_matches(&self, item: &Item) -> bool {
         text_matches(&self.content_filter_text(), &item.name, &item.description)
     }
@@ -182,7 +182,7 @@ impl App {
 }
 
 impl App {
-    /// The full note of `list`, the heading of the links and one line per link, then the
+    /// The full note of `list`, then the heading of the links and one line per link, then the
     /// heading of the adventures and one line per adventure. The details have no filter.
     fn detail_lines(&self, list: &List) -> Vec<ContentLine> {
         let note = format::wrap(&list.description, self.content_width);

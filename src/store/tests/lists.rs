@@ -124,7 +124,6 @@ fn remove_cascades_to_the_categories_and_rows_and_closes_the_gap() {
     assert_eq!(list_positions(&library), dense(2));
     assert_eq!(bench.count("categories"), 2);
     assert_eq!(bench.count("rows"), 4);
-    // The items stay in the closet.
     assert_eq!(library.items.len(), 6);
     bench.store.remove_list(third).unwrap();
     assert_eq!(bench.count("categories"), 1);

@@ -9,7 +9,7 @@ pub(crate) mod reverse;
 pub(crate) mod search;
 
 /// A name from the network or from a GPX file without control characters. The TUI and the
-/// commands show the names, and an escape character in a name could control the terminal.
+/// commands show the names, and an escape character in a name can control the terminal.
 /// The function deletes a control character and adds no space.
 pub(crate) fn plain(text: String) -> String {
     if text.chars().any(char::is_control) {

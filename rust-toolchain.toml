@@ -1,4 +1,4 @@
-# Pins the toolchain for everyone who opens this repository. rustup reads the file,
+# This file pins the toolchain for everyone who opens the repository. rustup reads the file,
 # so `cargo`, `rustfmt`, `clippy` and `rust-analyzer` agree.
 [toolchain]
 channel = "stable"

@@ -36,8 +36,7 @@ pub(crate) struct ListPicker {
 
 impl App {
     /// The packing list of `adventure`, if the Gear tab has it. The Gear tab can remove a list
-    /// while the adventures of this tab keep its old id, so a link to a list that the Gear tab
-    /// does not have counts as no link.
+    /// and leave its id in an adventure of this tab. Such an id counts as no link.
     pub(crate) fn packing_list(&self, adventure: &Adventure) -> Option<&PackingList> {
         let id = adventure.list_id?;
         self.lists.iter().find(|list| list.id == id)

@@ -78,7 +78,7 @@ fn point(waypoint: &Waypoint) -> Point {
             latitude: position.y(),
             longitude: position.x(),
         },
-        // The crate `gpx` reads `NaN` and `inf` as numbers, and one of them would spoil the sums.
+        // The crate `gpx` reads `NaN` and `inf` as numbers, and one of them spoils the sums.
         elevation: waypoint.elevation.filter(|elevation| elevation.is_finite()),
         time: waypoint.time.and_then(timestamp),
     }

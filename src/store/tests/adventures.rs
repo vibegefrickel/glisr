@@ -290,7 +290,7 @@ fn an_unknown_map_layer_in_the_file_reads_as_osm_standard() {
     assert_eq!(adventures[0].name, "Ridge");
 }
 
-/// The Outdooractive page of the adventure, which the model does not load before H5.
+/// The Outdooractive page of the adventure, read straight from its column.
 fn outdooractive_url(bench: &Bench, id: AdventureId) -> Option<String> {
     rusqlite::Connection::open(&bench.path)
         .unwrap()

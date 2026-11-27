@@ -13,7 +13,7 @@ ignore = []
 [licenses]
 # glisr is MIT, so dependencies must be permissive. glisr links the bundled SQLite of rusqlite
 # (public domain, no license text). ISC covers ring, rustls-webpki and untrusted of the TLS stack.
-# Add a license here only when a new dependency needs it: unused entries are warnings.
+# If a new dependency needs a license, add it here. cargo deny warns on an unused entry.
 allow = [
   "MIT",
   "Apache-2.0",
@@ -42,9 +42,9 @@ wildcards = "deny"
 # so cargo deny accepts it.
 allow-wildcard-paths = true
 highlight = "all"
-# The older of two versions that the dependencies pull in next to each other. Each entry names
-# the crate that holds the old one, so a dependency update that drops it shows up as an unused
-# skip. The list keeps `just check` and the pre-commit hook free of warnings.
+# Each entry skips the older of two versions that the dependencies pull in at the same time. The
+# reason names the crate that holds the old version. If an update removes that crate, cargo deny
+# warns on an unused skip. The list keeps `just check` and the pre-commit hook free of warnings.
 skip = [
   { crate = "getrandom@0.2.17", reason = "ring uses getrandom 0.2, tempfile 0.4" },
   { crate = "lru@0.18.5", reason = "ratatui-core uses lru 0.18, tuilibr uses lru 0.19" },

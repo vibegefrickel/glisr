@@ -51,7 +51,7 @@ const MODES: Modes = Modes {
     keyboard_enhancement: None,
 };
 
-/// Shows the tabs until `q`. The terminal goes back to its old state also after an error.
+/// Shows the tabs until `q`. The terminal goes back to its old state after an error too.
 pub(crate) async fn run(
     config: &Config,
     paths: Paths,
@@ -76,7 +76,7 @@ pub(crate) async fn run(
     result
 }
 
-/// The part of the run in raw mode. The caller gives the terminal back also after an error.
+/// The part of the run in raw mode. The caller gives the terminal back after an error too.
 async fn run_in_terminal(
     config: &Config,
     paths: Paths,

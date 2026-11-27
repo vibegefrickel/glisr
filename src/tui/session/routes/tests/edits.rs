@@ -331,7 +331,7 @@ async fn x_in_the_view_of_a_track_removes_only_that_track() {
         session.app.status.text,
         "removed the planned track of \"Ridge\""
     );
-    // The view has no planned track anymore.
+    // The view has no planned track now.
     type_text(&mut session, "x");
     assert_eq!(session.app.overlay, None);
     assert_eq!(session.app.status.text, "No planned track to remove.");

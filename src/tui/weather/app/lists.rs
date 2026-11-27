@@ -50,7 +50,7 @@ impl App {
         self.forecasts.extend(forecasts);
     }
 
-    /// Runs `change` and sorts the places again. The cursor stays on the same place, also when
+    /// Runs `change` and sorts the places again. The cursor stays on the same place when
     /// the place moves in the list. A place that leaves the list leaves the cursor in range.
     pub(crate) fn keep_selection(&mut self, change: impl FnOnce(&mut Self)) {
         let selected = self.selected_place().map(Place::id);

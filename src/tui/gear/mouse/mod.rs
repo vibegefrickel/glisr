@@ -1,6 +1,6 @@
-//! The mouse: the wheel scrolls the pane under the pointer without a change of the focus, and a
-//! click selects an entry of the left pane or a line of the right pane. The draw stores the
-//! screen areas of the last frame, so a position maps to a target.
+//! The mouse. The wheel scrolls the pane under the pointer and keeps the focus. A click selects
+//! an entry of the left pane or a line of the right pane. The draw stores the screen areas of
+//! the last frame, so a position maps to a target.
 
 mod layout;
 #[cfg(test)]

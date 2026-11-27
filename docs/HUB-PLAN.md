@@ -12,22 +12,28 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: eb30d51
-- Done: H4 to H8, the decided items of the maintainer, and three review rounds. 29 commits since
+- Commit: 3b1ea0d
+- Done: H4 to H8, the decided items of the maintainer, and three review rounds. 30 commits since
   `89ca23d`, every one with a pre-review and a merge check. The final review found 10 issues,
-  14 suggestions and 5 notes, the second round 4 points, the third 1 issue: all fixed.
-- Done: 41 merges in the real database, 104 → 63 adventures. The backup from before is
+  14 suggestions and 5 notes. The second round found 4 points, the third 1 issue. The agents
+  fixed all of them.
+- Done: 41 merges in the real database, from 104 to 63 adventures. The backup from before is
   `~/.local/share/glisr/glisr-backup-before-merge-2026-11-26.sqlite3`.
-- Open (user): back up `glisr.sqlite3`, run `just install` and start glisr: the real database
-  migrates from version 7 to 10. A copy of it migrated cleanly to version 9 in the review.
+- Open (user): back up `glisr.sqlite3`, run `just install` and start glisr. The real database
+  migrates from version 7 to 10. In the review, a copy of it migrated to version 9 without an
+  error.
 - Open (user): try H3 to H8 in Ghostty. No test asked a real service. Overpass answered 502 the
-  whole day: check the POIs and the areas abroad when it answers, and tune `QUERY_LIMIT`.
-- Open (user): the `od` format of bahn.de comes from a forum, l.de has none (`ol` opens its
-  planner). `opening_hours` shows raw: an own parser or a deny exception for `chrono`.
-- Open (user): a request to tuilibr for a picture with a source crop, so the map scrolls
-  smoothly. The request about wettr, the short tabs, the Gear items of `PLAN.md`.
-- Open (user): the doubtful merges 24/57, 39 + 90, 27, 28, and the delete of the two backups.
-- Open (agent): no milestone is open. Next: the real check of Overpass.
+  whole day. When it answers, test the POIs and the areas abroad, and tune `QUERY_LIMIT`.
+- Open (user): the `od` format of bahn.de comes from a forum. l.de has no format, so `ol` opens
+  its planner. `opening_hours` shows raw: decide between an own parser and a deny exception for
+  `chrono`.
+- Open (user): send a request to tuilibr for a picture with a source crop, so that the map
+  scrolls smoothly. Also open: the request about wettr, the short tabs and the Gear items of
+  `PLAN.md`.
+- Open (user): decide on the doubtful merges 24/57, 39 + 90, 27 and 28, and on the removal of
+  the two backups.
+- Open (agent): no milestone is open. The next step is a test of Overpass against the real
+  service.
 - Health: `just check` is green with 1487 tests. No worker is live.
 
 ## The workflow of the maintainer
@@ -71,12 +77,12 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   OpenStreetMap France runs it under the tile usage policy of the OSMF. The attribution is
   `© OpenStreetMap contributors · CyclOSM & OSM-FR`.
 - The tile usage policy of the OSMF (read on 2026-11-26) applies to OSM Standard and CyclOSM.
-  glisr asks basemap.de in the same way. An app sends
-  a User-Agent that names it and no `no-cache` header. It honours `Cache-Control`, `Expires`
-  and `ETag`, else it keeps a tile 7 days at least. It asks again with `If-None-Match` or
-  `If-Modified-Since` for an expired tile. A local cache makes sure that a repeat view
-  downloads nothing. No bulk download and no prefetch: the app fetches only the tiles of the
-  box on the screen. The attribution shows on the map, not behind a key.
+  glisr asks basemap.de in the same way. An app sends a User-Agent that names it and no
+  `no-cache` header. It honours `Cache-Control`, `Expires` and `ETag`. If a tile has none of
+  them, the app keeps the tile 7 days at least. For an expired tile, the app asks again with
+  `If-None-Match` or `If-Modified-Since`. A local cache makes sure that a repeat view downloads
+  nothing. The policy allows no bulk download and no prefetch. The app fetches only the tiles of
+  the box on the screen. The attribution shows on the map, not behind a key.
 - The BfN serves the protected areas of Germany as OGC services:
   - WMS 1.3.0: `geodienste.bfn.de/ogc/wms/schutzgebiet`, with EPSG:3857.
   - WFS 2.0.0: `geodienste.bfn.de/ogc/wfs/schutzgebiet`, with EPSG:25832 by default.
@@ -90,7 +96,7 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   Overpass API returns them and the POIs. An `around:<m>` filter with a list of coordinates
   selects a corridor along a line. H7 reads the usage policy of `overpass-api.de`.
 - Transitous runs the MOTIS 2 API at `api.transitous.org/api/v1/plan`. It needs no key.
-  - The conditions: an open source project, not commercial, light use.
+  - The conditions are an open source project, no commercial use and light use.
   - Every request needs a User-Agent with the app, the version and a contact. Transitous
     rejects generic User-Agents.
   - The app must show a link to `transitous.org/sources/`.
@@ -130,26 +136,26 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 - **Status.** An adventure is `planned` or `done`. The import of a tracked track sets `done`.
   The user can also set `done` by hand, for a trip without a recording.
 - **The places move into SQLite.** H0 adds the table `places`. H0 imported
-  `~/.config/wettr/places.toml` one time. That import is gone since wettr is gone
-  (2026-11-26). A place keeps its `PlaceId` from the coordinates. With
-  one store, the CLI and the TUI no longer lose a place, and H4 can add a place in a transaction.
+  `~/.config/wettr/places.toml` one time. The import went away with wettr on 2026-11-26. A
+  place keeps its `PlaceId` from the coordinates. With one store, the CLI and the TUI do not
+  lose a place, and H4 can add a place in a transaction.
 - **Weather keys.** The Weather tab takes the keys of glisr: `s` stars a place, `J` and `K` move
   it. The keys `f`, `gj` and `gk` of wettr go away.
-- **Gaps in the forecast.** A `null` of Open-Meteo drops only its value: an hour or a day with
-  a `null` drops out, and a `null` in the current weather takes the value of the current hour
-  or shows no value. A place without a new forecast keeps its old one, and the message row
+- **Gaps in the forecast.** A `null` of Open-Meteo drops only its value. An hour or a day with
+  a `null` drops out. A `null` in the current weather takes the value of the current hour or
+  shows no value. A place without a new forecast keeps its old one, and the message row
   says `No new forecast for <place>: <reason>. The forecast stays as it was.` A place without
   an old forecast says `No forecast for <place>: <reason>.` (2026-11-27)
 - **The tracks live in SQLite.** The GPX file of a track goes into a BLOB column. The SQLite
   file stays the only copy of the data. `glisr route export` writes the GPX file again. The TUI
   loads the BLOB only for the selected adventure.
-- **GPX only.** The import reads GPX 1.1 through the crate `gpx`. No FIT.
+- **GPX only.** The import reads GPX 1.1 through the crate `gpx`.
 - **Several days, one track.** If an adventure has a tracked track, the import of a second
   tracked GPX file asks `y` to append it. The append adds the tracks of the file as new segments
   and sorts the segments by their first timestamp. The stats cover all segments. The header
   shows one day per segment. Without `y`, the import replaces nothing. The append skips each
-  segment with the first timestamp of a stored segment. A segment without a time is skipped
-  when the track has the file name. If no segment is new, the import refuses the file. The
+  segment with the first timestamp of a stored segment. When the track has the file name, the
+  append skips a segment without a time. If no segment is new, the import refuses the file. The
   question and the text after the save name the skipped and the added days. (2026-11-27)
 - **Suggest a planned adventure.** The import of a tracked track without `--to` looks for a
   planned adventure. The match needs a planned start point within 5 km and a start date within
@@ -191,8 +197,8 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 - **Tile cache.** The cache has a cap of 500 MiB. Above the cap, glisr erases the tiles with the
   oldest access time. The config key `map.cache_mib` changes the cap. A failed touch of a cached
   tile keeps the tile. After a 403, 418 or 429, every layer of that server (the host without
-  its subdomain) uses only its cache for 10 minutes, and a picture asks for each tile one time. The tiles grow by at most 2 at zoom 17, so a very
-  short track does not blur (2026-11-27).
+  its subdomain) uses only its cache for 10 minutes. A picture asks for each tile one time.
+  The tiles grow by at most 2 at zoom 17, so a very short track does not blur (2026-11-27).
 - **Protected areas in Routes.** In Germany, the BfN is the source. The WMS gives the overlay of
   the map. The WFS gives the polygons for the sections of a track inside an area. Outside
   Germany, OSM through Overpass gives the polygons, and glisr draws them over the map itself.
@@ -207,9 +213,9 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
   the track. The default categories are supermarket, bakery, drinking water, water tap,
   cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
   the list, and `pois.corridor_m` the corridor (1000 m, from 100 to 5000). The crate
-  `opening-hours` needs `chrono`, which `cargo deny` rejects (RUSTSEC-2026-0543), so glisr shows
-  the tag `opening_hours` as OSM gives it, cut to 18 cells, not `open` or `closed`
-  (2026-11-27).
+  `opening-hours` needs `chrono`, and `cargo deny` rejects `chrono` (RUSTSEC-2026-0543). Thus
+  glisr shows the tag `opening_hours` as OSM gives it, cut to 18 cells. glisr does not show
+  `open` or `closed` (2026-11-27).
 - **Offline data.** The areas, the POIs and the trips of an adventure go into SQLite. Outdoors,
   glisr shows them without a network. `r` fetches them again.
 - **Transport.** glisr searches trips with Transitous and stores the picked trips in the
@@ -226,8 +232,7 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 
 Schema version 6 adds `places`. Schema version 7 adds `adventures`, `tracks` and
 `adventure_links`. Schema version 8 adds `trips`. Schema version 9 adds `areas` and `pois`.
-Schema version 10 adds `areas.area_id`.
-Every id is an `INTEGER PRIMARY KEY`.
+Schema version 10 adds `areas.area_id`. Every id is an `INTEGER PRIMARY KEY`.
 
 ```sql
 CREATE TABLE places (                      -- schema v6
@@ -333,8 +338,8 @@ CREATE TABLE trips (                       -- schema v8
 ```
 
 H0 moved `~/.cache/wettr/forecast/` to `~/.cache/glisr/forecast/` one time, and the keys
-`forecast_days` and `pictures` of the wettr config into the glisr config. Since wettr is gone,
-glisr has no code for it any more.
+`forecast_days` and `pictures` of the wettr config into the glisr config. wettr is gone, so
+glisr has no code for this move now.
 
 ## The screen of the Routes tab
 
@@ -392,17 +397,18 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
 - **Below the map.** The attribution, the elevation profile, the protected areas, the POIs, the
   notes, the post-trip notes and the links. When the right pane has the focus, `j` and `k` move
   the cursor in this part. Since H5, the cursor stops on the headings `Notes`, `Post-trip notes`
-  and `Links` and on each link. H6 and H7 add the areas and the POIs as stops. `Ctrl-d`
-  `Ctrl-u` and the wheel scroll the lines and leave the cursor. The header and the map stay. On a POI, `Enter` centres the map on
-  the POI, and `og` opens it in Google Maps.
+  and `Links` and on each link. H6 and H7 add the areas and the POIs as stops. `Ctrl-d`,
+  `Ctrl-u` and the wheel scroll the lines and do not move the cursor. The header and the map
+  stay. On a POI, `Enter` centres the map on the POI, and `og` opens it in Google Maps.
 
 ## The screen of the Transport tab
 
 - **Left pane.** The same two groups as in Routes. Row 2 shows the departure of the outbound
   trip, or `no trip`.
 - **Right pane.** Two boxes: the outbound trip and the return trip. Each box shows the
-  departure, the arrival, the transfers and one row per leg: the time, the line, the stop of
-  the start, the stop of the end and the platform. A walk shows its minutes.
+  departure, the arrival, the transfers and one row per leg. The row of a leg shows the time,
+  the line, the stop of the start, the stop of the end and the platform. A walk shows its
+  minutes.
 - **Search.** `f` searches the trip of the box under the cursor. The prompt asks for the time:
   `d 7:00` departs at 7:00, `a 10:00` arrives by 10:00. The date is the start date of the
   adventure for the outbound trip and the end date for the return trip. The results open in
@@ -426,7 +432,7 @@ other tabs. `o` holds the external websites.
 | `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
 | `gt` | Routes | opens the adventure in the Transport tab |
-| `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, a picker. In Gear, also on a row of the lists table. Enter on an adventure line of the details opens it too |
+| `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, it opens a picker. In Gear, it also works on a row of the lists table. Enter on an adventure line of the details opens it too |
 | `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels |
 | `p` | Routes | the list picker for the packing list of the adventure |
 | `a` | Routes | a name prompt for a new adventure |
@@ -440,7 +446,7 @@ other tabs. `o` holds the external websites.
 | `x` | Routes | removes the adventure after `y`. In the view "planned" or "tracked", removes only that track after `y` |
 | `x` | Transport | removes the trip of the box under the cursor after `y` |
 | `ob` | Routes | opens brouter-web at the whole track. Without a track, a prompt for a place name or coordinates |
-| `oA` | Routes | the prompt with the stored Outdooractive URL. Enter stores a new URL, the empty text removes it |
+| `oA` | Routes | the prompt with the stored Outdooractive URL. Enter stores a new URL. The empty text removes it |
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
 | `Enter` | Routes, a POI | centres the map on the POI. Esc, `Tab` or another adventure shows the whole track |
@@ -481,8 +487,8 @@ Status: done on 2026-11-25. The code is in `src/tracks/`, `src/store/adventures.
 `src/model/route.rs`. The crate `geo` has no default features. H1 has no command that sets the
 dates of a planned adventure, so the match of a tracked track works only after H5 adds `d`.
 A second planned file for one adventure asks `y` and replaces the first. The crate `gpx` drops
-the `<extensions>` of a file, so the import keeps the original bytes unless it fills
-elevations or appends segments. After H1, `glisr route merge <from> <into>` joins two
+the `<extensions>` of a file. If the import fills no elevations and appends no segments, it
+keeps the original bytes. After H1, `glisr route merge <from> <into>` joins two
 adventures in one transaction (`src/tracks/merge/`, `Store::merge_adventures`), because the
 first import made one adventure per file. H5 adds the key `M` for it.
 
@@ -505,14 +511,14 @@ first import made one adventure per file. H5 adds the key `M` for it.
 Status: done on 2026-11-25. The code is in `src/tui/routes/`, `src/tui/session/routes/`,
 `src/chart/track.rs`, `src/chart/profile.rs` and `src/tracks/shape.rs`. The session loads the GPX
 files of the selected adventure in `spawn_blocking`, one task at a time, and the task sends
-`Msg::ShapesLoaded`. The tab shows `Loading the tracks…` meanwhile, and a file that does not load
-shows its error. The cache keeps the shapes of the last 8 selected adventures. The map uses Web
-Mercator with one scale on both axes and one box around both tracks. The view "both" draws both
-tracks in their colours, and the other views draw the other track dim. The heading of the profile
-takes the heights from the stats, because the samples of the curve can miss a peak. A planned entry
-shows its date and the distance of its planned track. `j` and `k` scrolled the part below the map
-until H5 added the cursor. The tab reads the adventures at the start, as the Gear tab reads the
-lists.
+`Msg::ShapesLoaded`. While the task runs, the tab shows `Loading the tracks…`. A file that does
+not load shows its error. The cache keeps the shapes of the last 8 selected adventures. The map
+uses Web Mercator with one scale on both axes and one box around both tracks. The view "both"
+draws both tracks in their colours, and the other views draw the other track dim. The heading of
+the profile takes the heights from the stats, because the samples of the curve can miss a peak. A
+planned entry shows its date and the distance of its planned track. `j` and `k` scrolled the part
+below the map until H5 added the cursor. The tab reads the adventures at the start, as the Gear
+tab reads the lists.
 
 - Add the left pane with the two groups.
 - Add the right pane with the header, the views of `Tab` and the part below the map.
@@ -529,11 +535,12 @@ picture, and a new map replaces it. One task runs at a time. It fetches the tile
 the picture, sends `Msg::MapRendered`, then trims the cache. A missing tile leaves a plain gap. A
 picture with no tile keeps the braille map with the error under the box. A failed picture and a
 picture with gaps load again after 60 s. An answer without the PNG signature does not go into the
-cache. An `Expires` that does not parse means "already expired". On a dense screen (a cell of 28 px
-or more down), the picture takes half the pixels. The attribution takes a shorter form on a narrow
-row, and the names and the license stay. The map picture does not dim with the inactive pane. The
-config key `map` had only `cache_mib` at this step; `map.saturation` and `map.fade` came on
-2026-11-26. The maintainer still runs it one time in Ghostty against the real servers.
+cache. An `Expires` that does not parse means "already expired". On a dense screen (a cell
+height of 28 px or more), the picture takes half the pixels. On a narrow row, the attribution
+takes a shorter form, and the names and the license stay. The map picture does not dim with the
+inactive pane. The config key `map` had only `cache_mib` at this step. `map.saturation` and
+`map.fade` came on 2026-11-26. The maintainer must still run the map one time in Ghostty against
+the real servers.
 
 - Read the tile policies of the servers. Write the facts into this file. (Since 2026-11-26:
   OSM Standard, basemap.de grey and CyclOSM, with the softened tiles.)
@@ -585,7 +592,7 @@ Decisions of the work:
 
 - `i` imports only into the selected adventure. The suggestion of a planned adventure stays a
   feature of the CLI. The path takes `~`, quotes and backslashes, as Finder pastes it.
-- A network failure does not stop `i`, as in the CLI: the track saves without the missing
+- A network failure does not stop `i`, as in the CLI. The track saves without the missing
   elevations or the region, and the message row adds the note of Open-Meteo.
 - A question of `i` that another key closes opens again. The save refuses a track that a
   removal or a merge changed during the import.
@@ -602,14 +609,14 @@ Decisions of the work:
 - `ob` uses the format of brouter-web, read in its source on 2026-11-26:
   `https://brouter.de/brouter-web/#map=<zoom>/<lat>/<lon>/standard&lonlats=<lon>,<lat>;<lon>,<lat>&profile=<profile>`.
   The planned track gives the start and the end. Without it, the tracked track gives the start.
-  The zoom fits the box of the track into 1280×800 px less 10 % on each side, from 5 to 17, and
-  the centre is the middle of the box. One point gives zoom 12 and no `lonlats`. Without a
+  The zoom fits the box of the track into 1280×800 px less 10 % on each side, from 5 to 17.
+  The centre is the middle of the box. One point gives zoom 12 and no `lonlats`. Without a
   track, the prompt takes a place name (the Open-Meteo search, the hits in the picker) or
   coordinates. The profile is the config key `routes.brouter_profile`.
 - `oA` opens the prompt with the stored Outdooractive URL. Enter stores a new URL and adds its
   link. The empty text removes the URL, and the old links stay.
 - An unknown map layer key reads as OSM Standard with a warning, so an older build never stops
-  the load of the adventures. The Routes hints name `p` and `g p` when the row has room.
+  the load of the adventures. When the row has room, the Routes hints name `p` and `g p`.
 
 - Add the prompts and the drafts of the keys table: `a`, `R`, `d`, `e`, `D`, `x`.
 - Add `i`, the GPX import in the TUI. It uses the code of H1 and reloads the adventure.
@@ -624,14 +631,15 @@ Decisions of the work:
 
 Status: done on 2026-11-27. The code is in `src/areas/`, `src/store/areas.rs`,
 `src/model/area.rs`, `src/tui/routes/app/areas.rs` and `src/tui/session/routes/areas.rs`.
-Schema version 9 adds `areas` and `pois`, because H8 merged first with version 8. The
-orchestrator made sure of the BfN services on 2026-11-27 with 6 requests:
+Schema version 9 adds `areas` and `pois`, because H8 merged first with version 8.
 
 Fixes of the final review (2026-11-27): schema version 10 adds `areas.area_id`, the OSM id or
-the BfN id (`BFN_ID`, then `GmlID`, then the feature id), and the header counts the areas by
-it. A failed layer, a failed service or a `remark` of Overpass gives a partial result, which
-stores nothing, keeps the stored areas and shows the note. A BfN feature that does not read
-drops alone. The braille map cuts the sections from the metres of the shape, one time.
+the BfN id (`BFN_ID`, then `GmlID`, then the feature id). The header counts the areas by it. A
+failed layer, a failed service or a `remark` of Overpass gives a partial result. A partial
+result stores nothing, keeps the stored areas and shows the note. A BfN feature that does not
+read drops alone. The braille map cuts the sections from the metres of the shape, one time.
+
+The orchestrator made sure of the BfN services on 2026-11-27 with 6 requests:
 
 - WFS `geodienste.bfn.de/ogc/wfs/schutzgebiet`: the type names are `schutzgebiet:` plus the
   layer names of the WMS. `OUTPUTFORMAT=GEOJSON` with `SRSNAME=urn:ogc:def:crs:EPSG::4326`
@@ -643,7 +651,7 @@ drops alone. The braille map cuts the sections from the metres of the shape, one
   `Biosphaerenreservate_Zonierung`, `Fauna_Flora_Habitat_Gebiete`, `Vogelschutzgebiete`,
   `Landschaftsschutzgebiete`, `Naturparke`. EPSG:3857 and a transparent PNG work.
 - The BfN was under maintenance for some hours on 2026-11-27. Overpass answered 502 (at
-  capacity) the whole day, so the Overpass code is checked only against the test server.
+  capacity) the whole day, so the tests ran the Overpass code only against the test server.
 
 - Add the schema version 9 with `areas` and `pois` (H8 took version 8).
 - Ask the BfN WFS for the areas in the bounding box of the track. Ask for EPSG:4326 and for
@@ -662,8 +670,8 @@ Status: done on 2026-11-27. The code is in `src/pois/`, `src/store/pois.rs`,
 `src/model/poi.rs`, `src/tui/routes/app/pois.rs`, `src/tui/routes/app/fetches.rs`,
 `src/tui/routes/draw/pois.rs` and `src/tui/session/routes/pois.rs`. `Enter` on a POI centres
 the map on it. The first Esc, `Tab` or another adventure shows the whole track again, and the
-second Esc moves to the list. Overpass answered 502 the whole day, so the query is checked only
-against the test server. Facts of the work:
+second Esc moves to the list. Overpass answered 502 the whole day, so the tests ran the query
+only against the test server. Facts of the work:
 
 **The query.**
 
@@ -684,13 +692,13 @@ against the test server. Facts of the work:
 
 **The simplification.**
 
-- glisr uses Visvalingam–Whyatt of `geo` (`SimplifyVwIdx`) in a plane in metres.
+- glisr uses Visvalingam-Whyatt of `geo` (`SimplifyVwIdx`) in a plane in metres.
 - The tolerance starts at 10 m and grows by √2 until the query fits, in 40 steps at most.
 - The radius of `around` is the corridor + 1.05 × the largest distance of a track point from
   the simplified line + 5 m (for the rounding).
 - `along` then measures the exact distance from the full track and drops a POI outside the
   corridor.
-- I did not use Douglas–Peucker of `geo`. It recurses, and it overflowed the stack in a test
+- glisr does not use Douglas-Peucker of `geo`. It recurses, and it overflowed the stack in a test
   with a zigzag of 4000 points.
 
 **The mapping of the categories to the OSM tags:**
@@ -719,12 +727,14 @@ If an element matches more than one category, the first category of the config g
 
 **`opening-hours` is not usable.**
 
-- Version 2.1.6 is maintained (released on 2026-11-14) and has MIT OR Apache-2.0.
+- The crate gets maintenance: version 2.1.6 came out on 2026-11-14. Its licence is MIT OR
+  Apache-2.0.
 - It needs `chrono`. `cargo deny` rejects `chrono` as unmaintained (RUSTSEC-2026-0543, all
   versions, no safe upgrade).
 - It also adds 6 crates on macOS.
-- So glisr shows the raw tag, with the spaces joined, cut to 18 cells with `…`, also without a
-  start date. The orchestrator accepted this, and the decision is open for the maintainer.
+- Thus glisr shows the raw tag, with the spaces joined, cut to 18 cells with `…`. It does this
+  also without a start date. The orchestrator accepted this, and the decision is open for the
+  maintainer.
 
 **Other facts.**
 
@@ -733,8 +743,8 @@ If an element matches more than one category, the first category of the config g
   decimals and the comma as `%2C`.
 - `Enter` on a POI: the map shows the box of ±1.5 km around the POI, through the shared fit of
   `chart::fit`. The normal view keeps the fit of the tracks.
-- The cursor below the map keeps its line, and a POI by its OSM id, after a reload of the areas
-  or the POIs and after `Tab`.
+- After a reload of the areas or the POIs and after `Tab`, the cursor below the map keeps its
+  line. On a POI, the cursor keeps the POI by its OSM id.
 
 - Simplify the track with `geo` until the Overpass query stays short.
 - Ask Overpass for the categories of `pois.categories` with `around:<m>` along the track. The
@@ -747,14 +757,14 @@ If an element matches more than one category, the first category of the config g
 ### H8: the Transport tab
 
 Status: done on 2026-11-27. The departures in the Routes header and `gt` came with the worker
-`routes-polish` after H6: the header row reads `out <day> <time> <origin> · back <day> <time>
-<origin>`, and `gt` to another adventure closes an open prompt of `f`. The code is in
+`routes-polish` after H6. The header row reads `out <day> <time> <origin> · back <day> <time>
+<origin>`. `gt` to another adventure closes an open prompt of `f`. The code is in
 `src/transit/`, `src/store/trips.rs`, `src/model/trip.rs`, `src/tui/transport/` and
 `src/tui/session/transport/`. Schema version 8 adds `trips`, because H8 merged before H6. Decisions
 of the work:
 
-- Home without a star: the prompt takes the name of a place of the Weather tab or `lat, lon`.
-  glisr does not store the typed home.
+- If no place has a star, the prompt for home takes the name of a place of the Weather tab or
+  `lat, lon`. glisr does not store the typed home.
 - `Tab` changes the box in both panes. In the right pane, `j` selects the return box and `k`
   the outbound box.
 - The prompt of `f` starts with the departure of the stored trip, else `d 7:00` (outbound) or
@@ -766,13 +776,13 @@ of the work:
   prefilled trip, so `ol` opens its trip planner page.
 
 Fixes of the final review (2026-11-27): a merge moves the trips of `from` into the missing
-directions of `into`. An itinerary that does not read drops out with a warning, and the search
-fails only when no itinerary reads. The picker title names the direction and the adventure, and
-while a picker or a question is open, `gt` keeps the cursor on its adventure.
+directions of `into`. An itinerary that does not read drops out with a warning. If no
+itinerary reads, the search fails. The picker title names the direction and the adventure.
+While a picker or a question is open, `gt` keeps the cursor on its adventure.
 
 Facts of the work (2026-11-27):
 
-Transitous, checked on 2026-11-27 with 5 requests by hand and the User-Agent
+Transitous, tested on 2026-11-27 with 5 requests by hand and the User-Agent
 `glisr/0.1.0 (https://github.com/vibegefrickel/glisr)`:
 
 - `GET https://api.transitous.org/api/v1/plan` takes `fromPlace=<lat>,<lon>`,
@@ -786,13 +796,13 @@ Transitous, checked on 2026-11-27 with 5 requests by hand and the User-Agent
 - The DELFI feed has no `track` for most stations. The bay of a bus or a tram is in
   `description`, for example `Steig 02` or `Eisenach, ZOB Steig 3B`. glisr shows `track`, else
   the description without the stop name.
-- The LVB shows: Leipzig Hbf (51.3455, 12.3821) to Connewitzer Kreuz gives tram 11 of the
-  `Leipziger Verkehrsbetriebe` from `Leipzig, Hauptbahnhof (Tram/Bus)`.
+- The LVB shows in the results: Leipzig Hbf (51.3455, 12.3821) to Connewitzer Kreuz gives tram
+  11 of the `Leipziger Verkehrsbetriebe` from `Leipzig, Hauptbahnhof (Tram/Bus)`.
 - The default walk at each end is 15 minutes. A trail start near Hörschel gave no result. With
   `maxPostTransitTime=1800` it gave 6 itineraries. glisr sends `maxPreTransitTime=1800` and
   `maxPostTransitTime=1800`.
 - One itinerary as JSON has 50 to 100 KB, because of `legGeometry`, `steps`,
-  `intermediateStops` and `alternatives`. glisr stores it as received, as the Data model says.
+  `intermediateStops` and `alternatives`. glisr stores it as received.
 - An arrival search (`arriveBy=true`) can give night itineraries with a long wait.
 
 bahn.de (a forum thread on ice-treff.de and an agent skill on browserless.io, not official
@@ -802,8 +812,8 @@ documentation):
   `soid=O%3D<name>` and `zoid=O%3D<name>` find the stations by name. `hd=<local date and time>`
   and `hza=D` search by the departure (`A` by the arrival).
 - `od` sends `sts=true&so=<from>&zo=<to>&kl=2&r=13:16:KLASSENLOS:1&soid=O%3D<from>&zoid=O%3D<to>&sot=ST&zot=ST&hd=<YYYY-MM-DDTHH:MM:SS>&hza=D&ar=false&s=true&d=false&hz=%5B%5D&fm=false&bp=false`.
-  From is the first train of the trip, to is the end of the last train. Without a train, the
-  rides count. Without a trip, `od` opens the empty search.
+  The origin is the first train of the trip, and the destination is the end of the last train.
+  If the trip has no train, the other rides count. Without a trip, `od` opens the empty search.
 - I did not open the URL in a browser. The maintainer must make sure that bahn.de finds the
   DELFI names, for example `Leipzig Hbf`.
 
@@ -814,7 +824,7 @@ l.de:
   That format is old and not documented, so glisr does not use it.
 - `ol` opens `https://www.l.de/verkehrsbetriebe/fahren/`, the page with the trip planner.
 
-- Add the schema version 9 with `trips`.
+- Add the schema version 8 with `trips`.
 - Add the Transitous client with the User-Agent of glisr and a contact.
 - Make sure that the results include the trams and the buses of the LVB in Leipzig.
 - Add the left pane, the two boxes, `Tab`, `f`, the picker of the results and `x`.

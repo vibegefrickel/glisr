@@ -47,7 +47,7 @@ pub(crate) enum Command {
     /// The places changed: save them in the store.
     Save,
     /// A place joined the list. The session writes the file and fetches the forecast. For a
-    /// place by coordinates, it also asks for the closest name.
+    /// place by coordinates, it asks for the closest name.
     Added {
         id: PlaceId,
         lookup: bool,

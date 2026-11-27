@@ -359,7 +359,6 @@ fn add_ticks(rows: &mut [Row], labels: &[(usize, f64)], halves: &[usize], blank:
         let Some(row) = rows.get_mut(row) else {
             continue;
         };
-        // The y-axis sits just left of the first cell.
         let starts: Vec<usize> = std::iter::once(0)
             .chain(
                 (0..row.cells.len())

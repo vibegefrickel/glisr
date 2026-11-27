@@ -2,7 +2,7 @@
 //! the tile map share it, so both draw a track at the same place: the same bounds, the same
 //! centre and the same scale. The projection is Web Mercator, as on the tile servers.
 //!
-//! A cell holds 2 × 4 braille dots. The fit keeps one cell free on each side of the box, and the
+//! A cell holds 2 × 4 braille dots. The fit keeps one cell free on each side of the box. The
 //! track spans from the middle of the first dot to the middle of the last dot of the rest.
 
 use crate::model::Coordinate;

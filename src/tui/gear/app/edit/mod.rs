@@ -1,5 +1,5 @@
-//! The edits. A key or a dialog builds an `Edit`, the session writes it through the store, and
-//! the app then takes the new library and puts the cursor on the edited thing.
+//! The edits. A key or a dialog builds an `Edit`. The session writes it through the store. The
+//! app then takes the new library and puts the cursor on the edited thing.
 
 mod buffer;
 mod closet;
@@ -235,8 +235,8 @@ impl App {
     }
 }
 
-/// The category of a new row: the category of the cursor, else the category with the name of
-/// the closet category of the item, without regard to case, else a new category at the end.
+/// The category of a new row. The order is the category of the cursor, then the category with
+/// the name of the closet category (case ignored), then a new category at the end.
 pub(crate) fn row_place(list: &List, cursor: Option<CategoryId>, closet_name: &str) -> RowPlace {
     if let Some(category) = cursor {
         return RowPlace::Category(category);

@@ -5,9 +5,9 @@ allow-expect-in-tests = true
 allow-dbg-in-tests = true
 allow-print-in-tests = true
 allow-panic-in-tests = true
-# Private binary: no exported API to keep stable.
+# glisr is a binary and has no exported API to keep stable.
 avoid-breaking-exported-api = false
-# Small functions with one-line docs (AGENTS.md). The thresholds are the ones of the shared crate.
+# AGENTS.md wants small functions. The thresholds match the shared crate.
 too-many-arguments-threshold = 7
 too-many-lines-threshold = 150
 cognitive-complexity-threshold = 25

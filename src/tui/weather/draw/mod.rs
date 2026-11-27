@@ -48,7 +48,7 @@ enum Border {
 }
 
 /// One frame. The scroll, the half-page keys and the mouse depend on the terminal size. For
-/// this reason, the draw also stores the visible rows and the screen areas in the app. A cache
+/// this reason, the draw stores the visible rows and the screen areas in the app. A cache
 /// without the Kitty protocol draws the glyphs.
 pub(crate) fn draw(
     frame: &mut Frame<'_>,

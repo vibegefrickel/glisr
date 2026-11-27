@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 
-# Not on crates.io. glisr has no release: clone the repository and run `just install`.
+# glisr is not on crates.io and has no release. Clone the repository and run `just install`.
 publish = false
 description = "Terminal outdoor planning hub: weather forecasts for your places, and a gear closet with packing lists for hiking and bikepacking"
 license = "MIT"
@@ -34,7 +34,7 @@ meta_variable_misuse = "warn"
 macro_use_extern_crate = "warn"
 missing_abi = "warn"
 non_ascii_idents = "warn"
-# Every public item has a doc comment (the rule of AGENTS.md), every public type a Debug.
+# Every public item has a doc comment (the rule of AGENTS.md). Every public type implements Debug.
 missing_docs = "warn"
 missing_debug_implementations = "warn"
 ambiguous_negative_literals = "warn"
@@ -47,8 +47,8 @@ private_intra_doc_links = "allow"
 unescaped_backticks = "warn"
 missing_crate_level_docs = "warn"
 
-# Cargo checks the dependencies that no target uses. It never checks `[dev-dependencies]`;
-# `just audit` runs cargo-shear for those.
+# Cargo denies a dependency that no target uses. It ignores `[dev-dependencies]`. `just audit`
+# runs cargo-shear for those.
 [lints.cargo]
 unused_dependencies = "deny"
 
@@ -151,8 +151,8 @@ clap = { version = "4.6", features = ["derive"] }
 crossterm = "0.29"
 # The parse and the write of the lighterpack CSV.
 csv = "1.3"
-# The distances along a track on the sphere (Haversine). Without the default features, which
-# triangulate polygons and spread work over threads.
+# The distances along a track on the sphere (Haversine). glisr turns off the default features,
+# which triangulate polygons and spread work over threads.
 geo = { version = "0.33", default-features = false }
 # The parse and the write of the GPX files of the tracks.
 gpx = "0.10"
@@ -171,7 +171,7 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 # The SQLite file of the closet and the lists. The feature `bundled` compiles SQLite into glisr.
 rusqlite = { version = "0.43", features = ["bundled"] }
-# The TLS provider of reqwest. ring builds without cmake, aws-lc does not.
+# The TLS provider of reqwest. ring builds without cmake. aws-lc needs cmake.
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # The derive for the read of `config.toml`, of the answers of the web services and of the cache.
 serde = { version = "1", features = ["derive"] }

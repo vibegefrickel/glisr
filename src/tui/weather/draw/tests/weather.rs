@@ -269,7 +269,7 @@ fn a_tall_pane_gives_the_rows_to_the_curve() {
         .count();
     // 42 rows below the header of 4 rows: 2 headings, the rule, a curve of 20 rows, a divider,
     // icons, wind, a divider, 13 bar rows, the bottom rule and axis. The row of 0 °C shows only its line:
-    // days 1–3 stay above 0 °C.
+    // days 1 to 3 stay above 0 °C.
     assert_eq!(braille, 20 - 1, "{}", shown(&terminal));
     assert!(screen(&terminal).contains("+10°") || screen(&terminal).contains("+5°"));
 }

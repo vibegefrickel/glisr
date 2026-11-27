@@ -1,23 +1,23 @@
-# Project-level rust-analyzer settings (read from the project root, editor-independent).
-# Editor-wide taste (inlay hints, completion) lives in the editor config, not here.
+# rust-analyzer reads these settings from the project root in every editor.
+# The editor holds the personal settings, for example the inlay hints and the completion.
 
 [check]
-# Diagnostics in the editor are clippy's, with the lint table from Cargo.toml: what the
-# editor shows is exactly what `just check` fails on.
+# The editor shows the clippy diagnostics with the lint table of Cargo.toml, the same
+# diagnostics that make `just check` fail.
 command = "clippy"
 extraArgs = ["--all-targets"]
 
 [cargo]
-# Own target directory, so saving in the editor never blocks or invalidates a `cargo build`
-# running in the terminal.
+# A separate target directory: a save in the editor never blocks or invalidates a
+# `cargo build` in the terminal.
 targetDir = true
 
 [imports]
-# Match the existing style: one `use crate::{...}` tree per crate, absolute `crate::` paths.
+# The style of the code: one `use crate::{...}` tree per crate and absolute `crate::` paths.
 granularity.group = "crate"
 prefix = "crate"
 preferNoStd = false
 
 [diagnostics.styleLints]
-# Lints that rust-analyzer can run natively without waiting for cargo check.
+# rust-analyzer runs these lints itself, without a wait for `cargo check`.
 enable = true

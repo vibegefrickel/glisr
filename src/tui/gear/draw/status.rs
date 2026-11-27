@@ -1,8 +1,8 @@
-//! The bottom rows. The status bar works as the status line of vim: the mode block at the left,
-//! the item of the buffer, the counts of the library in the middle, and at the right the selected
-//! list, the measure of the chart, the order of the rows and the clock. Under it, the message row
-//! shows the filter input, a prompt, an error, a notice or the hint. The draft of a description
-//! grows over more rows, as the draft of schnattr does.
+//! The bottom rows. The status bar works as the status line of vim. The left shows the mode block
+//! and the item of the buffer. The middle shows the counts of the library. The right shows the
+//! selected list, the measure of the chart, the order of the rows and the clock. Under it, the
+//! message row shows the filter input, a prompt, an error, a notice or the hint. The draft of a
+//! description grows over more rows, as the draft of schnattr does.
 
 use ratatui::{
     Frame,

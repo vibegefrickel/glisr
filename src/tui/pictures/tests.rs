@@ -15,7 +15,7 @@ const CELL: CellSize = CellSize {
 /// The box of a place entry: 4 x 2 cells.
 const ENTRY: (u32, u32) = (32, 32);
 
-/// The rain icon in the entry box, rendered primarily for a flushed placement.
+/// The rain icon in the entry box, rendered for a flushed placement.
 fn key() -> IconKey {
     IconKey {
         icon: Icon::CloudRain,

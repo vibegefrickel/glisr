@@ -1,6 +1,6 @@
-//! The bottom rows: the status bar with the mode, the tabs and the name of the selected
-//! adventure, and the message row with the filter input, a prompt, a question, an error, a
-//! notice or the hint of the keys. The draft of the notes grows over more rows.
+//! The bottom rows. The status bar shows the mode, the tabs and the name of the selected
+//! adventure. The message row shows the filter input, a prompt, a question, an error, a notice
+//! or the hint of the keys. The draft of the notes grows over more rows.
 
 use ratatui::{
     Frame,

@@ -1,5 +1,5 @@
-//! The bottom rows: the status bar with the mode, the tabs, the name of the selected adventure
-//! and the link to the sources of Transitous, and the message row with a prompt, a question, an
+//! The bottom rows. The status bar shows the mode, the tabs, the name of the selected adventure
+//! and the link to the sources of Transitous. The message row shows a prompt, a question, an
 //! error, a notice or the hint of the keys.
 
 use ratatui::{Frame, layout::Rect, style::Color, text::Span};

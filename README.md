@@ -4,24 +4,27 @@ glisr is an outdoor planning hub in the terminal. It has four tabs: Weather, Rou
 and Gear. `H` and `L` change the tab, and a click on a tab selects it.
 
 - **Weather** shows the [Open-Meteo](https://open-meteo.com/) forecast of your places, with
-  hourly curves and the sun times. It was the separate app wettr before.
+  hourly curves and the sun times. It replaces the separate app wettr.
 - **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
   bikepacking, with the weight totals and a bar chart per category.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
-  The tab shows the stats, the tracks on a map and the elevation profile. The map layers are OSM
-  Standard, basemap.de (Germany only) and CyclOSM, and `g m` changes the layer. Without Kitty
-  graphics, the map is in braille. `glisr route import` or `i` in the tab adds the tracks. In the
-  tab, `a` adds an adventure, `R` renames it, `d` sets the dates, `e` edits the notes, `D` toggles
-  planned and done, and `x` removes it or one track. The links below the map take the keys of the
-  list links of Gear. `oa` opens the Outdooractive page, `oA` edits its URL, and `ob` opens
-  brouter-web at the whole planned track or at a place that you name. `gt` opens the trips in
-  Transport. The section `Protected areas` lists the parts of each track inside a protected area,
-  from the Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes
-  get a "no night" mark, and the mark is no legal advice. The BfN says that its data is not
-  suitable for planning. `g a` shows or hides the overlay. The section `Along the track` lists the
-  shops, the water, the stations and the shelters within 1 km of the track from OpenStreetMap,
-  with the km and the tag `opening_hours`. `Enter` centres the map on one, `og` opens it in Google
-  Maps, and `r` fetches the areas and the POIs again.
+  The tab shows the stats, the tracks on a map and the elevation profile.
+  - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `g m` changes the
+    layer. Without Kitty graphics, the map is in braille.
+  - `glisr route import` or `i` in the tab adds the tracks. In the tab, `a` adds an adventure,
+    `R` renames it, `d` sets the dates, `e` edits the notes, `D` toggles planned and done, and
+    `x` removes it or one track.
+  - The links below the map take the keys of the list links of Gear. `oa` opens the
+    Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
+    or at a place that you name. `gt` opens the trips in Transport.
+  - The section `Protected areas` lists the parts of each track inside a protected area, from the
+    Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
+    "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
+    planning. `g a` shows or hides the overlay.
+  - The section `Along the track` lists the shops, the water, the stations and the shelters
+    within 1 km of the track from OpenStreetMap, with the km and the tag `opening_hours`. `Enter`
+    centres the map on one, `og` opens it in Google Maps, and `r` fetches the areas and the POIs
+    again.
 - **Transport** searches the trip from home to the start of an adventure and back with
   [Transitous](https://transitous.org/sources/) and stores both trips. Home is the first starred
   place of the Weather tab. `f` searches the trip of the box (`d 7:00` departs, `a 10:00`
@@ -35,9 +38,8 @@ there, `g w` adds one. In Gear, `g r` on a list opens its adventure in Routes.
 glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need no API key and no
 login.
 
-**Status:** glisr is in development and has no release. The Weather tab, the Routes tab and the
-Gear tab work. The Transport tab works too.
-`docs/HUB-PLAN.md` holds the plan of the hub, `docs/PLAN.md` the plan of the Gear tab.
+**Status:** glisr is in development and has no release. All four tabs work.
+`docs/HUB-PLAN.md` holds the plan of the hub. `docs/PLAN.md` holds the plan of the Gear tab.
 
 ## Data
 
@@ -65,13 +67,13 @@ glisr builds against the library crate `tuilibr`, which must sit next to it as `
 The crate is not public today, so the build works only with access to it.
 
 `just install` builds a release binary and copies it to `~/.local/bin/glisr`. Set `PREFIX` to
-install into another prefix. `just uninstall` removes the binary again.
+install into another prefix. `just uninstall` removes the binary.
 
 ## Usage
 
 - `glisr` starts the TUI. `?` shows the keys.
 - `glisr import <file.csv> [--name NAME]` imports a lighterpack export as a new list. Close the
-  TUI first: the TUI loads the database once at the start.
+  TUI before the import. The TUI loads the database only once, at the start.
 - `glisr export <list> [--out FILE]` writes a list as a lighterpack CSV.
 - `glisr export --all <dir>` writes every list into a directory.
 - `glisr list` prints the lists with their weights. The starred lists come first.
@@ -79,17 +81,19 @@ install into another prefix. `just uninstall` removes the binary again.
 - `glisr weather add <name or coordinates>` adds a place, for example
   `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
 - `glisr route import <file.gpx>... --planned|--tracked [--to ADVENTURE] [--name NAME]` imports
-  GPX files as tracks, one after the other. Between two files, glisr waits 1.1 s, because
-  Nominatim allows one request a second. Give all files to one command, not to a shell loop.
-  Without `--to`, a planned track makes a new adventure. A tracked track first looks for a planned
-  adventure with a start within 5 km and 3 days, and asks `y`. A second tracked file for one
-  adventure asks `y` and adds its segments, one per day. Points without an elevation get it from
-  Open-Meteo, and Nominatim gives the name of the start. The link to the tour in an Outdooractive
-  file goes into the links of the adventure. A tracked file adds only the days that the adventure
-  does not have: a segment with the same first time stamp as a stored segment is skipped, and
-  glisr names the skipped and the added days. A file whose segments are all in the track adds
-  nothing, and the command says so. For a file without time stamps, the same file name counts as
-  the same file. Names lose their control characters. In the Routes tab, `i` does the same.
+  GPX files as tracks, one after the other. In the Routes tab, `i` does the same.
+  - Between two files, glisr waits 1.1 s, because Nominatim allows one request a second. Give all
+    files to one command, not to a shell loop.
+  - Without `--to`, a planned track makes a new adventure. A tracked track first looks for a
+    planned adventure with a start within 5 km and 3 days, and asks `y`.
+  - A second tracked file for one adventure asks `y` and adds its segments, one per day.
+  - A tracked file adds only the days that the adventure does not have. glisr skips a segment
+    with the same first time stamp as a stored segment, and names the skipped and the added days.
+    If all segments of a file are in the track, the file adds nothing and the command says so.
+    For a file without time stamps, the same file name counts as the same file.
+  - Open-Meteo gives the elevation of the points without one, and Nominatim gives the name of
+    the start. The link to the tour in an Outdooractive file goes into the links of the
+    adventure. glisr removes the control characters from the names.
 - `glisr route export <adventure> --planned|--tracked [--out FILE]` writes the GPX file of a
   track.
 - `glisr route list` prints the adventures with the distance, the climb and the times.

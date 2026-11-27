@@ -92,8 +92,8 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// The tabs start with the library, the places and the adventures of the store, the layout of the config and
-    /// the answers of the terminal. glisr starts on the Weather tab.
+    /// The tabs start with the library, the places and the adventures of the store, the layout of
+    /// the config and the answers of the terminal. glisr starts on the Weather tab.
     pub(crate) fn new(
         config: &Config,
         paths: Paths,
@@ -339,7 +339,7 @@ impl Session {
         }
     }
 
-    /// Handles terminal answers before the events of the same read. A resize and a focus gain
+    /// Takes terminal answers before the events of the same read. A resize and a focus gain
     /// invalidate the terminal screen. A lost picture needs a draw so its pixels go out again.
     fn on_filtered(&mut self, read: Filtered) -> ControlFlow<(), bool> {
         for answer in &read.answers {

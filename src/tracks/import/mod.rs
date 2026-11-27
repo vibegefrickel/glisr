@@ -1,8 +1,8 @@
 //! `glisr route import`: a GPX file becomes the planned or the tracked track of an adventure.
 //!
 //! The import fills missing elevations from Open-Meteo, finds the adventure, asks `y` before it
-//! appends or replaces a track, calculates the stats, asks Nominatim for the name of the start
-//! and writes it all in one transaction. The questions use `input` and `output`, so the tests
+//! appends or replaces a track, calculates the stats and asks Nominatim for the name of the start.
+//! It writes it all in one transaction. The questions use `input` and `output`, so the tests
 //! answer them. The Routes tab runs the same steps, `load`, `join` and `draft`, and asks the
 //! question of `join` in its message row.
 

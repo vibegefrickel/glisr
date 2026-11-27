@@ -104,8 +104,8 @@ pub(crate) struct Stats {
     /// `None` for a track without elevations.
     pub(crate) lowest_m: Option<i32>,
     pub(crate) highest_m: Option<i32>,
-    /// The time from the first to the last point of each segment, summed. A tracked track with
-    /// timestamps only.
+    /// The time from the first to the last point of each segment, summed. Only a tracked
+    /// track with timestamps has it.
     pub(crate) total_s: Option<u32>,
     /// The time between the points with a speed of 1 km/h or more.
     pub(crate) moving_s: Option<u32>,

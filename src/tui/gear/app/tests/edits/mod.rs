@@ -159,8 +159,8 @@ impl Fixture {
             .unwrap()
     }
 
-    /// Makes sure that the app holds the library of the store and that every `position` in the
-    /// store counts from 0 without a gap inside its parent.
+    /// Makes sure that the app holds the library of the store. Makes sure that every `position`
+    /// in the store counts from 0 without a gap inside its parent.
     pub(crate) fn assert_dense(&self) {
         let stored = self.stored();
         assert_eq!(stored, self.app().library);

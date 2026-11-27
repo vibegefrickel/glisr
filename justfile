@@ -1,4 +1,4 @@
-# Task runner. `just` lists the recipes. `just check` is the gate of a commit.
+# The task runner. `just` runs `just check`, the gate of a commit. `just --list` lists the recipes.
 # Homebrew's rustup is keg-only, so this file puts the toolchain shims on PATH.
 
 set shell := ["zsh", "-euo", "pipefail", "-c"]
@@ -6,24 +6,24 @@ export PATH := "/opt/homebrew/opt/rustup/bin:" + env("PATH")
 
 prefix := env("PREFIX", env("HOME") + "/.local")
 
-# The build profile of the test runs: empty here, `--release` in an app that tests in release.
-# glisr has no picture decode, so it tests in the dev profile.
+# The build profile of the test runs. An app that tests in release sets `--release`. glisr has
+# no picture decode, so it tests in the dev profile.
 test_profile := ""
 
-# Everything a commit must pass: formatting, lints, tests, docs, dependency policy.
+# Run `check`: formatting, lints, tests, docs and the dependency policy.
 default: check
 
-# Format in place.
+# Format the code in place.
 fmt:
     cargo fmt
 
-# Formatting as a check (no changes).
+# Check the format and change no file.
 fmt-check:
     cargo fmt --check
 
-# Clippy over all targets. Every warning is an error here through `CARGO_BUILD_WARNINGS=deny`,
-# which changes no compiler flag, so rust-analyzer and the gate share their artifacts. The lint
-# table is in Cargo.toml.
+# `CARGO_BUILD_WARNINGS=deny` makes every warning an error. The variable changes no compiler
+# flag, so rust-analyzer and the gate share their artifacts. Cargo.toml holds the lint table.
+# Run clippy over all targets.
 lint:
     CARGO_BUILD_WARNINGS=deny cargo clippy --all-targets
 
@@ -32,32 +32,33 @@ fix:
     cargo clippy --all-targets --fix --allow-dirty --allow-staged
     cargo fmt
 
-# Tests through nextest, one process per test. Without nextest, `cargo test` runs. The test
-# builds deny warnings too. glisr is a binary crate, so it has no doc tests to run.
+# Without nextest, `cargo test` runs. The test builds deny warnings too. glisr is a binary
+# crate, so it has no doc tests.
+# Run the tests through nextest, one process per test.
 test *ARGS:
     if command -v cargo-nextest >/dev/null; then CARGO_BUILD_WARNINGS=deny cargo nextest run {{ ARGS }}; else CARGO_BUILD_WARNINGS=deny cargo test {{ ARGS }}; fi
 
-# Line coverage summary per file (needs cargo-llvm-cov: `brew install cargo-llvm-cov`).
+# Show the line coverage of each file with cargo-llvm-cov (`brew install cargo-llvm-cov`).
 coverage:
     cargo llvm-cov --all-targets --summary-only
 
-# Line coverage as an HTML report in target/llvm-cov/html, opened in the browser.
+# Write the line coverage as HTML to target/llvm-cov/html and open it in the browser.
 coverage-html:
     cargo llvm-cov --all-targets --html --open
 
-# rustdoc over the whole crate, warnings fatal (broken links, bad code blocks).
+# Run rustdoc over the crate. Each warning fails, for example a broken link or code block.
 doc:
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items
 
-# Licenses, advisories, duplicate versions and sources, see deny.toml.
+# Run cargo deny over the licenses, advisories, duplicate versions and sources (deny.toml).
 deny:
     cargo deny check
 
-# The updates that `cargo update` can take.
+# List the updates that `cargo update` can take.
 outdated:
     cargo update --dry-run --verbose 2>&1 | grep -E '^\s*(Updating|Unchanged)' || true
 
-# The full gate.
+# Run the full gate of a commit.
 check: fmt-check lint test doc deny audit
 
 # The checks outside cargo, one text in every repository: the TOML format, the justfile format,
@@ -73,7 +74,7 @@ audit:
     scripts=$(git ls-files '*.sh' | while read -r f; do if [ -f "$f" ]; then print -r -- "$f"; fi; done); if [ -n "$scripts" ]; then shellcheck -S warning ${=scripts}; shfmt -d -i 2 ${=scripts}; fi
     if grep -q '^insta' Cargo.toml; then CARGO_BUILD_WARNINGS=deny cargo insta test {{ test_profile }} --test-runner nextest --all-targets --unreferenced=reject; fi
 
-# Release build.
+# Build the release binary.
 build:
     cargo build --release
 
@@ -81,7 +82,7 @@ build:
 run *ARGS: build
     ./target/release/glisr {{ ARGS }}
 
-# Install into a prefix (default ~/.local): bin/glisr.
+# Install bin/glisr into the prefix (default ~/.local).
 install: build
     install -d "{{ prefix }}/bin"
     install -m 755 target/release/glisr "{{ prefix }}/bin/glisr"

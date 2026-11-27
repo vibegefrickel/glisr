@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use crate::model::PoiCategory;
 
 /// One tag that marks a category. When `also` is not empty, one of its tags must match too.
-/// No tag of `not` may match.
+/// No tag of `not` can match.
 struct Rule {
     key: &'static str,
     value: &'static str,

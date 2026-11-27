@@ -103,7 +103,6 @@ fn remove_deletes_the_item_and_all_its_rows_and_closes_the_gaps() {
     let (first, first_category, first_rows) = bench.filled_category("Weekend", 3);
     let (second, second_category, second_rows) = bench.filled_category("Trip", 2);
     let item = bench.library().items[1].id;
-    // The item has a row in a second list as well.
     let extra = bench.store.add_row(second_category, item).unwrap();
     bench.store.remove_item(item).unwrap();
     let library = bench.library();

@@ -122,10 +122,10 @@ fn the_order_sorts_the_rows_inside_each_category() {
     };
     assert_eq!(rows(&app), [1101, 1102, 1103, 1204, 1206, 1205, 1307, 1308]);
     app.order = RowOrder::Weight;
-    // Quilt 610, Tarp 312, Stakes 66; Water 2 x 1000, Stove 28, Pot 0; Rain jacket, socks.
+    // Quilt 610, Tarp 312, Stakes 66, then Water 2 x 1000, Stove 28, Pot 0, then Rain jacket, socks.
     assert_eq!(rows(&app), [1103, 1101, 1102, 1206, 1204, 1205, 1307, 1308]);
     app.order = RowOrder::Name;
-    // Quilt, Stakes, Tarp; Pot, Stove, Water; Rain jacket, Wool socks.
+    // Quilt, Stakes, Tarp, then Pot, Stove, Water, then Rain jacket, Wool socks.
     assert_eq!(rows(&app), [1103, 1102, 1101, 1205, 1204, 1206, 1307, 1308]);
     let headings = app
         .content_lines()

@@ -63,7 +63,7 @@ fn small_steps_of_noise_add_no_climb() {
 
 #[test]
 fn the_smoothing_takes_the_noise_of_dense_points() {
-    // ±4 m from one point to the next would count 8 m per step without the smoothing.
+    // ±4 m from one point to the next counts 8 m per step without the smoothing.
     let zigzag = (0..200).map(|index| if index % 2 == 0 { 296.0 } else { 304.0 });
     let stats = of_segments(&[dense(zigzag)], false).unwrap();
     assert_eq!((stats.ascent_m, stats.descent_m), (0, 0));

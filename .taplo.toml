@@ -1,4 +1,4 @@
-# The TOML format of the manifests and the configs: 100 columns, as the Rust and the markdown.
+# taplo formats the TOML files at 100 columns, the same width as the Rust code and the markdown.
 [formatting]
 column_width = 100
 align_comments = false

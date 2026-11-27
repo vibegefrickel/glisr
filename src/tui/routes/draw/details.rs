@@ -232,9 +232,9 @@ fn draw_lines(frame: &mut Frame<'_>, lines: &[Line<'static>], skip: usize, area:
     frame.render_widget(Paragraph::new(visible), area);
 }
 
-/// The header: the name and the status, the dates, the region and the packing list with its
-/// base weight, one row per track, the departures of the trips, and the legend with the view of
-/// `Tab`.
+/// The header. It shows the name and the status, the dates, the region and the packing list
+/// with its base weight. It shows one row per track, the departures of the trips and the legend
+/// with the view of `Tab`.
 fn header_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     let mut lines = vec![spread(

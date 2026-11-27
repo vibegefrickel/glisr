@@ -175,8 +175,7 @@ fn migrate_to_v5(connection: &mut Connection) -> Result<()> {
 }
 
 /// Adds the places of the Weather tab. The coordinates are rounded to 4 decimals, so they are the
-/// id of a place. This step once imported the places of wettr. The maintainer removed that import
-/// because wettr is gone, so this is the one change of an old step.
+/// id of a place.
 fn migrate_to_v6(connection: &mut Connection) -> Result<()> {
     let transaction = connection.transaction()?;
     transaction.execute_batch(

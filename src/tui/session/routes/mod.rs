@@ -1,6 +1,6 @@
 //! The session of the Routes tab: the app state, the key map and the store. After each event,
-//! the session starts a task, one at a time, that loads the shapes of the tracks of the selected adventure, one
-//! time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file. After
+//! the session starts a task, one at a time, that loads the shapes of the tracks of the selected
+//! adventure, one time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file. After
 //! a draw that missed the map picture, a second task draws it (`map`). The import of `i` runs
 //! its network steps in tasks too (`import`).
 

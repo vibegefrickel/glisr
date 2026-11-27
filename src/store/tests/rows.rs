@@ -169,7 +169,6 @@ fn remove_row_closes_the_gap() {
     let stored = &library.list(list).unwrap().categories[0];
     assert_eq!(row_ids(stored), [rows[0], rows[2]]);
     assert_eq!(row_positions(stored), dense(2));
-    // The item stays in the closet.
     assert_eq!(library.items.len(), 3);
     bench.store.remove_row(rows[1]).unwrap_err();
 }

@@ -70,9 +70,8 @@ impl App {
         None
     }
 
-    /// `Enter` on a row of the lists table opens that list, on a link it opens the URL, and on
-    /// an adventure it opens the adventure in the Routes tab. On the other lines, it does
-    /// nothing.
+    /// `Enter` on a row of the lists table opens that list. On a link it opens the URL. On an
+    /// adventure it opens that adventure in the Routes tab. On the other lines, it does nothing.
     fn open_line(&mut self) -> Option<Command> {
         match self.content_line()? {
             ContentLine::List(id) => self.select(Selection::List(id)),
@@ -94,16 +93,16 @@ impl App {
         self.show_cursor(&lines);
     }
 
-    /// Puts the cursor on the first line of the right pane and shows the view from the top, for
-    /// a new entry or a new filter.
+    /// Puts the cursor on the first line of the right pane and shows the top. A new entry or a
+    /// new filter needs this.
     pub(crate) fn content_from_top(&mut self) {
         self.content_scroll = 0;
         self.select_line(0);
     }
 
-    /// The draw tells the rows and the lines of the right pane. A cursor past the end then moves
-    /// back to the last line, a cursor on a note line moves to the first heading, and a taller
-    /// pane scrolls back so that it shows no empty rows.
+    /// The draw tells the rows and the lines of the right pane. A cursor past the end moves to
+    /// the last line. A cursor on a note line moves to the first heading. A taller pane scrolls
+    /// back, so that it shows no empty rows.
     pub(crate) fn content_drawn(&mut self, rows: usize, lines: usize) {
         self.content_rows = rows.max(1);
         self.content_scroll = self
@@ -125,8 +124,8 @@ impl App {
     }
 
     /// At the first line that takes the cursor, `k` and `j` scroll the note above it one line at
-    /// a time, until the view shows the top of the note or the line of the cursor. A note taller
-    /// than the pane can so show every line. Returns `true` when the key scrolled.
+    /// a time. A note taller than the pane can show every line. Returns `true` when the key
+    /// scrolled.
     fn scroll_note(&mut self, lines: &[ContentLine], action: Action) -> bool {
         if first_line(lines) != Some(self.content_cursor) {
             return false;
@@ -141,8 +140,8 @@ impl App {
         true
     }
 
-    /// The target of `k`. When `k` comes up to the first line that takes the cursor, the view
-    /// starts at the top of the note, or as near to it as the line of the cursor permits.
+    /// The target of `k`. When `k` reaches the first line that takes the cursor, the view starts
+    /// at the top of the note, or as near to it as the cursor line allows.
     fn step_up_to(&mut self, lines: &[ContentLine]) -> usize {
         let target = step_up(lines, self.content_cursor);
         if target != self.content_cursor && first_line(lines) == Some(target) {
@@ -152,8 +151,8 @@ impl App {
     }
 
     /// Keeps the cursor of the right pane in view. At the first line that takes the cursor, the
-    /// scroll of the note stays, so the view can show the top of a note taller than the pane. A
-    /// view without such a line shows its top.
+    /// scroll of the note stays, so the view can show the top of a tall note. A view without
+    /// such a line shows its top.
     fn show_cursor(&mut self, lines: &[ContentLine]) {
         self.content_scroll = match first_line(lines) {
             None => 0,

@@ -7,10 +7,10 @@ the design of the Gear tab.
 ## What this is
 
 glisr is an outdoor planning hub in the terminal, written in Rust. It has four tabs: Weather,
-Routes, Transport and Gear. The Weather tab is wettr, folded into glisr: the Open-Meteo forecast
-of the places of the user. The Gear tab is lighterpack in the terminal: a gear closet and packing
-lists for hiking and bikepacking, with the weight totals and a bar chart per category. The Routes
-tab shows the adventures with their GPX tracks and edits them. The Transport tab
+Routes, Transport and Gear. The Weather tab is the app wettr inside glisr: the Open-Meteo
+forecast of the places of the user. The Gear tab is lighterpack in the terminal: a gear closet and
+packing lists for hiking and bikepacking, with the weight totals and a bar chart per category.
+The Routes tab shows the adventures with their GPX tracks and edits them. The Transport tab
 searches the trips to the start and back with Transitous and stores them in the adventure.
 
 - The data lives in one SQLite file, `~/.local/share/glisr/glisr.sqlite3`. It is the only copy.
@@ -33,13 +33,15 @@ cargo denies a dependency that no target uses. A change that needs a new crate a
 ## Build, test, run
 
 ```sh
-just                 # = just check: fmt --check, clippy with denied warnings, nextest, rustdoc, cargo deny, audit
+just                 # = just check: fmt --check, clippy with denied warnings, nextest,
+                     #   rustdoc, cargo deny, audit
 just fix             # clippy --fix + cargo fmt
 just test [FILTER]   # cargo nextest (falls back to cargo test)
 just coverage        # line coverage summary (cargo-llvm-cov)
 just build | run | install | uninstall
 just fmt | lint | doc | deny | outdated   # the single steps
-just audit           # TOML and justfile format, spelling, unused dev-dependencies (taplo, typos, cargo-shear)
+just audit           # TOML and justfile format, spelling, unused dev-dependencies
+                     #   (taplo, typos, cargo-shear)
 ```
 
 Plain cargo works too. Homebrew's rustup is keg-only. Before you run cargo, run
@@ -63,8 +65,8 @@ config, data and state directories below one root.
 - **Functions stay small.** The clippy thresholds are 150 lines and a cognitive complexity of
   25, as in the shared crate. Functions take fewer than 7 arguments. A dispatcher is a thin
   `match` over methods.
-- **Pure code motion stays pure.** A refactor does not change behavior. Features come
-  separately.
+- **Pure code motion stays pure.** A refactor does not change behavior. A feature comes in
+  a separate change.
 - **Idiomatic, short Rust.** Use `let else`, `is_some_and`, iterators and small functions. Give
   each function a one-line doc comment that says why, not what.
 - **Lints are configuration, not attributes.** The lint set is in `Cargo.toml`. A local
@@ -73,14 +75,15 @@ config, data and state directories below one root.
 - **No `unsafe`.** `Cargo.toml` denies it.
 - **Every item is `pub(crate)`, never `pub`.** glisr is a binary crate. `unreachable_pub` fails
   on a bare `pub`.
-- **One formatter, one style.** rustfmt with `rustfmt.toml`. The hook runs `cargo fmt --check`.
+- **One formatter, one style.** rustfmt formats with `rustfmt.toml`. The hook runs
+  `cargo fmt --check`.
 - **No abbreviations** in names. Write `category`, not `cat`.
 - **Language:** code, comments and docs are in English. Docs follow ASD-STE100 Simplified
   Technical English.
 - **Every edit goes through `Store`.** The TUI reads the `Library` in memory. A key builds an
   `Edit`. The session writes it through a `Store` method, one SQLite transaction each, then loads
   the `Library` again. `App` has no disk access. No other module opens the database.
-- **Shared types live in `src/model.rs`.** A module adds no second `Item` or `List` type.
+- **Shared types live in `src/model/`.** A module adds no second `Item` or `List` type.
 - **A pure module without a caller** has `#![cfg_attr(not(test), expect(dead_code, reason =
   "..."))]` at the top of its module root. The reason names the milestone that adds the caller.
 
@@ -102,8 +105,8 @@ config, data and state directories below one root.
   `tui/routes/dates`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `chart/fit`, `pois/categories`, `pois/query`, `pois/along`) reaches 90 %
-  line coverage or more. The report of a worker
-  gives the line coverage of each file that it changed.
+  line coverage or more. The report of a worker gives the line coverage of each file that it
+  changed.
 
 ## Layout
 
@@ -245,14 +248,13 @@ its line here.
 
 ## Gotchas
 
-- cargo denies a dependency that no target uses (`[lints.cargo] unused_dependencies`). It never
-  checks `[dev-dependencies]`. `just audit` runs cargo-shear for those and for empty files.
+- cargo denies a dependency that no target uses (`[lints.cargo] unused_dependencies`). It ignores
+  `[dev-dependencies]`. `just audit` runs cargo-shear for those and for empty files.
 - The TUI owns stdout. Never print in the TUI code. Use `tracing`. The commands `glisr list`,
   `glisr import`, `glisr export`, `glisr weather list`, `glisr route export` and
   `glisr route list` write to the `Write` that `run` takes from stdout, so the tests read their
-  output. `glisr weather add`, `glisr route import` and `glisr route merge` ask on stdin
-  and stdout.
-  Only `glisr paths` prints, with `#[expect(clippy::print_stdout, reason = "...")]`.
+  output. `glisr weather add`, `glisr route import` and `glisr route merge` ask on stdin and
+  stdout. Only `glisr paths` prints, with `#[expect(clippy::print_stdout, reason = "...")]`.
 - A background task never touches the app state. It sends a `Msg` to the loop. A test of the
   network points the base URL of the session at the test server of `src/http/server.rs`. A
   shape result of an adventure that a merge changed is old: the session drops it
@@ -268,16 +270,16 @@ its line here.
 - No test asks Overpass for the POIs. The session tests of Routes set `Session::poi_site` to
   `None`, and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets
   one Overpass request run at a time, for the areas and the POIs, and waits after 429 or 504.
-  A `PoisFetched` of a changed track drops (`Stamp`), and one with a note keeps the stored
-  POIs. `App::stops` depends on the view: a change of the stops goes through `cursor_place` and
-  `restore_cursor`, so the cursor keeps its line.
+  The session drops a `PoisFetched` of a changed track (`Stamp`). A `PoisFetched` with a note
+  keeps the stored POIs. `App::stops` depends on the view: a change of the stops goes through
+  `cursor_place` and `restore_cursor`, so the cursor keeps its line.
 - No test asks the BfN or Overpass. The session tests of Routes set `Session::area_sites` to
   `None`, and a test of the areas sets `AreaSites::below(server.base())`. The WMS overlay uses
   `Sources::below` with `<base>/wms`. The BfN wants the parameter order `SERVICE`, `REQUEST`,
   `VERSION`. A track fully inside Germany asks only the BfN, so a test of Overpass needs a
-  point abroad. An `AreasFetched` of a changed track drops (`Stamp`). A failing overlay pauses
-  for 10 minutes. The map scrolls as one unit, because the picture store of tuilibr places only
-  whole pictures.
+  point abroad. The session drops an `AreasFetched` of a changed track (`Stamp`). A failing
+  overlay pauses for 10 minutes. The map scrolls as one unit, because the picture store of
+  tuilibr places only whole pictures.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` to the test server and `App::zone` to UTC. The bar of the
   Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or more. The
@@ -289,7 +291,7 @@ its line here.
 - SQLite reuses the id of the newest removed row (no `AUTOINCREMENT`). The tab change loads the
   adventures of the Routes tab again from the store (`share_links`), so a session test that
   builds invented adventures writes them into the tempdir store. A list removal in the Gear tab
-  drops its links from `gear.app.adventures` at once. A removal or a merge of the adventure of
+  removes its links from `gear.app.adventures` at once. A removal or a merge of the adventure of
   a pending `i` ends the import (`adventure_gone`). The join of `i` runs outside the loop
   (`tracks::import::loaded`).
 - The view of `Tab` belongs to one adventure. Only `App::follow_selection` resets it. The session
@@ -299,8 +301,8 @@ its line here.
   the loop. Before the save, the session makes sure that the stored track still has the files
   and the GPX file that the read saw. A test sets `Session::import_sites` to the test server and
   `Session::zone` to UTC.
-- The tab group takes 34 cells of the status bar. On a narrow screen, the right groups of the
-  bar drop first. A test of a right group draws a screen of 140 cells or more.
+- The tab group takes 34 cells of the status bar. On a narrow screen, the bar hides its right
+  groups first. A test of a right group draws a screen of 140 cells or more.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a
   while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.
   A test of many imports uses a temporary profile and a test server, never the real service.
@@ -312,21 +314,21 @@ its line here.
   `Reply::header` gives headers, and `Server::heads` shows the headers of the requests.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
 - The frame, the terminal session, the text field, the time texts, the XDG directories, the
-  atomic write, the capped log and the casts of a float to an integer (`tuilibr::cells`) are
-  the crate `tuilibr`.
-  Do not edit `../tuilibr` from glisr, and do not copy its code into glisr. Send a change of a
-  shared part as a request to the session that owns `../tuilibr`. That session runs
-  `just check` there, then `just check` here. The maintainer commits the crate before the app.
+  atomic write, the capped log and the casts of a float to an integer (`tuilibr::cells`) come
+  from the crate `tuilibr`. Do not edit `../tuilibr` from glisr. Do not copy its code into
+  glisr. Send a change of a shared part as a request to the session that owns `../tuilibr`.
+  That session runs `just check` there, then `just check` here. The maintainer commits the crate
+  before the app.
 - glisr is an app of tuilibr: `just apps-check` in `../tuilibr` runs `just check` here, and
   `just lints-diff` compares the lint tables. An intended lint difference gets one line with its
   reason in `[app.glisr]` of `tuilibr/lints-allow.toml`.
 - `frame::accent()` is the one colour of everything active. A highlight of the active state goes
-  through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or `accent()`,
-  never through an own colour literal. The category colours are the one exception: `tui::colors`
-  gives each category of a list one of ten RGB colours with distinct hues. The ANSI palette has too
-  many blue tones for a chart. The heading block and the chart bar of a category take that colour.
-  The list kinds keep ANSI colours. The closet and lists table headings take `DarkGray` with
-  `White`.
+  through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or
+  `accent()`, never through a colour literal of its own. The category colours are the one
+  exception: `tui::colors` gives each category of a list one of ten RGB colours with distinct
+  hues. The ANSI palette has too many blue tones for a chart. The heading block and the chart bar
+  of a category take that colour. The list kinds keep ANSI colours. The closet and lists table
+  headings take `DarkGray` with `White`.
 - Each Nerd Font glyph takes a slot of 2 cells, because `unicode-width` gives 1 for the Private
   Use Area and many terminals draw the glyph wider. No text starts in the cell after a glyph.
 

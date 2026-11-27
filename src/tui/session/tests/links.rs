@@ -239,7 +239,7 @@ async fn g_w_adds_the_start_place_selects_it_and_fetches_its_forecast() {
     let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
     let stored = store.places().unwrap();
     assert_eq!(stored, std::slice::from_ref(&place));
-    // The forecast of the new place comes from the test server. Other tasks may send first.
+    // The forecast of the new place comes from the test server. Other tasks can send first.
     let fetched = loop {
         let message = tokio::time::timeout(Duration::from_secs(20), messages.recv())
             .await

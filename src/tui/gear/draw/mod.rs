@@ -1,5 +1,5 @@
-//! The screen: the left pane with the closet and the lists, the right pane with the content of
-//! the selected entry, and the status bar and the message row at the bottom.
+//! The screen. The left pane shows the closet and the lists. The right pane shows the selected
+//! entry. The status bar and the message row sit at the bottom.
 
 mod body;
 mod chart;
