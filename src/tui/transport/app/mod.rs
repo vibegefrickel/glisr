@@ -1,112 +1,144 @@
 //! The state of the Transport tab. Nothing here touches the terminal, the network or the disk,
-//! so the tests drive it with plain values. The loop hands in the adventures of the Routes tab
-//! and the places of the Weather tab at each tab change, and the session the stored trips. The
-//! list shows only the adventures with transport: the stored trips.
+//! so the tests drive it with plain values. The left pane holds the search at the top and the
+//! saved transports under it. The loop hands in the adventures of the Routes tab, the places of
+//! the Weather tab and the packing lists of the Gear tab at each tab change, and the session the
+//! saved transports.
 
 mod actions;
-mod add;
-
-pub(crate) use add::ADVENTURE_PICKER_TITLE;
-mod search;
+mod form;
+mod open;
+mod places;
+mod results;
+mod saved;
 #[cfg(test)]
 pub(crate) mod tests;
 
 use std::cmp::Reverse;
 
-use jiff::tz::TimeZone;
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use ratatui::layout::Rect;
 use tuilibr::text_field::TextField;
 
+pub(crate) use self::{
+    form::{Field, PlaceField, SearchForm, Target},
+    places::PLACE_PICKER_TITLE,
+    saved::ADVENTURE_PICKER_TITLE,
+};
 use crate::{
-    model::{
-        Adventure, AdventureId, Direction, Place, Status as AdventureStatus, TrackKind, Trip,
-        TripDraft,
-    },
+    geo::search::Hit,
+    model::{Adventure, AdventureId, Attachment, Place, Trip, TripDraft, TripId},
     transit::{Found, Search},
     tui::{
         command::CommandLine,
         frame::{Layout, Panes},
         links::{Navigate, PackingList},
-        transport::when::When,
     },
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
-    Adventures,
-    Trips,
+    /// The search and the saved transports.
+    List,
+    /// The results of the search or the legs of the selected transport.
+    Detail,
 }
 
 /// What the session does after a key.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Command {
     Quit,
-    /// `f`: asks Transitous in a task.
+    /// A place name of the search: the place search of Open-Meteo in a task.
+    FindPlace(String),
+    /// Enter in the search: asks Transitous in a task.
     Search(Box<Search>),
-    /// Enter in the picker: stores the trip of one direction.
-    Save(AdventureId, Box<TripDraft>),
+    /// `a` on a result: saves it, linked to an adventure or alone.
+    Save(Box<TripDraft>, Option<Attachment>),
     /// `y` after `x`.
-    Remove(AdventureId, Direction),
+    Remove(TripId),
+    /// `A` with the picker and the question of the direction.
+    Attach(TripId, Attachment),
+    /// `A` on a linked transport.
+    Detach(TripId),
     /// `od` and `ol`.
     Open(String),
-    /// `gr`.
+    /// `gr` and `gp`.
     Navigate(Navigate),
 }
 
-/// The prompt of `f`: first the time, then the home place when no place has a star.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum PromptKind {
-    Time(Direction),
-    Home(Direction, When),
+/// What waits for its link until a question gets its answer: a saved transport or a result.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Pending {
+    Saved(TripId),
+    Result(Box<TripDraft>),
 }
 
-impl PromptKind {
-    /// The text in front of the field.
-    pub(crate) const fn label(&self) -> &'static str {
+impl Pending {
+    /// The command that links it to `attachment`.
+    pub(crate) fn command(self, attachment: Attachment) -> Command {
         match self {
-            Self::Time(Direction::Outbound) => "outbound, d 7:00 or a 10:00: ",
-            Self::Time(Direction::Return) => "return, d 15:00 or a 18:00: ",
-            Self::Home(..) => "home, a place of Weather or lat, lon: ",
+            Self::Saved(id) => Command::Attach(id, attachment),
+            Self::Result(draft) => Command::Save(draft, Some(attachment)),
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Prompt {
-    pub(crate) kind: PromptKind,
-    pub(crate) field: TextField,
+/// What a question asks.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Ask {
+    /// `x`: `y` removes the transport.
+    Remove(TripId),
+    /// `A` after the pick of the adventure: `o` or `r` picks the direction.
+    Direction(TripId, AdventureId),
+    /// The direction has a transport: `y` links the new one in its place.
+    Replace(Pending, Attachment),
 }
 
-/// The question of `x`: `y` removes the trip.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Question {
     pub(crate) text: String,
-    pub(crate) adventure: AdventureId,
-    pub(crate) direction: Direction,
+    pub(crate) ask: Ask,
 }
 
-/// The itineraries of a search in the picker of `PLAN.md`.
+/// The hits of a place name of the search in the picker of `PLAN.md`.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct TripPicker {
-    pub(crate) search: Search,
-    pub(crate) found: Vec<Found>,
+pub(crate) struct PlacePicker {
+    pub(crate) field: Field,
+    pub(crate) hits: Vec<Hit>,
     pub(crate) filter: TextField,
     pub(crate) cursor: usize,
 }
 
-/// The picker of `a`: the adventures without transport.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// The picker of `A`: the adventures for the transport `trip`.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AdventurePicker {
+    pub(crate) trip: TripId,
     pub(crate) filter: TextField,
+    pub(crate) cursor: usize,
+}
+
+/// The place name that a task looks up, and the field that waits for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Lookup {
+    pub(crate) field: Field,
+    pub(crate) query: String,
+}
+
+/// The itineraries of the last search, in the right pane while the search is selected.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Results {
+    pub(crate) search: Search,
+    pub(crate) found: Vec<Found>,
     pub(crate) cursor: usize,
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Overlay {
     Help,
-    Prompt(Prompt),
+    /// `s`: the fields of the search take the keys.
+    Search,
     Question(Question),
-    Picker(TripPicker),
+    /// Several hits of a place name.
+    Places(PlacePicker),
     Adventures(AdventurePicker),
     /// The command line of `:`.
     Command(CommandLine),
@@ -157,204 +189,197 @@ impl Status {
 /// The areas of the last draw, for the mouse.
 #[derive(Debug, Default)]
 pub(crate) struct ScreenLayout {
-    pub(crate) adventures: Rect,
-    pub(crate) trips: Rect,
-    /// The two rows of each visible entry, by the index into `order`.
+    pub(crate) list: Rect,
+    pub(crate) detail: Rect,
+    /// The rows of the search at the top of the list.
+    pub(crate) search: Rect,
+    /// The two rows of each visible transport, by the cursor of its entry.
     pub(crate) entries: Vec<(usize, Rect)>,
-    /// The box of each direction.
-    pub(crate) boxes: Vec<(Direction, Rect)>,
+    /// The row of each visible result, by its index.
+    pub(crate) results: Vec<(usize, Rect)>,
 }
 
 pub(crate) struct App {
     /// The adventures of the Routes tab, in the order of their ids.
     pub(crate) adventures: Vec<Adventure>,
-    /// The stored trips. A trip of an adventure that the Routes tab removed does not show.
+    /// The saved transports.
     pub(crate) trips: Vec<Trip>,
     /// The places of the Weather tab. The first starred place is home.
     pub(crate) places: Vec<Place>,
-    /// The indices into `adventures` in the order of the list: the planned group first. Only
-    /// the adventures with transport and the adventure of a running flow of `a` or `gt` show.
+    /// The packing lists of the Gear tab. A link to a list that the Gear tab removed counts as
+    /// no link.
+    pub(crate) lists: Vec<PackingList>,
+    /// The indices into `trips` in the order of the list: the coming transports by the
+    /// departure, then the past ones, the latest first.
     pub(crate) order: Vec<usize>,
-    /// The adventure without transport that `a` or `gt` picked. It shows in the list until the
-    /// cursor, Esc or a tab change leaves it.
-    pub(crate) pending: Option<AdventureId>,
-    /// The planned adventures at the start of `order`.
-    pub(crate) planned: usize,
+    /// 0 is the search. `n` is the transport `order[n - 1]`.
     pub(crate) cursor: usize,
-    /// The first line of the list on the screen, and the lines that the last draw had room for.
+    /// The first line of the transports on the screen, and the lines that the last draw had
+    /// room for. The search does not scroll.
     pub(crate) scroll: usize,
     pub(crate) rows: usize,
     pub(crate) pane: Pane,
-    /// The box under the cursor: the outbound trip or the return trip.
-    pub(crate) direction: Direction,
+    pub(crate) form: SearchForm,
+    pub(crate) results: Option<Results>,
+    /// The search that a task runs now. A second search waits until it ends.
+    pub(crate) searching: Option<Search>,
+    /// The place name that a task looks up now.
+    pub(crate) lookup: Option<Lookup>,
+    /// The adventures that went away while the running search had a link to them. Its results
+    /// link nothing.
+    pub(crate) unlinked: Vec<AdventureId>,
+    /// The hits of a place name that came while a question or the help was open. The picker
+    /// opens when that overlay closes, so it never replaces a question.
+    pub(crate) ready: Option<PlacePicker>,
     pub(crate) status: Status,
     pub(crate) overlay: Option<Overlay>,
     pub(crate) panes: Panes,
-    /// The search that a task runs now. A second `f` waits until it ends.
-    pub(crate) searching: Option<Search>,
-    /// The results of a search that ended while a question or the help was open. The picker
-    /// opens when that overlay closes, so it never replaces a question.
-    pub(crate) ready: Option<TripPicker>,
-    /// The packing lists of the Gear tab. The loop hands them in. A link to a list that the
-    /// Gear tab removed counts as no link.
-    pub(crate) lists: Vec<PackingList>,
     /// The zone of the dates of the adventures and of the times on the screen.
     pub(crate) zone: TimeZone,
+    /// The time of the order of the list and of a search without a date. A test sets a fixed
+    /// time.
+    pub(crate) clock: fn() -> Timestamp,
     pub(crate) layout: ScreenLayout,
 }
 
 impl App {
-    /// Starts on the first adventure of the list and the outbound box.
+    /// Starts on the search, with the focus on the list.
     pub(crate) fn new(adventures: Vec<Adventure>, layout: Layout, zone: TimeZone) -> Self {
-        let mut app = Self {
+        Self {
             adventures,
             trips: Vec::new(),
             places: Vec::new(),
+            lists: Vec::new(),
             order: Vec::new(),
-            pending: None,
-            planned: 0,
             cursor: 0,
             scroll: 0,
-            rows: 1,
-            pane: Pane::Adventures,
-            direction: Direction::Outbound,
+            rows: 2,
+            pane: Pane::List,
+            form: SearchForm::default(),
+            results: None,
+            searching: None,
+            lookup: None,
+            unlinked: Vec::new(),
+            ready: None,
             status: Status::default(),
             overlay: None,
             panes: Panes::new(layout, true),
-            searching: None,
-            ready: None,
-            lists: Vec::new(),
             zone,
+            clock: Timestamp::now,
             layout: ScreenLayout::default(),
-        };
-        app.refresh_order();
-        app
+        }
     }
 
-    /// Takes the adventures of the Routes tab and keeps the cursor on the same adventure.
+    /// Takes the adventures of the Routes tab. The search, the results and the running search
+    /// of an adventure that went away link nothing.
     pub(crate) fn set_adventures(&mut self, adventures: Vec<Adventure>) {
-        let selected = self.selected().map(|adventure| adventure.id);
         self.adventures = adventures;
-        self.sync_list(selected);
+        let linked = [
+            self.form.target.as_ref().map(|target| target.attachment),
+            self.results
+                .as_ref()
+                .and_then(|results| results.search.attachment),
+            self.searching.as_ref().and_then(|search| search.attachment),
+        ];
+        for attachment in linked.into_iter().flatten() {
+            if self.adventure(attachment.adventure).is_none() {
+                self.forget_adventure(attachment.adventure);
+            }
+        }
     }
 
-    /// Takes the stored trips. An adventure without trips leaves the list, and the cursor stays
-    /// on its adventure.
+    /// The Routes tab removed the adventure `id` or merged it into another. The search, the
+    /// results and the running search drop their link to it, so a new adventure with the same
+    /// id gets no transport of the old one.
+    pub(crate) fn forget_adventure(&mut self, id: AdventureId) {
+        let names = |attachment: Option<Attachment>| {
+            attachment.is_some_and(|attachment| attachment.adventure == id)
+        };
+        if names(self.form.target.as_ref().map(|target| target.attachment)) {
+            self.form.target = None;
+        }
+        if let Some(results) = &mut self.results
+            && names(results.search.attachment)
+        {
+            results.search.attachment = None;
+        }
+        if names(self.searching.as_ref().and_then(|search| search.attachment))
+            && !self.unlinked.contains(&id)
+        {
+            self.unlinked.push(id);
+        }
+    }
+
+    /// Takes the saved transports, and keeps the cursor on the same transport. A removed
+    /// transport leaves the cursor at its place in the list.
     pub(crate) fn set_trips(&mut self, trips: Vec<Trip>) {
-        let selected = self.selected().map(|adventure| adventure.id);
+        let selected = self.selected_trip().map(|trip| trip.id);
         self.trips = trips;
-        self.sync_list(selected);
+        self.refresh_order();
+        if let Some(id) = selected {
+            self.select_trip(id);
+        }
     }
 
-    /// Puts the cursor on the adventure `id`, if the list shows it.
-    pub(crate) fn select_adventure(&mut self, id: AdventureId) {
+    /// Sorts the transports: the coming ones by the departure, then the past ones, the latest
+    /// first.
+    pub(crate) fn refresh_order(&mut self) {
+        let now = (self.clock)();
+        let (mut coming, mut past): (Vec<usize>, Vec<usize>) =
+            (0..self.trips.len()).partition(|&index| self.trips[index].itinerary.departure >= now);
+        coming.sort_by_key(|&index| self.trips[index].itinerary.departure);
+        past.sort_by_key(|&index| Reverse(self.trips[index].itinerary.departure));
+        self.order = coming.into_iter().chain(past).collect();
+        self.cursor = self.cursor.min(self.order.len());
+    }
+
+    /// Puts the cursor on the transport `id`, if it exists.
+    pub(crate) fn select_trip(&mut self, id: TripId) {
         if let Some(index) = self
             .order
             .iter()
-            .position(|&adventure| self.adventures[adventure].id == id)
+            .position(|&trip| self.trips[trip].id == id)
         {
-            self.cursor = index;
+            self.cursor = index + 1;
         }
     }
 
-    /// `gt` of the Routes tab: the cursor goes to the adventure `id`, and the list takes the
-    /// focus. A prompt of `f` belongs to the selected adventure and holds no id, so it closes
-    /// for another adventure. The picker and the question hold their adventure, so they stay,
-    /// and the cursor stays on their adventure: Enter or `y` works on the adventure that the
-    /// list shows. An adventure without transport starts the flow of `a`.
-    pub(crate) fn open_adventure(&mut self, id: AdventureId) {
-        if !self.adventures.iter().any(|adventure| adventure.id == id) {
-            self.status.error = Some("The adventure is gone.".to_owned());
-            return;
-        }
-        if let Some(held) = self.held_adventure()
-            && held != id
-        {
-            self.select_adventure(held);
-            self.keep_cursor_visible();
-            "Esc closes the open dialog, then gt opens the other adventure."
-                .clone_into(&mut self.status.text);
-            return;
-        }
-        if self.held_adventure().is_none() && !self.has_transport(id) {
-            self.overlay = None;
-            self.panes.show_list();
-            self.start_transport(id);
-            return;
-        }
-        let other = self.selected().is_none_or(|adventure| adventure.id != id);
-        if other && matches!(self.overlay, Some(Overlay::Prompt(_))) {
-            self.overlay = None;
-        }
-        self.select_adventure(id);
-        self.keep_cursor_visible();
-        self.pane = Pane::Adventures;
-        self.panes.show_list();
+    /// The transport under the cursor. `None` on the search.
+    pub(crate) fn selected_trip(&self) -> Option<&Trip> {
+        self.trip_at(self.cursor.checked_sub(1)?)
     }
 
-    /// The adventure of the open picker or question.
-    const fn held_adventure(&self) -> Option<AdventureId> {
-        match &self.overlay {
-            Some(Overlay::Picker(picker)) => Some(picker.search.adventure),
-            Some(Overlay::Question(question)) => Some(question.adventure),
-            _ => None,
-        }
+    /// The transport of the entry `index` of `order`.
+    pub(crate) fn trip_at(&self, index: usize) -> Option<&Trip> {
+        self.order.get(index).and_then(|&trip| self.trips.get(trip))
     }
 
-    /// Puts the adventures that the list shows into the two groups of the Routes tab.
-    pub(crate) fn refresh_order(&mut self) {
-        let shown: Vec<usize> = (0..self.adventures.len())
-            .filter(|&index| self.shows(self.adventures[index].id))
-            .collect();
-        let (planned, done) = self.grouped(shown);
-        self.planned = planned.len();
-        self.order = planned.into_iter().chain(done).collect();
-        self.cursor = self.cursor.min(self.order.len().saturating_sub(1));
+    /// `true` while the cursor is on the search at the top.
+    pub(crate) const fn on_search(&self) -> bool {
+        self.cursor == 0
     }
 
-    /// Sorts the `indices` into `adventures` into the two groups of the Routes tab: the planned
-    /// ones by the start date, the earliest first and the ones without a date last, the done
-    /// ones by the start date, the latest first.
-    pub(crate) fn grouped(&self, indices: Vec<usize>) -> (Vec<usize>, Vec<usize>) {
-        let (mut planned, mut done): (Vec<usize>, Vec<usize>) = indices
-            .into_iter()
-            .partition(|&index| self.adventures[index].status == AdventureStatus::Planned);
-        let start = |index: &usize| self.adventures[*index].start_date;
-        planned.sort_by_key(|index| (start(index).is_none(), start(index)));
-        done.sort_by_key(|index| Reverse(start(index)));
-        (planned, done)
+    /// The results while the search is selected.
+    pub(crate) fn shown_results(&self) -> Option<&Results> {
+        self.results.as_ref().filter(|_| self.on_search())
     }
 
-    /// `true` for an adventure with a stored trip: its transport.
-    pub(crate) fn has_transport(&self, id: AdventureId) -> bool {
-        self.trips.iter().any(|trip| trip.adventure == id)
+    /// The adventure `id` of the Routes tab.
+    pub(crate) fn adventure(&self, id: AdventureId) -> Option<&Adventure> {
+        self.adventures.iter().find(|adventure| adventure.id == id)
     }
 
-    /// The selected adventure. `None` without adventures.
-    pub(crate) fn selected(&self) -> Option<&Adventure> {
-        self.adventure_at(self.cursor)
+    /// The adventure of a linked transport. A link to an adventure that the Routes tab removed
+    /// counts as no link.
+    pub(crate) fn trip_adventure(&self, trip: &Trip) -> Option<&Adventure> {
+        self.adventure(trip.adventure()?)
     }
 
-    /// The adventure of the entry `index` of `order`.
-    pub(crate) fn adventure_at(&self, index: usize) -> Option<&Adventure> {
-        self.order
-            .get(index)
-            .and_then(|&adventure| self.adventures.get(adventure))
-    }
-
-    /// The number of adventures in the group of `status`.
-    pub(crate) const fn group_count(&self, status: AdventureStatus) -> usize {
-        match status {
-            AdventureStatus::Planned => self.planned,
-            AdventureStatus::Done => self.order.len() - self.planned,
-        }
-    }
-
-    /// The stored trip of one direction of the adventure `id`.
-    pub(crate) fn trip(&self, id: AdventureId, direction: Direction) -> Option<&Trip> {
+    /// The transport that holds `attachment`.
+    pub(crate) fn attached(&self, attachment: Attachment) -> Option<&Trip> {
         self.trips
             .iter()
-            .find(|trip| trip.adventure == id && trip.direction == direction)
+            .find(|trip| trip.attachment == Some(attachment))
     }
 
     /// The packing list of `adventure`, read only through the shared lists of the Gear tab.
@@ -368,36 +393,26 @@ impl App {
         self.places.iter().find(|place| place.starred)
     }
 
+    /// The day of a search without a date.
+    pub(crate) fn today(&self) -> Date {
+        (self.clock)().to_zoned_datetime(self.zone.clone()).date()
+    }
+
     /// The mode of the status bar follows the overlay.
     pub(crate) const fn mode(&self) -> Mode {
         match self.overlay {
             None => Mode::Normal,
             Some(Overlay::Help | Overlay::Commands) => Mode::Help,
             Some(Overlay::Command(_)) => Mode::Command,
-            Some(Overlay::Prompt(_)) => Mode::Edit,
+            Some(Overlay::Search) => Mode::Edit,
             Some(Overlay::Question(_)) => Mode::Confirm,
-            Some(Overlay::Picker(_) | Overlay::Adventures(_)) => Mode::Pick,
+            Some(Overlay::Places(_) | Overlay::Adventures(_)) => Mode::Pick,
         }
     }
 
-    /// `true` while a prompt, a question, the picker or the help takes the keys, so `H` and `L`
+    /// `true` while the search, a question, a picker or the help takes the keys, so `H` and `L`
     /// stay in the tab.
     pub(crate) const fn takes_letters(&self) -> bool {
         self.overlay.is_some()
-    }
-
-    /// The start point of the track for the outbound trip, the end point for the return trip:
-    /// the planned track first, else the tracked track.
-    pub(crate) fn track_point(
-        adventure: &Adventure,
-        direction: Direction,
-    ) -> Option<crate::model::Coordinate> {
-        let track = adventure
-            .track(TrackKind::Planned)
-            .or_else(|| adventure.track(TrackKind::Tracked))?;
-        Some(match direction {
-            Direction::Outbound => track.stats.start,
-            Direction::Return => track.stats.end,
-        })
     }
 }

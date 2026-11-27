@@ -21,7 +21,9 @@ pub(crate) use route::{
     Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, KeepPlanned, MapLayer,
     NoteKind, Stats, Status, Track, TrackDraft, TrackKind, TrackSource,
 };
-pub(crate) use trip::{Direction, Itinerary, Leg, TransitStop, Trip, TripDraft};
+pub(crate) use trip::{
+    Attachment, Direction, Itinerary, Leg, TransitStop, Trip, TripDraft, TripId,
+};
 pub(crate) use weather::{
     Current, Day, Dropped, Fetched, Forecast, Hour, Place, PlaceId, with_region,
 };

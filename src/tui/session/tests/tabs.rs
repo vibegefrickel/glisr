@@ -139,7 +139,7 @@ fn the_transport_tab_takes_its_keys_and_quits_with_q() {
     session.on_event(&shift('L'));
     assert_eq!(session.bar.current, Tab::Transport);
     let screen = drawn(&mut session);
-    assert!(screen.contains("No adventures yet."), "{screen}");
+    assert!(screen.contains("No saved transport yet."), "{screen}");
     assert!(!session.on_event(&key(KeyCode::Char('j'))));
     session.on_event(&key(KeyCode::Char('?')));
     session.on_event(&shift('L'));

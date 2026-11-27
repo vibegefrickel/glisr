@@ -11,25 +11,27 @@ pub(crate) enum Action {
     Up,
     /// `h`: the focus goes to the list.
     Left,
-    /// `l`: the focus goes to the boxes.
+    /// `l`: the focus goes to the right pane.
     Right,
     First,
     Last,
-    /// Enter in the list: the focus goes to the boxes.
+    /// Enter: the search takes the keys, the right pane takes the focus, or a result saves.
     Enter,
-    /// `Tab`: the other box.
-    NextBox,
-    /// `f`: the search of the trip of the box.
-    Search,
-    /// `x`: the removal of the trip of the box after `y`.
+    /// `Tab`: the other pane.
+    NextPane,
+    /// `s`: the search takes the keys.
+    EditSearch,
+    /// `a`: saves the result under the cursor as a transport.
+    Save,
+    /// `x`: the removal of the selected transport after `y`.
     Remove,
-    /// `a`: the picker of the adventures without transport.
-    Add,
-    /// `g r`: the adventure in the Routes tab.
+    /// `A`: links the selected transport to an adventure, or drops its link.
+    Attach,
+    /// `g r`: the adventure of the transport in the Routes tab.
     OpenRoutes,
-    /// `g p`: the packing list of the adventure in the Gear tab.
+    /// `g p`: the packing list of the adventure of the transport in the Gear tab.
     OpenList,
-    /// `o d`: bahn.de with the trip of the box.
+    /// `o d`: bahn.de with the result or the transport.
     OpenBahn,
     /// `o l`: the trip planner of l.de.
     OpenLde,
@@ -92,10 +94,11 @@ impl KeyMap {
             KeyCode::Char('G') | KeyCode::End => Action::Last,
             KeyCode::Home => Action::First,
             KeyCode::Enter => Action::Enter,
-            KeyCode::Tab | KeyCode::BackTab => Action::NextBox,
-            KeyCode::Char('f') => Action::Search,
+            KeyCode::Tab | KeyCode::BackTab => Action::NextPane,
+            KeyCode::Char('s') => Action::EditSearch,
+            KeyCode::Char('a') => Action::Save,
             KeyCode::Char('x') => Action::Remove,
-            KeyCode::Char('a') => Action::Add,
+            KeyCode::Char('A') => Action::Attach,
             KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Char('?') => Action::Help,
             KeyCode::Esc => Action::Back,
@@ -141,11 +144,12 @@ mod tests {
             (KeyCode::Char('G'), Action::Last),
             (KeyCode::Home, Action::First),
             (KeyCode::Enter, Action::Enter),
-            (KeyCode::Tab, Action::NextBox),
-            (KeyCode::BackTab, Action::NextBox),
-            (KeyCode::Char('f'), Action::Search),
+            (KeyCode::Tab, Action::NextPane),
+            (KeyCode::BackTab, Action::NextPane),
+            (KeyCode::Char('s'), Action::EditSearch),
+            (KeyCode::Char('a'), Action::Save),
             (KeyCode::Char('x'), Action::Remove),
-            (KeyCode::Char('a'), Action::Add),
+            (KeyCode::Char('A'), Action::Attach),
             (KeyCode::Char('B'), Action::ToggleLayout),
             (KeyCode::Char('?'), Action::Help),
             (KeyCode::Esc, Action::Back),

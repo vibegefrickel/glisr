@@ -34,11 +34,10 @@ async fn m_merges_the_selected_adventure_and_keeps_the_cursor_on_the_target() {
     assert!(session.app.shapes.contains_key(&ridge));
 }
 
-/// A stored trip of one direction, with no legs.
-fn trip_draft(direction: Direction) -> crate::model::TripDraft {
+/// A transport without legs.
+fn trip_draft() -> crate::model::TripDraft {
     let departure = "2026-05-18T05:00:00Z";
     crate::model::TripDraft {
-        direction,
         origin: "Ashford".to_owned(),
         destination: "Fernhill".to_owned(),
         itinerary: crate::model::Itinerary {
@@ -51,6 +50,14 @@ fn trip_draft(direction: Direction) -> crate::model::TripDraft {
     }
 }
 
+/// The link of `direction` of `adventure`.
+const fn link(adventure: AdventureId, direction: Direction) -> crate::model::Attachment {
+    crate::model::Attachment {
+        adventure,
+        direction,
+    }
+}
+
 #[tokio::test]
 async fn a_merge_moves_the_trips_in_memory_without_a_change_of_the_tab() {
     let dir = tempfile::tempdir().unwrap();
@@ -60,7 +67,7 @@ async fn a_merge_moves_the_trips_in_memory_without_a_change_of_the_tab() {
     let outbound = Direction::Outbound;
     session
         .store
-        .save_trip(broken, &trip_draft(outbound))
+        .save_trip(&trip_draft(), Some(link(broken, outbound)))
         .unwrap();
     session.reload_trips();
     assert_eq!(session.app.trips.len(), 1);
@@ -73,25 +80,26 @@ async fn a_merge_moves_the_trips_in_memory_without_a_change_of_the_tab() {
         .app
         .trips
         .iter()
-        .map(|trip| trip.adventure)
+        .map(crate::model::Trip::adventure)
         .collect();
-    assert_eq!(trips, [ridge]);
+    assert_eq!(trips, [Some(ridge)]);
 }
 
 #[tokio::test]
-async fn an_adventure_removal_drops_its_trips_in_memory() {
+async fn an_adventure_removal_keeps_its_transports_without_the_link_in_memory() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
     let broken = session.app.selected().unwrap().id;
     session
         .store
-        .save_trip(broken, &trip_draft(Direction::Return))
+        .save_trip(&trip_draft(), Some(link(broken, Direction::Return)))
         .unwrap();
     session.reload_trips();
     assert_eq!(session.app.trips.len(), 1);
     session.edit(&crate::tui::routes::app::Edit::RemoveAdventure(broken));
-    assert!(session.app.trips.is_empty());
+    assert_eq!(session.app.trips.len(), 1);
+    assert_eq!(session.app.trips[0].attachment, None);
 }
 
 #[tokio::test]
@@ -262,7 +270,7 @@ async fn a_load_error_of_the_trips_keeps_the_old_trips() {
     let adventure = session.app.selected().unwrap().id;
     session
         .store
-        .save_trip(adventure, &trip_draft(Direction::Return))
+        .save_trip(&trip_draft(), Some(link(adventure, Direction::Return)))
         .unwrap();
     session.reload_trips();
     rusqlite::Connection::open(Paths::below(dir.path()).database_file())

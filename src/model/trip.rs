@@ -15,7 +15,7 @@ pub(crate) enum Direction {
 }
 
 impl Direction {
-    /// The boxes of the Transport tab, in this order.
+    /// Both directions, the outbound trip first.
     pub(crate) const ALL: [Self; 2] = [Self::Outbound, Self::Return];
 
     /// The text in the column `trips.direction`.
@@ -31,22 +31,6 @@ impl Direction {
         Self::ALL
             .into_iter()
             .find(|direction| direction.key() == key)
-    }
-
-    /// The title of the box of this direction.
-    pub(crate) const fn title(self) -> &'static str {
-        match self {
-            Self::Outbound => "Outbound",
-            Self::Return => "Return",
-        }
-    }
-
-    /// `Tab` changes the box.
-    pub(crate) const fn other(self) -> Self {
-        match self {
-            Self::Outbound => Self::Return,
-            Self::Return => Self::Outbound,
-        }
     }
 }
 
@@ -110,11 +94,22 @@ impl Itinerary {
     }
 }
 
+/// The id of a saved transport, the row id of SQLite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct TripId(pub(crate) i64);
+
+/// The link of a saved transport to an adventure: its outbound trip or its return trip. An
+/// adventure has at most one transport of each direction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Attachment {
+    pub(crate) adventure: AdventureId,
+    pub(crate) direction: Direction,
+}
+
 /// A picked itinerary before the store writes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TripDraft {
-    pub(crate) direction: Direction,
-    /// The name of the place at the start, for example the home place.
+    /// The name of the place at the start, as the search typed it.
     pub(crate) origin: String,
     pub(crate) destination: String,
     pub(crate) itinerary: Itinerary,
@@ -122,16 +117,33 @@ pub(crate) struct TripDraft {
     pub(crate) json: String,
 }
 
-/// A stored trip of an adventure.
+/// A saved transport. It stands alone and links to at most one adventure.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Trip {
-    pub(crate) adventure: AdventureId,
-    pub(crate) direction: Direction,
+    pub(crate) id: TripId,
+    /// `None` for a transport without an adventure.
+    pub(crate) attachment: Option<Attachment>,
     pub(crate) origin: String,
     pub(crate) destination: String,
     /// The legs are empty when the stored JSON does not parse.
     pub(crate) itinerary: Itinerary,
     pub(crate) fetched_at: Timestamp,
+}
+
+impl Trip {
+    /// The adventure of the transport, if it has one.
+    pub(crate) fn adventure(&self) -> Option<AdventureId> {
+        self.attachment.map(|attachment| attachment.adventure)
+    }
+
+    /// `true` for the transport of `direction` of the adventure `adventure`.
+    pub(crate) fn is_attached(&self, adventure: AdventureId, direction: Direction) -> bool {
+        self.attachment
+            == Some(Attachment {
+                adventure,
+                direction,
+            })
+    }
 }
 
 #[cfg(test)]
@@ -158,14 +170,11 @@ mod tests {
     }
 
     #[test]
-    fn a_direction_reads_its_own_key_and_names_its_box() {
+    fn a_direction_reads_its_own_key() {
         for direction in Direction::ALL {
             assert_eq!(Direction::from_key(direction.key()), Some(direction));
-            assert_eq!(direction.other().other(), direction);
         }
         assert_eq!(Direction::from_key("sideways"), None);
-        assert_eq!(Direction::Outbound.title(), "Outbound");
-        assert_eq!(Direction::Return.title(), "Return");
     }
 
     #[test]

@@ -126,8 +126,11 @@ fn a_track_row_counts_its_areas_and_the_km_inside() {
 fn trip(direction: crate::model::Direction, origin: &str, departure: &str) -> Trip {
     let departure: jiff::Timestamp = departure.parse().unwrap();
     Trip {
-        adventure: AdventureId(1),
-        direction,
+        id: crate::model::TripId(1),
+        attachment: Some(crate::model::Attachment {
+            adventure: AdventureId(1),
+            direction,
+        }),
         origin: origin.to_owned(),
         destination: "Fernhill".to_owned(),
         itinerary: crate::model::Itinerary {

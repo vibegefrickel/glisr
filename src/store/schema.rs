@@ -6,7 +6,7 @@ use rusqlite::Connection;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 11;
+pub(super) const SCHEMA_VERSION: u32 = 12;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -61,6 +61,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 11 {
         migrate_to_v11(connection)?;
+    }
+    if current < 12 {
+        migrate_to_v12(connection)?;
     }
     Ok(())
 }
@@ -348,6 +351,40 @@ fn migrate_to_v11(connection: &mut Connection) -> Result<()> {
              FROM areas, (SELECT 'bfn' AS source UNION ALL SELECT 'osm') AS sources
              GROUP BY track_id, sources.source;
          PRAGMA user_version=11;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Makes a trip a transport that stands alone: the adventure and the direction become optional,
+/// and the removal of an adventure keeps its transports without the link. A unique index keeps at
+/// most one outbound and one return transport per adventure. SQLite changes no column constraint,
+/// so the table gets a new copy, and every row of version 11 keeps its id and its link.
+fn migrate_to_v12(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE trips_v12 (
+             id INTEGER PRIMARY KEY,
+             adventure_id INTEGER REFERENCES adventures(id) ON DELETE SET NULL,
+             direction TEXT CHECK (direction IN ('outbound', 'return')),
+             origin TEXT NOT NULL,
+             destination TEXT NOT NULL,
+             departure TEXT NOT NULL,
+             arrival TEXT NOT NULL,
+             transfers INTEGER NOT NULL,
+             itinerary TEXT NOT NULL,
+             fetched_at TEXT NOT NULL,
+             CHECK (adventure_id IS NULL OR direction IS NOT NULL)
+         );
+         INSERT INTO trips_v12 (id, adventure_id, direction, origin, destination, departure,
+                 arrival, transfers, itinerary, fetched_at)
+             SELECT id, adventure_id, direction, origin, destination, departure, arrival,
+                 transfers, itinerary, fetched_at
+             FROM trips;
+         DROP TABLE trips;
+         ALTER TABLE trips_v12 RENAME TO trips;
+         CREATE UNIQUE INDEX trips_attachment_idx ON trips(adventure_id, direction);
+         PRAGMA user_version=12;",
     )?;
     transaction.commit()?;
     Ok(())

@@ -212,7 +212,7 @@ fn hint(app: &App, width: usize) -> String {
     let linked = app.packing_list(adventure).is_some();
     let transport = [Direction::Outbound, Direction::Return]
         .into_iter()
-        .any(|direction| app.trip(adventure.id, direction).is_some());
+        .all(|direction| app.trip(adventure.id, direction).is_some());
     let transport_hint = if transport {
         TRANSPORT_HINT
     } else {
@@ -248,10 +248,11 @@ const HELP_HINT: &str = "? help";
 const PICKER_HINT: &str = "p packing list";
 /// The hint of `gp`, for an adventure with a packing list.
 const GEAR_HINT: &str = "g p gear";
-/// The hint of `gt`, for an adventure with a stored trip.
+/// The hint of `gt`, for an adventure with an outbound and a return transport.
 const TRANSPORT_HINT: &str = "g t transport";
-/// The hint of `gt`, for an adventure without a stored trip.
-const ADD_TRANSPORT_HINT: &str = "g t add transport";
+/// The hint of `gt`, for an adventure without a transport of one direction: `gt` fills its
+/// search.
+const ADD_TRANSPORT_HINT: &str = "g t search transport";
 
 /// The colour of the mode block names the mode without the text, as in the Weather tab.
 const fn mode_color(mode: Mode) -> Color {

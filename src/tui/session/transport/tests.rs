@@ -1,14 +1,16 @@
 //! The session of the Transport tab on a temporary store and the test server with the invented
-//! plan of `src/transit/fixtures/plan.json`. No test asks Transitous or opens a browser.
+//! plan of `src/transit/fixtures/plan.json` and invented hits of the place search. No test asks
+//! Transitous or Open-Meteo, and no test opens a browser.
 
 use std::{cell::RefCell, io};
 
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::Rect;
 
 use super::*;
 use crate::{
     http::server::{Reply, Server},
-    model::{AdventureTarget, TrackDraft, TrackKind, TrackSource},
+    model::{AdventureTarget, Direction, TrackDraft, TrackKind, TrackSource},
     paths::Paths,
     tracks::{file, stats},
     transit::booking,
@@ -49,8 +51,7 @@ fn home() -> Place {
 }
 
 /// A store with one planned adventure from 18 to 20 May 2026 with the planned fixture track, and
-/// the session in UTC on it with home and the recorder of the URLs. The adventure has no trip, so
-/// it shows as the pending adventure of `a`, without the prompt.
+/// the session in UTC at noon on 10 May 2026 on it with home and the recorder of the URLs.
 fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>, AdventureId) {
     let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
     let segments = file::segments(&file::read(PLANNED.as_bytes()).unwrap());
@@ -76,10 +77,9 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>, A
     let (tx, messages) = mpsc::unbounded_channel();
     let mut session = Session::new(&Config::default(), store, adventures.clone(), tx);
     session.app.zone = TimeZone::UTC;
+    session.app.clock = || "2026-05-10T12:00:00Z".parse().unwrap();
     session.open_url = record_open;
     session.share(&adventures, &[home()], &[]);
-    session.app.pending = Some(id);
-    session.app.sync_list(Some(id));
     opened();
     (session, messages, id)
 }
@@ -104,7 +104,7 @@ fn press(session: &mut Session, characters: &str) {
     }
 }
 
-/// Clears the field of the open prompt and types `text`.
+/// Clears the field with the focus of the search and types `text`.
 fn type_text(session: &mut Session, text: &str) {
     session.on_event(&Event::Key(KeyEvent::new(
         KeyCode::Char('u'),
@@ -113,159 +113,278 @@ fn type_text(session: &mut Session, text: &str) {
     press(session, text);
 }
 
-#[tokio::test]
-async fn a_picks_the_adventure_the_first_trip_keeps_it_and_x_of_the_last_trip_drops_it() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages, id) = session(&dir);
-    session.app.release_pending();
-    assert!(session.app.order.is_empty());
-    let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
+/// One hit of the place search: Fernhill.
+const ONE_HIT: &str = r#"{"results": [{"name": "Fernhill", "admin1": "Example Region",
+    "country": "Germany", "country_code": "DE", "latitude": 50.25, "longitude": 11.5}]}"#;
+/// Two hits of the place search.
+const TWO_HITS: &str = r#"{"results": [
+    {"name": "Fernhill", "latitude": 50.25, "longitude": 11.5},
+    {"name": "Fernhill", "admin1": "North", "latitude": 53.5, "longitude": 9.5}]}"#;
+
+/// The test server with the plan and the place search with `hits`, and the session on it.
+async fn serve(session: &mut Session, hits: &'static str) -> Server {
+    let server = Server::start(vec![
+        ("/api/v1/plan", Reply::ok(PLAN)),
+        ("/v1/search", Reply::ok(hits)),
+    ])
+    .await;
     session.site = server.base().to_owned();
-    press(&mut session, "a");
-    assert_eq!(session.app.mode(), Mode::Pick);
-    assert!(session.takes_letters());
-    press(&mut session, "q");
-    assert_eq!(session.app.mode(), Mode::Pick);
-    session.on_event(&key(KeyCode::Backspace));
+    session.place_site = server.base().to_owned();
+    server
+}
+
+/// `s`, the three fields with Tab between them, then Enter.
+fn search(session: &mut Session, from: &str, to: &str, when: &str) {
+    press(session, "s");
+    for (index, text) in [from, to, when].into_iter().enumerate() {
+        if index > 0 {
+            session.on_event(&key(KeyCode::Tab));
+        }
+        type_text(session, text);
+    }
     session.on_event(&key(KeyCode::Enter));
-    assert_eq!(session.app.mode(), Mode::Edit);
-    assert_eq!(session.app.pending, Some(id));
-    assert_eq!(session.app.order.len(), 1);
-    session.on_event(&key(KeyCode::Enter));
-    assert!(settle(&mut session, &mut messages).await);
-    session.on_event(&key(KeyCode::Enter));
-    assert_eq!(session.app.status.text, "stored the outbound trip");
-    assert_eq!(session.app.pending, None);
-    // The boxes have the focus: `j` and `k` change the box, and the adventure stays.
-    press(&mut session, "jk");
-    assert_eq!(session.app.order.len(), 1);
-    press(&mut session, "xy");
-    assert_eq!(session.app.status.text, "removed the outbound trip");
-    assert!(session.app.order.is_empty());
+}
+
+/// The id, the adventure and the direction of each stored transport.
+fn stored(session: &Session) -> Vec<(i64, Option<(AdventureId, Direction)>)> {
+    session
+        .store
+        .trips()
+        .unwrap()
+        .into_iter()
+        .map(|trip| {
+            let link = trip
+                .attachment
+                .map(|attachment| (attachment.adventure, attachment.direction));
+            (trip.id.0, link)
+        })
+        .collect()
 }
 
 #[tokio::test]
-async fn f_searches_enter_stores_the_trip_and_x_removes_it() {
+async fn a_free_search_asks_the_place_search_and_transitous_and_a_saves_a_result_alone() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages, id) = session(&dir);
-    let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
-    session.site = server.base().to_owned();
-    press(&mut session, "f");
-    assert_eq!(session.app.mode(), Mode::Edit);
-    assert!(session.takes_letters());
-    session.on_event(&key(KeyCode::Enter));
+    let (mut session, mut messages, _id) = session(&dir);
+    let server = serve(&mut session, ONE_HIT).await;
+    search(&mut session, "Ashford", "Fernhill", "d 18.5.2026 7:00");
+    assert!(session.takes_letters() || session.app.lookup.is_some());
+    assert!(session.app.lookup.is_some());
+    assert!(settle(&mut session, &mut messages).await);
     assert!(session.app.searching.is_some());
     assert!(settle(&mut session, &mut messages).await);
-    assert_eq!(session.app.mode(), Mode::Pick);
-    let request = &server.requests()[0];
-    assert!(request.contains("fromPlace=51.3%2C12.3"), "{request}");
+    let requests = server.requests();
     assert!(
-        request.contains("time=2026-05-18T07%3A00%3A00Z"),
-        "{request}"
+        requests[0].starts_with("/v1/search?name=Fernhill"),
+        "{requests:?}"
     );
-    session.on_event(&key(KeyCode::Enter));
-    assert_eq!(session.app.status.text, "stored the outbound trip");
-    let stored = session.store.trips().unwrap();
-    assert_eq!(stored.len(), 1);
-    assert_eq!(stored[0].adventure, id);
-    assert_eq!(stored[0].origin, "Ashford");
-    assert_eq!(stored[0].destination, "Fernhill");
-    assert_eq!(stored[0].itinerary.legs.len(), 4);
-    assert_eq!(session.app.trips, stored);
-    press(&mut session, "x");
-    assert_eq!(session.app.mode(), Mode::Confirm);
-    press(&mut session, "y");
-    assert_eq!(session.app.status.text, "removed the outbound trip");
-    assert!(session.store.trips().unwrap().is_empty());
-    assert!(session.app.trips.is_empty());
+    assert!(
+        requests[1].contains("fromPlace=51.3%2C12.3&toPlace=50.25%2C11.5"),
+        "{requests:?}"
+    );
+    assert!(
+        requests[1].contains("time=2026-05-18T07%3A00%3A00Z"),
+        "{requests:?}"
+    );
+    assert_eq!(session.app.pane, crate::tui::transport::app::Pane::Detail);
+    assert!(stored(&session).is_empty());
+    press(&mut session, "ja");
+    assert_eq!(session.app.status.text, "saved the transport");
+    assert_eq!(stored(&session), [(1, None)]);
+    press(&mut session, "a");
+    assert_eq!(session.app.status.text, "This result is already saved.");
+    assert_eq!(stored(&session), [(1, None)]);
+    let trip = &session.app.trips[0];
+    assert_eq!(trip.origin, "Ashford");
+    assert_eq!(trip.destination, "Fernhill");
+    assert_eq!(
+        trip.itinerary.departure,
+        session.store.trips().unwrap()[0].itinerary.departure
+    );
 }
 
 #[tokio::test]
-async fn a_search_error_shows_in_the_message_row() {
+async fn several_hits_open_the_picker_and_an_unknown_place_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, _id) = session(&dir);
-    let server = Server::start(vec![("/api/v1/plan", Reply::status(503))]).await;
-    session.site = server.base().to_owned();
-    press(&mut session, "f");
+    let _hits = serve(&mut session, TWO_HITS).await;
+    search(&mut session, "Fernhill", "Ashford", "");
+    assert!(settle(&mut session, &mut messages).await);
+    assert_eq!(session.app.mode(), Mode::Pick);
+    session.on_event(&key(KeyCode::Down));
     session.on_event(&key(KeyCode::Enter));
+    assert!(session.app.searching.is_some());
+    assert_eq!(
+        session.app.searching.as_ref().unwrap().query.from.latitude,
+        53.5
+    );
+    assert!(settle(&mut session, &mut messages).await);
+    let server = serve(&mut session, "{}").await;
+    search(&mut session, "Nowhere", "Ashford", "");
     assert!(settle(&mut session, &mut messages).await);
     let error = session.app.status.error.clone().unwrap();
-    assert!(error.starts_with("the search failed: "), "{error}");
-    assert!(error.contains("HTTP status 503"), "{error}");
-    assert_eq!(session.app.searching, None);
-    assert_eq!(session.app.overlay, None);
+    assert!(error.contains("no place \"Nowhere\""), "{error}");
+    assert_eq!(server.requests().len(), 1);
 }
 
 #[tokio::test]
-async fn without_home_the_search_asks_for_a_place() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages, _id) = session(&dir);
-    let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
-    session.site = server.base().to_owned();
-    let adventures = session.app.adventures.clone();
-    session.share(&adventures, &[], &[]);
-    assert_eq!(session.app.home(), None);
-    press(&mut session, "f");
-    session.on_event(&key(KeyCode::Enter));
-    let Some(Overlay::Prompt(prompt)) = &session.app.overlay else {
-        panic!("no home prompt");
-    };
-    assert_eq!(
-        prompt.kind.label(),
-        "home, a place of Weather or lat, lon: "
-    );
-    assert!(session.app.searching.is_none());
-    type_text(&mut session, "51.6, 12.6");
-    session.on_event(&key(KeyCode::Enter));
-    assert!(settle(&mut session, &mut messages).await);
-    let request = &server.requests()[0];
-    assert!(request.contains("fromPlace=51.6%2C12.6"), "{request}");
-    assert_eq!(session.app.mode(), Mode::Pick);
-}
-
-#[tokio::test]
-async fn the_answer_of_another_search_changes_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages, _id) = session(&dir);
-    let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
-    session.site = server.base().to_owned();
-    press(&mut session, "f");
-    session.on_event(&key(KeyCode::Enter));
-    let message = tokio::time::timeout(Duration::from_secs(20), messages.recv())
-        .await
-        .unwrap()
-        .unwrap();
-    let running = session.app.searching.take();
-    assert!(!session.on_message(message.clone()));
-    session.app.searching = running;
-    assert!(!session.on_message(Msg::FetchEnded(1)));
-    assert!(session.on_message(message));
-}
-
-#[tokio::test]
-async fn a_save_of_a_removed_adventure_is_an_error() {
+async fn gt_fills_the_search_and_the_saves_link_the_outbound_and_the_return_trip() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, id) = session(&dir);
-    let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
+    let server = serve(&mut session, ONE_HIT).await;
+    session.open_adventure(id);
+    assert_eq!(session.app.mode(), Mode::Edit);
+    assert_eq!(session.app.form.when.text(), "d 18.5.2026 7:00");
+    session.on_event(&key(KeyCode::Enter));
+    assert!(settle(&mut session, &mut messages).await);
+    press(&mut session, "a");
+    assert_eq!(stored(&session), [(1, Some((id, Direction::Outbound)))]);
+    assert_eq!(session.app.mode(), Mode::Edit);
+    assert_eq!(session.app.form.from.text(), "Fernhill");
+    assert_eq!(session.app.form.to.text(), "Ashford");
+    // Esc and a later gt fill the same search of the return trip.
+    session.on_event(&key(KeyCode::Esc));
+    session.app.form = crate::tui::transport::app::SearchForm::default();
+    session.open_adventure(id);
+    assert_eq!(session.app.mode(), Mode::Edit);
+    assert_eq!(session.app.form.from.text(), "Fernhill");
+    assert_eq!(session.app.form.when.text(), "d 20.5.2026 15:00");
+    session.on_event(&key(KeyCode::Enter));
+    assert!(settle(&mut session, &mut messages).await);
+    assert!(server.requests()[1].contains("time=2026-05-20T15%3A00%3A00Z"));
+    press(&mut session, "a");
+    assert_eq!(
+        stored(&session),
+        [
+            (1, Some((id, Direction::Outbound))),
+            (2, Some((id, Direction::Return)))
+        ]
+    );
+    // With linked transports, gt selects the first one, and g r opens the adventure in Routes.
+    session.open_adventure(id);
+    assert_eq!(session.app.selected_trip().unwrap().id.0, 1);
+    press(&mut session, "gr");
+    assert_eq!(session.take_navigation(), Some(Navigate::Routes(id)));
+    assert_eq!(session.take_navigation(), None);
+}
+
+#[tokio::test]
+async fn a_links_a_saved_transport_and_a_taken_direction_asks_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages, id) = session(&dir);
+    let _server = serve(&mut session, ONE_HIT).await;
+    search(&mut session, "Ashford", "50.25, 11.5", "d 18.5.2026 7:00");
+    assert!(settle(&mut session, &mut messages).await);
+    press(&mut session, "ajah");
+    assert_eq!(stored(&session), [(1, None), (2, None)]);
+    press(&mut session, "j");
+    session.on_event(&key(KeyCode::Char('A')));
+    assert_eq!(session.app.mode(), Mode::Pick);
+    session.on_event(&key(KeyCode::Enter));
+    press(&mut session, "o");
+    assert!(session.app.status.text.contains("as its outbound trip"));
+    assert_eq!(
+        stored(&session),
+        [(1, Some((id, Direction::Outbound))), (2, None)]
+    );
+    press(&mut session, "j");
+    session.on_event(&key(KeyCode::Char('A')));
+    session.on_event(&key(KeyCode::Enter));
+    press(&mut session, "o");
+    assert_eq!(session.app.mode(), Mode::Confirm);
+    press(&mut session, "y");
+    assert_eq!(
+        stored(&session),
+        [(1, None), (2, Some((id, Direction::Outbound)))]
+    );
+    session.on_event(&key(KeyCode::Char('A')));
+    assert_eq!(
+        session.app.status.text,
+        "unlinked the transport from \"Ridge\""
+    );
+    assert_eq!(stored(&session), [(1, None), (2, None)]);
+    press(&mut session, "xy");
+    assert_eq!(session.app.status.text, "removed the transport");
+    assert_eq!(stored(&session), [(1, None)]);
+}
+
+#[tokio::test]
+async fn a_failed_search_and_a_failed_write_show_in_the_message_row() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages, id) = session(&dir);
+    let server = Server::start(vec![("/api/v1/plan", Reply::status(503))]).await;
     session.site = server.base().to_owned();
-    press(&mut session, "f");
-    session.on_event(&key(KeyCode::Enter));
-    settle(&mut session, &mut messages).await;
+    search(&mut session, "Ashford", "50.25, 11.5", "");
+    assert!(settle(&mut session, &mut messages).await);
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("the search failed"), "{error}");
     session.store.remove_adventure(id).unwrap();
-    session.on_event(&key(KeyCode::Enter));
-    let error = session.app.status.error.clone().unwrap();
-    assert!(error.contains("does not exist"), "{error}");
-    session.remove(id, Direction::Outbound);
-    let error = session.app.status.error.clone().unwrap();
-    assert!(error.contains("outbound trip"), "{error}");
+    session.run(Some(Command::Attach(
+        TripId(7),
+        Attachment {
+            adventure: id,
+            direction: Direction::Outbound,
+        },
+    )));
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("does not exist")
+    );
+    session.run(Some(Command::Save(
+        Box::new(TripDraft {
+            origin: "Ashford".to_owned(),
+            destination: "Fernhill".to_owned(),
+            itinerary: crate::tui::transport::app::tests::itinerary(
+                "2026-05-18T06:12:00Z",
+                "2026-05-18T08:00:00Z",
+            ),
+            json: "{}".to_owned(),
+        }),
+        Some(Attachment {
+            adventure: id,
+            direction: Direction::Outbound,
+        }),
+    )));
+    assert!(
+        session
+            .app
+            .status
+            .error
+            .as_ref()
+            .unwrap()
+            .contains("does not exist")
+    );
+}
+
+#[tokio::test]
+async fn the_answer_of_another_search_or_place_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages, _id) = session(&dir);
+    let _server = serve(&mut session, ONE_HIT).await;
+    search(&mut session, "Ashford", "50.25, 11.5", "");
+    let mut other = session.app.searching.clone().unwrap();
+    other.origin = "Elsewhere".to_owned();
+    assert!(!session.on_message(Msg::TripsFound {
+        search: Box::new(other),
+        result: Ok(Vec::new()),
+    }));
+    assert!(!session.on_message(Msg::TransportPlacesFound {
+        query: "Elsewhere".to_owned(),
+        result: Ok(Vec::new()),
+    }));
+    assert!(!session.on_message(Msg::FetchEnded(0)));
+    assert!(settle(&mut session, &mut messages).await);
 }
 
 #[test]
-fn o_d_and_o_l_open_the_sites_and_g_r_asks_for_the_routes_tab() {
+fn o_d_and_o_l_open_the_sites_and_an_opener_error_shows() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages, id) = session(&dir);
-    press(&mut session, "od");
-    press(&mut session, "ol");
+    let (mut session, _messages, _id) = session(&dir);
+    press(&mut session, "odol");
     assert_eq!(
         opened(),
         [
@@ -274,23 +393,10 @@ fn o_d_and_o_l_open_the_sites_and_g_r_asks_for_the_routes_tab() {
         ]
     );
     assert!(
-        session.app.status.text.contains("opened"),
+        session.app.status.text.contains("l.de"),
         "{}",
         session.app.status.text
     );
-    press(&mut session, "gr");
-    assert_eq!(session.take_navigation(), Some(Navigate::Routes(id)));
-    assert_eq!(session.take_navigation(), None);
-    press(&mut session, "g");
-    session.left_tab();
-    press(&mut session, "r");
-    assert_eq!(session.take_navigation(), None);
-}
-
-#[test]
-fn an_opener_error_shows_in_the_message_row() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages, _id) = session(&dir);
     session.open_url = |_| Err(io::Error::other("no browser"));
     press(&mut session, "ol");
     let error = session.app.status.error.clone().unwrap();
@@ -310,18 +416,22 @@ fn the_help_takes_the_next_key_and_q_and_ctrl_c_quit() {
     assert!(!session.on_event(&Event::Key(release)));
     assert!(!session.on_event(&key(KeyCode::Char('z'))));
     assert!(!session.on_event(&Event::FocusGained));
-    press(&mut session, "f");
+    press(&mut session, "s");
+    session.leave();
+    assert_eq!(session.app.overlay, None);
+    press(&mut session, "s");
     let control_c = Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
     assert!(session.on_event(&control_c));
-    session.app.overlay = None;
+    session.on_event(&key(KeyCode::Esc));
+    session.left_tab();
     assert!(session.on_event(&key(KeyCode::Char('q'))));
 }
 
 #[test]
-fn a_click_reaches_the_app_and_a_dialog_keeps_the_list_still() {
+fn a_click_reaches_the_app_and_a_click_closes_the_help() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages, _id) = session(&dir);
-    session.app.layout.boxes = vec![(Direction::Return, ratatui::layout::Rect::new(40, 5, 30, 5))];
+    session.app.layout.detail = Rect::new(40, 0, 60, 20);
     let click = Event::Mouse(MouseEvent {
         kind: MouseEventKind::Down(MouseButton::Left),
         column: 45,
@@ -330,74 +440,11 @@ fn a_click_reaches_the_app_and_a_dialog_keeps_the_list_still() {
     });
     press(&mut session, "?");
     session.on_event(&click);
-    assert_eq!(session.app.direction, Direction::Outbound);
-    session.app.overlay = None;
+    assert_eq!(session.app.mode(), Mode::Normal);
+    assert_eq!(session.app.pane, crate::tui::transport::app::Pane::List);
     session.on_event(&click);
-    assert_eq!(session.app.direction, Direction::Return);
-}
-
-#[tokio::test]
-async fn results_that_arrive_under_the_help_wait_until_it_closes() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages, _id) = session(&dir);
-    let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
-    session.site = server.base().to_owned();
-    press(&mut session, "f");
-    session.on_event(&key(KeyCode::Enter));
-    press(&mut session, "?");
-    assert!(settle(&mut session, &mut messages).await);
-    assert_eq!(session.app.mode(), Mode::Help);
-    assert!(session.app.ready.is_some());
-    press(&mut session, "y");
-    assert_eq!(session.app.mode(), Mode::Pick);
-    assert!(session.app.ready.is_none());
-    assert_eq!(session.app.picker().unwrap().filter.text(), "");
-}
-
-#[tokio::test]
-async fn a_click_that_closes_the_help_opens_the_waiting_results() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages, _id) = session(&dir);
-    let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
-    session.site = server.base().to_owned();
-    press(&mut session, "f");
-    session.on_event(&key(KeyCode::Enter));
-    press(&mut session, "?");
-    settle(&mut session, &mut messages).await;
-    session.on_event(&Event::Mouse(MouseEvent {
-        kind: MouseEventKind::Down(MouseButton::Left),
-        column: 1,
-        row: 1,
-        modifiers: KeyModifiers::NONE,
-    }));
-    assert_eq!(session.app.mode(), Mode::Pick);
-}
-
-#[test]
-fn g_t_to_another_adventure_closes_a_prompt_of_f_and_keeps_a_question() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages, ridge) = session(&dir);
-    let coast = session.store.add_adventure("Coast").unwrap();
-    let adventures = session.store.adventures().unwrap();
-    session.share(&adventures, &[home()], &[]);
-    assert_eq!(session.app.selected().unwrap().id, ridge);
-    press(&mut session, "f");
+    assert_eq!(session.app.pane, crate::tui::transport::app::Pane::Detail);
+    press(&mut session, "s");
+    session.on_event(&click);
     assert_eq!(session.app.mode(), Mode::Edit);
-    // The same adventure keeps the prompt.
-    session.open_adventure(ridge);
-    assert_eq!(session.app.mode(), Mode::Edit);
-    // Another adventure closes it, so Enter can never search the trip of the wrong adventure.
-    session.open_adventure(coast);
-    assert_eq!(session.app.overlay, None);
-    assert_eq!(session.app.selected().unwrap().id, coast);
-    // A question holds its adventure, so it stays, and the cursor stays on its adventure.
-    let question = crate::tui::transport::app::Question {
-        text: "remove the outbound trip".to_owned(),
-        adventure: coast,
-        direction: Direction::Outbound,
-    };
-    session.app.overlay = Some(Overlay::Question(question.clone()));
-    session.open_adventure(ridge);
-    assert_eq!(session.app.overlay, Some(Overlay::Question(question)));
-    assert_eq!(session.app.selected().unwrap().id, coast);
 }

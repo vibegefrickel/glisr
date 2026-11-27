@@ -139,9 +139,11 @@ impl Session {
         true
     }
 
-    /// The user removed the adventure `id`, or merged it into another. A pending import into
-    /// `id` ends: at once when it waits for an answer, else after the step of its task.
+    /// The user removed the adventure `id`, or merged it into another. The loop tells the
+    /// Transport tab. A pending import into `id` ends: at once when it waits for an answer, else
+    /// after the step of its task.
     pub(super) fn adventure_gone(&mut self, id: AdventureId) {
+        self.removed.push(id);
         let Some(pending) = self.import.as_mut().filter(|pending| pending.id == id) else {
             return;
         };

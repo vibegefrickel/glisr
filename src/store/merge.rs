@@ -1,5 +1,5 @@
-//! The merge of two adventures: the tracks, the links, the fields and the trips of one adventure
-//! go to the other one.
+//! The merge of two adventures: the tracks, the links, the fields and the transports of one
+//! adventure go to the other one.
 
 use anyhow::{Result, bail};
 use rusqlite::Connection;
@@ -9,6 +9,7 @@ use super::{
     adventures::ensure_adventure,
     now,
     tracks::{append_link, insert_track, update_adventure},
+    trips::detach_all,
 };
 use crate::model::{AdventureId, AdventureMerge, TrackKind};
 
@@ -62,14 +63,14 @@ fn move_track(
     Ok(())
 }
 
-/// A trip of `from` fills a missing direction of `into`, so the cascade of the removal of
-/// `from` drops only the trips that `into` already has.
+/// A transport of `from` fills a missing direction of `into`. A direction that `into` already
+/// has keeps the transport of `into`, and the transport of `from` stays without a link.
 fn move_trips(connection: &Connection, from: AdventureId, into: AdventureId) -> Result<()> {
     connection.execute(
         "UPDATE OR IGNORE trips SET adventure_id = ?2 WHERE adventure_id = ?1",
         (from.0, into.0),
     )?;
-    Ok(())
+    detach_all(connection, from)
 }
 
 /// The links of `from` follow the links of `into` in their order, one time per URL.

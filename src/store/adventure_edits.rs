@@ -12,6 +12,7 @@ use super::{
     adventures::{ensure_adventure, insert_adventure},
     expect_changed, now,
     tracks::{OUTDOORACTIVE_PLANNED, append_link},
+    trips::detach_all,
 };
 use crate::model::{AdventureId, ListId, MapLayer, NoteKind, Status, TrackKind};
 
@@ -77,9 +78,11 @@ impl Store {
         })
     }
 
-    /// `x`: removes the adventure. Its tracks and its links go with it.
+    /// `x`: removes the adventure. Its tracks and its links go with it, and its transports stay
+    /// without a link.
     pub(crate) fn remove_adventure(&self, id: AdventureId) -> Result<()> {
         self.edit(|connection| {
+            detach_all(connection, id)?;
             let changed = connection.execute("DELETE FROM adventures WHERE id = ?1", [id.0])?;
             expect_changed(changed, &format!("the adventure {}", id.0))
         })

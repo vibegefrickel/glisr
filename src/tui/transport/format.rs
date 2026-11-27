@@ -1,5 +1,5 @@
-//! The texts of the Transport tab: the second row of an entry, the summary and the legs of a
-//! trip, and the choices of the picker. The times show in the zone of the system.
+//! The texts of the Transport tab: the two rows of an entry, the summary and the legs of a
+//! trip, and the rows of the results. The times show in the zone of the system.
 
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
 
@@ -77,19 +77,34 @@ pub(crate) fn transfers(count: u32) -> String {
     }
 }
 
-/// Row 2 of an entry: the departure of the outbound trip, or `no trip`.
-pub(crate) fn second_row(outbound: Option<&Trip>, zone: &TimeZone) -> String {
-    outbound.map_or_else(
-        || "no trip".to_owned(),
-        |trip| {
-            let departure = trip.itinerary.departure;
-            format!(
-                "{} {} · {}",
-                day(departure, zone),
-                clock(departure, zone),
-                trip.origin
-            )
-        },
+/// `Mon 18 May 06:12` in `zone`.
+pub(crate) fn departure(at: Timestamp, zone: &TimeZone) -> String {
+    format!("{} {}", day(at, zone), clock(at, zone))
+}
+
+/// The places of a transport: `Ashford → Fernhill`.
+pub(crate) fn places(trip: &Trip) -> String {
+    format!("{} → {}", trip.origin, trip.destination)
+}
+
+/// The transport in a question: `Ashford → Fernhill on Mon 18 May 06:12`.
+pub(crate) fn route(trip: &Trip, zone: &TimeZone) -> String {
+    format!(
+        "{} on {}",
+        places(trip),
+        departure(trip.itinerary.departure, zone)
+    )
+}
+
+/// Row 2 of an entry: `Mon 18 May 06:12 · 2:30 h · 1 transfer`. The name of the adventure of a
+/// linked transport shows at the right edge.
+pub(crate) fn second_row(trip: &Trip, zone: &TimeZone) -> String {
+    let itinerary = &trip.itinerary;
+    format!(
+        "{} · {} · {}",
+        departure(itinerary.departure, zone),
+        duration(itinerary.duration()),
+        transfers(itinerary.transfers)
     )
 }
 
@@ -199,7 +214,7 @@ mod tests {
     use jiff::civil::date as civil_date;
 
     use super::*;
-    use crate::model::{AdventureId, Direction, TransitStop};
+    use crate::model::{TransitStop, TripId};
 
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
@@ -248,20 +263,24 @@ mod tests {
     }
 
     #[test]
-    fn the_second_row_shows_the_departure_or_no_trip() {
+    fn the_rows_of_an_entry_show_the_places_and_the_times() {
         let trip = Trip {
-            adventure: AdventureId(1),
-            direction: Direction::Outbound,
+            id: TripId(1),
+            attachment: None,
             origin: "Ashford".to_owned(),
             destination: "Fernhill".to_owned(),
-            itinerary: itinerary(Vec::new(), "2026-05-18T06:00:00Z", 0),
+            itinerary: itinerary(Vec::new(), "2026-05-18T06:42:00Z", 1),
             fetched_at: at("2026-05-01T10:00:00Z"),
         };
+        assert_eq!(places(&trip), "Ashford → Fernhill");
         assert_eq!(
-            second_row(Some(&trip), &berlin()),
-            "Mon 18 May 06:12 · Ashford"
+            second_row(&trip, &berlin()),
+            "Mon 18 May 06:12 · 2:30 h · 1 transfer"
         );
-        assert_eq!(second_row(None, &berlin()), "no trip");
+        assert_eq!(
+            route(&trip, &berlin()),
+            "Ashford → Fernhill on Mon 18 May 06:12"
+        );
     }
 
     #[test]

@@ -1,5 +1,6 @@
-//! The session of the Transport tab: the keys, the search of `f` in a task, and the writes of the
-//! trips through the store, one transaction each. The trips load again after each write.
+//! The session of the Transport tab: the keys, the place search and the search of Transitous in
+//! tasks, and the writes of the transports through the store, one transaction each. The
+//! transports load again after each write.
 
 #[cfg(test)]
 mod tests;
@@ -12,8 +13,9 @@ use tokio::sync::mpsc;
 
 use crate::{
     config::Config,
+    geo::search as place_search,
     http,
-    model::{Adventure, AdventureId, Direction, Place, TripDraft},
+    model::{Adventure, AdventureId, Attachment, Place, TripDraft, TripId},
     msg::Msg,
     store::Store,
     transit::{self, Search},
@@ -34,23 +36,27 @@ use crate::{
 
 /// A search of Transitous plans a whole day of rides, so it gets more time than a small request.
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// A single small request, as the place search of the Weather tab.
+const PLACE_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// The app state plus what the tab needs for the search and the writes.
+/// The app state plus what the tab needs for the searches and the writes.
 pub(crate) struct Session {
     store: Store,
     tx: mpsc::UnboundedSender<Msg>,
     pub(crate) app: App,
     keys: KeyMap,
-    /// `gr` asks the loop for the Routes tab. The loop takes the request after the key.
+    /// `gr` and `gp` ask the loop for another tab. The loop takes the request after the key.
     navigation: Option<Navigate>,
     /// Opens a URL in the browser. The tests put a function here that opens no browser.
     open_url: OpenUrl,
     /// The server of Transitous. A test points it at its test server.
-    site: String,
+    pub(crate) site: String,
+    /// The place search of Open-Meteo. A test points it at its test server.
+    pub(crate) place_site: String,
 }
 
 impl Session {
-    /// The tab starts with the adventures and the trips of the store.
+    /// The tab starts with the adventures and the transports of the store.
     pub(crate) fn new(
         config: &Config,
         store: Store,
@@ -65,12 +71,13 @@ impl Session {
             navigation: None,
             open_url: web::open_in_browser,
             site: transit::SITE.to_owned(),
+            place_site: place_search::BASE_URL.to_owned(),
         };
         session.reload_trips();
         session
     }
 
-    /// `true` while a prompt, a question, the picker or the help takes the keys.
+    /// `true` while the search, a question, a picker or the help takes the keys.
     pub(crate) const fn takes_letters(&self) -> bool {
         self.app.takes_letters()
     }
@@ -80,8 +87,8 @@ impl Session {
         self.navigation.take()
     }
 
-    /// `gt` of the Routes tab: selects the adventure, with the focus on the list. An adventure
-    /// without transport starts the flow of `a`.
+    /// `gt` of the Routes tab: the first linked transport of the adventure, else the search of
+    /// its outbound trip.
     pub(crate) fn open_adventure(&mut self, id: AdventureId) {
         self.app.open_adventure(id);
     }
@@ -91,14 +98,16 @@ impl Session {
         self.keys.reset();
     }
 
-    /// Another tab shows: the adventure without transport of `a` or `gt` drops from the list.
+    /// Another tab shows: the search gives the keys back and keeps its texts.
     pub(crate) fn leave(&mut self) {
-        self.app.release_pending();
+        if self.app.overlay == Some(Overlay::Search) {
+            self.app.overlay = None;
+        }
     }
 
     /// Takes the adventures of the Routes tab, the places of the Weather tab and the packing
-    /// lists of the Gear tab. The trips load again, because the Routes tab can remove an
-    /// adventure with its trips.
+    /// lists of the Gear tab. The transports load again, because the Routes tab can remove or
+    /// merge an adventure with linked transports.
     pub(crate) fn share(
         &mut self,
         adventures: &[Adventure],
@@ -119,7 +128,7 @@ impl Session {
                 self.app.mouse(*mouse);
                 return false;
             }
-            // A click closes the help, and the waiting results of a search can open then.
+            // A click closes the help, and the waiting hits of a place can open then.
             Event::Mouse(mouse) if mouse_acts(mouse.kind) && self.app.mode() == Mode::Help => {
                 self.app.overlay = None;
                 self.app.open_ready();
@@ -130,26 +139,28 @@ impl Session {
         if key.kind == KeyEventKind::Release {
             return false;
         }
-        // `Ctrl-c` quits in every mode, in a prompt too.
+        // `Ctrl-c` quits in every mode, in the search too.
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return true;
         }
         self.app.status.clear();
-        let command = if self.app.mode() == Mode::Help {
-            self.app.overlay = None;
-            None
-        } else if self.app.mode() == Mode::Pick {
-            self.app.pick_key(key)
-        } else if self.app.takes_letters() {
-            self.app.dialog_key(key)
-        } else {
-            let Some(action) = self.keys.action(*key) else {
-                return false;
-            };
-            self.app.apply(action)
+        let command = match self.app.mode() {
+            Mode::Help => {
+                self.app.overlay = None;
+                None
+            }
+            Mode::Pick => self.app.pick_key(key),
+            Mode::Edit => self.app.search_key(key),
+            Mode::Confirm => self.app.question_key(key),
+            Mode::Normal | Mode::Command => {
+                let Some(action) = self.keys.action(*key) else {
+                    return false;
+                };
+                self.app.apply(action)
+            }
         };
         let quit = self.run(command);
-        // A question or the help that closed lets the waiting results of a search open.
+        // A question or the help that closed lets the waiting hits of a place open.
         self.app.open_ready();
         quit
     }
@@ -158,9 +169,17 @@ impl Session {
     fn run(&mut self, command: Option<Command>) -> bool {
         match command {
             Some(Command::Quit) => return true,
+            Some(Command::FindPlace(query)) => self.start_place_search(query),
             Some(Command::Search(search)) => self.start_search(*search),
-            Some(Command::Save(id, draft)) => self.save(id, &draft),
-            Some(Command::Remove(id, direction)) => self.remove(id, direction),
+            Some(Command::Save(draft, attachment)) => self.save(&draft, attachment),
+            Some(Command::Remove(id)) => {
+                self.write(self.store.remove_trip(id), "removed the transport");
+            }
+            Some(Command::Attach(id, attachment)) => {
+                let text = self.link_text(attachment);
+                self.write(self.store.attach_trip(id, attachment), &text);
+            }
+            Some(Command::Detach(id)) => self.detach(id),
             Some(Command::Open(url)) => match web::open(self.open_url, &url) {
                 Ok(text) => self.app.status.text = text,
                 Err(error) => self.app.status.error = Some(error),
@@ -169,6 +188,27 @@ impl Session {
             None => {}
         }
         false
+    }
+
+    /// Asks the place search of Open-Meteo in a task, as the Weather tab and `ob` do. The answer
+    /// comes back as `Msg::TransportPlacesFound`.
+    fn start_place_search(&self, query: String) {
+        let site = self.place_site.clone();
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            let result = async {
+                let client = http::http_client(PLACE_TIMEOUT)?;
+                place_search::search(&client, &site, &query).await
+            }
+            .await
+            .map_err(|error| format!("{error:#}"));
+            if tx
+                .send(Msg::TransportPlacesFound { query, result })
+                .is_err()
+            {
+                tracing::debug!("the loop ended before the place search of a transport");
+            }
+        });
     }
 
     /// Asks Transitous in a task. The answer comes back as `Msg::TripsFound`.
@@ -193,41 +233,85 @@ impl Session {
         });
     }
 
-    /// Takes the answer of the running search. An answer of another search changes nothing.
+    /// Takes the answer of the running search or place search. An answer of another search
+    /// changes nothing.
     pub(crate) fn on_message(&mut self, message: Msg) -> bool {
-        let Msg::TripsFound { search, result } = message else {
-            return false;
-        };
-        if self.app.searching.as_ref() != Some(&*search) {
-            return false;
+        match message {
+            Msg::TripsFound { search, result } => {
+                if self.app.searching.as_ref() != Some(&*search) {
+                    return false;
+                }
+                self.app.found(*search, result);
+            }
+            Msg::TransportPlacesFound { query, result } => {
+                if self
+                    .app
+                    .lookup
+                    .as_ref()
+                    .is_none_or(|lookup| lookup.query != query)
+                {
+                    return false;
+                }
+                let command = self.app.places_found(&query, result);
+                self.run(command);
+            }
+            _ => return false,
         }
-        self.app.found(*search, result);
         true
     }
 
-    /// Enter in the picker: stores the trip, then loads the trips again.
-    fn save(&mut self, id: AdventureId, draft: &TripDraft) {
-        match self.store.save_trip(id, draft) {
+    /// `a` on a result: saves the transport, then loads the transports again. The outbound
+    /// trip of a search of `gt` fills the search of the return trip.
+    fn save(&mut self, draft: &TripDraft, attachment: Option<Attachment>) {
+        match self.store.save_trip(draft, attachment) {
+            Ok(_) => {
+                self.reload_trips();
+                self.app.saved(attachment);
+            }
+            Err(error) => self.app.status.error = Some(format!("{error:#}")),
+        }
+    }
+
+    /// `A` on a linked transport: the link goes, and the transport stays.
+    fn detach(&mut self, id: TripId) {
+        let name = self
+            .app
+            .trips
+            .iter()
+            .find(|trip| trip.id == id)
+            .and_then(|trip| self.app.trip_adventure(trip))
+            .map_or_else(String::new, |adventure| adventure.name.clone());
+        self.write(
+            self.store.detach_trip(id),
+            &format!("unlinked the transport from \"{name}\""),
+        );
+    }
+
+    /// The message after a link to `attachment`.
+    fn link_text(&self, attachment: Attachment) -> String {
+        let name = self
+            .app
+            .adventure(attachment.adventure)
+            .map_or("", |adventure| adventure.name.as_str());
+        format!(
+            "linked the transport to \"{name}\" as its {} trip",
+            attachment.direction.key()
+        )
+    }
+
+    /// Shows `text` after a write, or its error, and loads the transports again.
+    fn write(&mut self, result: anyhow::Result<()>, text: &str) {
+        match result {
             Ok(()) => {
-                self.app.status.text = format!("stored the {} trip", draft.direction.key());
+                text.clone_into(&mut self.app.status.text);
                 self.reload_trips();
             }
             Err(error) => self.app.status.error = Some(format!("{error:#}")),
         }
     }
 
-    /// `y` after `x`: removes the trip, then loads the trips again.
-    fn remove(&mut self, id: AdventureId, direction: Direction) {
-        match self.store.remove_trip(id, direction) {
-            Ok(()) => {
-                self.app.status.text = format!("removed the {} trip", direction.key());
-                self.reload_trips();
-            }
-            Err(error) => self.app.status.error = Some(format!("{error:#}")),
-        }
-    }
-
-    /// Reads the trips of the store. An error keeps the old trips and shows in the message row.
+    /// Reads the transports of the store. An error keeps the old ones and shows in the message
+    /// row.
     fn reload_trips(&mut self) {
         match self.store.trips() {
             Ok(trips) => self.app.set_trips(trips),
@@ -258,7 +342,7 @@ impl CommandTab for Session {
         self.app.overlay = None;
     }
 
-    /// The waiting results of a search open after the command, as after a question.
+    /// The waiting hits of a place open after the command, as after a question.
     fn after_command(&mut self) {
         self.app.open_ready();
     }
@@ -267,19 +351,18 @@ impl CommandTab for Session {
         self.app.overlay = Some(Overlay::Commands);
     }
 
-    /// `x`: the trip of the box of the selected adventure.
+    /// `x`: the selected transport.
     fn delete(&mut self, ask: bool) {
         self.app.status.clear();
-        let command = self.app.apply(Action::Remove);
-        let silent = self.app.status.text.is_empty() && self.app.status.error.is_none();
-        if command.is_none() && self.app.overlay.is_none() && silent {
+        if self.app.selected_trip().is_none() {
             NOTHING_SELECTED.clone_into(&mut self.app.status.text);
-        } else {
+            return;
+        }
+        let command = self.app.apply(Action::Remove);
+        self.run(command);
+        if !ask && self.app.mode() == Mode::Confirm {
+            let command = self.app.question_key(&yes());
             self.run(command);
-            if !ask && self.app.mode() == Mode::Confirm {
-                let command = self.app.dialog_key(&yes());
-                self.run(command);
-            }
         }
     }
 

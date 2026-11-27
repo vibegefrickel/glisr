@@ -12,11 +12,37 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             "Move",
             &[
                 ("j k", "next / previous"),
-                ("l enter", "show the trips"),
+                ("l tab", "results, legs"),
                 ("h esc", "back to the list"),
-                ("g g  G", "first / last"),
+                ("g g  G", "search / last"),
                 ("wheel", "next / previous"),
-                ("click", "select an entry, a box"),
+                ("click", "search, entry, result"),
+            ],
+        ),
+        (
+            "Search",
+            &[
+                ("s enter", "edit from, to, when"),
+                ("tab", "next field"),
+                ("→", "Weather place name"),
+                ("enter", "search, esc leave"),
+                ("place", "Weather, name, lat, lon"),
+                ("when", "d 7:00, a 18.5.2026 9:00"),
+            ],
+        ),
+    ],
+    &[
+        (
+            "Transport",
+            &[
+                ("a enter", "save the result"),
+                ("x", "remove the transport"),
+                ("A", "link / unlink adventure"),
+                ("o d", "bahn.de with the trip"),
+                ("o l", "trip planner of l.de"),
+                ("g r", "adventure in Routes"),
+                ("g p", "packing list in Gear"),
+                ("data", "transitous.org/sources"),
             ],
         ),
         (
@@ -26,29 +52,6 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("B ctrl+b", "layout / hide the list"),
                 ("? :", "this help / commands"),
                 ("q ctrl+c", "quit"),
-            ],
-        ),
-    ],
-    &[
-        (
-            "Transport",
-            &[
-                ("tab", "outbound / return box"),
-                ("f", "search: d 7:00 or a 10:00"),
-                ("x", "remove the box trip"),
-                ("a", "add: pick an adventure"),
-                ("o d", "bahn.de with the trip"),
-                ("o l", "trip planner of l.de"),
-                ("g r", "adventure in Routes"),
-                ("g p", "packing list in Gear"),
-            ],
-        ),
-        (
-            "Search",
-            &[
-                ("home", "1st starred Weather place"),
-                ("date", "start / end of adventure"),
-                ("data", "transitous.org/sources"),
             ],
         ),
     ],

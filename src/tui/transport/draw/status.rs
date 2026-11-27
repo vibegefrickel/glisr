@@ -1,5 +1,5 @@
-//! The bottom rows. The status bar shows the mode, the tabs, the name of the selected adventure
-//! and the link to the sources of Transitous. The message row shows a prompt, a question, an
+//! The bottom rows. The status bar shows the mode, the tabs, the adventure of the selected
+//! transport and the link to the sources of Transitous. The message row shows a question, an
 //! error, a notice or the hint of the keys.
 
 use ratatui::{Frame, layout::Rect, style::Color, text::Span};
@@ -17,12 +17,10 @@ use crate::{
 
 /// How many cells of the name the right edge shows.
 const NAME_CELLS: usize = 30;
-/// The keys of a prompt, at the right of the message row.
-const PROMPT_KEYS: &str = "enter search · esc cancel";
 
 /// The bar, left to right: the mode block, the tabs, a note while a search runs, the name of the
-/// selected adventure and the attribution of Transitous. The name drops first on a narrow
-/// screen.
+/// adventure of the selected transport and the attribution of Transitous. The name drops first
+/// on a narrow screen.
 pub(super) fn draw_bar(
     frame: &mut Frame<'_>,
     app: &App,
@@ -32,14 +30,13 @@ pub(super) fn draw_bar(
 ) {
     let mode = app.mode();
     let mut right: Vec<String> = app
-        .selected()
+        .selected_trip()
+        .and_then(|trip| app.trip_adventure(trip))
         .map(|adventure| truncate_width(&adventure.name, NAME_CELLS))
         .into_iter()
         .collect();
     right.push(SOURCES.to_owned());
-    let searching = app
-        .searching
-        .is_some()
+    let searching = (app.searching.is_some() || app.lookup.is_some())
         .then(|| Span::styled(" searching…", frame::note()));
     let view = BarView {
         mode: ModeView {
@@ -57,8 +54,8 @@ pub(super) fn draw_bar(
     tabs.take_areas(areas);
 }
 
-/// The message row, in this order: the command line, a prompt, a question, an error, a notice,
-/// else the hint.
+/// The message row, in this order: the command line, a question, an error, a notice, else the
+/// hint.
 pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let inset = Rect::new(
         area.x + 1,
@@ -74,12 +71,6 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let hint = hint(app);
     let view = match &app.overlay {
         Some(Overlay::Command(line)) => line.view(),
-        Some(Overlay::Prompt(prompt)) => OmniboxView::Typed {
-            prompt: Span::raw(prompt.kind.label()),
-            field: &prompt.field,
-            right: Some(Span::raw(PROMPT_KEYS)),
-            cursor: true,
-        },
         Some(Overlay::Question(question)) => OmniboxView::Question(question.view()),
         _ => match &app.status.error {
             Some(error) => status(error, Tone::Alert),
@@ -90,18 +81,20 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame::draw_omnibox(frame, inset, &view);
 }
 
-/// The main keys of the pane with the focus. `?` shows every key.
+/// The main keys of the state. `?` shows every key.
 fn hint(app: &App) -> &'static str {
-    if app.selected().is_none() {
-        return "a add · H L tabs · ? help · q quit";
+    if app.overlay == Some(Overlay::Search) {
+        return "tab next field · → completion · enter search · esc leave";
     }
-    match app.pane {
-        Pane::Adventures => {
-            "f search · x remove · a add · tab box · l trips · g r routes · o d bahn.de · o l l.de · ? help"
+    match (app.pane, app.selected_trip(), app.shown_results()) {
+        (Pane::Detail, None, Some(_)) => {
+            "j k result · a enter save · o d bahn.de · h list · s search · ? help"
         }
-        Pane::Trips => {
-            "f search · x remove · a add · tab box · h list · o d bahn.de · o l l.de · ? help"
+        (_, Some(trip), _) if trip.attachment.is_some() => {
+            "x remove · A unlink · g r routes · o d bahn.de · s search · ? help"
         }
+        (_, Some(_), _) => "x remove · A link · o d bahn.de · o l l.de · s search · ? help",
+        _ => "s enter search · j k transports · l results · H L tabs · ? help · q quit",
     }
 }
 

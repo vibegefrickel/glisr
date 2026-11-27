@@ -80,6 +80,9 @@ pub(crate) struct Session {
     pois_config: PoisConfig,
     /// The place search of Open-Meteo for `ob`. A test points it at the test server.
     place_site: String,
+    /// The adventures that a removal or a merge took away since the last change of the tab.
+    /// The loop hands them to the Transport tab, so a link to a reused id cannot match.
+    pub(crate) removed: Vec<AdventureId>,
 }
 
 impl Session {
@@ -115,6 +118,7 @@ impl Session {
             poi_site: Some(Interpreter::default()),
             pois_config: config.pois.clone(),
             place_site: search::BASE_URL.to_owned(),
+            removed: Vec::new(),
         };
         session.app.home = std::env::home_dir();
         session

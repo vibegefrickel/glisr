@@ -198,12 +198,11 @@ fn an_unknown_adventure_is_an_error() {
 }
 
 #[test]
-fn the_trips_of_from_fill_the_missing_directions_of_into() {
+fn the_transports_of_from_fill_the_missing_directions_of_into_and_the_rest_stay_alone() {
     let bench = Bench::new();
     let ridge = bench.save("Ridge", &draft("planned.gpx", PLANNED, "ridge.gpx"));
     let day = bench.save("Day 1", &draft("tracked_day1.gpx", TRACKED, "day1.gpx"));
-    let trip = |direction, departure: &str| crate::model::TripDraft {
-        direction,
+    let trip = |departure: &str| crate::model::TripDraft {
         origin: "Ashford".to_owned(),
         destination: "Fernhill".to_owned(),
         itinerary: crate::model::Itinerary {
@@ -214,33 +213,38 @@ fn the_trips_of_from_fill_the_missing_directions_of_into() {
         },
         json: "{}".to_owned(),
     };
+    let link = |adventure, direction| {
+        Some(crate::model::Attachment {
+            adventure,
+            direction,
+        })
+    };
     let outbound = crate::model::Direction::Outbound;
     let back = crate::model::Direction::Return;
-    bench
-        .store
-        .save_trip(ridge, &trip(outbound, "2026-05-18T05:00:00Z"))
-        .unwrap();
-    bench
-        .store
-        .save_trip(day, &trip(outbound, "2026-05-18T09:00:00Z"))
-        .unwrap();
-    bench
-        .store
-        .save_trip(day, &trip(back, "2026-05-19T15:00:00Z"))
-        .unwrap();
+    for (departure, attachment) in [
+        ("2026-05-18T05:00:00Z", link(ridge, outbound)),
+        ("2026-05-18T09:00:00Z", link(day, outbound)),
+        ("2026-05-19T15:00:00Z", link(day, back)),
+    ] {
+        bench.store.save_trip(&trip(departure), attachment).unwrap();
+    }
     bench.run("Day 1", "Ridge", "y\n").0.unwrap();
-    let trips: Vec<(_, _, Timestamp)> = bench
+    let trips: Vec<(_, Timestamp)> = bench
         .store
         .trips()
         .unwrap()
         .into_iter()
-        .map(|trip| (trip.adventure, trip.direction, trip.itinerary.departure))
+        .map(|trip| (trip.attachment, trip.itinerary.departure))
         .collect();
     assert_eq!(
         trips,
         [
-            (ridge, outbound, "2026-05-18T05:00:00Z".parse().unwrap()),
-            (ridge, back, "2026-05-19T15:00:00Z".parse().unwrap()),
+            (
+                link(ridge, outbound),
+                "2026-05-18T05:00:00Z".parse().unwrap()
+            ),
+            (None, "2026-05-18T09:00:00Z".parse().unwrap()),
+            (link(ridge, back), "2026-05-19T15:00:00Z".parse().unwrap()),
         ]
     );
 }

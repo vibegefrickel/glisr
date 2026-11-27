@@ -239,11 +239,11 @@ impl App {
         self.list_picker_key(key)
     }
 
-    /// The stored trip of one direction of `adventure`.
+    /// The linked transport of one direction of `adventure`.
     pub(crate) fn trip(&self, adventure: AdventureId, direction: Direction) -> Option<&Trip> {
         self.trips
             .iter()
-            .find(|trip| trip.adventure == adventure && trip.direction == direction)
+            .find(|trip| trip.is_attached(adventure, direction))
     }
 
     /// The focus goes to the list, and a hidden list shows again.

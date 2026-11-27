@@ -1,11 +1,12 @@
-//! The screen of the Transport tab: the list of the adventures, the two boxes of the trips of the
-//! selected adventure, and the status bar and the message row at the bottom.
+//! The screen of the Transport tab: the search and the saved transports on the left, the
+//! results or the legs of the selected transport on the right, and the status bar and the
+//! message row at the bottom.
 
+mod detail;
 mod list;
 mod status;
 #[cfg(test)]
 mod tests;
-mod trips;
 
 use ratatui::{
     Frame,
@@ -19,15 +20,15 @@ use crate::tui::{
     picker::{PickerView, draw_picker},
     tabs::{Tab, TabBar},
     transport::{
-        app::{ADVENTURE_PICKER_TITLE, App, Mode, Overlay, Pane},
+        app::{ADVENTURE_PICKER_TITLE, App, Mode, Overlay, PLACE_PICKER_TITLE, Pane},
         help,
     },
 };
 
-/// The list pane and the trips pane, and the boxes of the maximal layout.
+/// The list pane and the right pane, and the box of the list in the maximal layout.
 struct Panes {
     list: Rect,
-    trips: Rect,
+    detail: Rect,
     list_box: Option<Rect>,
 }
 
@@ -41,35 +42,29 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &m
     ])
     .areas(frame.area());
     let panes = draw_panes(frame.buffer_mut(), app, main);
-    app.layout.adventures = panes.list;
-    app.layout.trips = panes.trips;
-    let group_rule = list::draw_list(frame, app, panes.list);
-    trips::draw_trips(frame, app, panes.trips);
+    app.layout.list = panes.list;
+    app.layout.detail = panes.detail;
+    let search_rule = list::draw_list(frame, app, panes.list);
+    detail::draw_detail(frame, app, panes.detail);
     let inactive = match app.pane {
-        Pane::Adventures => panes.trips,
-        Pane::Trips => panes.list,
+        Pane::List => panes.detail,
+        Pane::Detail => panes.list,
     };
     frame::dim_pane(frame.buffer_mut(), Some(inactive));
-    if let (Some(list_box), Some(y)) = (panes.list_box, group_rule) {
-        frame::join_rule(
-            frame.buffer_mut(),
-            list_box,
-            y,
-            app.pane == Pane::Adventures,
-        );
+    if let (Some(list_box), Some(y)) = (panes.list_box, search_rule) {
+        frame::join_rule(frame.buffer_mut(), list_box, y, app.pane == Pane::List);
     }
     status::draw_bar(frame, app, bar, clock, tabs);
     status::draw_message(frame, app, message);
-    if let Some(picker) = app.picker() {
-        let choices = app.picker_choices(picker);
-        let title = app.picker_title(picker);
+    if let Some(picker) = app.place_picker() {
+        let choices = App::place_choices(picker);
         let view = PickerView {
-            title: &title,
+            title: PLACE_PICKER_TITLE,
             filter: &picker.filter,
             cursor: picker.cursor,
             choices: &choices,
         };
-        draw_picker(frame, &view, panes.trips);
+        draw_picker(frame, &view, panes.detail);
     } else if let Some(picker) = app.adventure_picker() {
         let choices = app.adventure_choices(picker);
         let view = PickerView {
@@ -78,7 +73,7 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &m
             cursor: picker.cursor,
             choices: &choices,
         };
-        draw_picker(frame, &view, panes.trips);
+        draw_picker(frame, &view, panes.detail);
     }
     if app.overlay == Some(Overlay::Commands) {
         command::help::draw(frame, command::of(Tab::Transport));
@@ -92,21 +87,26 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &m
 fn draw_panes(buffer: &mut Buffer, app: &App, area: Rect) -> Panes {
     let list_shown = app.panes.list_shown();
     if app.panes.layout() == frame::Layout::Minimal {
-        let (list, split, trips) = frame::split(area, list_shown);
+        let (list, split, detail) = frame::split(area, list_shown);
         frame::divider(buffer, split);
         return Panes {
             list,
-            trips,
+            detail,
             list_box: None,
         };
     }
-    let (list_box, trips_box) = frame::split_boxed(area, list_shown);
-    let list_active = app.pane == Pane::Adventures;
-    let trips = frame::pane_box(buffer, trips_box, "Trips", !list_active);
-    let list = frame::pane_box(buffer, list_box, "Adventures", list_active);
+    let (list_box, detail_box) = frame::split_boxed(area, list_shown);
+    let list_active = app.pane == Pane::List;
+    let title = if app.selected_trip().is_some() {
+        "Transport"
+    } else {
+        "Results"
+    };
+    let detail = frame::pane_box(buffer, detail_box, title, !list_active);
+    let list = frame::pane_box(buffer, list_box, "Transports", list_active);
     Panes {
         list,
-        trips,
+        detail,
         list_box: Some(list_box),
     }
 }

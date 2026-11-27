@@ -90,8 +90,13 @@ impl Session {
     /// gets the adventures and the places. The Routes tab also gets the trips that the
     /// Transport tab loads from the store. Only the tab on the screen edits, so a change of the
     /// tab is the moment to share. The adventures load again first: a list removal in the Gear
-    /// tab clears their packing list in the store, and SQLite gives the id to the next list.
+    /// tab clears their packing list in the store, and SQLite gives the id to the next list. The
+    /// Transport tab forgets each removed adventure before, because SQLite can give its id to a
+    /// new adventure.
     fn share_links(&mut self) {
+        for id in self.routes.removed.drain(..) {
+            self.transport.app.forget_adventure(id);
+        }
         self.routes.reload_adventures();
         self.routes.app.lists = links::packing_lists(&self.gear.app.library);
         self.gear.app.adventures = links::linked_adventures(&self.routes.app.adventures);
@@ -154,7 +159,7 @@ impl Session {
     }
 
     /// The Routes tab takes the shapes, the imports, the areas, the POIs, the places and the
-    /// maps of its tasks, and the Transport tab its searches. The Weather tab takes the other
+    /// maps of its tasks, and the Transport tab its searches and its places. The Weather tab takes the other
     /// messages.
     fn on_message(&mut self, message: Msg) -> bool {
         match message {
@@ -167,7 +172,9 @@ impl Session {
             Msg::MapRendered { spec, result } => {
                 self.routes.map_rendered(spec, result, &mut self.pictures)
             }
-            Msg::TripsFound { .. } => self.transport.on_message(message),
+            Msg::TripsFound { .. } | Msg::TransportPlacesFound { .. } => {
+                self.transport.on_message(message)
+            }
             _ => self.weather.on_message(message),
         }
     }

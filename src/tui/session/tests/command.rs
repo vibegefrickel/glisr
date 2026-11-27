@@ -5,14 +5,14 @@ use tuilibr::text_field::TextField;
 
 use super::{transport_links::give_transport, *};
 use crate::{
+    geo::search::Hit,
     http::server::{Reply, Server},
     import,
-    model::{Coordinate, Direction, Itinerary, Place},
-    transit::{Found, Query, Search},
+    model::Place,
     tui::{
         gear::app::Selection,
         session::command::{CommandTab, NOTHING_SELECTED},
-        transport::app::TripPicker,
+        transport::app::{Field, PlacePicker},
         weather::app::tests::places,
     },
 };
@@ -335,11 +335,12 @@ async fn delete_in_the_routes_tab_removes_the_adventure_of_the_view() {
 }
 
 #[tokio::test]
-async fn delete_in_the_transport_tab_removes_the_trip_of_the_box() {
+async fn delete_in_the_transport_tab_removes_the_selected_transport() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session_with(&dir, &adventures());
     give_transport(&dir, &[AdventureId(1), AdventureId(2)]);
     session.change_tab(Tab::Transport);
+    press(&mut session, "j");
     command(&mut session, "delete");
     assert_eq!(mode(&session), "CONFIRM");
     press(&mut session, "n");
@@ -353,34 +354,18 @@ async fn delete_in_the_transport_tab_removes_the_trip_of_the_box() {
     assert!(session.transport.app.trips.is_empty());
 }
 
-/// Results of a search for `adventure` that wait while a dialog is open.
-fn waiting_results(adventure: AdventureId) -> TripPicker {
-    let time: jiff::Timestamp = "2026-05-18T05:12:00Z".parse().unwrap();
-    let point = Coordinate {
-        latitude: 50.0,
-        longitude: 10.0,
-    };
-    TripPicker {
-        search: Search {
-            adventure,
-            direction: Direction::Outbound,
-            origin: "Ashford".to_owned(),
-            destination: "Fernhill".to_owned(),
-            query: Query {
-                from: point,
-                to: point,
-                time,
-                arrive_by: false,
-            },
-        },
-        found: vec![Found {
-            itinerary: Itinerary {
-                departure: time,
-                arrival: time,
-                transfers: 0,
-                legs: Vec::new(),
-            },
-            json: "{}".to_owned(),
+/// Hits of a place name that wait while a dialog is open.
+fn waiting_hits() -> PlacePicker {
+    PlacePicker {
+        field: Field::To,
+        hits: vec![Hit {
+            name: "Fernhill".to_owned(),
+            region: None,
+            country: None,
+            country_code: None,
+            latitude: 50.0,
+            longitude: 10.0,
+            timezone: None,
         }],
         filter: TextField::default(),
         cursor: 0,
@@ -388,36 +373,37 @@ fn waiting_results(adventure: AdventureId) -> TripPicker {
 }
 
 #[tokio::test]
-async fn results_that_arrive_under_the_line_wait_until_the_command_closes() {
+async fn hits_that_arrive_under_the_line_wait_until_the_command_closes() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session_with(&dir, &adventures());
     give_transport(&dir, &[AdventureId(1), AdventureId(2)]);
     session.change_tab(Tab::Transport);
-    session.transport.app.select_adventure(AdventureId(2));
-    // `:help`: the results wait under the box, and the key that closes it opens them.
+    // `:help`: the hits wait under the box, and the key that closes it opens them.
     press(&mut session, ":help");
-    session.transport.app.ready = Some(waiting_results(AdventureId(1)));
+    session.transport.app.ready = Some(waiting_hits());
     session.on_event(&key(KeyCode::Enter));
     assert_eq!(mode(&session), "HELP");
     assert!(session.transport.app.ready.is_some());
     press(&mut session, "z");
     assert_eq!(mode(&session), "PICK");
     session.on_event(&key(KeyCode::Esc));
-    // `:delete`: the question is about the adventure in view, and the results wait.
-    session.transport.app.select_adventure(AdventureId(2));
+    session.on_event(&key(KeyCode::Esc));
+    // `:delete`: the question is about the transport in view, and the hits wait.
+    press(&mut session, "jj");
     press(&mut session, ":delete");
-    session.transport.app.ready = Some(waiting_results(AdventureId(1)));
+    session.transport.app.ready = Some(waiting_hits());
     session.on_event(&key(KeyCode::Enter));
     assert_eq!(mode(&session), "CONFIRM");
     let screen = drawn(&mut session);
-    assert!(screen.contains("Lake Loop"), "{screen}");
+    assert!(screen.contains("Remove the transport"), "{screen}");
     session.on_event(&key(KeyCode::Esc));
     assert_eq!(mode(&session), "PICK");
     assert_eq!(session.transport.app.trips.len(), 2);
-    // Esc on the line lets the waiting results open too.
+    // Esc on the line lets the waiting hits open too.
+    session.on_event(&key(KeyCode::Esc));
     session.on_event(&key(KeyCode::Esc));
     press(&mut session, ":");
-    session.transport.app.ready = Some(waiting_results(AdventureId(1)));
+    session.transport.app.ready = Some(waiting_hits());
     session.on_event(&key(KeyCode::Esc));
     assert_eq!(mode(&session), "PICK");
 }

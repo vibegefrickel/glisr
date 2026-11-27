@@ -57,6 +57,12 @@ pub(crate) enum Msg {
         search: Box<Search>,
         result: Result<Vec<Found>, String>,
     },
+    /// The place search of a place name of the Transport tab ended: the hits of Open-Meteo, or
+    /// the error. One place search runs at a time.
+    TransportPlacesFound {
+        query: String,
+        result: Result<Vec<Hit>, String>,
+    },
     /// The fetch of the protected areas along the track of `kind` of the adventure `id` ended.
     /// `stamp` names the track at the start, so the loop drops the result for a changed track.
     AreasFetched {
