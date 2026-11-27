@@ -143,6 +143,7 @@ mod tests {
             kind,
             file_names: Vec::new(),
             areas: Vec::new(),
+            pois: Vec::new(),
             stats: Stats {
                 distance_m,
                 ascent_m: 980,

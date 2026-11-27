@@ -10,6 +10,7 @@ mod editor;
 mod import;
 mod map;
 mod places;
+mod pois;
 #[cfg(test)]
 mod tests;
 
@@ -27,8 +28,8 @@ use tuilibr::text_field::{
 };
 
 use crate::{
-    areas::AreaSites,
-    config::Config,
+    areas::{AreaSites, overpass::Interpreter},
+    config::{Config, PoisConfig},
     geo::search,
     map::layer::Sources,
     model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind},
@@ -75,6 +76,11 @@ pub(crate) struct Session {
     /// The services of the protected areas. A test points them at the test server, or turns
     /// the fetch off with `None`.
     area_sites: Option<AreaSites>,
+    /// The Overpass interpreter of the POIs. A test points it at the test server, or turns the
+    /// fetch off with `None`.
+    poi_site: Option<Interpreter>,
+    /// The categories and the corridor of the POIs, from the config.
+    pois_config: PoisConfig,
     /// The place search of Open-Meteo for `ob`. A test points it at the test server.
     place_site: String,
 }
@@ -108,6 +114,8 @@ impl Session {
             import_sites: import::ImportSites::default(),
             zone: TimeZone::system(),
             area_sites: Some(AreaSites::default()),
+            poi_site: Some(Interpreter::default()),
+            pois_config: config.pois.clone(),
             place_site: search::BASE_URL.to_owned(),
         };
         session.app.home = std::env::home_dir();
@@ -236,7 +244,7 @@ impl Session {
             Some(Command::Open(url)) => self.open(&url),
             Some(Command::Import { id, kind, file }) => self.start_import(id, kind, file),
             Some(Command::ImportAnswer(yes)) => self.import_answer(yes),
-            Some(Command::FetchAreas { id, kind }) => self.fetch_areas(id, kind),
+            Some(Command::Fetch { id, kind }) => self.fetch_along(id, kind),
             None => {}
         }
         false
@@ -311,7 +319,7 @@ impl Session {
     /// Follows the selected adventure after each change: the view of `Tab` goes back to "both"
     /// for another adventure, and the load of its shapes starts, if the app has none and no
     /// task loads them. The task sends `Msg::ShapesLoaded`. With the shapes, a track without
-    /// areas starts their fetch.
+    /// areas or without POIs starts their fetch.
     fn follow_selection(&mut self) {
         self.app.follow_selection();
         let Some(adventure) = self.app.selected() else {
@@ -321,6 +329,7 @@ impl Session {
         if self.app.shapes.contains_key(&id) {
             self.app.touch_shapes(id);
             self.follow_areas();
+            self.follow_pois();
             return;
         }
         // One task at a time, so a held `j` parses only the adventure that the user reaches.
@@ -357,6 +366,12 @@ impl Session {
                 stamp,
                 result,
             } => return self.areas_fetched(id, kind, &stamp, result),
+            Msg::PoisFetched {
+                id,
+                kind,
+                stamp,
+                result,
+            } => return self.pois_fetched(id, kind, &stamp, result),
             Msg::PlacesFound { query, result } => return self.app.places_found(&query, result),
             _ => return false,
         };

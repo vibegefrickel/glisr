@@ -46,8 +46,8 @@ impl Viewport {
         )
     }
 
-    /// The cell of `coordinate`, for the tests that compare the braille map with the tiles.
-    #[cfg(test)]
+    /// The cell of `coordinate`: the POI marks of the braille map, and the tests that compare
+    /// the braille map with the tiles.
     pub(crate) fn cell(&self, coordinate: Coordinate) -> (i64, i64) {
         let (column, row) = self.dot(coordinate);
         (column.div_euclid(2), row.div_euclid(4))

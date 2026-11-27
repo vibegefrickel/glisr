@@ -34,8 +34,8 @@ pub(crate) enum Action {
     NextLayer,
     /// `ga`: shows or hides the protected areas on the map.
     ToggleAreas,
-    /// `r`: fetches the protected areas of the track of the view again.
-    FetchAreas,
+    /// `r`: fetches the protected areas and the POIs of the track of the view again.
+    Fetch,
     /// `p`: the picker of the packing list of the adventure.
     PackingList,
     /// `gp`: opens the packing list in the Gear tab.
@@ -66,6 +66,8 @@ pub(crate) enum Action {
     ChangeOutdooractive,
     /// `ob`: opens brouter-web.
     OpenBrouter,
+    /// `og`: opens the POI under the cursor in Google Maps.
+    OpenMaps,
     /// `i`: the import of a GPX file into the adventure.
     Import,
     Back,
@@ -138,7 +140,7 @@ impl KeyMap {
             KeyCode::Char('D') => Action::ToggleStatus,
             KeyCode::Char('x') => Action::Remove,
             KeyCode::Char('i') => Action::Import,
-            KeyCode::Char('r') => Action::FetchAreas,
+            KeyCode::Char('r') => Action::Fetch,
             KeyCode::Char('J') => Action::MoveDown,
             KeyCode::Char('K') => Action::MoveUp,
             KeyCode::Char('B') => Action::ToggleLayout,
@@ -162,6 +164,7 @@ const fn pair_action(pending: Pending, code: KeyCode) -> Option<Action> {
         (Pending::O, KeyCode::Char('a')) => Some(Action::OpenOutdooractive),
         (Pending::O, KeyCode::Char('A')) => Some(Action::ChangeOutdooractive),
         (Pending::O, KeyCode::Char('b')) => Some(Action::OpenBrouter),
+        (Pending::O, KeyCode::Char('g')) => Some(Action::OpenMaps),
         _ => None,
     }
 }
@@ -210,7 +213,7 @@ mod tests {
             (KeyCode::Char('D'), Action::ToggleStatus),
             (KeyCode::Char('x'), Action::Remove),
             (KeyCode::Char('i'), Action::Import),
-            (KeyCode::Char('r'), Action::FetchAreas),
+            (KeyCode::Char('r'), Action::Fetch),
             (KeyCode::Char('J'), Action::MoveDown),
             (KeyCode::Char('K'), Action::MoveUp),
         ] {
@@ -302,7 +305,7 @@ mod tests {
     }
 
     #[test]
-    fn o_a_o_capital_a_and_o_b_open_the_planners_and_another_second_key_keeps_its_meaning() {
+    fn o_a_o_capital_a_o_b_and_o_g_open_the_planners_and_another_second_key_keeps_its_meaning() {
         let mut map = KeyMap::default();
         assert_eq!(
             press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE),
@@ -321,6 +324,11 @@ mod tests {
         assert_eq!(
             press(&mut map, KeyCode::Char('b'), KeyModifiers::NONE),
             Some(Action::OpenBrouter)
+        );
+        press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
+        assert_eq!(
+            press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
+            Some(Action::OpenMaps)
         );
         press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
         assert_eq!(

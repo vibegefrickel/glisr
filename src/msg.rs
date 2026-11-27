@@ -6,6 +6,7 @@ use crate::{
     geo::{reverse::ClosestName, search::Hit},
     map::{MapPicture, MapSpec},
     model::{AdventureId, Fetched, PlaceId, TrackDraft, TrackKind},
+    pois,
     tracks::{import::Prepared, shape::Shapes},
     transit::{Found, Search},
 };
@@ -62,6 +63,14 @@ pub(crate) enum Msg {
         kind: TrackKind,
         stamp: Stamp,
         result: Result<areas::Fetched, String>,
+    },
+    /// The fetch of the POIs along the track of `kind` of the adventure `id` ended. `stamp`
+    /// names the track at the start, as in `AreasFetched`.
+    PoisFetched {
+        id: AdventureId,
+        kind: TrackKind,
+        stamp: Stamp,
+        result: Result<pois::Fetched, String>,
     },
 }
 

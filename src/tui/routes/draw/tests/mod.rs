@@ -5,6 +5,7 @@ mod edits;
 mod links;
 mod merge;
 mod mouse;
+mod pois;
 mod tiles;
 
 use jiff::{Timestamp, tz::TimeZone};

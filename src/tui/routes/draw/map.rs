@@ -9,7 +9,9 @@
 //! The map draws the track of the view on top. In the views "planned" and "tracked", the other
 //! track is dim. The view "both" draws both tracks in their colours. After `ga`, the sections of
 //! the protected areas along the track of the view show in the colour of their class, and the
-//! picture gets the overlay of the BfN.
+//! picture gets the overlay of the BfN. The POIs of the track of the view show as small dots.
+//! After Enter on a POI, the map shows the box of `FOCUS_M` around it, with the POI in the
+//! centre.
 
 use std::time::Instant;
 
@@ -30,7 +32,7 @@ use crate::{
         track::Viewport,
     },
     map::{
-        self, MapSpec, Mark, Stroke, layer,
+        self, MapSpec, Mark, Pin, Stroke, layer,
         render::{AREA_COLOR, NO_NIGHT_COLOR},
         tiles::MapFrame,
     },
@@ -41,7 +43,7 @@ use crate::{
         pictures::PictureCache,
         routes::{
             app::{App, View},
-            draw::track_color as color,
+            draw::{pois, track_color as color},
             format,
         },
     },
@@ -49,6 +51,12 @@ use crate::{
 
 /// The rows of the elevation profile.
 const PROFILE_ROWS: usize = 4;
+
+/// The metres from the POI to each side of the box of the map after Enter on a POI.
+const FOCUS_M: f64 = 1500.0;
+
+/// The metres per degree of latitude on the sphere of `geo::Haversine`.
+const METRES_PER_DEGREE: f64 = 111_195.08;
 
 /// Draws the box and the tracks in it. An area of fewer than 3 rows draws nothing. With
 /// pictures, the last row of the area holds the attribution. `year` is the year of the data of
@@ -76,13 +84,18 @@ pub(super) fn draw_map(
         frame.render_widget(Paragraph::new(LOADING).style(frame::note()), inner);
         return;
     };
-    let Some((south_west, north_east)) = bounds(adventure) else {
+    let Some((south_west, north_east)) = app
+        .focus_of(adventure.id)
+        .map(|focus| around(focus.at))
+        .or_else(|| bounds(adventure))
+    else {
         let note = "No track yet. `glisr route import <file.gpx>` adds one.";
         frame.render_widget(Paragraph::new(note).style(frame::note()), inner);
         return;
     };
     let strokes = strokes(app, adventure, shapes);
     let marks = marks(app, adventure);
+    let pins = pins(app, adventure);
     let cell = pictures.cell_size();
     let Some(fit) = Fit::new(
         south_west,
@@ -103,7 +116,7 @@ pub(super) fn draw_map(
             latitude: f64::midpoint(south_west.latitude, north_east.latitude),
             longitude: f64::midpoint(south_west.longitude, north_east.longitude),
         };
-        let overlay = app.areas.overlay
+        let overlay = app.area_overlay
             && bfn::touches_germany((south_west, north_east))
             && !app.map.overlay_waits(Instant::now());
         let spec = MapFrame::fit(&fit, anchor, size).map(|map_frame| MapSpec {
@@ -113,6 +126,7 @@ pub(super) fn draw_map(
             strokes: strokes.clone(),
             overlay,
             marks: marks.clone(),
+            pins: pins.clone(),
         });
         let sources = Sources::of(app, adventure, overlay);
         if let Some(spec) = spec
@@ -133,6 +147,62 @@ pub(super) fn draw_map(
         return;
     };
     draw_braille(frame, shapes, (&strokes, &marks), viewport, inner);
+    draw_braille_pins(frame, &pins, viewport, inner);
+}
+
+/// The POIs of the track of the view on the map.
+fn pins(app: &App, adventure: &Adventure) -> Vec<Pin> {
+    let focused = app
+        .focus_of(adventure.id)
+        .map(|focus| focus.osm_id.as_str());
+    app.shown_pois(adventure)
+        .map_or(&[][..], |(_, pois)| pois)
+        .iter()
+        .map(|poi| Pin {
+            at: poi.at,
+            focused: focused == Some(poi.osm_id.as_str()),
+        })
+        .collect()
+}
+
+/// The box of `FOCUS_M` around a POI, so the POI sits in the centre of the map.
+fn around(at: Coordinate) -> (Coordinate, Coordinate) {
+    let latitude = FOCUS_M / METRES_PER_DEGREE;
+    let longitude = latitude / at.latitude.to_radians().cos().max(0.01);
+    (
+        Coordinate {
+            latitude: at.latitude - latitude,
+            longitude: at.longitude - longitude,
+        },
+        Coordinate {
+            latitude: at.latitude + latitude,
+            longitude: at.longitude + longitude,
+        },
+    )
+}
+
+/// The POIs on the braille map: a `•` in the cell of each POI, a `◆` for the POI in the
+/// centre.
+fn draw_braille_pins(frame: &mut Frame<'_>, pins: &[Pin], viewport: Viewport, inner: Rect) {
+    let buffer = frame.buffer_mut();
+    for pin in pins {
+        let (column, row) = viewport.cell(pin.at);
+        let (Ok(column), Ok(row)) = (u16::try_from(column), u16::try_from(row)) else {
+            continue;
+        };
+        if column >= inner.width || row >= inner.height {
+            continue;
+        }
+        let position = Position::new(inner.x + column, inner.y + row);
+        if let Some(cell) = buffer.cell_mut(position) {
+            let symbol = if pin.focused { '◆' } else { '•' };
+            cell.set_char(symbol).set_style(
+                Style::new()
+                    .fg(pois::POI_COLOR)
+                    .add_modifier(Modifier::BOLD),
+            );
+        }
+    }
 }
 
 /// The sources of the areas that the map shows, for the attribution.
@@ -182,7 +252,7 @@ fn credit(layer: MapLayer, sources: Sources, width: usize, year: i16) -> String 
 
 /// The sections of the areas along the track of the view, after `ga`.
 fn marks(app: &App, adventure: &Adventure) -> Vec<Mark> {
-    if !app.areas.overlay {
+    if !app.area_overlay {
         return Vec::new();
     }
     let Some((kind, areas)) = app.shown_areas(adventure) else {
@@ -345,8 +415,8 @@ fn bounds(adventure: &Adventure) -> Option<(Coordinate, Coordinate)> {
 }
 
 /// The lines below the map in `width` columns, and the line of each stop of the cursor, in the
-/// order of `stops`: the heading of the areas, of the notes, of the post-trip notes and of the
-/// links, then each link.
+/// order of `App::stops`: the heading of the areas, each POI, the heading of the notes, of the
+/// post-trip notes and of the links, then each link.
 pub(super) fn below_lines(
     app: &App,
     adventure: &Adventure,
@@ -363,6 +433,14 @@ pub(super) fn below_lines(
         frame::heading(),
     )));
     lines.extend(area_lines(app, adventure, width));
+    lines.push(Line::default());
+    lines.push(Line::from(Span::styled(
+        "Along the track",
+        frame::heading(),
+    )));
+    let (count, pois) = pois::poi_lines(app, adventure, width, text_lines);
+    stops.extend(lines.len()..lines.len() + count);
+    lines.extend(pois);
     let links: Vec<Line<'static>> = adventure
         .links
         .iter()

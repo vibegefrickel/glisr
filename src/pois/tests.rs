@@ -1,0 +1,123 @@
+//! The fetch of the POIs against the test server with invented Overpass answers.
+
+use serde_json::json;
+
+use super::*;
+use crate::http::server::{Reply, Server};
+
+fn at(latitude: f64, longitude: f64) -> Coordinate {
+    Coordinate {
+        latitude,
+        longitude,
+    }
+}
+
+/// A track to the east along 50.9° north, from 10.30° to 10.34°.
+fn track() -> Vec<Vec<Coordinate>> {
+    vec![
+        (0..5)
+            .map(|index| at(50.9, 10.30 + f64::from(index) * 0.01))
+            .collect(),
+    ]
+}
+
+/// A bakery at km 2.1, a cemetery way at km 0.7, a pub, a node without a position, a far tap,
+/// and a station at km 2.8.
+fn answer() -> String {
+    json!({
+        "elements": [
+            { "type": "node", "id": 11, "lat": 50.902, "lon": 10.33,
+              "tags": { "shop": "bakery", "name": "Invented Bakery",
+                        "opening_hours": "Mo-Sa 06:00-12:00" } },
+            { "type": "way", "id": 22, "center": { "lat": 50.899, "lon": 10.31 },
+              "nodes": [1, 2, 3], "tags": { "landuse": "cemetery" } },
+            { "type": "node", "id": 33, "lat": 50.9, "lon": 10.32,
+              "tags": { "amenity": "pub" } },
+            { "type": "node", "id": 44, "tags": { "shop": "bakery" } },
+            { "type": "node", "id": 55, "lat": 50.95, "lon": 10.32,
+              "tags": { "man_made": "water_tap" } },
+            { "type": "node", "id": 66, "lat": 50.9, "lon": 10.34,
+              "tags": { "railway": "halt", "name": "Invented Halt" } }
+        ]
+    })
+    .to_string()
+}
+
+#[tokio::test]
+async fn the_fetch_asks_overpass_once_and_places_the_wanted_pois() {
+    let server = Server::start(vec![("/overpass", Reply::ok(answer()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    let fetched = fetch(&interpreter, track(), &PoisConfig::default())
+        .await
+        .unwrap();
+    assert_eq!(fetched.note, None);
+    let ids: Vec<&str> = fetched.pois.iter().map(|poi| poi.osm_id.as_str()).collect();
+    assert_eq!(ids, ["way/22", "node/11", "node/66"]);
+    let bakery = &fetched.pois[1];
+    assert_eq!(bakery.category, PoiCategory::Bakery);
+    assert_eq!(bakery.name.as_deref(), Some("Invented Bakery"));
+    assert_eq!(bakery.opening_hours.as_deref(), Some("Mo-Sa 06:00-12:00"));
+    assert_eq!(bakery.off_m, 222);
+    assert_eq!(fetched.pois[0].category, PoiCategory::Cemetery);
+    assert_eq!(fetched.pois[0].name, None);
+    let requests = server.requests();
+    assert_eq!(requests.len(), 1);
+    assert!(
+        requests[0].starts_with("/overpass?data="),
+        "{}",
+        requests[0]
+    );
+    assert!(server.heads()[0].contains("user-agent: glisr/"));
+}
+
+#[tokio::test]
+async fn a_remark_of_overpass_keeps_the_pois_with_a_note() {
+    let body = json!({
+        "remark": "runtime error: Query timed out",
+        "elements": [{ "type": "node", "id": 66, "lat": 50.9, "lon": 10.34,
+                       "tags": { "railway": "station" } }]
+    });
+    let server = Server::start(vec![("/overpass", Reply::ok(body.to_string()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    let fetched = fetch(&interpreter, track(), &PoisConfig::default())
+        .await
+        .unwrap();
+    assert_eq!(fetched.pois.len(), 1);
+    assert!(
+        fetched.note.as_deref().unwrap().contains("Query timed out"),
+        "{:?}",
+        fetched.note
+    );
+}
+
+#[tokio::test]
+async fn a_busy_overpass_gets_one_more_request_per_wait_then_is_the_error() {
+    let server = Server::start(vec![("/overpass", Reply::status(429))]).await;
+    let interpreter = Interpreter {
+        waits: vec![Duration::from_millis(1)],
+        ..Interpreter::below(server.base())
+    };
+    let error = fetch(&interpreter, track(), &PoisConfig::default())
+        .await
+        .unwrap_err();
+    assert!(error.contains("Overpass does not answer"), "{error}");
+    assert!(error.contains("429"), "{error}");
+    assert_eq!(server.requests().len(), 2);
+}
+
+#[tokio::test]
+async fn no_category_or_no_point_asks_nothing() {
+    let server = Server::start(vec![("/overpass", Reply::ok(answer()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    let none = PoisConfig {
+        categories: Vec::new(),
+        ..PoisConfig::default()
+    };
+    assert_eq!(
+        fetch(&interpreter, track(), &none).await,
+        Ok(Fetched::default())
+    );
+    let fetched = fetch(&interpreter, Vec::new(), &PoisConfig::default()).await;
+    assert_eq!(fetched, Ok(Fetched::default()));
+    assert!(server.requests().is_empty());
+}

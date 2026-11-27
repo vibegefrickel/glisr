@@ -11,6 +11,7 @@ mod links;
 mod lists;
 mod migration;
 mod places;
+mod pois;
 mod round_trip;
 mod rows;
 mod trips;

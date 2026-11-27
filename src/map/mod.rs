@@ -10,7 +10,7 @@ pub(crate) mod tiles;
 
 use tuilibr::pictures::shape::copies::Bitmap;
 
-use crate::model::{AdventureId, MapLayer, TrackKind};
+use crate::model::{AdventureId, Coordinate, MapLayer, TrackKind};
 
 /// One track in the picture, in the order of the draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -31,6 +31,13 @@ pub(crate) struct Mark {
     pub(crate) no_night: bool,
 }
 
+/// A POI on the map. The POI in the centre after Enter gets a larger dot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Pin {
+    pub(crate) at: Coordinate,
+    pub(crate) focused: bool,
+}
+
 /// What a map picture shows. Two equal specs give the same picture, so the picture of a spec
 /// renders one time.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,6 +51,8 @@ pub(crate) struct MapSpec {
     pub(crate) overlay: bool,
     /// `ga`: the sections of the areas along the track of the view.
     pub(crate) marks: Vec<Mark>,
+    /// The POIs along the track of the view.
+    pub(crate) pins: Vec<Pin>,
 }
 
 /// The picture of a spec, and the number of its tiles that did not load. A missing tile leaves

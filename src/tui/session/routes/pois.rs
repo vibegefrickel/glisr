@@ -1,0 +1,225 @@
+//! The fetch of the POIs along a track. The task asks Overpass and places the POIs, then sends
+//! `Msg::PoisFetched`. The store write happens in the loop. A track without POIs asks one time
+//! per run, when its adventure shows and its shape is there. `r` asks again for the areas and
+//! the POIs. A failed fetch keeps the stored POIs and shows its error.
+
+use std::time::Instant;
+
+use super::Session;
+use crate::{
+    areas::Stamp,
+    model::{AdventureId, TrackKind},
+    msg::Msg,
+    pois::{self, Fetched},
+    tui::routes::app::FETCH_PAUSE,
+};
+
+/// What `r` did for one kind of data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Refetch {
+    Started,
+    /// A fetch of this kind runs already.
+    Loading,
+    /// The last fetch started less than `FETCH_PAUSE` ago.
+    Waits,
+    /// The shape of the track is not there yet.
+    NoShape,
+    /// The fetch is off: a test without the service.
+    Off,
+}
+
+impl Refetch {
+    /// The text of the status row for the data `noun`. `Off` has none.
+    fn text(self, noun: &str) -> Option<String> {
+        match self {
+            Self::Started => Some(format!("Fetching the {noun}…")),
+            Self::Loading => Some(format!("The {noun} load already.")),
+            Self::Waits => Some(format!(
+                "The last fetch of the {noun} started less than {} s ago. r again later.",
+                FETCH_PAUSE.as_secs()
+            )),
+            Self::NoShape => Some("The track loads. r again later.".to_owned()),
+            Self::Off => None,
+        }
+    }
+}
+
+/// The text of the status row after `r`.
+fn refetch_text(areas: Refetch, pois: Refetch) -> String {
+    if areas == Refetch::Started && pois == Refetch::Started {
+        return "Fetching the protected areas and the POIs…".to_owned();
+    }
+    if areas == Refetch::NoShape || pois == Refetch::NoShape {
+        return "The track loads. r again later.".to_owned();
+    }
+    [areas.text("protected areas"), pois.text("POIs")]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+impl Session {
+    /// `r`: fetches the areas and the POIs of the track again.
+    pub(super) fn fetch_along(&mut self, id: AdventureId, kind: TrackKind) {
+        let areas = self.fetch_areas(id, kind);
+        let pois = self.fetch_pois(id, kind);
+        self.app.status.text = refetch_text(areas, pois);
+    }
+
+    /// Starts the fetch of the track of the view of the selected adventure, if the track has
+    /// no POIs and did not ask in this run.
+    pub(super) fn follow_pois(&mut self) {
+        let Some(adventure) = self.app.selected() else {
+            return;
+        };
+        let Some((kind, pois)) = self.app.shown_pois(adventure) else {
+            return;
+        };
+        let id = adventure.id;
+        if !pois.is_empty()
+            || self.app.pois.loading.is_some()
+            || self.app.pois.asked.contains(&(id, kind))
+        {
+            return;
+        }
+        self.start_pois(id, kind);
+    }
+
+    /// The POI part of `r`, after the pause since the last fetch.
+    fn fetch_pois(&mut self, id: AdventureId, kind: TrackKind) -> Refetch {
+        if self.poi_site.is_none() {
+            return Refetch::Off;
+        }
+        if self.app.pois.loading.is_some() {
+            return Refetch::Loading;
+        }
+        if self.app.pois.waits(Instant::now()) {
+            return Refetch::Waits;
+        }
+        self.start_pois(id, kind)
+    }
+
+    /// Starts the task for the track of `kind` of `id`, if its shape is there. Without a site,
+    /// the fetch is off and nothing starts.
+    fn start_pois(&mut self, id: AdventureId, kind: TrackKind) -> Refetch {
+        let Some(interpreter) = self.poi_site.clone() else {
+            return Refetch::Off;
+        };
+        let Some(track) = self
+            .app
+            .adventure_by_id(id)
+            .and_then(|adventure| adventure.track(kind))
+        else {
+            return Refetch::NoShape;
+        };
+        let Some(shape) = self.app.shapes.get(&id).and_then(|shapes| shapes.get(kind)) else {
+            return Refetch::NoShape;
+        };
+        let stamp = Stamp::of(track);
+        let lines = shape.lines.clone();
+        let config = self.pois_config.clone();
+        self.app.pois.start((id, kind), Instant::now());
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            let result = pois::fetch(&interpreter, lines, &config).await;
+            if let Err(error) = &result {
+                tracing::warn!(error, adventure = id.0, "fetch the POIs");
+            }
+            let message = Msg::PoisFetched {
+                id,
+                kind,
+                stamp,
+                result,
+            };
+            if tx.send(message).is_err() {
+                tracing::debug!("the loop ended before the POIs arrived");
+            }
+        });
+        Refetch::Started
+    }
+
+    /// A fetch ended. The POIs go into the store, and the adventures load again. A result for
+    /// a track that changed meanwhile drops. An error, or an answer that stopped early, keeps
+    /// the stored POIs.
+    pub(super) fn pois_fetched(
+        &mut self,
+        id: AdventureId,
+        kind: TrackKind,
+        stamp: &Stamp,
+        result: Result<Fetched, String>,
+    ) -> bool {
+        let key = (id, kind);
+        let current = self
+            .app
+            .adventure_by_id(id)
+            .and_then(|adventure| adventure.track(kind))
+            .map(Stamp::of);
+        if current.as_ref() != Some(stamp) {
+            self.app.pois.ended(key, None);
+            self.follow_selection();
+            return true;
+        }
+        let fetched = match result {
+            Ok(fetched) => fetched,
+            Err(error) => {
+                self.app.status.error = Some(format!("The POIs do not load: {error}"));
+                self.app.pois.ended(key, Some(error));
+                return true;
+            }
+        };
+        // A remark means that the query stopped early, mostly with no elements at all. The
+        // stored POIs stay, and the note shows.
+        if let Some(note) = fetched.note {
+            self.app.pois.ended(key, None);
+            self.app.status.error = Some(note.clone());
+            self.app.pois.noted(key, Some(note));
+            return true;
+        }
+        let stored = self
+            .store
+            .replace_pois(id, kind, &fetched.pois)
+            .and_then(|()| self.store.adventures());
+        match stored {
+            Ok(adventures) => {
+                self.app.pois.ended(key, None);
+                self.app.areas_stored(adventures);
+                self.app.status.error = None;
+                self.app.pois.noted(key, None);
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "store the POIs");
+                self.app
+                    .pois
+                    .ended(key, Some(format!("The POIs do not save: {error:#}")));
+            }
+        }
+        self.follow_selection();
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_text_of_r_joins_the_two_kinds() {
+        assert_eq!(
+            refetch_text(Refetch::Started, Refetch::Started),
+            "Fetching the protected areas and the POIs…"
+        );
+        assert_eq!(
+            refetch_text(Refetch::Started, Refetch::NoShape),
+            "The track loads. r again later."
+        );
+        assert_eq!(
+            refetch_text(Refetch::Loading, Refetch::Waits),
+            "The protected areas load already. The last fetch of the POIs started less than 30 s ago. r again later."
+        );
+        assert_eq!(
+            refetch_text(Refetch::Off, Refetch::Started),
+            "Fetching the POIs…"
+        );
+    }
+}

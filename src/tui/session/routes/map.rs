@@ -85,6 +85,7 @@ impl Session {
             overlays: Vec::new(),
             highlights,
             tracks,
+            pins: spec.pins.clone(),
         };
         self.app.map.loading = Some(spec.clone());
         let tiles = self.tiles.clone();

@@ -1,0 +1,104 @@
+//! The POIs: the replace of one track, the load with the adventures, the cascade of a new
+//! import.
+
+use super::{Bench, adventures::draft};
+use crate::model::{AdventureId, AdventureTarget, Coordinate, Poi, PoiCategory, TrackKind};
+
+fn poi(osm_id: &str, at_m: u32, opening_hours: Option<&str>) -> Poi {
+    Poi {
+        osm_id: osm_id.to_owned(),
+        category: PoiCategory::Bakery,
+        name: Some("Invented Bakery".to_owned()),
+        at: Coordinate {
+            latitude: 50.9,
+            longitude: 10.3,
+        },
+        at_m,
+        off_m: 120,
+        opening_hours: opening_hours.map(str::to_owned),
+    }
+}
+
+fn with_track(bench: &Bench) -> AdventureId {
+    bench
+        .store
+        .save_track(
+            &AdventureTarget::New("Ridge".to_owned()),
+            &draft(TrackKind::Planned, 9000),
+        )
+        .unwrap()
+}
+
+fn pois_of(bench: &Bench, id: AdventureId) -> Vec<Poi> {
+    let adventures = bench.store.adventures().unwrap();
+    let adventure = adventures
+        .iter()
+        .find(|adventure| adventure.id == id)
+        .unwrap();
+    adventure.track(TrackKind::Planned).unwrap().pois.clone()
+}
+
+#[test]
+fn a_fetch_replaces_the_pois_of_its_track_and_they_load_by_their_metre() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    assert!(pois_of(&bench, id).is_empty());
+    let later = poi("node/2", 5000, Some("Mo-Sa 07:00-18:00"));
+    let first = Poi {
+        name: None,
+        ..poi("way/1", 1200, None)
+    };
+    bench
+        .store
+        .replace_pois(id, TrackKind::Planned, &[later.clone(), first.clone()])
+        .unwrap();
+    assert_eq!(pois_of(&bench, id), [first, later.clone()]);
+    bench
+        .store
+        .replace_pois(id, TrackKind::Planned, std::slice::from_ref(&later))
+        .unwrap();
+    assert_eq!(pois_of(&bench, id), [later]);
+    assert_eq!(bench.count("pois"), 1);
+}
+
+#[test]
+fn a_track_that_is_gone_keeps_no_pois() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let error = bench
+        .store
+        .replace_pois(id, TrackKind::Tracked, &[poi("node/1", 0, None)])
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("tracked track"), "{error:#}");
+    assert_eq!(bench.count("pois"), 0);
+}
+
+#[test]
+fn a_new_import_drops_the_pois_and_an_unknown_category_drops_on_the_load() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    bench
+        .store
+        .replace_pois(
+            id,
+            TrackKind::Planned,
+            &[poi("node/1", 0, None), poi("node/2", 10, None)],
+        )
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute(
+            "UPDATE pois SET category = 'pub' WHERE osm_id = 'node/1'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(pois_of(&bench, id), [poi("node/2", 10, None)]);
+    bench
+        .store
+        .save_track(
+            &AdventureTarget::Existing(id),
+            &draft(TrackKind::Planned, 9100),
+        )
+        .unwrap();
+    assert_eq!(bench.count("pois"), 0);
+}

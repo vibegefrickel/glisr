@@ -3,14 +3,16 @@
 //!
 //! The usage policy of `overpass-api.de` asks for fewer than 10 000 requests and less than 1 GB
 //! a day, and gives each client a few slots. An answer with the status 429 means that no slot is
-//! free. glisr sends one request per fetch, one fetch at a time, with a User-Agent that names
-//! it.
+//! free, and 504 means that the server is at capacity. glisr sends one request per fetch, and
+//! `ask` lets one request of the areas or of the POIs run at a time, with a User-Agent that
+//! names glisr. After 429 or 504, `ask` waits and asks again.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, time::Duration};
 
 use anyhow::{Context, Result};
 use geo::{Intersects, LineString, MultiPolygon, Point, Polygon};
-use serde::Deserialize;
+use serde::{Deserialize, de::DeserializeOwned};
+use tokio::sync::Semaphore;
 
 use super::sections::Area;
 use crate::{
@@ -20,6 +22,55 @@ use crate::{
 
 /// The interpreter of the main Overpass instance.
 pub(crate) const INTERPRETER: &str = "https://overpass-api.de/api/interpreter";
+
+/// The waits after a busy answer before the next try. After the last wait, the status is the
+/// error, and `r` asks again.
+const BACKOFF: [Duration; 2] = [Duration::from_secs(15), Duration::from_secs(45)];
+
+/// The one request to Overpass that runs now. The fetches of the areas and of the POIs share it.
+static SLOT: Semaphore = Semaphore::const_new(1);
+
+/// An Overpass interpreter and the waits after a busy answer. A test points it at the test
+/// server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Interpreter {
+    pub(crate) url: String,
+    pub(crate) waits: Vec<Duration>,
+}
+
+impl Default for Interpreter {
+    fn default() -> Self {
+        Self {
+            url: INTERPRETER.to_owned(),
+            waits: BACKOFF.to_vec(),
+        }
+    }
+}
+
+impl Interpreter {
+    /// The interpreter below the base URL of the test server, without a wait.
+    #[cfg(test)]
+    pub(crate) fn below(base: &str) -> Self {
+        Self {
+            url: format!("{base}/overpass"),
+            waits: Vec::new(),
+        }
+    }
+}
+
+/// The answer of `query`. The request waits for the slot, so one request runs at a time.
+pub(crate) async fn ask<T: DeserializeOwned>(
+    client: &reqwest::Client,
+    interpreter: &Interpreter,
+    query: &str,
+) -> Result<T> {
+    let _slot = SLOT
+        .acquire()
+        .await
+        .context("wait for the slot of Overpass")?;
+    let url = http::url(&interpreter.url, "", &[("data", query)])?;
+    http::get_json_with_backoff(client, url, &interpreter.waits).await
+}
 
 /// The attribution of the OSM areas below the map.
 pub(crate) const ATTRIBUTION: &str = "© OpenStreetMap contributors";
@@ -50,11 +101,10 @@ fn query((south_west, north_east): (Coordinate, Coordinate)) -> String {
 /// The areas in the box.
 pub(crate) async fn areas(
     client: &reqwest::Client,
-    base: &str,
+    interpreter: &Interpreter,
     bounds: (Coordinate, Coordinate),
 ) -> Result<Vec<Area>> {
-    let url = http::url(base, "", &[("data", &query(bounds))])?;
-    let answer: Answer = http::get_json(client, url)
+    let answer: Answer = ask(client, interpreter, &query(bounds))
         .await
         .context("the protected areas of OSM")?;
     Ok(parse(answer))

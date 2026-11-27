@@ -5,12 +5,11 @@
 
 use std::time::Instant;
 
-use super::Session;
+use super::{Session, pois::Refetch};
 use crate::{
     areas::{self, Fetched, Stamp},
     model::{AdventureId, TrackKind},
     msg::Msg,
-    tui::routes::app::AREA_PAUSE,
 };
 
 impl Session {
@@ -34,40 +33,34 @@ impl Session {
     }
 
     /// `r`: fetches the areas of the track again, after the pause since the last fetch.
-    pub(super) fn fetch_areas(&mut self, id: AdventureId, kind: TrackKind) {
+    pub(super) fn fetch_areas(&mut self, id: AdventureId, kind: TrackKind) -> Refetch {
+        if self.area_sites.is_none() {
+            return Refetch::Off;
+        }
         if self.app.areas.loading.is_some() {
-            "The protected areas load already.".clone_into(&mut self.app.status.text);
-            return;
+            return Refetch::Loading;
         }
         if self.app.areas.waits(Instant::now()) {
-            self.app.status.text = format!(
-                "The last fetch of the areas started less than {} s ago. r again later.",
-                AREA_PAUSE.as_secs()
-            );
-            return;
+            return Refetch::Waits;
         }
-        if !self.start_areas(id, kind) {
-            "The track loads. r again later.".clone_into(&mut self.app.status.text);
-        } else if self.app.areas.loading.is_some() {
-            "Fetching the protected areas…".clone_into(&mut self.app.status.text);
-        }
+        self.start_areas(id, kind)
     }
 
-    /// Starts the task for the track of `kind` of `id`. `false` while its shape is not there.
-    /// Without sites, the fetch is off and nothing starts.
-    fn start_areas(&mut self, id: AdventureId, kind: TrackKind) -> bool {
+    /// Starts the task for the track of `kind` of `id`, if its shape is there. Without sites,
+    /// the fetch is off and nothing starts.
+    fn start_areas(&mut self, id: AdventureId, kind: TrackKind) -> Refetch {
         let Some(sites) = self.area_sites.clone() else {
-            return true;
+            return Refetch::Off;
         };
         let Some(track) = self
             .app
             .adventure_by_id(id)
             .and_then(|adventure| adventure.track(kind))
         else {
-            return false;
+            return Refetch::NoShape;
         };
         let Some(shape) = self.app.shapes.get(&id).and_then(|shapes| shapes.get(kind)) else {
-            return false;
+            return Refetch::NoShape;
         };
         let stamp = Stamp::of(track);
         let bounds = (track.stats.south_west, track.stats.north_east);
@@ -89,7 +82,7 @@ impl Session {
                 tracing::debug!("the loop ended before the areas arrived");
             }
         });
-        true
+        Refetch::Started
     }
 
     /// A fetch ended. The sections go into the store, and the adventures load again. A result

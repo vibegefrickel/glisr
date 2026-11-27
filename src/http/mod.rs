@@ -59,22 +59,47 @@ pub(crate) async fn get_json<T: DeserializeOwned>(
     client: &reqwest::Client,
     url: reqwest::Url,
 ) -> anyhow::Result<T> {
+    get_json_with_backoff(client, url, &[]).await
+}
+
+/// The statuses of a busy service: 429 Too Many Requests and 504 Gateway Timeout. Overpass
+/// gives them while all its slots are taken.
+const BUSY: [u16; 2] = [429, 504];
+
+/// Gets a JSON answer as `get_json` does. After a status of `BUSY`, the request waits for the
+/// next entry of `waits` and asks again. Without a wait left, the status is the error.
+pub(crate) async fn get_json_with_backoff<T: DeserializeOwned>(
+    client: &reqwest::Client,
+    url: reqwest::Url,
+    waits: &[Duration],
+) -> anyhow::Result<T> {
     let host = url.host_str().unwrap_or_default().to_owned();
-    let response = client
-        .get(url)
-        .send()
-        .await
-        .with_context(|| format!("request to {host}"))?;
-    let status = response.status();
-    if !status.is_success() {
-        let body = response.bytes().await.unwrap_or_default();
-        bail!("request to {host}: HTTP status {status}{}", reason(&body));
+    let mut waits = waits.iter();
+    loop {
+        let response = client
+            .get(url.clone())
+            .send()
+            .await
+            .with_context(|| format!("request to {host}"))?;
+        let status = response.status();
+        if BUSY.contains(&status.as_u16())
+            && let Some(wait) = waits.next()
+        {
+            tracing::info!(%status, ?wait, host, "the service is busy, ask again later");
+            tokio::time::sleep(*wait).await;
+            continue;
+        }
+        if !status.is_success() {
+            let body = response.bytes().await.unwrap_or_default();
+            bail!("request to {host}: HTTP status {status}{}", reason(&body));
+        }
+        let bytes = response
+            .bytes()
+            .await
+            .with_context(|| format!("read the answer of {host}"))?;
+        return serde_json::from_slice(&bytes)
+            .with_context(|| format!("parse the answer of {host}"));
     }
-    let bytes = response
-        .bytes()
-        .await
-        .with_context(|| format!("read the answer of {host}"))?;
-    serde_json::from_slice(&bytes).with_context(|| format!("parse the answer of {host}"))
 }
 
 #[cfg(test)]
@@ -143,6 +168,27 @@ mod tests {
         let server = Server::start(vec![("/", Reply::status(429))]).await;
         let text = format!("{:#}", get(&server, "/x").await.unwrap_err());
         assert!(text.contains("429"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn a_busy_service_gets_one_more_request_per_wait() {
+        let server = Server::start(vec![
+            ("/busy", Reply::status(504)),
+            ("/", Reply::status(500)),
+        ])
+        .await;
+        let waits = [Duration::from_millis(1); 2];
+        let busy = url(server.base(), "/busy", &[]).unwrap();
+        let error = get_json_with_backoff::<Vec<u32>>(&client(), busy, &waits)
+            .await
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("504"), "{error:#}");
+        assert_eq!(server.requests().len(), 3);
+        let broken = url(server.base(), "/broken", &[]).unwrap();
+        get_json_with_backoff::<Vec<u32>>(&client(), broken, &waits)
+            .await
+            .unwrap_err();
+        assert_eq!(server.requests().len(), 4);
     }
 
     #[tokio::test]

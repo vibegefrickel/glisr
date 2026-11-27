@@ -119,6 +119,7 @@ mod tests {
             kind,
             file_names: Vec::new(),
             areas: Vec::new(),
+            pois: Vec::new(),
             stats: Stats {
                 distance_m: 1000,
                 ascent_m: 0,

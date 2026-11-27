@@ -55,16 +55,16 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("M", "merge into another"),
                 ("g m", "map: OSM/basemap/CyclOSM"),
                 ("g a", "areas on the map"),
-                ("r", "fetch areas again"),
+                ("r", "fetch areas, POIs again"),
             ],
         ),
         (
             "Below the map",
             &[
                 ("j k", "cursor below the map"),
-                ("a e x", "add / edit / remove link"),
-                ("J K", "move the link"),
-                ("enter", "open the link"),
+                ("a e x JK", "add/edit/remove/move link"),
+                ("enter", "open link / centre POI"),
+                ("o g  esc", "POI in Google / whole map"),
             ],
         ),
     ],
@@ -116,7 +116,9 @@ mod tests {
         assert!(text.contains("weather / Transport trips"), "{text}");
         assert!(text.contains("brouter / Outdooractive"), "{text}");
         assert!(text.contains("change Outdooractive url"), "{text}");
-        assert!(text.contains("add / edit / remove link"), "{text}");
+        assert!(text.contains("add/edit/remove/move link"), "{text}");
+        assert!(text.contains("POI in Google / whole map"), "{text}");
+        assert!(text.contains("fetch areas, POIs again"), "{text}");
         assert!(text.contains("toggle planned / done"), "{text}");
         assert!(text.contains("import GPX into the view"), "{text}");
     }

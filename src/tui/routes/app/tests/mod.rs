@@ -9,6 +9,7 @@ mod lists;
 mod map;
 mod merge;
 mod navigation;
+mod pois;
 
 use jiff::civil::{Date, date};
 
@@ -43,6 +44,7 @@ fn track(kind: TrackKind, distance_m: u32) -> Track {
         kind,
         file_names: vec![format!("{}.gpx", kind.key())],
         areas: Vec::new(),
+        pois: Vec::new(),
         stats: Stats {
             distance_m,
             ascent_m: 640,

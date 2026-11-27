@@ -6,6 +6,7 @@ mod import;
 mod links;
 mod map;
 mod planners;
+mod pois;
 mod view;
 
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent};
@@ -70,6 +71,7 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>) {
     );
     // No test asks the BfN or Overpass. The tests of the areas set the test server.
     session.area_sites = None;
+    session.poi_site = None;
     (session, messages)
 }
 

@@ -7,6 +7,7 @@ mod details;
 mod dialog;
 mod editor;
 mod edits;
+mod fetches;
 mod import;
 mod links;
 mod lists;
@@ -14,6 +15,7 @@ mod map;
 mod merge;
 mod navigation;
 mod places;
+mod pois;
 #[cfg(test)]
 pub(crate) mod tests;
 
@@ -37,9 +39,9 @@ use crate::{
     },
 };
 
-pub(crate) use areas::{AreaState, PAUSE as AREA_PAUSE};
 pub(crate) use details::Stop;
 pub(crate) use dialog::{Edit, Prompt, Question};
+pub(crate) use fetches::{Fetches, PAUSE as FETCH_PAUSE};
 pub(crate) use links::{LIST_PICKER_TITLE, ListPicker};
 pub(crate) use lists::Line;
 pub(crate) use map::MapState;
@@ -47,6 +49,7 @@ pub(crate) use map::MapState;
 pub(crate) use map::OVERLAY_PAUSE;
 pub(crate) use merge::{MergeAsk, merge_answer_count, merge_answers, merge_question};
 pub(crate) use places::{PLACE_PICKER_TITLE, PlacePicker};
+pub(crate) use pois::PoiFocus;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
@@ -123,8 +126,8 @@ pub(crate) enum Command {
     },
     /// The answer to a question of the import: `true` for `y`.
     ImportAnswer(bool),
-    /// `r`: fetches the protected areas along the track of the kind again.
-    FetchAreas {
+    /// `r`: fetches the protected areas and the POIs along the track of the kind again.
+    Fetch {
         id: AdventureId,
         kind: TrackKind,
     },
@@ -248,8 +251,14 @@ pub(crate) struct App {
     pub(crate) panes: Panes,
     /// The tile map of the details pane.
     pub(crate) map: MapState,
-    /// The fetches of the protected areas and the switch of `ga`.
-    pub(crate) areas: AreaState,
+    /// The fetches of the protected areas.
+    pub(crate) areas: Fetches,
+    /// `ga`: the areas show on the map. On at the start.
+    pub(crate) area_overlay: bool,
+    /// The fetches of the POIs.
+    pub(crate) pois: Fetches,
+    /// `Enter` on a POI: the map shows the POI in its centre. Esc and another adventure end it.
+    pub(crate) poi_focus: Option<PoiFocus>,
     /// The packing lists of the Gear tab with their base weights. The loop hands them in.
     pub(crate) lists: Vec<PackingList>,
     /// The profile of brouter-web for `ob`, from the config.
@@ -295,7 +304,10 @@ impl App {
             mouse: MouseState::default(),
             panes: Panes::new(layout, true),
             map: MapState::default(),
-            areas: AreaState::default(),
+            areas: Fetches::default(),
+            area_overlay: true,
+            pois: Fetches::default(),
+            poi_focus: None,
             lists: Vec::new(),
             brouter_profile: RoutesConfig::default().brouter_profile,
             importing: None,
@@ -322,11 +334,13 @@ impl App {
     }
 
     /// Drops the shapes of an adventure whose tracks changed. A task that still loads them has
-    /// an old result, so the adventure becomes stale. The new tracks ask for their areas.
+    /// an old result, so the adventure becomes stale. The new tracks ask for their areas and
+    /// their POIs.
     pub(crate) fn drop_shapes(&mut self, id: AdventureId) {
         self.shapes.remove(&id);
         self.shape_order.retain(|known| *known != id);
         self.areas.forget(id);
+        self.pois.forget(id);
         if self.loading.contains(&id) {
             self.stale.insert(id);
         }
@@ -398,6 +412,17 @@ impl App {
         adventure.track(kind).map(|_| kind)
     }
 
+    /// `Tab`: the next view. The map shows the whole track again, and the cursor stays on its
+    /// line, also when the other track has other POIs.
+    fn next_view(&mut self) {
+        let place = self.cursor_place();
+        self.view = self.view.next();
+        self.poi_focus = None;
+        self.detail_scroll = 0;
+        self.detail_follow = true;
+        self.restore_cursor(place);
+    }
+
     /// The focus goes to the list, and a hidden list shows again.
     pub(crate) const fn focus_adventures(&mut self) {
         self.pane = Pane::Adventures;
@@ -422,15 +447,13 @@ impl App {
                 self.focus_adventures();
                 self.overlay = Some(Overlay::Filter);
             }
-            Action::NextView => {
-                self.view = self.view.next();
-                self.detail_scroll = 0;
-                self.detail_follow = true;
-            }
+            Action::NextView => self.next_view(),
             Action::Quit => return Some(Command::Quit),
+            Action::Back if self.poi_focus.is_some() => self.end_poi_focus(),
             Action::NextLayer => return self.next_layer(),
             Action::ToggleAreas => self.toggle_areas(),
-            Action::FetchAreas => return self.fetch_areas_key(),
+            Action::Fetch => return self.fetch_key(),
+            Action::OpenMaps => return self.open_maps_key(),
             Action::PackingList => self.open_list_picker(),
             Action::OpenList => return self.open_list(),
             Action::OpenWeather => return self.open_weather(),

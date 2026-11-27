@@ -4,6 +4,7 @@
 mod details;
 mod list;
 mod map;
+mod pois;
 mod status;
 #[cfg(test)]
 mod tests;

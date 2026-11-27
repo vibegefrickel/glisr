@@ -1,0 +1,132 @@
+//! The POIs on the screen: the section `Along the track` with the opening hours, the state of
+//! a fetch, the marks on the braille map and the map after Enter.
+
+use super::*;
+use crate::model::{AdventureId, Coordinate, Poi, PoiCategory};
+
+fn poi(osm_id: &str, category: PoiCategory, at_m: u32, offset: f64) -> Poi {
+    Poi {
+        osm_id: osm_id.to_owned(),
+        category,
+        name: None,
+        at: Coordinate {
+            latitude: 50.0 + offset,
+            longitude: 10.0 + offset,
+        },
+        at_m,
+        off_m: 80,
+        opening_hours: None,
+    }
+}
+
+/// The ridge with a tap and a bakery along its tracked track.
+fn with_pois() -> App {
+    let mut app = on_ridge();
+    let tracked = app.adventures[0]
+        .tracks
+        .iter_mut()
+        .find(|track| track.kind == TrackKind::Tracked)
+        .unwrap();
+    tracked.pois = vec![
+        poi("node/1", PoiCategory::WaterTap, 12_400, 0.02),
+        Poi {
+            name: Some("Invented Bakery".to_owned()),
+            opening_hours: Some("Mo-Sa 06:00-12:00".to_owned()),
+            off_m: 400,
+            ..poi("node/2", PoiCategory::Bakery, 38_900, 0.06)
+        },
+    ];
+    app
+}
+
+/// The cell of `symbol` on the screen: the column and the row.
+fn find(terminal: &Terminal<TestBackend>, symbol: char) -> Option<(usize, usize)> {
+    rows(terminal).iter().enumerate().find_map(|(row, text)| {
+        text.chars()
+            .position(|character| character == symbol)
+            .map(|column| (column, row))
+    })
+}
+
+#[test]
+fn the_section_lists_the_pois_with_their_opening_hours() {
+    let mut app = with_pois();
+    let text = screen(&drawn(&mut app, 120, 60));
+    assert!(text.contains("Along the track"), "{text}");
+    let tap = text.lines().find(|line| line.contains("km  12.4")).unwrap();
+    assert!(tap.contains("tap       unnamed"), "{tap}");
+    assert!(tap.contains("unnamed      "), "{tap}");
+    assert!(tap.contains("  80 m off"), "{tap}");
+    let bakery = text.lines().find(|line| line.contains("km  38.9")).unwrap();
+    assert!(bakery.contains("bakery    Invented Bakery"), "{bakery}");
+    assert!(bakery.contains("Mo-Sa 06:00-12:00  400 m off"), "{bakery}");
+}
+
+#[test]
+fn the_section_names_the_state_of_the_fetch() {
+    let mut app = on_ridge();
+    let key = (AdventureId(1), TrackKind::Tracked);
+    let text = screen(&drawn(&mut app, 120, 60));
+    assert!(text.contains("Not fetched yet. r fetches them."), "{text}");
+    app.pois.start(key, std::time::Instant::now());
+    let text = screen(&drawn(&mut app, 120, 60));
+    assert!(text.contains("Fetching the POIs…"), "{text}");
+    app.pois.ended(key, None);
+    let text = screen(&drawn(&mut app, 120, 60));
+    assert!(text.contains("None along the track."), "{text}");
+    let mut app = with_pois();
+    app.pois.ended(key, Some("no network".to_owned()));
+    app.pois
+        .noted(key, Some("Overpass stopped early.".to_owned()));
+    let text = screen(&drawn(&mut app, 120, 90));
+    assert!(
+        text.contains("The POIs do not load: no network. r fetches them again."),
+        "{text}"
+    );
+    assert!(
+        text.contains("Overpass stopped early. r fetches the POIs again."),
+        "{text}"
+    );
+    assert!(text.contains("Invented Bakery"), "the stored POIs stay");
+    // The view "planned" has no track with POIs, and a view without its track has none.
+    app.apply(Action::NextView);
+    let text = screen(&drawn(&mut app, 120, 60));
+    assert!(!text.contains("Invented Bakery"), "{text}");
+    app.select(0);
+    app.view = View::Tracked;
+    let text = screen(&drawn(&mut app, 120, 60));
+    assert!(text.contains("No track, so no POIs."), "{text}");
+}
+
+#[test]
+fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
+    let mut app = with_pois();
+    let terminal = drawn(&mut app, 120, 60);
+    let marks = rows(&terminal).join("").matches('•').count();
+    assert_eq!(marks, 2);
+    let (column, row) = find(&terminal, '•').unwrap();
+    let cell = (u16::try_from(column).unwrap(), u16::try_from(row).unwrap());
+    let color = terminal.backend().buffer()[cell].style().fg;
+    assert_eq!(color, Some(crate::tui::routes::draw::pois::POI_COLOR));
+    app.pane = Pane::Details;
+    app.apply(Action::Down);
+    app.apply(Action::Down);
+    app.apply(Action::Enter);
+    let terminal = drawn(&mut app, 120, 60);
+    let (column, row) = find(&terminal, '◆').unwrap();
+    let text = screen(&terminal);
+    assert!(text.contains("◆ km  38.9"), "{text}");
+    // The map box spans the right pane below the header: the ◆ sits in its middle.
+    let map_rows: Vec<usize> = rows(&terminal)
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| line.contains('┌') || line.contains('└'))
+        .map(|(row, _)| row)
+        .collect();
+    let middle = usize::midpoint(map_rows[0], map_rows[map_rows.len() - 1]);
+    assert!(row.abs_diff(middle) <= 1, "row {row}, middle {middle}");
+    assert!(column > 60, "{column}");
+    app.apply(Action::Back);
+    let terminal = drawn(&mut app, 120, 60);
+    assert_eq!(find(&terminal, '◆'), None);
+}

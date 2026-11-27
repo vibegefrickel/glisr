@@ -1,9 +1,11 @@
 //! The shared types of glisr: the closet, the lists and the weights, the places with their
 //! forecasts in `weather`, the adventures with their tracks in `route`, and their trips by
-//! public transport in `trip`. The types hold plain data. The store fills the `Library` and the
+//! public transport in `trip`. `area` holds the protected areas and `poi` the points of
+//! interest along a track. The types hold plain data. The store fills the `Library` and the
 //! TUI reads it.
 
 mod area;
+mod poi;
 mod route;
 mod trip;
 mod weather;
@@ -13,6 +15,7 @@ use std::iter::Sum;
 use std::ops::Mul;
 
 pub(crate) use area::{AreaClass, AreaSection, AreaSource};
+pub(crate) use poi::{Poi, PoiCategory};
 pub(crate) use route::{
     Adventure, AdventureId, AdventureMerge, AdventureTarget, Coordinate, KeepPlanned, MapLayer,
     NoteKind, Stats, Status, Track, TrackDraft, TrackKind, TrackSource,

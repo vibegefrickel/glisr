@@ -13,6 +13,7 @@ use super::{
     expect_changed,
     load::{Links, read_links},
     now,
+    pois::read_pois,
     positions::ADVENTURE_LINKS,
 };
 use crate::model::{
@@ -353,6 +354,7 @@ fn read_tracks(connection: &Connection) -> Result<HashMap<AdventureId, Vec<Track
          FROM tracks",
     )?;
     let mut areas = read_areas(connection)?;
+    let mut pois = read_pois(connection)?;
     let mut tracks: HashMap<AdventureId, Vec<Track>> = HashMap::new();
     let rows = statement.query_map([], |row| {
         Ok((AdventureId(row.get(0)?), row.get::<_, i64>(18)?, track(row)))
@@ -361,6 +363,7 @@ fn read_tracks(connection: &Connection) -> Result<HashMap<AdventureId, Vec<Track
         let (id, track_id, track) = row?;
         let mut track = track?;
         track.areas = areas.remove(&track_id).unwrap_or_default();
+        track.pois = pois.remove(&track_id).unwrap_or_default();
         tracks.entry(id).or_default().push(track);
     }
     Ok(tracks)
@@ -393,6 +396,7 @@ fn track(row: &Row<'_>) -> Result<Track> {
             north_east: coordinate(16)?,
         },
         areas: Vec::new(),
+        pois: Vec::new(),
     })
 }
 

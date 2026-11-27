@@ -6,7 +6,7 @@ use anyhow::{Context, bail};
 use serde::{Deserialize, Deserializer, de::DeserializeOwned};
 use tuilibr::frame::Layout;
 
-use crate::{map::render::Look, paths::Paths};
+use crate::{map::render::Look, model::PoiCategory, paths::Paths};
 
 /// The range of `map.saturation` and `map.fade`.
 const SHARE: std::ops::RangeInclusive<f64> = 0.0..=1.0;
@@ -29,6 +29,8 @@ pub(crate) struct Config {
     pub(crate) map: MapConfig,
     /// The planning links of the Routes tab.
     pub(crate) routes: RoutesConfig,
+    /// The POIs along the tracks of the Routes tab.
+    pub(crate) pois: PoisConfig,
 }
 
 /// The table `[map]` of `config.toml`.
@@ -100,6 +102,28 @@ impl Default for RoutesConfig {
     }
 }
 
+/// The limits of `pois.corridor_m`.
+const CORRIDOR_M: std::ops::RangeInclusive<u32> = 100..=5000;
+
+/// The table `[pois]` of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct PoisConfig {
+    /// The categories that the fetch asks for. An empty list fetches no POIs.
+    pub(crate) categories: Vec<PoiCategory>,
+    /// The distance from the track in metres within which a POI counts.
+    pub(crate) corridor_m: u32,
+}
+
+impl Default for PoisConfig {
+    fn default() -> Self {
+        Self {
+            categories: PoiCategory::ALL.to_vec(),
+            corridor_m: 1000,
+        }
+    }
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -108,6 +132,7 @@ impl Default for Config {
             forecast_days: 12,
             map: MapConfig::default(),
             routes: RoutesConfig::default(),
+            pois: PoisConfig::default(),
         }
     }
 }
@@ -140,6 +165,14 @@ impl Config {
         if profile.is_empty() || !profile.chars().all(plain) {
             bail!(
                 "routes.brouter_profile must be a profile name of letters, digits, `-`, `_` and `.`, but it is \"{profile}\""
+            );
+        }
+        if !CORRIDOR_M.contains(&self.pois.corridor_m) {
+            bail!(
+                "pois.corridor_m must be from {} to {}, but it is {}",
+                CORRIDOR_M.start(),
+                CORRIDOR_M.end(),
+                self.pois.corridor_m
             );
         }
         if FORECAST_DAYS.contains(&self.forecast_days) {
@@ -317,6 +350,32 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn config_reads_the_categories_and_the_corridor_of_the_pois() {
+        let default = load_config("").unwrap().pois;
+        assert_eq!(default.categories, PoiCategory::ALL);
+        assert_eq!(default.corridor_m, 1000);
+        let pois =
+            load_config("[pois]\ncategories = [\"bakery\", \"shelter\"]\ncorridor_m = 500\n")
+                .unwrap()
+                .pois;
+        assert_eq!(
+            pois,
+            PoisConfig {
+                categories: vec![PoiCategory::Bakery, PoiCategory::Shelter],
+                corridor_m: 500,
+            }
+        );
+        for bad in ["50", "5001"] {
+            let error = load_config(&format!("[pois]\ncorridor_m = {bad}\n")).unwrap_err();
+            assert!(
+                format!("{error:#}").contains("pois.corridor_m must be from 100 to 5000"),
+                "{error:#}"
+            );
+        }
+        load_config("[pois]\ncategories = [\"pub\"]\n").unwrap_err();
     }
 
     #[test]

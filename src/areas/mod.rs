@@ -25,14 +25,14 @@ pub(crate) struct AreaSites {
     /// The WFS of the BfN.
     pub(crate) bfn: String,
     /// The interpreter of Overpass.
-    pub(crate) overpass: String,
+    pub(crate) overpass: overpass::Interpreter,
 }
 
 impl Default for AreaSites {
     fn default() -> Self {
         Self {
             bfn: bfn::WFS.to_owned(),
-            overpass: overpass::INTERPRETER.to_owned(),
+            overpass: overpass::Interpreter::default(),
         }
     }
 }
@@ -43,7 +43,7 @@ impl AreaSites {
     pub(crate) fn below(base: &str) -> Self {
         Self {
             bfn: format!("{base}/wfs"),
-            overpass: format!("{base}/overpass"),
+            overpass: overpass::Interpreter::below(base),
         }
     }
 }

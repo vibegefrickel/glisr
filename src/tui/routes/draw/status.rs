@@ -196,6 +196,10 @@ fn hint(app: &App, width: usize) -> String {
         Some(Stop::Areas) => {
             return "r fetch the areas again · ga areas on the map · gm layer · ? help".to_owned();
         }
+        Some(Stop::Poi(_)) => {
+            return "enter centre the map · esc whole track · og google maps · r fetch again · ? help"
+                .to_owned();
+        }
         Some(Stop::Notes(_)) => {
             format!("e edit · d dates · {status} · i import · ob brouter-web · oa outdooractive")
         }

@@ -2,7 +2,7 @@
 //! overlays of the protected areas, then the tiles grow to the picture by the scale of the
 //! frame. Over them come the sections of the areas along the track and the tracks with
 //! anti-aliasing. The track of the view gets a white edge and the marks of its start and its
-//! end. A dim track has no edge.
+//! end. A dim track has no edge. The POIs come last, as small dots in a white ring.
 
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, imageops};
 use tiny_skia::{
@@ -10,7 +10,10 @@ use tiny_skia::{
     PixmapPaint, Stroke, Transform,
 };
 
-use super::tiles::{Canvas, MapFrame, Placed};
+use super::{
+    Pin,
+    tiles::{Canvas, MapFrame, Placed},
+};
 use crate::model::Coordinate;
 
 /// The colour under a tile that is missing, does not decode or is transparent.
@@ -39,6 +42,13 @@ const HIGHLIGHT_ALPHA: u8 = 0xb0;
 
 /// The radius of the marks of the start and the end.
 const MARK_RADIUS: f32 = 5.5;
+
+/// The colour of the POIs, an amber that differs from the tracks and the areas.
+pub(crate) const POI_COLOR: [u8; 3] = [0xf5, 0x9e, 0x0b];
+
+/// The radius of a POI, and of the POI in the centre of the map after Enter.
+const PIN_RADIUS: f32 = 3.5;
+const FOCUSED_PIN_RADIUS: f32 = 6.5;
 
 /// How much colour the tiles keep, so the tracks stand out from the map.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -106,6 +116,8 @@ pub(crate) struct Scene {
     pub(crate) highlights: Vec<Highlight>,
     /// The tracks in their order, so the last track is on top.
     pub(crate) tracks: Vec<TrackLine>,
+    /// The POIs along the track of the view.
+    pub(crate) pins: Vec<Pin>,
 }
 
 /// The picture of `frame`: the tiles at their places, softened with `look`, the overlays, the
@@ -142,6 +154,19 @@ pub(crate) fn render(
     }
     for track in scene.tracks.iter().filter(|track| track.marked) {
         mark_ends(&mut pixmap, frame, track);
+    }
+    for pin in &scene.pins {
+        let radius = if pin.focused {
+            FOCUSED_PIN_RADIUS
+        } else {
+            PIN_RADIUS
+        };
+        dot(
+            &mut pixmap,
+            point(frame, pin.at),
+            radius,
+            (POI_COLOR, WHITE),
+        );
     }
     let mut picture = RgbImage::new(frame.width, frame.height);
     for (pixel, color) in picture.pixels_mut().zip(pixmap.pixels()) {
@@ -306,29 +331,32 @@ fn mark_ends(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
     let end = track.lines.iter().rev().find_map(|line| line.last());
     let marks = [(start, WHITE, track.color), (end, track.color, WHITE)];
     for (coordinate, fill, ring) in marks {
-        let Some(&coordinate) = coordinate else {
-            continue;
-        };
-        let (x, y) = point(frame, coordinate);
-        let Some(circle) = PathBuilder::from_circle(x, y, MARK_RADIUS) else {
-            continue;
-        };
-        let identity = Transform::identity();
-        pixmap.fill_path(
-            &circle,
-            &paint(fill, 0xff),
-            FillRule::Winding,
-            identity,
-            None,
-        );
-        pixmap.stroke_path(
-            &circle,
-            &paint(ring, 0xff),
-            &line_stroke(2.0),
-            identity,
-            None,
-        );
+        if let Some(&coordinate) = coordinate {
+            dot(pixmap, point(frame, coordinate), MARK_RADIUS, (fill, ring));
+        }
     }
+}
+
+/// A dot of the colour `fill` in a ring of the colour `ring` at `(x, y)`.
+fn dot(pixmap: &mut Pixmap, (x, y): (f32, f32), radius: f32, (fill, ring): ([u8; 3], [u8; 3])) {
+    let Some(circle) = PathBuilder::from_circle(x, y, radius) else {
+        return;
+    };
+    let identity = Transform::identity();
+    pixmap.fill_path(
+        &circle,
+        &paint(fill, 0xff),
+        FillRule::Winding,
+        identity,
+        None,
+    );
+    pixmap.stroke_path(
+        &circle,
+        &paint(ring, 0xff),
+        &line_stroke(2.0),
+        identity,
+        None,
+    );
 }
 
 #[cfg(test)]
@@ -477,6 +505,35 @@ mod tests {
         assert!(near(pixel(&picture, 56, 16), BLUE));
         let ring = pixel(&picture, 56, 21);
         assert!(ring.iter().all(|&channel| channel > 200), "{ring:?}");
+    }
+
+    #[test]
+    fn a_poi_is_an_amber_dot_and_the_focused_poi_a_larger_one() {
+        let tiles = [(placed(-100, -100), png(GREEN))];
+        let scene = Scene {
+            pins: vec![
+                Pin {
+                    at: at(16.0, 16.0),
+                    focused: false,
+                },
+                Pin {
+                    at: at(48.0, 16.0),
+                    focused: true,
+                },
+            ],
+            ..Scene::default()
+        };
+        let picture = render(&frame(), &tiles, &scene, PLAIN);
+        assert!(near(pixel(&picture, 16, 16), POI_COLOR));
+        assert!(near(pixel(&picture, 48, 16), POI_COLOR));
+        assert!(
+            near(pixel(&picture, 16, 21), GREEN),
+            "a small dot ends early"
+        );
+        assert!(
+            near(pixel(&picture, 48, 20), POI_COLOR),
+            "a focused dot is larger"
+        );
     }
 
     #[test]

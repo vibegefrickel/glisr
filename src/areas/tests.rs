@@ -243,5 +243,6 @@ async fn when_both_services_fail_the_errors_join() {
 fn the_default_sites_are_the_real_services() {
     let sites = AreaSites::default();
     assert!(sites.bfn.starts_with("https://geodienste.bfn.de/"));
-    assert!(sites.overpass.starts_with("https://overpass-api.de/"));
+    assert!(sites.overpass.url.starts_with("https://overpass-api.de/"));
+    assert_eq!(sites.overpass.waits.len(), 2);
 }

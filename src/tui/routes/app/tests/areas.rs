@@ -11,16 +11,16 @@ fn r_asks_for_the_track_of_the_view() {
     app.select(2);
     let id = app.selected().unwrap().id;
     assert_eq!(
-        app.apply(Action::FetchAreas),
-        Some(Command::FetchAreas {
+        app.apply(Action::Fetch),
+        Some(Command::Fetch {
             id,
             kind: TrackKind::Tracked
         })
     );
     app.view = View::Planned;
     assert_eq!(
-        app.apply(Action::FetchAreas),
-        Some(Command::FetchAreas {
+        app.apply(Action::Fetch),
+        Some(Command::Fetch {
             id,
             kind: TrackKind::Planned
         })
@@ -28,10 +28,10 @@ fn r_asks_for_the_track_of_the_view() {
     // A planned adventure has no tracked track.
     app.select(0);
     app.view = View::Tracked;
-    assert_eq!(app.apply(Action::FetchAreas), None);
+    assert_eq!(app.apply(Action::Fetch), None);
     let error = app.status.error.clone().unwrap();
     assert!(
-        error.starts_with("No tracked track, so no areas."),
+        error.starts_with("No tracked track, so no areas and no POIs."),
         "{error}"
     );
 }
@@ -46,7 +46,7 @@ fn a_fetch_marks_its_track_and_r_waits_for_the_pause() {
     app.areas.start(key, now);
     assert!(app.areas.asked.contains(&key));
     assert!(app.areas.waits(now + Duration::from_secs(5)));
-    assert!(!app.areas.waits(now + AREA_PAUSE));
+    assert!(!app.areas.waits(now + FETCH_PAUSE));
     app.areas
         .ended((id, TrackKind::Tracked), Some("other".to_owned()));
     assert_eq!(

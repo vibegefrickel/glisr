@@ -13,6 +13,7 @@ mod meteo;
 mod model;
 mod msg;
 mod paths;
+mod pois;
 mod sky;
 mod store;
 mod totals;

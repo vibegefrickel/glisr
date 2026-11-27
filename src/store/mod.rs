@@ -19,6 +19,7 @@ mod links;
 mod lists;
 mod load;
 mod places;
+mod pois;
 mod positions;
 mod rows;
 mod schema;

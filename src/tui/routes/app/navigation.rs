@@ -58,13 +58,21 @@ impl App {
     }
 
     /// The one place of the rule of `Tab`: when the selected adventure changes, the view goes
-    /// back to "both". The session calls it after each event and each message, so every path
-    /// counts: a key, a click, the filter, `gr`, a merge, a removal and a new adventure.
+    /// back to "both", and the map shows the whole track again after Enter on a POI. The
+    /// session calls it after each event and each message, so every path counts: a key, a
+    /// click, the filter, `gr`, a merge, a removal and a new adventure.
     pub(crate) fn follow_selection(&mut self) {
         let selected = self.selected().map(|adventure| adventure.id);
         if selected != self.view_adventure {
             self.view_adventure = selected;
             self.view = View::Both;
+        }
+        if self
+            .poi_focus
+            .as_ref()
+            .is_some_and(|focus| Some(focus.adventure) != selected)
+        {
+            self.poi_focus = None;
         }
     }
 
