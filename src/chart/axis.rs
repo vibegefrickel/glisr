@@ -1,5 +1,6 @@
 //! The rows under the charts: one icon, one wind and one hour for each slot of 1, 2, 3 or 6
-//! hours. Each text starts at the first column of its slot.
+//! hours. Each text starts at the first column of its slot. The elevation profile of the Routes
+//! tab has a distance axis: a base line with ticks and the km under it.
 
 use std::ops::Range;
 
@@ -11,6 +12,9 @@ const SIZES: [usize; 4] = [1, 2, 3, 6];
 
 /// The fewest columns of a slot, so an icon and the gap after it fit.
 const SLOT_COLUMNS: usize = 4;
+
+/// The steps of the distance labels in km, the smallest first.
+const DISTANCE_STEPS: [u32; 7] = [1, 2, 5, 10, 20, 50, 100];
 
 /// The arrows of the 8 wind directions, from north clockwise.
 const ARROWS: [char; 8] = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
@@ -84,12 +88,110 @@ impl Slots {
             };
             let count = text.chars().count();
             let shown = if count <= room { count } else { room.min(1) };
-            for (cell, character) in cells.iter_mut().skip(column).zip(text.chars().take(shown)) {
-                *cell = character;
-            }
+            write(&mut cells, column, text.chars().take(shown));
         }
         cells.into_iter().collect()
     }
+}
+
+/// Writes `text` into `cells` from `column` on. The characters past the end drop.
+fn write(cells: &mut [char], column: usize, text: impl Iterator<Item = char>) {
+    for (cell, character) in cells.iter_mut().skip(column).zip(text) {
+        *cell = character;
+    }
+}
+
+/// One label of the distance axis: the column of its tick, the column of its first character
+/// and its text.
+struct Label {
+    tick: usize,
+    at: usize,
+    text: String,
+}
+
+impl Label {
+    /// The column after the text.
+    fn end(&self) -> usize {
+        self.at + self.text.chars().count()
+    }
+
+    /// A label keeps a free cell to each label of `taken` and stays in `width` columns.
+    fn fits(&self, taken: &[Range<usize>], width: usize) -> bool {
+        self.end() <= width
+            && taken
+                .iter()
+                .all(|other| self.end() < other.start || self.at > other.end)
+    }
+}
+
+/// The distance axis of a curve of `width` columns from `first_m` to `last_m` along a track:
+/// the base line with a tick at each label, and the labels under it. The start and the end
+/// come first, the end right-aligned with its unit: `0` and `23.4 km`. Between them come the
+/// multiples of the smallest step of `DISTANCE_STEPS` whose labels keep a free cell between
+/// them. A label that touches a label placed before it drops, and its tick stays. The column of a
+/// distance is the column of its sample on a braille curve with two samples per column.
+pub(crate) fn distance_rows(width: usize, (first_m, last_m): (f64, f64)) -> (String, String) {
+    let length = last_m - first_m;
+    if width == 0 || length <= 0.0 {
+        return (String::new(), String::new());
+    }
+    let column = |metres: f64| {
+        let dot = ((metres - first_m) / length * (width * 2 - 1) as f64).round();
+        (cells::trunc_to_usize(dot.max(0.0)) / 2).min(width - 1)
+    };
+    let start = if first_m < 50.0 {
+        "0".to_owned()
+    } else {
+        format!("{:.1}", first_m / 1000.0)
+    };
+    let end = format!("{:.1} km", last_m / 1000.0);
+    let inside = |step: u32| {
+        let step_m = f64::from(step) * 1000.0;
+        let first = cells::trunc_to_i64((first_m / step_m).floor()) + 1;
+        (first..)
+            .map(move |multiple| multiple as f64 * step_m)
+            .take_while(move |&metres| metres < last_m)
+            .map(move |metres| Label {
+                tick: column(metres),
+                at: column(metres),
+                text: (cells::trunc_to_i64(metres / 1000.0)).to_string(),
+            })
+    };
+    let ends = [
+        Label {
+            tick: 0,
+            at: 0,
+            text: start,
+        },
+        Label {
+            tick: width - 1,
+            at: width.saturating_sub(end.chars().count()),
+            text: end,
+        },
+    ];
+    let spaced = |step: u32| {
+        let mut previous = ends[0].end();
+        inside(step).all(|label| {
+            let free = label.at > previous;
+            previous = label.end();
+            free
+        })
+    };
+    let step = DISTANCE_STEPS
+        .into_iter()
+        .find(|&step| spaced(step))
+        .unwrap_or(DISTANCE_STEPS[DISTANCE_STEPS.len() - 1]);
+    let mut base = vec!['─'; width];
+    let mut texts = vec![' '; width];
+    let mut taken: Vec<Range<usize>> = Vec::new();
+    for label in ends.into_iter().chain(inside(step)) {
+        base[label.tick] = '┬';
+        if label.fits(&taken, width) {
+            write(&mut texts, label.at, label.text.chars());
+            taken.push(label.at..label.end());
+        }
+    }
+    (base.into_iter().collect(), texts.into_iter().collect())
 }
 
 #[cfg(test)]
@@ -176,5 +278,84 @@ mod tests {
             slots.hour_row(&hours),
             "0   3   5   7   9   11  13  15  17  19  21  23"
         );
+    }
+
+    /// A row of `width` cells with each text at its column.
+    fn placed(width: usize, texts: &[(usize, &str)]) -> String {
+        let mut cells = vec![' '; width];
+        for &(column, text) in texts {
+            write(&mut cells, column, text.chars());
+        }
+        cells.into_iter().collect()
+    }
+
+    #[test]
+    fn a_short_track_labels_each_km_and_drops_the_one_at_the_end() {
+        let (base, labels) = distance_rows(40, (0.0, 3400.0));
+        let line = |count| "─".repeat(count);
+        assert_eq!(
+            base,
+            format!("┬{}┬{}┬{}┬{}┬", line(10), line(11), line(11), line(3))
+        );
+        // The label 3 touches the end, so it drops, and its tick stays.
+        assert_eq!(
+            labels,
+            placed(40, &[(0, "0"), (11, "1"), (23, "2"), (34, "3.4 km")])
+        );
+    }
+
+    #[test]
+    fn a_long_track_takes_a_larger_step() {
+        let (base, labels) = distance_rows(40, (0.0, 123_400.0));
+        assert_eq!(
+            labels,
+            placed(
+                40,
+                &[
+                    (0, "0"),
+                    (6, "20"),
+                    (13, "40"),
+                    (19, "60"),
+                    (25, "80"),
+                    (32, "123.4 km")
+                ]
+            )
+        );
+        assert_eq!(base.matches('┬').count(), 8);
+    }
+
+    #[test]
+    fn a_very_long_track_on_a_narrow_axis_keeps_the_largest_step() {
+        let (base, labels) = distance_rows(12, (0.0, 1_000_000.0));
+        assert_eq!(labels, placed(12, &[(0, "0"), (3, "1000.0 km")]));
+        assert_eq!(base.chars().count(), 12);
+    }
+
+    #[test]
+    fn a_profile_that_starts_later_labels_its_first_km() {
+        let (_, labels) = distance_rows(30, (2500.0, 6000.0));
+        assert_eq!(
+            labels,
+            placed(
+                30,
+                &[(0, "2.5"), (4, "3"), (12, "4"), (21, "5"), (24, "6.0 km")]
+            )
+        );
+    }
+
+    #[test]
+    fn an_axis_without_room_or_distance_is_empty_and_a_narrow_one_drops_the_end() {
+        assert_eq!(
+            distance_rows(0, (0.0, 1000.0)),
+            (String::new(), String::new())
+        );
+        assert_eq!(
+            distance_rows(10, (500.0, 500.0)),
+            (String::new(), String::new())
+        );
+        // The end does not fit, so it drops, and the label 10 takes its place.
+        let (base, labels) = distance_rows(5, (0.0, 12_300.0));
+        assert_eq!(labels, "0  10");
+        assert_eq!(base.chars().count(), 5);
     }
 }

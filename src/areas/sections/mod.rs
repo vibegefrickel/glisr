@@ -37,7 +37,7 @@ struct Along {
 
 /// The distance of each point of each segment from the start in metres. The gap between two
 /// segments adds no distance.
-pub(crate) fn metres_along(lines: &[Vec<Coordinate>]) -> Vec<Vec<f64>> {
+fn metres_along(lines: &[Vec<Coordinate>]) -> Vec<Vec<f64>> {
     let mut metres = 0.0;
     lines
         .iter()
@@ -225,29 +225,4 @@ pub(crate) fn summary(sections: &[AreaSection]) -> (usize, u32) {
             .map(|section| (section.from_m, section.to_m)),
     );
     (names.len(), inside)
-}
-
-/// The pieces of the track `lines` from `from_m` to `to_m` along it, for the map. `metres`
-/// holds the distance of each point from the start, from `metres_along`, so the map does not
-/// measure the track again on each draw. A binary search finds the ends of the piece in each
-/// segment. A piece starts and ends at the points closest inside the span, so it never leaves
-/// its section.
-pub(crate) fn pieces(
-    lines: &[Vec<Coordinate>],
-    metres: &[Vec<f64>],
-    from_m: u32,
-    to_m: u32,
-) -> Vec<Vec<Coordinate>> {
-    let (from, to) = (f64::from(from_m), f64::from(to_m));
-    lines
-        .iter()
-        .zip(metres)
-        .filter_map(|(line, metres)| {
-            let start = metres.partition_point(|&metre| metre < from);
-            let end = metres.partition_point(|&metre| metre <= to);
-            line.get(start..end)
-                .filter(|piece| !piece.is_empty())
-                .map(<[Coordinate]>::to_vec)
-        })
-        .collect()
 }

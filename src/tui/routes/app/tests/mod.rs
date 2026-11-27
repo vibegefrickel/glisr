@@ -33,12 +33,7 @@ pub(crate) fn shape(steps: usize, lift: f64) -> Shape {
     let series = (0..steps)
         .map(|step| (step as f64 * 1300.0, 300.0 + lift * step as f64))
         .collect();
-    let metres = crate::areas::sections::metres_along(&lines);
-    Shape {
-        lines,
-        series,
-        metres,
-    }
+    Shape { lines, series }
 }
 
 fn track(kind: TrackKind, distance_m: u32) -> Track {

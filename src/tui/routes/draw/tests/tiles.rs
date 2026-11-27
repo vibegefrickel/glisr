@@ -107,7 +107,6 @@ fn g_a_hides_the_overlay_and_its_attribution() {
     let mut pictures = kitty();
     let spec = wanted(&mut app, &mut pictures);
     assert!(!spec.overlay);
-    assert!(spec.marks.is_empty());
     rendered(&mut app, &mut pictures, &spec);
     pictures.flush(&mut Vec::new()).unwrap();
     let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));

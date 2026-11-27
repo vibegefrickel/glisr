@@ -66,14 +66,21 @@ pub(crate) fn column_values(values: &[f64], width: usize) -> Vec<f64> {
 
 impl Range {
     /// The range rounded out to the step of its labels on a curve `height` rows high, so the ends
-    /// are even steps too. A wider range can need a larger step, so the step grows until it
-    /// stays. A range without a step stays as it is.
+    /// are even steps too. A range without a step stays as it is.
     pub(crate) fn rounded(self, height: usize) -> Self {
+        self.rounded_by(height, &LABEL_STEPS).0
+    }
+
+    /// The range rounded out to the smallest step of `steps` (the smallest first) that gives each
+    /// step one row at least on a curve `height` rows high, and that step. A wider range can need
+    /// a larger step, so the step grows until it stays. A range without a step stays as it is,
+    /// without a step. The weather curve and the elevation profile share it with their own steps.
+    pub(crate) fn rounded_by(self, height: usize, steps: &[f64]) -> (Self, Option<f64>) {
         let mut range = self;
         let mut step = 0.0_f64;
-        for _ in 0..LABEL_STEPS.len() {
-            let Some(next) = round_step(range, height).map(|next| next.max(step)) else {
-                return range;
+        for _ in 0..steps.len() {
+            let Some(next) = round_step(range, height, steps).map(|next| next.max(step)) else {
+                break;
             };
             if next <= step {
                 break;
@@ -84,7 +91,7 @@ impl Range {
                 highest: (self.highest / step).ceil() * step,
             };
         }
-        range
+        (range, Some(step).filter(|&step| step > 0.0))
     }
 }
 
@@ -140,20 +147,21 @@ pub(crate) fn row_of(value: f64, range: Range, height: usize) -> usize {
     bottom - cells::trunc_to_usize(level.clamp(0.0, bottom as f64))
 }
 
-/// The step that rounds the ends: the smallest one that gives each step one row at least, if
-/// one does.
-fn round_step(range: Range, height: usize) -> Option<f64> {
+/// The step of `steps` that rounds the ends: the smallest one that gives each step one row at
+/// least, if one does.
+fn round_step(range: Range, height: usize, steps: &[f64]) -> Option<f64> {
     let span = range.highest - range.lowest;
     let bottom = height.checked_sub(1)?;
-    LABEL_STEPS
-        .into_iter()
+    steps
+        .iter()
+        .copied()
         .find(|step| span > 0.0 && step * bottom as f64 / span >= 1.0)
 }
 
 /// The step of the labels: the step that rounds the ends, or twice that step, so an empty row
 /// sits between two labels.
 fn label_step(range: Range, height: usize) -> Option<f64> {
-    let step = round_step(range, height)?;
+    let step = round_step(range, height, &LABEL_STEPS)?;
     let rows = step * height.saturating_sub(1) as f64 / (range.highest - range.lowest);
     Some(if rows >= 2.0 { step } else { step * 2.0 })
 }

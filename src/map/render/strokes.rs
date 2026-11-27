@@ -1,5 +1,5 @@
-//! The lines and the dots of the map with tiny-skia: the sections of the areas, the tracks with
-//! their edges, the marks of the start and the end, and the POIs.
+//! The lines and the dots of the map with tiny-skia: the tracks with their edges, the marks of
+//! the start and the end, and the POIs.
 
 use tiny_skia::{
     Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform,
@@ -19,7 +19,7 @@ pub(super) fn point(frame: &MapFrame, coordinate: Coordinate) -> (f32, f32) {
 }
 
 /// The paint of `color` with `alpha`, with anti-aliasing.
-pub(super) fn paint(color: [u8; 3], alpha: u8) -> Paint<'static> {
+fn paint(color: [u8; 3], alpha: u8) -> Paint<'static> {
     let mut paint = Paint::default();
     paint.set_color(Color::from_rgba8(color[0], color[1], color[2], alpha));
     paint.anti_alias = true;
@@ -49,7 +49,7 @@ fn segment_path(frame: &MapFrame, line: &[Coordinate]) -> Option<Path> {
 }
 
 /// The paths of the segments. A segment of one point has no path.
-pub(super) fn paths(frame: &MapFrame, lines: &[Vec<Coordinate>]) -> Vec<Path> {
+fn paths(frame: &MapFrame, lines: &[Vec<Coordinate>]) -> Vec<Path> {
     lines
         .iter()
         .filter_map(|line| segment_path(frame, line))
@@ -57,7 +57,7 @@ pub(super) fn paths(frame: &MapFrame, lines: &[Vec<Coordinate>]) -> Vec<Path> {
 }
 
 /// Strokes each path with `paint` and `width`.
-pub(super) fn stroke_paths(pixmap: &mut Pixmap, paths: &[Path], paint: &Paint<'_>, width: f32) {
+fn stroke_paths(pixmap: &mut Pixmap, paths: &[Path], paint: &Paint<'_>, width: f32) {
     for path in paths {
         pixmap.stroke_path(
             path,

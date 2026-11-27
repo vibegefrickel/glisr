@@ -1,10 +1,11 @@
-//! The overlay of the BfN and the sections of the stored areas on the picture of the map.
+//! The overlay of the BfN on the picture of the map, and the picture without a band along the
+//! sections of the stored areas.
 
 use tuilibr::pictures::shape::copies::Bitmap;
 
 use super::*;
 use crate::{
-    map::{cache::TileFiles, layer::TileLayer},
+    map::{cache::TileFiles, layer::TileLayer, render::AREA_COLOR},
     model::{AreaClass, AreaSection, AreaSource, AreaWrite},
     tui::routes::app::OVERLAY_PAUSE,
 };
@@ -141,16 +142,11 @@ async fn picture_of(
     (spec, pixels)
 }
 
-/// Stores one section of `class` over the whole tracked ridge, draws the map and gives the
-/// colours of the pixels that differ from `plain`.
-async fn marked_pixels(
-    session: &mut Session,
-    messages: &mut mpsc::UnboundedReceiver<Msg>,
-    plain: &RgbImage,
-    (source, class): (AreaSource, AreaClass),
-) -> Vec<[u8; 3]> {
+/// Stores a section of a "no night" class of the BfN and a section of a nature reserve of OSM
+/// over the whole tracked ridge.
+fn store_sections(session: &mut Session) {
     let id = session.app.selected().unwrap().id;
-    let section = AreaSection {
+    let section = |source, class| AreaSection {
         source,
         class,
         name: "Invented Moor".to_owned(),
@@ -159,15 +155,18 @@ async fn marked_pixels(
         // Past the end of the ridge, so the section covers the whole track.
         to_m: 1_000_000,
     };
-    let writes = AreaSource::ALL.map(|each| AreaWrite {
-        source: each,
-        sections: if each == source {
-            vec![section.clone()]
-        } else {
-            Vec::new()
+    let writes = [
+        AreaWrite {
+            source: AreaSource::Bfn,
+            sections: vec![section(AreaSource::Bfn, AreaClass::Naturschutzgebiet)],
+            mark: true,
         },
-        mark: true,
-    });
+        AreaWrite {
+            source: AreaSource::Osm,
+            sections: vec![section(AreaSource::Osm, AreaClass::NatureReserve)],
+            mark: true,
+        },
+    ];
     session
         .store
         .replace_areas(id, TrackKind::Tracked, &writes)
@@ -175,45 +174,41 @@ async fn marked_pixels(
     session
         .app
         .areas_stored(session.store.adventures().unwrap());
-    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
-    draw_and_load(session, &mut pictures);
-    let (spec, marked) = picture_of(session, messages, &mut pictures).await;
-    assert_eq!(spec.marks.len(), 1);
-    plain
-        .pixels()
-        .zip(marked.pixels())
-        .filter(|(before, after)| before != after)
-        .map(|(_, after)| after.0)
-        .collect()
+}
+
+/// A pixel within a small distance of `color` in each channel.
+fn near(pixel: [u8; 3], color: [u8; 3]) -> bool {
+    pixel
+        .iter()
+        .zip(color)
+        .all(|(&channel, wanted)| channel.abs_diff(wanted) < 40)
 }
 
 #[tokio::test]
-async fn the_stored_areas_mark_their_sections_in_their_colours() {
+async fn the_stored_sections_draw_no_band_along_the_track() {
     let dir = tempfile::tempdir().unwrap();
-    // The WMS does not answer, so only the sections of the store colour the picture.
+    // The WMS does not answer, so the picture has no overlay.
     let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
     session.app.area_overlay = false;
     draw_and_load(&mut session, &mut pictures);
     let (spec, plain) = picture_of(&mut session, &mut messages, &mut pictures).await;
-    assert!(spec.marks.is_empty());
+    assert!(!spec.overlay);
+    store_sections(&mut session);
     session.app.area_overlay = true;
-    let reddish = |&[red, green, _]: &[u8; 3]| red > green.saturating_add(60);
-    // A nature reserve of OSM takes the green of the areas. Only a few pixels at the edges of
-    // the tracks turn red.
-    let area = (AreaSource::Osm, AreaClass::NatureReserve);
-    let changed = marked_pixels(&mut session, &mut messages, &plain, area).await;
-    let area_red = changed.iter().filter(|pixel| reddish(pixel)).count();
+    draw_and_load(&mut session, &mut pictures);
+    let (spec, with_sections) = picture_of(&mut session, &mut messages, &mut pictures).await;
+    assert!(spec.overlay);
+    let shown = session.app.selected().unwrap().clone();
+    assert!(!session.app.shown_areas(&shown).unwrap().1.is_empty());
+    // The red of "no night" is close to the red of the tracked track, so the equality with the
+    // picture without sections makes sure that no band of either colour lies along the track.
+    assert_eq!(with_sections, plain);
     assert!(
-        changed
-            .iter()
-            .any(|&[red, green, blue]| green > red.saturating_add(60) && green > blue),
-        "{changed:?}"
+        !with_sections
+            .pixels()
+            .any(|pixel| near(pixel.0, AREA_COLOR)),
+        "the green of the areas lies along the track"
     );
-    // A Naturschutzgebiet takes the red of "no night".
-    let no_night = (AreaSource::Bfn, AreaClass::Naturschutzgebiet);
-    let changed = marked_pixels(&mut session, &mut messages, &plain, no_night).await;
-    let no_night_red = changed.iter().filter(|pixel| reddish(pixel)).count();
-    assert!(no_night_red > 5 * area_red, "{no_night_red} {area_red}");
 }

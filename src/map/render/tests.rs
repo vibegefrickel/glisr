@@ -1,4 +1,4 @@
-//! The picture of small frames, pixel by pixel: the tiles, the look, the overlays, the sections,
+//! The picture of small frames, pixel by pixel: the tiles, the look, the overlays,
 //! the tracks and the POIs.
 
 use std::io::Cursor;
@@ -281,21 +281,17 @@ fn an_overlay_tints_its_shapes_and_leaves_its_gaps() {
 }
 
 #[test]
-fn a_section_of_an_area_shows_beside_the_track() {
+fn a_track_has_no_band_beside_it() {
     let tiles = [(placed(-100, -100), png(WHITE))];
     let scene = Scene {
-        highlights: vec![Highlight {
-            lines: track(true, false).lines,
-            color: AREA_COLOR,
-        }],
         tracks: vec![track(true, false)],
         ..Scene::default()
     };
     let picture = render(&frame(), &tiles, &scene, PLAIN);
     assert!(near(pixel(&picture, 32, 16), BLUE));
-    let beside = pixel(&picture, 32, 11);
-    assert!(beside[1] > beside[0] && beside[1] > beside[2], "{beside:?}");
-    assert_eq!(pixel(&picture, 32, 4), WHITE);
+    for y in [4, 10, 11, 21, 22, 28] {
+        assert_eq!(pixel(&picture, 32, y), WHITE, "{y}");
+    }
 }
 
 #[test]

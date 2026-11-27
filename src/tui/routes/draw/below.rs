@@ -8,15 +8,14 @@ use ratatui::{
 
 use crate::{
     areas::bfn,
-    chart::{braille, profile},
-    map::Mark,
-    model::{Adventure, AreaSource},
+    chart::profile,
+    model::{Adventure, AreaSource, TrackKind},
     tui::{
         frame::{self, display_width},
         routes::{
             app::App,
             draw::{
-                map::{LOADING, failure, mark_color},
+                map::{LOADING, failure, no_night_color},
                 pois, track_color as color,
             },
             format,
@@ -24,18 +23,52 @@ use crate::{
     },
 };
 
-/// The rows of the elevation profile.
-const PROFILE_ROWS: usize = 4;
+/// The rows of the elevation curve: 10 rows give 40 dot rows, so a climb of a few hundred
+/// metres shows its steps, and the map above keeps most of the pane.
+const PROFILE_ROWS: usize = 10;
 
-/// The lines below the map in `width` columns, and the line of each stop of the cursor, in the
-/// order of `App::stops`: the heading of the areas, each POI, the heading of the notes, of the
-/// post-trip notes and of the links, then each link.
+/// The fewest rows of the elevation curve, so its three labels each get their own row.
+const PROFILE_MIN_ROWS: usize = 4;
+
+/// The rows of the distance axis: the base line and the distances.
+const AXIS_ROWS: usize = 2;
+
+/// The stroke before the name of the track, in the colour of its curve.
+const LEGEND_STROKE: &str = "━━ ";
+
+/// The rows of the elevation curve when `below` rows show below the map without a scroll and
+/// the legend takes `legend` rows: `PROFILE_ROWS`, or fewer, so the profile fits, but
+/// `PROFILE_MIN_ROWS` at least.
+pub(super) fn profile_rows(below: usize, legend: usize) -> usize {
+    below
+        .saturating_sub(legend + AXIS_ROWS)
+        .clamp(PROFILE_MIN_ROWS, PROFILE_ROWS)
+}
+
+/// The rows that the profile below the map wants in `width` columns: all rows with
+/// `PROFILE_ROWS` rows of curve, and the fewest rows with `PROFILE_MIN_ROWS`. Without a track
+/// of the view, the profile is one line of text.
+pub(super) fn profile_reserve(app: &App, adventure: &Adventure, width: usize) -> (usize, usize) {
+    let Some(kind) = app.top_track(adventure) else {
+        return (1, 1);
+    };
+    let legend = legend(adventure, kind, Style::new(), width).len();
+    (
+        legend + PROFILE_ROWS + AXIS_ROWS,
+        legend + PROFILE_MIN_ROWS + AXIS_ROWS,
+    )
+}
+
+/// The lines below the map in `width` columns, with a profile that fits the `below` rows that
+/// show without a scroll, and the line of each stop of the cursor, in the order of
+/// `App::stops`: the heading of the areas, each POI, the heading of the notes, of the post-trip
+/// notes and of the links, then each link.
 pub(super) fn below_lines(
     app: &App,
     adventure: &Adventure,
-    width: usize,
+    (width, below): (usize, usize),
 ) -> (Vec<Line<'static>>, Vec<usize>) {
-    let mut lines = profile_lines(app, adventure, width);
+    let mut lines = profile_lines(app, adventure, width, below);
     let mut stops = Vec::new();
     if !lines.is_empty() {
         lines.push(Line::default());
@@ -128,12 +161,7 @@ fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'stati
         return state;
     }
     let mark = Style::new()
-        .fg(mark_color(&Mark {
-            kind,
-            from_m: 0,
-            to_m: 0,
-            no_night: true,
-        }))
+        .fg(no_night_color())
         .add_modifier(Modifier::BOLD);
     let mut lines: Vec<Line<'static>> = areas
         .iter()
@@ -174,8 +202,15 @@ fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'stati
     lines
 }
 
-/// The heading of the profile with the heights, and the braille curve of the track of the view.
-fn profile_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
+/// The profile of the track of the view in `width` columns: the legend, then the curve with the
+/// elevation axis at the left and the distance axis under it. The profile fits the `below`
+/// rows, within the bounds of `profile_rows`.
+fn profile_lines(
+    app: &App,
+    adventure: &Adventure,
+    width: usize,
+    below: usize,
+) -> Vec<Line<'static>> {
     let Some(kind) = app.top_track(adventure) else {
         let text = if adventure.tracks.is_empty() {
             "No track yet.".to_owned()
@@ -194,29 +229,65 @@ fn profile_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'st
     let series = shapes
         .get(kind)
         .map_or(&[][..], |shape| shape.series.as_slice());
-    let curve = profile::sample(series, width * 2).and_then(|values| {
-        let range = profile::range(&values)?;
-        Some(braille::curve(&values, range, width, PROFILE_ROWS))
-    });
-    let Some(rows) = curve else {
+    let style = Style::new().fg(color(kind));
+    let mut lines = legend(adventure, kind, style, width);
+    let rows = profile_rows(below, lines.len());
+    let Some(chart) = profile::chart(series, width, rows) else {
         let text = format!("The {} track has no elevations.", kind.key());
         return vec![Line::from(Span::styled(text, frame::note()))];
     };
-    // The samples of the curve can miss a peak, so the heights come from the stats.
+    let axis = frame::dim();
+    lines.extend(
+        chart
+            .axis
+            .into_iter()
+            .zip(chart.curve)
+            .map(|(label, curve)| {
+                Line::from(vec![Span::styled(label, axis), Span::styled(curve, style)])
+            }),
+    );
+    lines.push(Line::from(Span::styled(chart.base, axis)));
+    lines.push(Line::from(Span::styled(chart.distances, axis)));
+    lines
+}
+
+/// The legend of the profile in `width` columns: a stroke in the colour of the track, the name
+/// of the track, the ascent and the descent, and the lowest and the highest point. The samples
+/// of the curve can miss a peak, so the numbers come from the stats. If the legend does not fit
+/// one line, the numbers go to a second line.
+fn legend(
+    adventure: &Adventure,
+    kind: TrackKind,
+    style: Style,
+    width: usize,
+) -> Vec<Line<'static>> {
     let stats = adventure.track(kind).map(|track| track.stats);
+    let climbs = stats.map(|stats| format!("↑ {} m ↓ {} m", stats.ascent_m, stats.descent_m));
     let heights = stats
         .and_then(|stats| Some((stats.lowest_m?, stats.highest_m?)))
-        .map_or_else(String::new, |(lowest, highest)| {
-            format!(" · {lowest}–{highest} m")
-        });
-    let heading = format!("Elevation of the {} track{heights}", kind.key());
-    let style = Style::new().fg(color(kind));
-    std::iter::once(Line::from(Span::styled(heading, frame::heading())))
-        .chain(
-            rows.into_iter()
-                .map(|row| Line::from(Span::styled(row, style))),
-        )
-        .collect()
+        .map(|(lowest, highest)| format!("{lowest}–{highest} m"));
+    let numbers: Vec<String> = climbs.into_iter().chain(heights).collect();
+    let numbers = numbers.join(" · ");
+    let name = format!("Elevation of the {} track", kind.key());
+    let stroke = Span::styled(LEGEND_STROKE, style);
+    if numbers.is_empty() {
+        return vec![Line::from(vec![
+            stroke,
+            Span::styled(name, frame::heading()),
+        ])];
+    }
+    let one_line = format!("{name} · {numbers}");
+    if display_width(LEGEND_STROKE) + display_width(&one_line) <= width {
+        return vec![Line::from(vec![
+            stroke,
+            Span::styled(one_line, frame::heading()),
+        ])];
+    }
+    let indent = " ".repeat(display_width(LEGEND_STROKE));
+    vec![
+        Line::from(vec![stroke, Span::styled(name, frame::heading())]),
+        Line::from(Span::styled(format!("{indent}{numbers}"), frame::heading())),
+    ]
 }
 
 /// A text of the user, wrapped at the spaces to `width` columns. A word longer than the width

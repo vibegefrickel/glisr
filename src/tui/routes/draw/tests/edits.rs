@@ -185,7 +185,7 @@ fn the_notes_drop_the_empty_lines_at_their_end() {
             "Day 1\n\n".clone_into(&mut adventure.notes);
         }
     }
-    let rows = rows(&drawn(&mut app, 120, 80));
+    let rows = rows(&drawn(&mut app, 120, 100));
     let day = rows
         .iter()
         .position(|row| row.contains("│ Day 1"))

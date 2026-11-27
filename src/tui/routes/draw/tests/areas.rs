@@ -1,6 +1,6 @@
 //! The protected areas on the screen. The tests cover the stats of the header, the section
-//! below the map, the state of a fetch and the colours of the sections on the braille map. The
-//! section shows the "no night" mark and the note of the BfN.
+//! below the map, the state of a fetch and the braille map without a band along the sections.
+//! The section shows the "no night" mark and the note of the BfN.
 
 use super::*;
 use crate::{
@@ -67,7 +67,7 @@ fn the_header_counts_the_areas_and_the_section_lists_them_with_the_mark() {
     let mut app = with_areas();
     app.pane = Pane::Details;
     app.detail_follow = true;
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("· 2 areas, 6.1 km"), "{text}");
     assert!(text.contains("Protected areas"), "{text}");
     assert!(
@@ -91,29 +91,29 @@ fn the_section_names_the_state_of_the_fetch() {
     let mut app = on_ridge();
     let id = app.selected().unwrap().id;
     let key = (id, TrackKind::Tracked);
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("Not fetched yet. r fetches them."), "{text}");
     app.areas.start(key, std::time::Instant::now());
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("Fetching the protected areas…"), "{text}");
     app.areas.ended(key, Some("no network".to_owned()));
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(
         text.contains("The areas do not load: no network. r fetches them again."),
         "{text}"
     );
     app.areas.ended(key, None);
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("None along the track."), "{text}");
     app.view = View::Tracked;
     app.select(0);
     app.view = View::Tracked;
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("No track, so no areas."), "{text}");
 }
 
 #[test]
-fn the_braille_map_shows_the_sections_in_their_colours_until_g_a() {
+fn the_braille_map_keeps_the_colour_of_the_track_along_the_sections() {
     let mut app = with_areas();
     let id = app.selected().unwrap().id;
     // The shape spans the box of the stats: 10 points 1.3 km apart.
@@ -132,12 +132,18 @@ fn the_braille_map_shows_the_sections_in_their_colours_until_g_a() {
             ..Shapes::default()
         },
     );
-    let colors = dot_colors(&drawn(&mut app, 120, 60));
-    assert!(colors.contains(&rgb(NO_NIGHT_COLOR)), "{colors:?}");
-    assert!(colors.contains(&rgb(AREA_COLOR)), "{colors:?}");
-    app.apply(Action::ToggleAreas);
-    let colors = dot_colors(&drawn(&mut app, 120, 60));
+    let terminal = drawn(&mut app, 120, 100);
+    assert!(screen(&terminal).contains("Invented Moor"));
+    let colors = dot_colors(&terminal);
+    assert!(!colors.is_empty());
+    assert!(
+        colors
+            .iter()
+            .all(|&color| color == track_color(TrackKind::Tracked)),
+        "{colors:?}"
+    );
     assert!(!colors.contains(&rgb(NO_NIGHT_COLOR)), "{colors:?}");
+    assert!(!colors.contains(&rgb(AREA_COLOR)), "{colors:?}");
 }
 
 #[test]
@@ -145,11 +151,11 @@ fn a_running_fetch_an_error_and_a_note_show_above_the_stored_areas() {
     let mut app = with_areas();
     let key = (app.selected().unwrap().id, TrackKind::Tracked);
     app.areas.start(key, std::time::Instant::now());
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("Fetching the protected areas…"), "{text}");
     assert!(text.contains("Invented Moor"), "{text}");
     app.areas.ended(key, Some("no network".to_owned()));
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(
         text.contains("The areas do not load: no network."),
         "{text}"
@@ -160,7 +166,7 @@ fn a_running_fetch_an_error_and_a_note_show_above_the_stored_areas() {
         key,
         Some("The BfN layer Naturparke does not answer.".to_owned()),
     );
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(
         text.contains("The BfN layer Naturparke does not answer. r fetches the areas again."),
         "{text}"
@@ -182,7 +188,7 @@ fn areas_of_osm_alone_show_without_the_note_of_the_bfn() {
             }
         }
     }
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("Invented Marsh"), "{text}");
     assert!(!text.contains("Invented Moor"), "{text}");
     assert!(text.contains("1 area, 3.3 km inside"), "{text}");
@@ -207,7 +213,7 @@ fn a_view_without_its_track_draws_the_other_track_and_no_sections() {
         .unwrap();
     app.select(index);
     app.view = View::Tracked;
-    let terminal = drawn(&mut app, 120, 60);
+    let terminal = drawn(&mut app, 120, 100);
     let text = screen(&terminal);
     assert!(
         text.contains("No tracked track. Tab shows the other track."),
@@ -215,25 +221,4 @@ fn a_view_without_its_track_draws_the_other_track_and_no_sections() {
     );
     assert!(text.contains("No track, so no areas."), "{text}");
     assert!(!dot_colors(&terminal).is_empty(), "{text}");
-}
-
-#[test]
-fn the_sections_of_a_track_without_a_shape_leave_no_dots() {
-    let mut app = with_areas();
-    let id = app.selected().unwrap().id;
-    // Only the planned track has a shape. The areas belong to the tracked track.
-    app.store_shapes(
-        id,
-        Shapes {
-            planned: Some(crate::tui::routes::app::tests::shape(10, 0.0)),
-            ..Shapes::default()
-        },
-    );
-    let terminal = drawn(&mut app, 120, 60);
-    let text = screen(&terminal);
-    assert!(text.contains("Invented Moor"), "{text}");
-    let colors = dot_colors(&terminal);
-    assert!(!colors.is_empty(), "{text}");
-    assert!(!colors.contains(&rgb(NO_NIGHT_COLOR)), "{colors:?}");
-    assert!(!colors.contains(&rgb(AREA_COLOR)), "{colors:?}");
 }

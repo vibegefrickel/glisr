@@ -181,18 +181,16 @@ fn an_osm_section_that_the_bfn_covers_drops() {
 }
 
 #[test]
-fn the_pieces_of_a_section_keep_to_its_span_and_to_the_segments() {
+fn the_metres_along_count_within_the_segments_only() {
     let first = east(9.955, 5);
     let second = east(10.005, 5);
-    let along_first = to_point(&first, 4);
-    let from = metres(to_point(&first, 2)) - 1;
-    let to = metres(along_first + to_point(&second, 2)) + 1;
-    let lines = [first.clone(), second.clone()];
-    let distances = metres_along(&lines);
+    let distances = metres_along(&[first.clone(), second.clone()]);
     assert_eq!(distances[1][0], distances[0][4], "the gap adds no distance");
-    let found = pieces(&lines, &distances, from, to);
-    assert_eq!(found, [first[2..].to_vec(), second[..3].to_vec()]);
-    assert!(pieces(&lines, &distances, 900_000, 900_100).is_empty());
+    assert_eq!(metres(distances[0][2]), metres(to_point(&first, 2)));
+    assert_eq!(
+        metres(distances[1][2]),
+        metres(to_point(&first, 4) + to_point(&second, 2))
+    );
 }
 
 #[test]

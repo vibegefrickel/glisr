@@ -6,6 +6,7 @@ mod links;
 mod merge;
 mod mouse;
 mod pois;
+mod profile;
 mod tiles;
 
 use jiff::{Timestamp, tz::TimeZone};
@@ -146,7 +147,7 @@ fn the_map_draws_the_track_of_the_view_on_top() {
     let colors = dot_colors(&terminal);
     assert!(colors.contains(&PLANNED_COLOR), "{colors:?}");
     assert!(!colors.contains(&TRACKED_COLOR), "{colors:?}");
-    assert!(screen(&terminal).contains("Elevation of the planned track · 300–940 m"));
+    assert!(screen(&terminal).contains("━━ Elevation of the planned track"));
     app.apply(Action::NextView);
     let terminal = drawn(&mut app, 100, 34);
     let dim = frame::dim().fg.unwrap();
@@ -160,10 +161,9 @@ fn the_header_the_map_and_the_lines_below_scroll_as_one_column() {
     let mut app = on_ridge();
     let terminal = drawn(&mut app, 100, 34);
     let text = screen(&terminal);
-    assert!(
-        text.contains("Elevation of the tracked track · 300–940 m"),
-        "{text}"
-    );
+    assert!(text.contains("━━ Elevation of the tracked track"), "{text}");
+    // The legend does not fit the pane, so its numbers take a second line.
+    assert!(text.contains("   ↑ 640 m ↓ 610 m · 300–940 m"), "{text}");
     assert!(text.contains("Tab: both"), "{text}");
     assert!(!text.contains("https://example.org/tour"), "{text}");
     app.apply(Action::Enter);
@@ -180,7 +180,7 @@ fn the_header_the_map_and_the_lines_below_scroll_as_one_column() {
     assert!(text.contains("Tour  https://example.org/tour"), "{text}");
     assert!(text.contains("Post-trip notes"), "{text}");
     // The map scrolls as one unit, so its box shows whole or not at all.
-    let corners = text.matches('┌').count() + text.matches('└').count();
+    let corners = text.matches('┌').count() + text.matches('┘').count();
     assert!(corners == 0 || corners == 2, "{text}");
     app.apply(Action::First);
     let text = screen(&drawn(&mut app, 100, 34));
@@ -298,10 +298,27 @@ fn no_size_of_the_screen_panics() {
 }
 
 #[test]
-fn the_map_takes_two_thirds_of_the_pane_and_scrolls_as_one_unit() {
-    assert_eq!(details::map_rows(34, 28), 22);
-    assert_eq!(details::map_rows(60, 54), 40);
-    assert_eq!(details::map_rows(12, 6), 0, "a short pane drops the map");
+fn the_map_leaves_the_profile_its_rows_and_scrolls_as_one_unit() {
+    // A profile of one legend line takes 13 rows, and 7 rows at least.
+    let profile = (13, 7);
+    assert_eq!(details::map_rows(34, 28, profile), 15);
+    assert_eq!(details::map_rows(44, 38, profile), 25);
+    assert_eq!(details::map_rows(60, 54, profile), 40, "two thirds at most");
+    assert_eq!(
+        details::map_rows(26, 20, profile),
+        12,
+        "the map keeps 12 rows"
+    );
+    assert_eq!(
+        details::map_rows(24, 18, profile),
+        11,
+        "the profile keeps its fewest rows"
+    );
+    assert_eq!(
+        details::map_rows(12, 6, profile),
+        0,
+        "a short pane drops the map"
+    );
     let map = 4..20;
     assert_eq!(
         details::snap(5, 3, &map),
@@ -333,10 +350,10 @@ fn a_scroll_into_the_map_jumps_over_it_or_back_to_its_top() {
     app.detail_scroll = 7;
     let text = screen(&drawn(&mut app, 100, 34));
     assert!(app.detail_scroll > 7);
-    assert!(!text.contains('┌') && !text.contains('└'), "{text}");
+    assert!(!text.contains('┌') && !text.contains('┘'), "{text}");
     assert!(text.contains("Protected areas"), "{text}");
     app.detail_scroll -= 1;
     let text = screen(&drawn(&mut app, 100, 34));
     assert_eq!(app.detail_scroll, 6);
-    assert_eq!(text.matches('└').count(), 1, "{text}");
+    assert_eq!(text.matches('┘').count(), 1, "{text}");
 }

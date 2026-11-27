@@ -1,8 +1,8 @@
 //! The picture of the map, pure: the tiles side by side, softened toward a pale grey, the
 //! overlays of the protected areas, then the tiles grow to the picture by the scale of the
-//! frame. Over them come the sections of the areas along the track and the tracks with
-//! anti-aliasing. The track of the view gets a white edge and the marks of its start and its
-//! end. A dim track has no edge. The POIs come last, as small dots in a white ring.
+//! frame. Over them come the tracks with anti-aliasing. The track of the view gets a white edge
+//! and the marks of its start and its end. A dim track has no edge. The POIs come last, as small
+//! dots in a white ring.
 
 mod strokes;
 #[cfg(test)]
@@ -11,7 +11,7 @@ mod tests;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, imageops};
 use tiny_skia::{Color, FilterQuality, IntSize, Pixmap, PixmapPaint, Transform};
 
-use self::strokes::{dot, mark_ends, paint, paths, point, stroke_paths, stroke_track};
+use self::strokes::{dot, mark_ends, point, stroke_track};
 use super::{
     Pin,
     tiles::{Canvas, MapFrame, Placed},
@@ -24,23 +24,19 @@ const BACKGROUND: [u8; 3] = [0xe8, 0xe6, 0xe1];
 /// The white of the edges and the marks.
 const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
 
-/// The strong colour of the four classes of the "no night" mark.
+/// The colour of the overlay of the four classes of the "no night" mark.
 pub(crate) const NO_NIGHT_COLOR: [u8; 3] = [0xd6, 0x1f, 0x3c];
 
-/// The colour of the other protected areas.
+/// The colour of the overlay of the other protected areas.
 pub(crate) const AREA_COLOR: [u8; 3] = [0x2e, 0x9e, 0x5b];
 
 /// The widths of the lines in pixels of the picture.
 const EDGE_WIDTH: f32 = 6.0;
 const BRIGHT_WIDTH: f32 = 3.5;
 const DIM_WIDTH: f32 = 2.5;
-const HIGHLIGHT_WIDTH: f32 = 12.0;
 
 /// The alpha of a dim track, so the map shows through it.
 const DIM_ALPHA: u8 = 140;
-
-/// The alpha of a section of an area along the track.
-const HIGHLIGHT_ALPHA: u8 = 0xb0;
 
 /// The radius of the marks of the start and the end.
 const MARK_RADIUS: f32 = 5.5;
@@ -104,18 +100,10 @@ pub(crate) struct Overlay {
     pub(crate) strength: f64,
 }
 
-/// A section of a protected area along the track: a wide line under the track.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Highlight {
-    pub(crate) lines: Vec<Vec<Coordinate>>,
-    pub(crate) color: [u8; 3],
-}
-
 /// What the map draws over the tiles, from the bottom up.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Scene {
     pub(crate) overlays: Vec<Overlay>,
-    pub(crate) highlights: Vec<Highlight>,
     /// The tracks in their order, so the last track is on top.
     pub(crate) tracks: Vec<TrackLine>,
     /// The POIs along the track of the view.
@@ -123,7 +111,7 @@ pub(crate) struct Scene {
 }
 
 /// The picture of `frame`: the tiles at their places, softened with `look`, the overlays, the
-/// growth by the scale of the frame, then the sections and the tracks. The tracks keep their
+/// growth by the scale of the frame, then the tracks. The tracks keep their
 /// colours.
 pub(crate) fn render(
     frame: &MapFrame,
@@ -142,15 +130,6 @@ pub(crate) fn render(
     let Some(mut pixmap) = grown(frame, canvas, &base, soften(BACKGROUND, look)) else {
         return RgbImage::new(frame.width, frame.height);
     };
-    for highlight in &scene.highlights {
-        let paths = paths(frame, &highlight.lines);
-        stroke_paths(
-            &mut pixmap,
-            &paths,
-            &paint(highlight.color, HIGHLIGHT_ALPHA),
-            HIGHLIGHT_WIDTH,
-        );
-    }
     for track in &scene.tracks {
         stroke_track(&mut pixmap, frame, track);
     }

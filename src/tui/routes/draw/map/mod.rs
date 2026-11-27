@@ -6,12 +6,11 @@
 //! share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
 //! The map draws the track of the view on top. In the views "planned" and "tracked", the other
-//! track is dim. The view "both" draws both tracks in their colours. After `ga`, the sections of
-//! the protected areas along the track of the view show in the colour of their class, and the
-//! picture gets the overlay of the BfN from zoom `OVERLAY_MIN_ZOOM` on. Below it, the attribution
-//! says so. The POIs of the track of the view show as small dots.
-//! After Enter on a POI, the map shows the box of `FOCUS_M` around it, with the POI in the
-//! centre.
+//! track is dim. The view "both" draws both tracks in their colours. Each track keeps its colour
+//! along its whole length. After `ga`, the picture gets the overlay of the BfN with the
+//! protected areas from zoom `OVERLAY_MIN_ZOOM` on. Below it, the attribution says so. The POIs
+//! of the track of the view show as small dots. After Enter on a POI, the map shows the box of
+//! `FOCUS_M` around it, with the POI in the centre.
 
 mod braille;
 mod tiles;
@@ -29,9 +28,7 @@ use crate::{
     areas::bfn,
     chart::{fit::Fit, track::Viewport},
     map::{
-        self, MapSpec, Mark, Pin, Stroke,
-        layer::OVERLAY_MIN_ZOOM,
-        render::{AREA_COLOR, NO_NIGHT_COLOR},
+        self, MapSpec, Pin, Stroke, layer::OVERLAY_MIN_ZOOM, render::NO_NIGHT_COLOR,
         tiles::MapFrame,
     },
     model::{Adventure, Coordinate, TrackKind},
@@ -91,7 +88,6 @@ pub(super) fn draw_map(
         return;
     };
     let strokes = strokes(app, adventure, shapes);
-    let marks = marks(app, adventure);
     let pins = pins(app, adventure);
     let cell = pictures.cell_size();
     let Some(fit) = Fit::new(
@@ -123,7 +119,6 @@ pub(super) fn draw_map(
             frame: map_frame,
             strokes: strokes.clone(),
             overlay,
-            marks: marks.clone(),
             pins: pins.clone(),
         });
         let sources = Sources::of(app, adventure, overlay, wanted && low);
@@ -144,7 +139,7 @@ pub(super) fn draw_map(
     ) else {
         return;
     };
-    draw_braille(frame, shapes, (&strokes, &marks), viewport, inner);
+    draw_braille(frame, shapes, &strokes, viewport, inner);
     draw_braille_pins(frame, &pins, viewport, inner);
 }
 
@@ -179,32 +174,9 @@ fn around(at: Coordinate) -> (Coordinate, Coordinate) {
     )
 }
 
-/// The sections of the areas along the track of the view, after `ga`.
-fn marks(app: &App, adventure: &Adventure) -> Vec<Mark> {
-    if !app.area_overlay {
-        return Vec::new();
-    }
-    let Some((kind, areas)) = app.shown_areas(adventure) else {
-        return Vec::new();
-    };
-    areas
-        .iter()
-        .map(|area| Mark {
-            kind,
-            from_m: area.from_m,
-            to_m: area.to_m,
-            no_night: area.class.no_night(),
-        })
-        .collect()
-}
-
-/// The colour of a section of an area on the map.
-pub(super) const fn mark_color(mark: &Mark) -> Color {
-    let [red, green, blue] = if mark.no_night {
-        NO_NIGHT_COLOR
-    } else {
-        AREA_COLOR
-    };
+/// The colour of the "no night" mark in the list of the areas, the colour of its overlay.
+pub(super) const fn no_night_color() -> Color {
+    let [red, green, blue] = NO_NIGHT_COLOR;
     Color::Rgb(red, green, blue)
 }
 

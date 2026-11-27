@@ -33,8 +33,8 @@ use crate::{
 /// The map needs its two border rows and three rows of dots.
 const MAP_MIN_ROWS: u16 = 5;
 
-/// The rows below the map that show without a scroll: the profile and a heading.
-const BELOW_MIN_ROWS: u16 = 6;
+/// The rows that the map keeps before the profile below it shrinks.
+const MAP_KEEP_ROWS: u16 = 12;
 
 /// The rows of the column: the header, the rule, the map and the lines below the map.
 struct Column {
@@ -61,11 +61,14 @@ impl Column {
     }
 }
 
-/// The rows of the map in a pane of `height` rows with `rest` rows below the header: about
-/// two thirds of the pane, with room for the profile below. A short pane drops the map.
-pub(super) fn map_rows(height: u16, rest: u16) -> u16 {
-    let below = BELOW_MIN_ROWS.min(rest / 3);
-    let rows = (height * 2 / 3).min(rest.saturating_sub(below));
+/// The rows of the map in a pane of `height` rows with `rest` rows below the header. The
+/// profile below the map takes `full` rows first, and the map takes the rest, two thirds of the
+/// pane at most. Only a map below `MAP_KEEP_ROWS` rows takes rows from the profile, until the
+/// profile has its `least` rows. A short pane drops the map.
+pub(super) fn map_rows(height: u16, rest: u16, (full, least): (u16, u16)) -> u16 {
+    let first = rest.saturating_sub(full);
+    let kept = MAP_KEEP_ROWS.min(rest.saturating_sub(least));
+    let rows = first.max(kept).min(height * 2 / 3);
     if rows < MAP_MIN_ROWS { 0 } else { rows }
 }
 
@@ -124,10 +127,21 @@ pub(super) fn draw_details(
     let header = header_lines(app, &adventure, usize::from(text_area.width));
     let header_rows = tuilibr::cells::to_u16(header.len()).min(area.height);
     let rest = area.height.saturating_sub(header_rows + 1);
-    let (below, stops) = below::below_lines(app, &adventure, usize::from(text_area.width));
+    let width = usize::from(text_area.width);
+    let (full, least) = below::profile_reserve(app, &adventure, width);
+    let map_rows = map_rows(
+        area.height,
+        rest,
+        (tuilibr::cells::to_u16(full), tuilibr::cells::to_u16(least)),
+    );
+    let (below, stops) = below::below_lines(
+        app,
+        &adventure,
+        (width, usize::from(rest.saturating_sub(map_rows))),
+    );
     let column = Column {
         header,
-        map_rows: usize::from(map_rows(area.height, rest)),
+        map_rows: usize::from(map_rows),
         below,
     };
     let scroll = scroll_column(app, &column, &stops, usize::from(area.height));

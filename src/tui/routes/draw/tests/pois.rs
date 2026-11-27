@@ -51,7 +51,7 @@ fn find(terminal: &Terminal<TestBackend>, symbol: char) -> Option<(usize, usize)
 #[test]
 fn the_section_lists_the_pois_with_their_opening_hours() {
     let mut app = with_pois();
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("Along the track"), "{text}");
     let tap = text.lines().find(|line| line.contains("km  12.4")).unwrap();
     assert!(tap.contains("tap       unnamed"), "{tap}");
@@ -66,13 +66,13 @@ fn the_section_lists_the_pois_with_their_opening_hours() {
 fn the_section_names_the_state_of_the_fetch() {
     let mut app = on_ridge();
     let key = (AdventureId(1), TrackKind::Tracked);
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("Not fetched yet. r fetches them."), "{text}");
     app.pois.start(key, std::time::Instant::now());
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("Fetching the POIs…"), "{text}");
     app.pois.ended(key, None);
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("None along the track."), "{text}");
     let mut app = with_pois();
     app.pois.ended(key, Some("no network".to_owned()));
@@ -90,18 +90,18 @@ fn the_section_names_the_state_of_the_fetch() {
     assert!(text.contains("Invented Bakery"), "the stored POIs stay");
     // The view "planned" has no track with POIs, and a view without its track has none.
     app.apply(Action::NextView);
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(!text.contains("Invented Bakery"), "{text}");
     app.select(0);
     app.view = View::Tracked;
-    let text = screen(&drawn(&mut app, 120, 60));
+    let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("No track, so no POIs."), "{text}");
 }
 
 #[test]
 fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     let mut app = with_pois();
-    let terminal = drawn(&mut app, 120, 60);
+    let terminal = drawn(&mut app, 120, 100);
     let marks = rows(&terminal).join("").matches('•').count();
     assert_eq!(marks, 2);
     let (column, row) = find(&terminal, '•').unwrap();
@@ -112,7 +112,7 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     app.apply(Action::Down);
     app.apply(Action::Down);
     app.apply(Action::Enter);
-    let terminal = drawn(&mut app, 120, 60);
+    let terminal = drawn(&mut app, 120, 100);
     let (column, row) = find(&terminal, '◆').unwrap();
     let text = screen(&terminal);
     assert!(text.contains("◆ km  38.9"), "{text}");
@@ -120,14 +120,14 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     let map_rows: Vec<usize> = rows(&terminal)
         .iter()
         .enumerate()
-        .filter(|(_, line)| line.contains('┌') || line.contains('└'))
+        .filter(|(_, line)| line.contains('┌') || line.contains('┘'))
         .map(|(row, _)| row)
         .collect();
     let middle = usize::midpoint(map_rows[0], map_rows[map_rows.len() - 1]);
     assert!(row.abs_diff(middle) <= 1, "row {row}, middle {middle}");
     assert!(column > 60, "{column}");
     app.apply(Action::Back);
-    let terminal = drawn(&mut app, 120, 60);
+    let terminal = drawn(&mut app, 120, 100);
     assert_eq!(find(&terminal, '◆'), None);
 }
 
@@ -152,7 +152,7 @@ fn a_poi_beyond_the_box_after_enter_has_no_mark() {
     app.pane = Pane::Details;
     app.apply(Action::Down);
     app.apply(Action::Enter);
-    let terminal = drawn(&mut app, 120, 60);
+    let terminal = drawn(&mut app, 120, 100);
     let text = screen(&terminal);
     assert!(text.contains("◆ km  12.4"), "{text}");
     // The bakery lies 4 km north-east of the tap and the third POI 4 km south-east, beyond the

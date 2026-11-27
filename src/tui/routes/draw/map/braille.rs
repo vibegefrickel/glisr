@@ -10,27 +10,23 @@ use ratatui::{
 };
 
 use crate::{
-    areas::sections,
     chart::{braille::braille, track::Viewport},
-    map::{Mark, Pin, Stroke},
+    map::{Pin, Stroke},
     model::{Coordinate, TrackKind},
     tracks::shape::Shapes,
     tui::{
         frame,
-        routes::draw::{
-            map::{failure, mark_color},
-            pois, track_color as color,
-        },
+        routes::draw::{map::failure, pois, track_color as color},
     },
 };
 
-/// The tracks in braille dots: the map without pictures, and until the picture comes. The
-/// sections of the areas cover the track of the view in their colours. A track that does not
-/// load shows its error in the box.
+/// The tracks in braille dots: the map without pictures, and until the picture comes. Each
+/// track keeps its colour along its whole length. A track that does not load shows its error
+/// in the box.
 pub(super) fn draw_braille(
     frame: &mut Frame<'_>,
     shapes: &Shapes,
-    (strokes, marks): (&[Stroke], &[Mark]),
+    strokes: &[Stroke],
     viewport: Viewport,
     inner: Rect,
 ) {
@@ -50,12 +46,6 @@ pub(super) fn draw_braille(
             frame::dim()
         };
         layers.push((shape.lines.clone(), style));
-    }
-    for mark in marks {
-        if let Some(shape) = shapes.get(mark.kind) {
-            let pieces = sections::pieces(&shape.lines, &shape.metres, mark.from_m, mark.to_m);
-            layers.push((pieces, Style::new().fg(mark_color(mark))));
-        }
     }
     let buffer = frame.buffer_mut();
     for (lines, style) in layers {

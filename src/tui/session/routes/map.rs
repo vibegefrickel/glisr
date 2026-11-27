@@ -14,13 +14,12 @@ use tuilibr::{pictures::shape::copies::Bitmap, terminal::Palette};
 
 use super::Session;
 use crate::{
-    areas::sections,
     http,
     map::{
         MapPicture, MapSpec, cache,
         fetch::{Blocked, TileFetch},
         layer::{Sources, TileLayer},
-        render::{self, AREA_COLOR, Highlight, Look, NO_NIGHT_COLOR, Overlay, Scene, TrackLine},
+        render::{self, AREA_COLOR, Look, NO_NIGHT_COLOR, Overlay, Scene, TrackLine},
         tiles::Placed,
     },
     msg::Msg,
@@ -60,21 +59,6 @@ impl Session {
         let Some(shapes) = self.app.shapes.get(&spec.adventure) else {
             return;
         };
-        let highlights: Vec<Highlight> = spec
-            .marks
-            .iter()
-            .filter_map(|mark| {
-                let shape = shapes.get(mark.kind)?;
-                Some(Highlight {
-                    lines: sections::pieces(&shape.lines, &shape.metres, mark.from_m, mark.to_m),
-                    color: if mark.no_night {
-                        NO_NIGHT_COLOR
-                    } else {
-                        AREA_COLOR
-                    },
-                })
-            })
-            .collect();
         let tracks: Vec<TrackLine> = spec
             .strokes
             .iter()
@@ -90,7 +74,6 @@ impl Session {
             .collect();
         let scene = Scene {
             overlays: Vec::new(),
-            highlights,
             tracks,
             pins: spec.pins.clone(),
         };

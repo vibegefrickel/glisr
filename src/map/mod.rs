@@ -21,16 +21,6 @@ pub(crate) struct Stroke {
     pub(crate) marked: bool,
 }
 
-/// A section of a protected area along a track, in metres.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Mark {
-    pub(crate) kind: TrackKind,
-    pub(crate) from_m: u32,
-    pub(crate) to_m: u32,
-    /// One of the four classes of the "no night" mark.
-    pub(crate) no_night: bool,
-}
-
 /// A POI on the map. The POI in the centre after Enter gets a larger dot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Pin {
@@ -49,8 +39,6 @@ pub(crate) struct MapSpec {
     pub(crate) strokes: Vec<Stroke>,
     /// `ga` over a box in Germany: the overlay of the BfN.
     pub(crate) overlay: bool,
-    /// `ga`: the sections of the areas along the track of the view.
-    pub(crate) marks: Vec<Mark>,
     /// The POIs along the track of the view.
     pub(crate) pins: Vec<Pin>,
 }
