@@ -1,7 +1,11 @@
-//! The shared session: the tabs, the loop on a `TestBackend` and the picture store. No test
-//! touches the terminal or the network. The sessions of the tabs have their own tests.
+//! The shared session: the tabs, the loop on a `TestBackend`, the picture store and the links
+//! between the tabs. No test touches the terminal or a real service. The sessions of the tabs
+//! have their own tests.
 
+mod event_loop;
 mod links;
+mod tabs;
+mod transport_links;
 
 use std::{
     path::Path,
@@ -13,14 +17,21 @@ use ratatui::{Terminal, backend::TestBackend};
 use tuilibr::{pictures::kitty::answers::Answer, time::MinuteClock};
 
 use super::{event_loop::needs_draw, *};
-use crate::tui::{
-    frame,
-    gear::app::{Pane, tests::library},
-    session::gear::tests::{
-        editor::{add_line, control_g, prompt_text},
-        lend_in_place,
+use crate::{
+    model::{Adventure, AdventureId, ListId, Track},
+    tui::{
+        frame,
+        gear::app::{Pane, tests::library},
+        routes::app::tests::adventures,
+        session::gear::tests::{
+            editor::{add_line, control_g, prompt_text},
+            lend_in_place,
+        },
     },
 };
+
+/// The recorded answer of Open-Meteo for one place.
+const ONE_PLACE: &str = include_str!("../../../meteo/fixtures/leipzig.json");
 
 /// A session on a tempdir with the test library and no places, so no fetch starts.
 fn session_on(dir: &Path, start: Start) -> (Session, mpsc::UnboundedReceiver<Msg>) {
@@ -79,355 +90,117 @@ fn drawn(session: &mut Session) -> String {
     frame::buffer::text(terminal.backend().buffer())
 }
 
-#[test]
-fn glisr_starts_on_the_weather_tab_and_h_and_l_step_through_the_tabs() {
-    let (_dir, mut session) = session();
-    assert_eq!(session.bar.current, Tab::Weather);
-    assert!(!session.on_event(&shift('L')));
-    assert_eq!(session.bar.current, Tab::Routes);
-    assert!(!session.on_event(&key(KeyCode::Char('L'))));
-    assert_eq!(session.bar.current, Tab::Transport);
-    session.on_event(&shift('L'));
-    assert_eq!(session.bar.current, Tab::Gear);
-    session.on_event(&shift('L'));
-    assert_eq!(session.bar.current, Tab::Weather);
-    session.on_event(&shift('H'));
-    assert_eq!(session.bar.current, Tab::Gear);
+/// The test library, no places, and the invented adventures. `Ridge Trail` (1) and
+/// `Valley Walk` (3) use the list `Bavarian Forest` (1).
+fn linked_adventures() -> Vec<Adventure> {
+    let mut adventures = adventures();
+    adventures[0].list_id = Some(ListId(1));
+    adventures[2].list_id = Some(ListId(1));
+    adventures
 }
 
-#[test]
-fn each_tab_keeps_its_selection() {
-    let (_dir, mut session) = session();
-    session.on_event(&shift('H'));
-    session.on_event(&key(KeyCode::Char('j')));
-    assert_eq!(session.gear.app.entry_cursor, 1);
-    session.on_event(&shift('L'));
-    session.on_event(&shift('H'));
-    assert_eq!(session.bar.current, Tab::Gear);
-    assert_eq!(session.gear.app.entry_cursor, 1);
-}
-
-#[test]
-fn a_tab_change_drops_the_first_key_of_a_pair() {
-    let (_dir, mut session) = session();
-    session.on_event(&shift('H'));
-    session.on_event(&key(KeyCode::Char('j')));
-    session.on_event(&key(KeyCode::Char('j')));
-    // `g L H g` is no `g g`, so the cursor stays. `d L H d` cuts no row the same way.
-    session.on_event(&key(KeyCode::Char('g')));
-    session.on_event(&shift('L'));
-    session.on_event(&shift('H'));
-    session.on_event(&key(KeyCode::Char('g')));
-    assert_eq!(session.gear.app.entry_cursor, 2);
-    session.on_event(&key(KeyCode::Char('g')));
-    assert_eq!(session.gear.app.entry_cursor, 0);
-}
-
-#[test]
-fn the_help_closes_on_any_key_and_keeps_the_tab() {
-    let (_dir, mut session) = session();
-    for tab in [Tab::Weather, Tab::Gear] {
-        session.bar.current = tab;
-        for closing in [key(KeyCode::Char('z')), shift('L'), key(KeyCode::Tab)] {
-            session.on_event(&key(KeyCode::Char('?')));
-            assert!(session.weather.app.waits_for_a_key() || session.gear.app.waits_for_a_key());
-            session.on_event(&closing);
-            assert!(!session.weather.app.waits_for_a_key());
-            assert!(!session.gear.app.waits_for_a_key());
-            assert_eq!(session.bar.current, tab);
+/// Writes the invented adventures with their ids into the store below `dir`, and loads them
+/// back. The tab change loads the adventures from the store, so they must be there. The plain
+/// connection turns the foreign keys off, so a packing list needs no stored list.
+fn stored(dir: &tempfile::TempDir, adventures: &[Adventure]) -> (Store, Vec<Adventure>) {
+    let paths = Paths::below(dir.path());
+    let store = Store::open(paths.database_file()).unwrap();
+    let connection = rusqlite::Connection::open(paths.database_file()).unwrap();
+    connection
+        .execute_batch("PRAGMA foreign_keys=OFF;")
+        .unwrap();
+    for adventure in adventures {
+        connection
+            .execute(
+                "INSERT INTO adventures (id, name, status, start_date, end_date, region, notes,
+                     list_id, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, '2026-01-01T00:00:00Z',
+                     '2026-01-01T00:00:00Z')",
+                rusqlite::params![
+                    adventure.id.0,
+                    adventure.name,
+                    adventure.status.key(),
+                    adventure.start_date.map(|day| day.to_string()),
+                    adventure.end_date.map(|day| day.to_string()),
+                    adventure.region,
+                    adventure.notes,
+                    adventure.list_id.map(|list| list.0),
+                ],
+            )
+            .unwrap();
+        for track in &adventure.tracks {
+            store_track(&connection, adventure.id, track);
+        }
+        for link in &adventure.links {
+            connection
+                .execute(
+                    "INSERT INTO adventure_links (adventure_id, label, url, position)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    rusqlite::params![adventure.id.0, link.label, link.url, link.position],
+                )
+                .unwrap();
         }
     }
+    let loaded = store.adventures().unwrap();
+    (store, loaded)
 }
 
-#[test]
-fn a_text_input_keeps_h_and_l() {
-    let (_dir, mut session) = session();
-    session.on_event(&key(KeyCode::Char('/')));
-    session.on_event(&shift('L'));
-    assert_eq!(session.bar.current, Tab::Weather);
-    assert_eq!(session.weather.app.filter.text(), "L");
-    session.on_event(&key(KeyCode::Esc));
-    session.on_event(&shift('H'));
-    session.on_event(&key(KeyCode::Char('/')));
-    session.on_event(&shift('H'));
-    assert_eq!(session.bar.current, Tab::Gear);
-    assert_eq!(session.gear.app.entry_filter.text(), "H");
+/// Writes one invented track with an empty GPX file.
+fn store_track(connection: &rusqlite::Connection, id: AdventureId, track: &Track) {
+    let stats = &track.stats;
+    connection
+        .execute(
+            "INSERT INTO tracks (adventure_id, kind, source, file_names, gpx, distance_m,
+                 ascent_m, descent_m, min_ele_m, max_ele_m, total_s, moving_s, start_lat,
+                 start_lon, end_lat, end_lon, min_lat, min_lon, max_lat, max_lon, imported_at)
+             VALUES (?1, ?2, 'other', ?3, x'', ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
+                 ?15, ?16, ?17, ?18, '2026-01-01T00:00:00Z')",
+            rusqlite::params![
+                id.0,
+                track.kind.key(),
+                track.file_names.join("\n"),
+                stats.distance_m,
+                stats.ascent_m,
+                stats.descent_m,
+                stats.lowest_m,
+                stats.highest_m,
+                stats.total_s,
+                stats.moving_s,
+                stats.start.latitude,
+                stats.start.longitude,
+                stats.end.latitude,
+                stats.end.longitude,
+                stats.south_west.latitude,
+                stats.south_west.longitude,
+                stats.north_east.latitude,
+                stats.north_east.longitude,
+            ],
+        )
+        .unwrap();
 }
 
-#[test]
-fn ctrl_h_and_a_release_change_no_tab() {
-    let (_dir, mut session) = session();
-    session.on_event(&Event::Key(KeyEvent::new(
-        KeyCode::Char('H'),
-        KeyModifiers::CONTROL,
-    )));
-    let mut release = KeyEvent::new(KeyCode::Char('L'), KeyModifiers::SHIFT);
-    release.kind = KeyEventKind::Release;
-    session.on_event(&Event::Key(release));
-    assert_eq!(session.bar.current, Tab::Weather);
-}
-
-#[test]
-fn a_click_on_a_tab_selects_it() {
-    let (_dir, mut session) = session();
-    let screen = drawn(&mut session);
-    assert!(
-        screen.contains("Weather  Routes  Transport  Gear"),
-        "{screen}"
+/// A session on a tempdir with the test library, no places and `adventures` in the store.
+fn session_with(
+    dir: &tempfile::TempDir,
+    adventures: &[Adventure],
+) -> (Session, mpsc::UnboundedReceiver<Msg>) {
+    let paths = Paths::below(dir.path());
+    let (store, adventures) = stored(dir, adventures);
+    let (tx, messages) = mpsc::unbounded_channel();
+    let data = (library(), Vec::new(), adventures);
+    let session = Session::new(
+        &Config::default(),
+        paths,
+        store,
+        data,
+        Start::without_kitty(),
+        tx,
     );
-    assert_eq!(session.bar.areas.len(), 4);
-    let gear = session.bar.areas[3];
-    assert!(!session.on_event(&click(gear.x, gear.y)));
-    assert_eq!(session.bar.current, Tab::Gear);
-    let screen = drawn(&mut session);
-    assert!(screen.contains("Bavarian Forest"), "{screen}");
-    let routes = session.bar.areas[1];
-    session.on_event(&click(routes.x + 1, routes.y));
-    assert_eq!(session.bar.current, Tab::Routes);
-    let screen = drawn(&mut session);
-    assert!(screen.contains("No adventures yet."), "{screen}");
-    let transport = session.bar.areas[2];
-    session.on_event(&click(transport.x + 1, transport.y));
-    let screen = drawn(&mut session);
-    assert!(screen.contains("transitous.org/sources"), "{screen}");
+    (session, messages)
 }
 
-#[test]
-fn the_routes_tab_takes_its_keys_and_its_filter_keeps_h_and_l() {
-    let (_dir, mut session) = session();
-    session.on_event(&shift('L'));
-    assert_eq!(session.bar.current, Tab::Routes);
-    let text = drawn(&mut session);
-    assert!(text.contains("Adventures"), "{text}");
-    assert!(text.contains("No adventures yet."), "{text}");
-    session.on_event(&key(KeyCode::Char('/')));
-    session.on_event(&shift('L'));
-    assert_eq!(session.bar.current, Tab::Routes);
-    assert_eq!(session.routes.app.filter.text(), "L");
-    session.on_event(&key(KeyCode::Esc));
-    session.on_event(&key(KeyCode::Char('g')));
-    session.on_event(&shift('L'));
-    session.on_event(&shift('H'));
-    assert!(session.on_event(&key(KeyCode::Char('q'))));
-}
-
-#[test]
-fn the_transport_tab_takes_its_keys_and_quits_with_q() {
-    let (_dir, mut session) = session();
-    session.on_event(&shift('L'));
-    session.on_event(&shift('L'));
-    assert_eq!(session.bar.current, Tab::Transport);
-    let screen = drawn(&mut session);
-    assert!(screen.contains("No adventures yet."), "{screen}");
-    assert!(!session.on_event(&key(KeyCode::Char('j'))));
-    session.on_event(&key(KeyCode::Char('?')));
-    session.on_event(&shift('L'));
-    assert_eq!(session.bar.current, Tab::Transport);
-    session.on_event(&key(KeyCode::Esc));
-    assert!(!session.on_event(&mouse(MouseEventKind::ScrollDown)));
-    let mut release = KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE);
-    release.kind = KeyEventKind::Release;
-    assert!(!session.on_event(&Event::Key(release)));
-    assert!(session.on_event(&key(KeyCode::Char('q'))));
-    let control_c = Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
-    assert!(session.on_event(&control_c));
-}
-
-#[test]
-fn the_input_quits_or_asks_for_a_draw() {
-    let (_dir, mut session) = session();
-    let mut input = |event| session.on_filtered(read(vec![event]));
-    assert_eq!(
-        input(mouse(MouseEventKind::Moved)),
-        ControlFlow::Continue(false)
-    );
-    assert_eq!(input(key(KeyCode::Char('j'))), ControlFlow::Continue(true));
-    assert_eq!(input(Event::Resize(80, 26)), ControlFlow::Continue(true));
-    assert_eq!(input(Event::FocusGained), ControlFlow::Continue(true));
-    assert_eq!(input(key(KeyCode::Char('q'))), ControlFlow::Break(()));
-}
-
-#[test]
-fn only_events_that_act_need_a_draw() {
-    assert!(changes_screen(&key(KeyCode::Char('j'))));
-    assert!(changes_screen(&mouse(MouseEventKind::ScrollUp)));
-    assert!(!changes_screen(&mouse(MouseEventKind::Moved)));
-    assert!(changes_screen(&Event::Resize(80, 26)));
-    assert!(changes_screen(&Event::FocusGained));
-    assert!(!changes_screen(&Event::FocusLost));
-    assert!(!changes_screen(&Event::Paste("text".to_owned())));
-    let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
-    release.kind = KeyEventKind::Release;
-    assert!(!changes_screen(&Event::Key(release)));
-}
-
-#[test]
-fn a_draw_follows_a_change_or_a_new_minute() {
-    let start = SystemTime::UNIX_EPOCH + Duration::from_mins(1000);
-    let clock = MinuteClock::drawn_at(start);
-    assert!(needs_draw(true, &clock, start));
-    assert!(!needs_draw(false, &clock, start));
-    assert!(needs_draw(false, &clock, start + Duration::from_secs(61)));
-}
-
-#[test]
-fn terminal_answers_resize_and_focus_update_the_picture_store() {
-    let dir = tempfile::tempdir().unwrap();
-    let start = Start::for_kitty(frame::CellSize {
-        width: 8,
-        height: 16,
-    });
-    let (mut session, _messages) = session_on(dir.path(), start);
-    session.on_event(&shift('H'));
-    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
-    session.draw_frame(&mut terminal).unwrap();
-    let refused = Filtered {
-        events: Vec::new(),
-        answers: vec![Answer {
-            id: 99,
-            placement: Some(1),
-            error: "EINVAL: bad placement".to_owned(),
-        }],
-    };
-    assert_eq!(
-        session.on_filtered(refused),
-        ControlFlow::Continue(false),
-        "a refusal is in the log only"
-    );
-    let lost = Filtered {
-        events: vec![Event::Resize(90, 28), Event::FocusGained],
-        answers: vec![Answer {
-            id: 1,
-            placement: Some(1),
-            error: "ENOENT: image not found".to_owned(),
-        }],
-    };
-    assert_eq!(session.on_filtered(lost), ControlFlow::Continue(true));
-    assert!(session.pictures.has_lost());
-    session.draw_frame(&mut terminal).unwrap();
-    let mut out = Vec::new();
-    session.delete_pictures(&mut out).unwrap();
-    assert!(!out.is_empty());
-}
-
-#[tokio::test]
-async fn the_loop_draws_and_ends_with_q() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
-    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
-    for event in [
-        shift('H'),
-        key(KeyCode::Char('j')),
-        key(KeyCode::Char('l')),
-        key(KeyCode::Char('q')),
-    ] {
-        tx.send(Ok(event)).unwrap();
+fn press(session: &mut Session, keys: &str) {
+    for character in keys.chars() {
+        assert!(!session.on_event(&key(KeyCode::Char(character))));
     }
-    session
-        .event_loop(
-            &mut terminal,
-            &mut events,
-            &mut messages,
-            &mut lend_in_place,
-        )
-        .await
-        .unwrap();
-    assert_eq!(session.gear.app.pane, Pane::Content);
-    let screen = frame::buffer::text(terminal.backend().buffer());
-    assert!(screen.contains("Bavarian Forest"), "{screen}");
-}
-
-#[tokio::test]
-async fn the_loop_ends_when_the_reader_ends_and_fails_on_a_read_error() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
-    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
-    tx.send(Ok(key(KeyCode::Char('j')))).unwrap();
-    drop(tx);
-    session
-        .event_loop(
-            &mut terminal,
-            &mut events,
-            &mut messages,
-            &mut lend_in_place,
-        )
-        .await
-        .unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
-    tx.send(Err(io::Error::other("the tty went away"))).unwrap();
-    let error = session
-        .event_loop(
-            &mut terminal,
-            &mut events,
-            &mut messages,
-            &mut lend_in_place,
-        )
-        .await
-        .unwrap_err();
-    assert!(
-        format!("{error:#}").contains("read the terminal"),
-        "{error:#}"
-    );
-}
-
-#[tokio::test]
-async fn a_message_goes_to_the_weather_tab() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
-    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
-    session.weather.app.fetching = true;
-    let (messages_tx, mut extra) = mpsc::unbounded_channel();
-    messages_tx.send(Msg::FetchEnded(0)).unwrap();
-    assert!(session.drain_messages(extra.recv().await.unwrap(), &mut messages));
-    assert!(!session.weather.app.fetching);
-    tx.send(Ok(key(KeyCode::Char('q')))).unwrap();
-    session
-        .event_loop(
-            &mut terminal,
-            &mut events,
-            &mut messages,
-            &mut lend_in_place,
-        )
-        .await
-        .unwrap();
-}
-
-#[tokio::test]
-async fn the_loop_lends_the_terminal_after_ctrl_g() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
-    session.on_event(&shift('H'));
-    let list = session.gear.app.library.lists[0].id;
-    session
-        .gear
-        .app
-        .select(crate::tui::gear::app::Selection::List(list));
-    session.gear.edit_text = add_line;
-    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
-    let (tx, mut events) = mpsc::unbounded_channel();
-    for event in [key(KeyCode::Char('e')), control_g()] {
-        tx.send(Ok(event)).unwrap();
-    }
-    drop(tx);
-    let mut lent = 0;
-    session
-        .event_loop(
-            &mut terminal,
-            &mut events,
-            &mut messages,
-            &mut |terminal, work| {
-                lent += 1;
-                lend_in_place(terminal, work)
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(lent, 1);
-    assert_eq!(
-        prompt_text(&session.gear),
-        "Three days on the ridge.\nDay 2"
-    );
 }

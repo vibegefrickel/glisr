@@ -4,7 +4,7 @@
 use ratatui::style::Modifier;
 
 use super::*;
-use crate::{model::ListId, tui::gear::frame::HEADER_ROWS};
+use crate::tui::gear::frame::HEADER_ROWS;
 
 #[test]
 fn the_maximal_layout_gives_both_boxes_a_fixed_title() {

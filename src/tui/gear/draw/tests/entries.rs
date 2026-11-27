@@ -5,7 +5,7 @@ use ratatui::style::Color;
 
 use super::*;
 use crate::{
-    model::{ListId, ListKind},
+    model::ListKind,
     tui::gear::{
         app::{
             EntryList,

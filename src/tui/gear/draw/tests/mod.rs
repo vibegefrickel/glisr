@@ -6,10 +6,13 @@ use ratatui::{Terminal, backend::TestBackend, buffer::Cell};
 use tuilibr::terminal::start::Start;
 
 use super::*;
-use crate::tui::gear::{
-    app::tests::{app, app_on},
-    frame::{Layout as FrameLayout, buffer},
-    keys::Action,
+use crate::{
+    model::ListId,
+    tui::gear::{
+        app::tests::{app, app_on},
+        frame::{Layout as FrameLayout, buffer},
+        keys::Action,
+    },
 };
 
 mod closet;
@@ -18,6 +21,7 @@ mod dialogs;
 mod entries;
 mod glyphs;
 mod list;
+mod list_header;
 mod lists;
 mod pictures;
 mod screen;
@@ -88,6 +92,16 @@ fn content_app(selection: Selection) -> App {
     let mut app = app_on(selection);
     app.pane = Pane::Content;
     app
+}
+
+fn ridge() -> App {
+    content_app(Selection::List(ListId(1)))
+}
+
+/// The top left cell of the right pane, outside the padding.
+fn content_origin(app: &App) -> (u16, u16) {
+    let content = app.mouse.layout.content;
+    (content.x, content.y)
 }
 
 #[test]

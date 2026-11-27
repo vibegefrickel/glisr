@@ -3,8 +3,6 @@
 //! the store without a network, and the cursor, Enter, Esc and `og` on a POI. No test asks
 //! Overpass or opens Google Maps.
 
-use std::{cell::RefCell, io};
-
 use serde_json::json;
 
 use super::*;
@@ -13,21 +11,6 @@ use crate::{
     model::{Poi, PoiCategory},
     tui::routes::app::{Pane, Stop},
 };
-
-thread_local! {
-    /// The URLs that `record_open` got, in place of a browser.
-    static OPENED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Records the URL and opens nothing.
-#[expect(
-    clippy::unnecessary_wraps,
-    reason = "the opener of the session returns a result"
-)]
-fn record_open(url: &str) -> io::Result<()> {
-    OPENED.with(|opened| opened.borrow_mut().push(url.to_owned()));
-    Ok(())
-}
 
 /// A bakery and a water tap beside the tracked track of the ridge, and a pub that no category
 /// wants.
@@ -248,7 +231,7 @@ async fn the_cursor_stops_on_a_poi_where_enter_centres_the_map_and_og_opens_it()
     session.on_event(&key(KeyCode::Char('o')));
     session.on_event(&key(KeyCode::Char('g')));
     assert_eq!(
-        OPENED.with(RefCell::take),
+        opened(),
         ["https://www.google.com/maps/search/?api=1&query=50.912500%2C10.325500"]
     );
     session.on_event(&key(KeyCode::Esc));

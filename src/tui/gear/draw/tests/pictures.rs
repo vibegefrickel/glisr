@@ -7,7 +7,7 @@ use tuilibr::terminal::Palette;
 
 use super::*;
 use crate::{
-    model::{ListId, ListKind},
+    model::ListKind,
     tui::gear::{
         colors::{FIXED_ENTRY, kind_color},
         format::{CLOSET, LISTS, kind_icon},

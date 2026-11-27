@@ -6,7 +6,7 @@ use ratatui::style::Modifier;
 
 use super::*;
 use crate::{
-    model::{ClosetCategoryId, Grams, Item, ItemId, ListId},
+    model::{ClosetCategoryId, Grams, Item, ItemId},
     tui::gear::app::tests::library,
 };
 

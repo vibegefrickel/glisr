@@ -1,0 +1,203 @@
+//! The loop: the quit, the draws that an event or a new minute needs, the answers of the
+//! terminal for the picture store, the messages and the terminal that Ctrl-G lends.
+
+use super::*;
+
+#[test]
+fn the_input_quits_or_asks_for_a_draw() {
+    let (_dir, mut session) = session();
+    let mut input = |event| session.on_filtered(read(vec![event]));
+    assert_eq!(
+        input(mouse(MouseEventKind::Moved)),
+        ControlFlow::Continue(false)
+    );
+    assert_eq!(input(key(KeyCode::Char('j'))), ControlFlow::Continue(true));
+    assert_eq!(input(Event::Resize(80, 26)), ControlFlow::Continue(true));
+    assert_eq!(input(Event::FocusGained), ControlFlow::Continue(true));
+    assert_eq!(input(key(KeyCode::Char('q'))), ControlFlow::Break(()));
+}
+
+#[test]
+fn only_events_that_act_need_a_draw() {
+    assert!(changes_screen(&key(KeyCode::Char('j'))));
+    assert!(changes_screen(&mouse(MouseEventKind::ScrollUp)));
+    assert!(!changes_screen(&mouse(MouseEventKind::Moved)));
+    assert!(changes_screen(&Event::Resize(80, 26)));
+    assert!(changes_screen(&Event::FocusGained));
+    assert!(!changes_screen(&Event::FocusLost));
+    assert!(!changes_screen(&Event::Paste("text".to_owned())));
+    let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
+    release.kind = KeyEventKind::Release;
+    assert!(!changes_screen(&Event::Key(release)));
+}
+
+#[test]
+fn a_draw_follows_a_change_or_a_new_minute() {
+    let start = SystemTime::UNIX_EPOCH + Duration::from_mins(1000);
+    let clock = MinuteClock::drawn_at(start);
+    assert!(needs_draw(true, &clock, start));
+    assert!(!needs_draw(false, &clock, start));
+    assert!(needs_draw(false, &clock, start + Duration::from_secs(61)));
+}
+
+#[test]
+fn terminal_answers_resize_and_focus_update_the_picture_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = Start::for_kitty(frame::CellSize {
+        width: 8,
+        height: 16,
+    });
+    let (mut session, _messages) = session_on(dir.path(), start);
+    session.on_event(&shift('H'));
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    session.draw_frame(&mut terminal).unwrap();
+    let refused = Filtered {
+        events: Vec::new(),
+        answers: vec![Answer {
+            id: 99,
+            placement: Some(1),
+            error: "EINVAL: bad placement".to_owned(),
+        }],
+    };
+    assert_eq!(
+        session.on_filtered(refused),
+        ControlFlow::Continue(false),
+        "a refusal is in the log only"
+    );
+    let lost = Filtered {
+        events: vec![Event::Resize(90, 28), Event::FocusGained],
+        answers: vec![Answer {
+            id: 1,
+            placement: Some(1),
+            error: "ENOENT: image not found".to_owned(),
+        }],
+    };
+    assert_eq!(session.on_filtered(lost), ControlFlow::Continue(true));
+    assert!(session.pictures.has_lost());
+    session.draw_frame(&mut terminal).unwrap();
+    let mut out = Vec::new();
+    session.delete_pictures(&mut out).unwrap();
+    assert!(!out.is_empty());
+}
+
+#[tokio::test]
+async fn the_loop_draws_and_ends_with_q() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let (tx, mut events) = mpsc::unbounded_channel();
+    for event in [
+        shift('H'),
+        key(KeyCode::Char('j')),
+        key(KeyCode::Char('l')),
+        key(KeyCode::Char('q')),
+    ] {
+        tx.send(Ok(event)).unwrap();
+    }
+    session
+        .event_loop(
+            &mut terminal,
+            &mut events,
+            &mut messages,
+            &mut lend_in_place,
+        )
+        .await
+        .unwrap();
+    assert_eq!(session.gear.app.pane, Pane::Content);
+    let screen = frame::buffer::text(terminal.backend().buffer());
+    assert!(screen.contains("Bavarian Forest"), "{screen}");
+}
+
+#[tokio::test]
+async fn the_loop_ends_when_the_reader_ends_and_fails_on_a_read_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let (tx, mut events) = mpsc::unbounded_channel();
+    tx.send(Ok(key(KeyCode::Char('j')))).unwrap();
+    drop(tx);
+    session
+        .event_loop(
+            &mut terminal,
+            &mut events,
+            &mut messages,
+            &mut lend_in_place,
+        )
+        .await
+        .unwrap();
+    let (tx, mut events) = mpsc::unbounded_channel();
+    tx.send(Err(io::Error::other("the tty went away"))).unwrap();
+    let error = session
+        .event_loop(
+            &mut terminal,
+            &mut events,
+            &mut messages,
+            &mut lend_in_place,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        format!("{error:#}").contains("read the terminal"),
+        "{error:#}"
+    );
+}
+
+#[tokio::test]
+async fn a_message_goes_to_the_weather_tab() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let (tx, mut events) = mpsc::unbounded_channel();
+    session.weather.app.fetching = true;
+    let (messages_tx, mut extra) = mpsc::unbounded_channel();
+    messages_tx.send(Msg::FetchEnded(0)).unwrap();
+    assert!(session.drain_messages(extra.recv().await.unwrap(), &mut messages));
+    assert!(!session.weather.app.fetching);
+    tx.send(Ok(key(KeyCode::Char('q')))).unwrap();
+    session
+        .event_loop(
+            &mut terminal,
+            &mut events,
+            &mut messages,
+            &mut lend_in_place,
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn the_loop_lends_the_terminal_after_ctrl_g() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
+    session.on_event(&shift('H'));
+    let list = session.gear.app.library.lists[0].id;
+    session
+        .gear
+        .app
+        .select(crate::tui::gear::app::Selection::List(list));
+    session.gear.edit_text = add_line;
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let (tx, mut events) = mpsc::unbounded_channel();
+    for event in [key(KeyCode::Char('e')), control_g()] {
+        tx.send(Ok(event)).unwrap();
+    }
+    drop(tx);
+    let mut lent = 0;
+    session
+        .event_loop(
+            &mut terminal,
+            &mut events,
+            &mut messages,
+            &mut |terminal, work| {
+                lent += 1;
+                lend_in_place(terminal, work)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(lent, 1);
+    assert_eq!(
+        prompt_text(&session.gear),
+        "Three days on the ridge.\nDay 2"
+    );
+}

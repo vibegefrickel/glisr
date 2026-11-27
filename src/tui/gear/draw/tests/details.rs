@@ -6,7 +6,7 @@ use tuilibr::cells;
 
 use super::*;
 use crate::{
-    model::{Flags, Link, LinkId, ListId, Measure},
+    model::{Flags, Link, LinkId, Measure},
     tui::gear::{
         app::tests::{category, library, list, row},
         colors::category_color,

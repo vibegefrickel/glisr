@@ -2,7 +2,6 @@
 //! of the entries and of the header, and the flags row of the header.
 
 use super::*;
-use crate::model::ListId;
 
 /// The Private Use Areas, where the Nerd Font glyphs live. The `nf-md` set is in the
 /// supplementary area A.

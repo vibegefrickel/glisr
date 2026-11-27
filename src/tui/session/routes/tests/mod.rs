@@ -1,6 +1,7 @@
 //! The session of the Routes tab on a temporary store with the invented GPX fixtures.
 
 mod areas;
+mod detail_links;
 mod edits;
 mod import;
 mod links;
@@ -13,7 +14,7 @@ mod view;
 
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent};
 
-use std::time::Duration;
+use std::{cell::RefCell, io, time::Duration};
 
 use super::*;
 use crate::{
@@ -22,6 +23,7 @@ use crate::{
     tracks::{file, shape::Shapes, stats},
     tui::routes::app::Mode,
 };
+use edits::type_text;
 
 const PLANNED: &str = include_str!("../../../../tracks/fixtures/planned.gpx");
 const DAY_ONE: &str = include_str!("../../../../tracks/fixtures/tracked_day1.gpx");
@@ -141,4 +143,42 @@ fn press(session: &mut Session, characters: &str) {
     for character in characters.chars() {
         session.on_event(&key(KeyCode::Char(character)));
     }
+}
+
+thread_local! {
+    /// The URLs that `record_open` got, in place of a browser.
+    static OPENED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Records the URL and opens nothing.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the opener of the session returns a result"
+)]
+fn record_open(url: &str) -> io::Result<()> {
+    OPENED.with(|opened| opened.borrow_mut().push(url.to_owned()));
+    Ok(())
+}
+
+/// The URLs that the session opened since the last call.
+fn opened() -> Vec<String> {
+    OPENED.with(RefCell::take)
+}
+
+/// The session on "Ridge" with the recorder of the URLs.
+fn on_ridge(dir: &tempfile::TempDir) -> (Session, AdventureId) {
+    let (session, ridge, _messages) = listening_on_ridge(dir);
+    (session, ridge)
+}
+
+/// The session on "Ridge" and the messages of its tasks.
+fn listening_on_ridge(
+    dir: &tempfile::TempDir,
+) -> (Session, AdventureId, mpsc::UnboundedReceiver<Msg>) {
+    let (mut session, messages) = session(dir);
+    session.open_url = record_open;
+    opened();
+    type_text(&mut session, "j");
+    let ridge = session.app.selected().unwrap().id;
+    (session, ridge, messages)
 }
