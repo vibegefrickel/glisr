@@ -111,7 +111,9 @@ pub(crate) fn read(files: &TileFiles) -> io::Result<Option<Cached>> {
     let meta = fs::read(&files.meta)
         .ok()
         .and_then(|text| serde_json::from_slice(&text).ok());
-    touch(&files.picture)?;
+    if let Err(error) = touch(&files.picture) {
+        tracing::debug!(%error, "tile touch failed");
+    }
     Ok(Some(Cached { bytes, meta }))
 }
 

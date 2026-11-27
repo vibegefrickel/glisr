@@ -8,8 +8,13 @@
 mod tests;
 
 use std::{
+    collections::HashMap,
     path::PathBuf,
-    sync::atomic::{AtomicBool, Ordering},
+    sync::{
+        Arc, Mutex, PoisonError,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
 use anyhow::{Context, anyhow};
@@ -26,6 +31,53 @@ use super::{
     layer::{Sources, TileLayer},
     tiles::{Placed, TileId},
 };
+
+/// The wait before a layer asks its server again after `403`, `418` or `429`, as the overlay of
+/// the BfN waits after a failure.
+pub(crate) const BLOCK_PAUSE: Duration = Duration::from_mins(10);
+
+/// The layers whose server answered "blocked" or "too fast". The session shares one value
+/// between the pictures, so the wait outlasts one picture.
+#[derive(Debug, Clone)]
+pub(crate) struct Blocked {
+    pause: Duration,
+    since: Arc<Mutex<HashMap<TileLayer, Instant>>>,
+}
+
+impl Default for Blocked {
+    fn default() -> Self {
+        Self::with_pause(BLOCK_PAUSE)
+    }
+}
+
+impl Blocked {
+    /// A value with its own wait, so a test needs no long pause.
+    pub(crate) fn with_pause(pause: Duration) -> Self {
+        Self {
+            pause,
+            since: Arc::default(),
+        }
+    }
+
+    /// Notes that the server of `layer` blocks us now.
+    fn block(&self, layer: TileLayer) {
+        let mut since = self.since.lock().unwrap_or_else(PoisonError::into_inner);
+        since.insert(layer, Instant::now());
+    }
+
+    /// `true` while the wait of `layer` runs.
+    pub(crate) fn blocks(&self, layer: TileLayer) -> bool {
+        let since = self.since.lock().unwrap_or_else(PoisonError::into_inner);
+        since
+            .get(&layer)
+            .is_some_and(|at| at.elapsed() < self.pause)
+    }
+}
+
+/// `true` for the statuses with which a tile server says "blocked" or "too fast".
+const fn is_block(status: StatusCode) -> bool {
+    matches!(status.as_u16(), 403 | 418 | 429)
+}
 
 /// One tile and whether it came from the server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,16 +103,24 @@ pub(crate) struct TileFetch {
     dir: PathBuf,
     /// A connection failed, so the other tiles take the cache only.
     offline: AtomicBool,
+    /// A server answered "blocked": the tiles of that layer take the cache only.
+    blocked: Blocked,
 }
 
 impl TileFetch {
     /// The fetch of one picture. `dir` is the tile cache.
-    pub(crate) const fn new(client: reqwest::Client, sources: Sources, dir: PathBuf) -> Self {
+    pub(crate) const fn new(
+        client: reqwest::Client,
+        sources: Sources,
+        dir: PathBuf,
+        blocked: Blocked,
+    ) -> Self {
         Self {
             client,
             sources,
             dir,
             offline: AtomicBool::new(false),
+            blocked,
         }
     }
 
@@ -72,24 +132,37 @@ impl TileFetch {
         now: Timestamp,
     ) -> Tiles {
         let layer = layer.into();
+        // A wide box at a low zoom repeats the world: each URL is asked for once.
+        let mut unique: Vec<TileId> = Vec::new();
+        for tile in placed {
+            if !unique.contains(&tile.tile) {
+                unique.push(tile.tile);
+            }
+        }
         let lane = async |first: usize| {
             let mut results = Vec::new();
-            for &tile in placed.iter().skip(first).step_by(2) {
-                results.push((tile, self.tile(layer, tile.tile, now).await));
+            for &tile in unique.iter().skip(first).step_by(2) {
+                results.push((tile, self.tile(layer, tile, now).await));
             }
             results
         };
         let (even, odd) = tokio::join!(lane(0), lane(1));
         let mut tiles = Tiles::default();
-        for (placed, result) in even.into_iter().chain(odd) {
+        let mut results: HashMap<TileId, Fetched> = HashMap::new();
+        for (tile, result) in even.into_iter().chain(odd) {
             match result {
                 Ok(fetched) => {
                     if fetched.downloaded {
                         tiles.downloaded += u64::try_from(fetched.bytes.len()).unwrap_or(u64::MAX);
                     }
-                    tiles.arrived.push((placed, fetched.bytes));
+                    results.insert(tile, fetched);
                 }
                 Err(error) => tiles.errors.push(format!("{error:#}")),
+            }
+        }
+        for &tile in placed {
+            if let Some(fetched) = results.get(&tile.tile) {
+                tiles.arrived.push((tile, fetched.bytes.clone()));
             }
         }
         tiles
@@ -114,6 +187,9 @@ impl TileFetch {
         }
         if self.offline.load(Ordering::Relaxed) {
             return expired(cached, anyhow!("no connection to the tile server"));
+        }
+        if self.blocked.blocks(layer) {
+            return expired(cached, anyhow!("the tile server blocks the requests"));
         }
         let url = self.sources.url(layer, tile);
         let mut request = self.client.get(&url);
@@ -142,6 +218,9 @@ impl TileFetch {
                 tracing::warn!(%error, path = %files.meta.display(), "write a tile expiry");
             }
             return Ok(from_cache(&cached));
+        }
+        if is_block(status) {
+            self.blocked.block(layer);
         }
         if !status.is_success() {
             return expired(cached, anyhow!("request {url}: HTTP status {status}"));

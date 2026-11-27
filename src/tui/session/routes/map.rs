@@ -18,7 +18,7 @@ use crate::{
     http,
     map::{
         MapPicture, MapSpec, cache,
-        fetch::TileFetch,
+        fetch::{Blocked, TileFetch},
         layer::{Sources, TileLayer},
         render::{self, AREA_COLOR, Highlight, Look, NO_NIGHT_COLOR, Overlay, Scene, TrackLine},
         tiles::Placed,
@@ -41,6 +41,8 @@ pub(crate) struct MapTiles {
     pub(crate) cap: u64,
     /// How the render softens the tiles, from `map.saturation` and `map.fade`.
     pub(crate) look: Look,
+    /// The layers whose server blocked us. The pictures share it, so the wait lasts 10 minutes.
+    pub(crate) blocked: Blocked,
 }
 
 impl Session {
@@ -138,7 +140,12 @@ async fn picture(
         Ok(client) => client,
         Err(error) => return (Err(format!("{error:#}")), 0),
     };
-    let fetch = TileFetch::new(client, tiles.sources.clone(), tiles.dir.clone());
+    let fetch = TileFetch::new(
+        client,
+        tiles.sources.clone(),
+        tiles.dir.clone(),
+        tiles.blocked.clone(),
+    );
     let fetched = fetch
         .all(spec.layer, &spec.frame.tiles(), Timestamp::now())
         .await;

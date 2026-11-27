@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn a_short_track_stops_at_the_highest_zoom() {
-        let (south_west, north_east) = (at(50.0, 10.0), at(50.0005, 10.0005));
+        let (south_west, north_east) = (at(50.0, 10.0), at(50.00005, 10.00005));
         let frame = MapFrame::fit(
             &fit(south_west, north_east, (100, 40)),
             south_west,
@@ -289,7 +289,9 @@ mod tests {
         )
         .unwrap();
         assert_eq!(frame.zoom, MAX_ZOOM);
-        assert!(frame.scale > 2.0);
+        assert!(frame.scale > 1.0, "{}", frame.scale);
+        // The fit limits the scale, so a track of a few metres does not blur the tiles.
+        assert!(frame.scale <= 2.0 + 1e-6, "{}", frame.scale);
     }
 
     #[test]

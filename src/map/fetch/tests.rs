@@ -1,6 +1,6 @@
 //! The fetch against the local test server and a temporary cache. No test asks a tile server.
 
-use std::{path::Path, time::Duration};
+use std::path::Path;
 
 use super::*;
 use crate::{
@@ -31,7 +31,12 @@ fn later() -> Timestamp {
 
 fn fetch(base: &str, dir: &Path) -> TileFetch {
     let client = http_client(Duration::from_millis(500)).unwrap();
-    TileFetch::new(client, Sources::below(base), dir.to_path_buf())
+    TileFetch::new(
+        client,
+        Sources::below(base),
+        dir.to_path_buf(),
+        Blocked::default(),
+    )
 }
 
 /// A base URL where no server listens.
@@ -237,4 +242,113 @@ async fn an_answer_that_is_no_png_does_not_go_into_the_cache() {
     assert!(error.to_string().contains("no PNG picture"), "{error}");
     let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
     assert_eq!(cache::read(&files).unwrap(), None);
+}
+
+#[tokio::test]
+async fn a_blocked_status_stops_the_requests_of_that_layer() {
+    for status in [403, 418, 429] {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::start(vec![("/osm/12/1/1386.png", Reply::status(status))]).await;
+        let fetch = fetch(server.base(), dir.path());
+        let error = fetch
+            .tile(MapLayer::OsmStandard, other(1), now())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains(&status.to_string()), "{error}");
+        let error = fetch
+            .tile(MapLayer::OsmStandard, other(2), now())
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("blocks"), "{error}");
+        assert_eq!(server.requests().len(), 1, "status {status}");
+        // Another layer still asks its own server.
+        let result = fetch.tile(MapLayer::CyclOsm, other(2), now()).await;
+        result.unwrap_err();
+        assert_eq!(server.requests().len(), 2, "status {status}");
+    }
+}
+
+#[tokio::test]
+async fn a_blocked_layer_serves_the_cache_and_asks_again_after_the_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = Meta {
+        expires: now(),
+        etag: None,
+        last_modified: None,
+    };
+    let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
+    cache::write(&files, b"old tile", &old).unwrap();
+    let server = Server::start(vec![
+        ("/osm/12/1/1386.png", Reply::status(429)),
+        (PATH, Reply::ok(png("new"))),
+    ])
+    .await;
+    let blocked = Blocked::with_pause(Duration::from_millis(300));
+    let client = http_client(Duration::from_millis(500)).unwrap();
+    let fetch = TileFetch::new(
+        client,
+        Sources::below(server.base()),
+        dir.path().to_path_buf(),
+        blocked,
+    );
+    fetch
+        .tile(MapLayer::OsmStandard, other(1), later())
+        .await
+        .unwrap_err();
+    let stale = fetch
+        .tile(MapLayer::OsmStandard, TILE, later())
+        .await
+        .unwrap();
+    assert_eq!(stale.bytes, b"old tile");
+    assert_eq!(server.requests().len(), 1);
+    tokio::time::sleep(Duration::from_millis(350)).await;
+    let fresh = fetch
+        .tile(MapLayer::OsmStandard, TILE, later())
+        .await
+        .unwrap();
+    assert!(fresh.downloaded);
+}
+
+#[tokio::test]
+async fn the_wait_outlasts_one_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/osm/12/1/1386.png", Reply::status(429))]).await;
+    let blocked = Blocked::default();
+    let build = || {
+        let client = http_client(Duration::from_millis(500)).unwrap();
+        TileFetch::new(
+            client,
+            Sources::below(server.base()),
+            dir.path().to_path_buf(),
+            blocked.clone(),
+        )
+    };
+    build()
+        .tile(MapLayer::OsmStandard, other(1), now())
+        .await
+        .unwrap_err();
+    build()
+        .tile(MapLayer::OsmStandard, other(2), now())
+        .await
+        .unwrap_err();
+    assert_eq!(server.requests().len(), 1);
+}
+
+#[tokio::test]
+async fn a_picture_asks_for_the_same_tile_one_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![(PATH, Reply::ok(png("tile")))]).await;
+    let placed: Vec<Placed> = (0..4)
+        .map(|index| Placed {
+            tile: TILE,
+            left: index * 256,
+            top: 0,
+        })
+        .collect();
+    let tiles = fetch(server.base(), dir.path())
+        .all(MapLayer::OsmStandard, &placed, now())
+        .await;
+    assert_eq!(tiles.arrived.len(), 4);
+    assert_eq!(tiles.downloaded, 12);
+    assert_eq!(server.requests().len(), 1);
 }

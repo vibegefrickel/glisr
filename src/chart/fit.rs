@@ -17,6 +17,10 @@ const PADDING: u16 = 1;
 /// tile map shows the streets around it.
 const POINT_SCALE: f64 = 256.0 * 65_536.0 / std::f64::consts::TAU;
 
+/// The upper limit of the scale: a tile pixel of zoom 17 covers 2 pixels. The tile map stops at
+/// zoom 17, so a shorter track would blur its tiles. The track stays centred.
+const MAX_SCALE: f64 = 4.0 * POINT_SCALE;
+
 /// The Web Mercator coordinates of a point in radians: x grows to the east, y to the north.
 pub(crate) fn mercator(coordinate: Coordinate) -> (f64, f64) {
     let latitude = coordinate
@@ -75,7 +79,8 @@ impl Fit {
             (Some(x), Some(y)) => x.min(y),
             (Some(scale), None) | (None, Some(scale)) => scale,
             (None, None) => POINT_SCALE,
-        };
+        }
+        .min(MAX_SCALE);
         Some(Self {
             west,
             north,
@@ -178,5 +183,26 @@ mod tests {
         let (_, south) = fit.pixel(at(50.0, 10.0));
         assert!((x - 80.0).abs() < 1e-9);
         assert!((north - 18.0).abs() < 1e-9 && (south - 78.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_very_short_track_stops_at_the_largest_scale_and_stays_centred() {
+        let cell = (8, 16);
+        let south_west = at(50.0, 10.0);
+        let north_east = at(50.000_001, 10.000_001);
+        let fit = Fit::new(south_west, north_east, (40, 10), cell).unwrap();
+        assert!((fit.scale - MAX_SCALE).abs() < 1e-6, "{}", fit.scale);
+        let (west, north) = fit.pixel(at(50.000_001, 10.0));
+        let (east, south) = fit.pixel(at(50.0, 10.000_001));
+        let size = fit.size();
+        assert!((f64::midpoint(west, east) - size.0 / 2.0).abs() < 1e-6);
+        assert!((f64::midpoint(north, south) - size.1 / 2.0).abs() < 1e-6);
+        assert!(east - west < 1.0);
+    }
+
+    #[test]
+    fn a_track_of_normal_size_keeps_its_fitted_scale() {
+        let fit = Fit::new(at(50.0, 10.0), at(50.5, 12.0), (40, 10), (8, 16)).unwrap();
+        assert!(fit.scale < MAX_SCALE);
     }
 }
