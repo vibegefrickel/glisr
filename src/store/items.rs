@@ -65,26 +65,6 @@ impl Store {
         })
     }
 
-    /// Adds an item to the closet, so a list can use it. The TUI uses `add_item_from`. The tests
-    /// build their closet with this method.
-    #[cfg(test)]
-    pub(crate) fn add_item(
-        &self,
-        name: &str,
-        description: &str,
-        weight: Grams,
-        closet_category: ClosetCategoryId,
-    ) -> Result<ItemId> {
-        self.edit(|connection| insert_item(connection, name, description, weight, closet_category))
-    }
-
-    /// Writes every field of an item, because the edit dialog saves all fields at once. An item
-    /// in a new closet category goes to its end. The TUI uses `update_item_from`.
-    #[cfg(test)]
-    pub(crate) fn update_item(&self, item: &Item) -> Result<()> {
-        self.edit(|connection| write_item(connection, item))
-    }
-
     /// Removes an item and all its rows, so no row points to a missing item.
     pub(crate) fn remove_item(&self, id: ItemId) -> Result<()> {
         self.edit(|connection| {
@@ -176,7 +156,8 @@ pub(super) fn insert_item(
     Ok(ItemId(connection.last_insert_rowid()))
 }
 
-/// `update_item` on the connection of a transaction.
+/// Writes every field of an item on the connection of a transaction. An item in a new closet
+/// category goes to its end.
 pub(super) fn write_item(connection: &Connection, item: &Item) -> Result<()> {
     relocate_item(connection, item.id, item.closet_category)?;
     let changed = connection.execute(

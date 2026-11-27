@@ -1,5 +1,6 @@
 //! The edits of the Routes tab on an adventure: the new adventure, the name, the dates, the
-//! notes, the status, the Outdooractive page, and the removal of an adventure or of one track.
+//! notes, the status, the Outdooractive page, the map layer, the packing list, and the removal of
+//! an adventure or of one track.
 //! Each edit is one transaction and stamps `updated_at`.
 
 use anyhow::Result;
@@ -8,10 +9,11 @@ use rusqlite::Connection;
 
 use super::{
     Store,
-    adventures::{OUTDOORACTIVE_PLANNED, append_link, ensure_adventure, insert_adventure},
+    adventures::{ensure_adventure, insert_adventure},
     expect_changed, now,
+    tracks::{OUTDOORACTIVE_PLANNED, append_link},
 };
-use crate::model::{AdventureId, NoteKind, Status, TrackKind};
+use crate::model::{AdventureId, ListId, MapLayer, NoteKind, Status, TrackKind};
 
 impl Store {
     /// `a`: a new adventure with the status `planned`, no dates and no tracks.
@@ -97,6 +99,27 @@ impl Store {
             )?;
             touch(connection, id)
         })
+    }
+
+    /// `gm`: stores the tile layer of the map of the adventure.
+    pub(crate) fn set_map_layer(&self, id: AdventureId, layer: MapLayer) -> Result<()> {
+        let connection = self.connect()?;
+        let changed = connection.execute(
+            "UPDATE adventures SET map_layer = ?2, updated_at = ?3 WHERE id = ?1",
+            (id.0, layer.key(), now()),
+        )?;
+        expect_changed(changed, &format!("the adventure {}", id.0))
+    }
+
+    /// `p`: links the packing list to the adventure, or removes the link with `None`. One
+    /// statement, so SQLite runs it as one transaction.
+    pub(crate) fn set_packing_list(&self, id: AdventureId, list: Option<ListId>) -> Result<()> {
+        let connection = self.connect()?;
+        let changed = connection.execute(
+            "UPDATE adventures SET list_id = ?2, updated_at = ?3 WHERE id = ?1",
+            (id.0, list.map(|list| list.0), now()),
+        )?;
+        expect_changed(changed, &format!("the adventure {}", id.0))
     }
 }
 

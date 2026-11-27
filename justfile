@@ -66,6 +66,7 @@ check: fmt-check lint test doc deny audit
 # every test with the orphan snapshots when the repository uses insta. The tools come from the
 # Brewfile of the dotfiles: taplo, typos-cli, cargo-shear, shellcheck, shfmt, cargo-insta. Part of
 # `check`, in place of `test` when the repository uses insta, so the suite runs once.
+# Run the checks outside cargo: the formats, the spelling and the unused dev-dependencies.
 audit:
     taplo fmt --check
     just --fmt --check --unstable

@@ -6,7 +6,7 @@ use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 use super::library;
 use crate::{
     config::Config,
-    model::{Category, ClosetCategory, Item, Library, List, Row},
+    model::{Category, ClosetCategory, ClosetPlace, Item, ItemDraft, Library, List, Row, RowPlace},
     store::Store,
     tui::{
         gear::app::{App, ContentLine, Overlay, Pane, Selection},
@@ -246,14 +246,13 @@ fn seed(store: &Store, library: &Library) {
     }
     let mut items = std::collections::HashMap::new();
     for item in &library.items {
-        let id = store
-            .add_item(
-                &item.name,
-                &item.description,
-                item.weight,
-                closet[&item.closet_category],
-            )
-            .unwrap();
+        let draft = ItemDraft {
+            name: item.name.clone(),
+            description: item.description.clone(),
+            weight: item.weight,
+            closet_category: ClosetPlace::Existing(closet[&item.closet_category]),
+        };
+        let (id, _) = store.add_item_from(&draft, None).unwrap();
         items.insert(item.id, id);
     }
     for list in &library.lists {
@@ -263,7 +262,9 @@ fn seed(store: &Store, library: &Library) {
         for category in &list.categories {
             let category_id = store.add_category(id, &category.name).unwrap();
             for row in &category.rows {
-                let row_id = store.add_row(category_id, items[&row.item]).unwrap();
+                let (_, row_id) = store
+                    .add_row_in(&RowPlace::Category(category_id), items[&row.item])
+                    .unwrap();
                 store.set_qty(row_id, row.qty).unwrap();
                 store.set_flags(row_id, row.flags).unwrap();
             }

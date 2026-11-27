@@ -1,14 +1,14 @@
 //! The edits of the rows.
 
 use super::{Bench, dense, row_ids, row_positions};
-use crate::model::{CategoryId, Flags, ItemId, RowId};
+use crate::model::{CategoryId, Flags, ItemId, RowId, RowPlace};
 
 #[test]
 fn add_makes_a_row_with_quantity_1_and_no_flag_at_the_end() {
     let bench = Bench::new();
     let (list, category, rows) = bench.filled_category("Weekend", 2);
     let item = bench.library().items[0].id;
-    let added = bench.store.add_row(category, item).unwrap();
+    let added = bench.row(category, item);
     let library = bench.library();
     let stored = &library.list(list).unwrap().categories[0];
     assert_eq!(row_ids(stored), [rows[0], rows[1], added]);
@@ -22,8 +22,14 @@ fn add_refuses_an_unknown_category_or_item() {
     let bench = Bench::new();
     let (_list, category, _rows) = bench.filled_category("Weekend", 1);
     let item = bench.library().items[0].id;
-    bench.store.add_row(CategoryId(99), item).unwrap_err();
-    bench.store.add_row(category, ItemId(99)).unwrap_err();
+    bench
+        .store
+        .add_row_in(&RowPlace::Category(CategoryId(99)), item)
+        .unwrap_err();
+    bench
+        .store
+        .add_row_in(&RowPlace::Category(category), ItemId(99))
+        .unwrap_err();
     assert_eq!(bench.count("rows"), 1);
 }
 
@@ -32,7 +38,7 @@ fn the_same_item_can_sit_twice_in_a_category() {
     let bench = Bench::new();
     let (list, category, _rows) = bench.filled_category("Weekend", 1);
     let item = bench.library().items[0].id;
-    bench.store.add_row(category, item).unwrap();
+    bench.row(category, item);
     assert_eq!(
         bench.library().list(list).unwrap().categories[0].rows.len(),
         2
@@ -94,22 +100,34 @@ fn set_flags_stores_each_of_the_seven_flags() {
 #[test]
 fn move_row_inside_a_category_keeps_dense_positions() {
     let bench = Bench::new();
-    let (list, _category, rows) = bench.filled_category("Weekend", 4);
-    bench.store.move_row(rows[0], 2).unwrap();
+    let (list, category, rows) = bench.filled_category("Weekend", 4);
+    bench
+        .store
+        .move_row_to_category(rows[0], category, 2)
+        .unwrap();
     let library = bench.library();
     let stored = &library.list(list).unwrap().categories[0];
     assert_eq!(row_ids(stored), [rows[1], rows[2], rows[0], rows[3]]);
     assert_eq!(row_positions(stored), dense(4));
-    bench.store.move_row(rows[3], 0).unwrap();
+    bench
+        .store
+        .move_row_to_category(rows[3], category, 0)
+        .unwrap();
     let library = bench.library();
     let stored = &library.list(list).unwrap().categories[0];
     assert_eq!(row_ids(stored), [rows[3], rows[1], rows[2], rows[0]]);
-    bench.store.move_row(rows[3], 99).unwrap();
+    bench
+        .store
+        .move_row_to_category(rows[3], category, 99)
+        .unwrap();
     let library = bench.library();
     let stored = &library.list(list).unwrap().categories[0];
     assert_eq!(row_ids(stored), [rows[1], rows[2], rows[0], rows[3]]);
     assert_eq!(row_positions(stored), dense(4));
-    bench.store.move_row(RowId(99), 0).unwrap_err();
+    bench
+        .store
+        .move_row_to_category(RowId(99), category, 0)
+        .unwrap_err();
 }
 
 #[test]
@@ -118,8 +136,8 @@ fn move_row_to_another_category_renumbers_both() {
     let (list, source, rows) = bench.filled_category("Weekend", 3);
     let target = bench.store.add_category(list, "Kitchen").unwrap();
     let item = bench.library().items[0].id;
-    let first = bench.store.add_row(target, item).unwrap();
-    let second = bench.store.add_row(target, item).unwrap();
+    let first = bench.row(target, item);
+    let second = bench.row(target, item);
     bench
         .store
         .move_row_to_category(rows[0], target, 1)
@@ -184,14 +202,17 @@ fn put_row_places_the_row_with_its_qty_and_flags() {
         review: true,
         ..Flags::default()
     };
-    let first = bench.store.put_row(category, item, 3, flags, 0).unwrap();
-    let middle = bench
+    let (_, first) = bench
         .store
-        .put_row(category, item, 1, Flags::default(), 2)
+        .put_row_in(&RowPlace::Category(category), item, 3, flags, 0)
         .unwrap();
-    let last = bench
+    let (_, middle) = bench
         .store
-        .put_row(category, item, 2, Flags::default(), 99)
+        .put_row_in(&RowPlace::Category(category), item, 1, Flags::default(), 2)
+        .unwrap();
+    let (_, last) = bench
+        .store
+        .put_row_in(&RowPlace::Category(category), item, 2, Flags::default(), 99)
         .unwrap();
     let library = bench.library();
     let stored = &library.lists[0].categories[0];
@@ -200,10 +221,22 @@ fn put_row_places_the_row_with_its_qty_and_flags() {
     assert_eq!((stored.rows[0].qty, stored.rows[0].flags), (3, flags));
     bench
         .store
-        .put_row(CategoryId(99), item, 1, Flags::default(), 0)
+        .put_row_in(
+            &RowPlace::Category(CategoryId(99)),
+            item,
+            1,
+            Flags::default(),
+            0,
+        )
         .unwrap_err();
     bench
         .store
-        .put_row(category, ItemId(99), 1, Flags::default(), 0)
+        .put_row_in(
+            &RowPlace::Category(category),
+            ItemId(99),
+            1,
+            Flags::default(),
+            0,
+        )
         .unwrap_err();
 }

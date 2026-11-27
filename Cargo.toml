@@ -6,7 +6,7 @@ rust-version = "1.100"
 
 # glisr is not on crates.io and has no release. Clone the repository and run `just install`.
 publish = false
-description = "Terminal outdoor planning hub: weather forecasts for your places, and a gear closet with packing lists for hiking and bikepacking"
+description = "Terminal outdoor planning hub: the weather of your places, routes with GPX tracks, transit to the start, and gear lists"
 license = "MIT"
 repository = "https://github.com/vibegefrickel/glisr"
 
@@ -151,33 +151,33 @@ clap = { version = "4.6", features = ["derive"] }
 crossterm = "0.29"
 # The parse and the write of the lighterpack CSV.
 csv = "1.3"
-# The distances along a track on the sphere (Haversine). glisr turns off the default features,
-# which triangulate polygons and spread work over threads.
+# The Haversine distances of a track, the protected areas that it crosses and the simplified
+# track of the POI query. glisr turns off the default features, which triangulate polygons and
+# spread work over threads.
 geo = { version = "0.33", default-features = false }
 # The parse and the write of the GPX files of the tracks.
 gpx = "0.10"
 # The decode of the PNG map tiles and the picture of the map that stitches them.
 image = { version = "0.25", default-features = false, features = ["png"] }
-# The time texts of `created_at` and `updated_at` in the store, as RFC 3339, the clock of the
-# status bar, and the times of the forecast in its cache files.
+# The times and the dates of the store, the forecast, the trips and the sun, and the clock.
 jiff = { version = "1", features = ["serde"] }
 # The widgets, the layout and the buffer of the TUI.
 ratatui = "0.30"
-# The requests to Open-Meteo and Nominatim.
+# The requests to Open-Meteo, Nominatim, the tile servers, the BfN, Overpass and Transitous.
 reqwest = { version = "0.13", default-features = false, features = [
   "rustls-no-provider",
   "http2",
   "charset",
 ] }
-# The SQLite file of the closet and the lists. The feature `bundled` compiles SQLite into glisr.
+# The SQLite store of all four tabs. The feature `bundled` compiles SQLite into glisr.
 rusqlite = { version = "0.43", features = ["bundled"] }
 # The TLS provider of reqwest. ring builds without cmake. aws-lc needs cmake.
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 # The derive for the read of `config.toml`, of the answers of the web services and of the cache.
 serde = { version = "1", features = ["derive"] }
-# The answers of Open-Meteo and Nominatim, and the forecast cache files.
+# The answers of the web services, the forecast cache files and the metadata of the tile cache.
 serde_json = "1"
-# The tracks over the map tiles, with anti-aliasing.
+# The tracks, the area sections and the POIs over the map tiles, with anti-aliasing.
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 # The loop of the TUI over the events and the messages of the fetches, and the fetches.
 tokio = { version = "1", features = [

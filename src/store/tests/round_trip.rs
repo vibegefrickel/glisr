@@ -1,6 +1,6 @@
 //! The round trip: build a library with two lists through the edits, load it, compare it.
 
-use super::Bench;
+use super::{Bench, draft};
 use crate::model::{Category, ClosetCategory, Flags, Grams, Item, Library, List, ListKind, Row};
 
 fn row(id: crate::model::RowId, item: crate::model::ItemId, position: u32, qty: u32) -> Row {
@@ -20,12 +20,17 @@ fn a_library_with_two_lists_round_trips() {
     let shelter = bench.closet_category("Shelter");
     let kitchen = bench.closet_category("Kitchen");
     let tarp = store
-        .add_item("Tarp", "Silnylon, 2.4 x 3 m", Grams::new(217), shelter)
-        .unwrap();
+        .add_item_from(
+            &draft("Tarp", "Silnylon, 2.4 x 3 m", Grams::new(217), shelter),
+            None,
+        )
+        .unwrap()
+        .0;
     let pegs = bench.item("Pegs", 40, shelter);
     let pot = store
-        .add_item("Pot", "Titanium", Grams::new(95), kitchen)
-        .unwrap();
+        .add_item_from(&draft("Pot", "Titanium", Grams::new(95), kitchen), None)
+        .unwrap()
+        .0;
 
     let weekend = store.add_list("Weekend").unwrap();
     store
@@ -35,10 +40,10 @@ fn a_library_with_two_lists_round_trips() {
     store.set_list_kind(weekend, ListKind::Hike).unwrap();
     let weekend_shelter = store.add_category(weekend, "Shelter").unwrap();
     let weekend_kitchen = store.add_category(weekend, "Kitchen").unwrap();
-    let weekend_tarp = store.add_row(weekend_shelter, tarp).unwrap();
-    let weekend_pegs = store.add_row(weekend_shelter, pegs).unwrap();
+    let weekend_tarp = bench.row(weekend_shelter, tarp);
+    let weekend_pegs = bench.row(weekend_shelter, pegs);
     store.set_qty(weekend_pegs, 6).unwrap();
-    let weekend_pot = store.add_row(weekend_kitchen, pot).unwrap();
+    let weekend_pot = bench.row(weekend_kitchen, pot);
     let consumable = Flags {
         consumable: true,
         ..Flags::default()
@@ -48,9 +53,9 @@ fn a_library_with_two_lists_round_trips() {
     let trip = store.add_list("Trip").unwrap();
     let trip_kitchen = store.add_category(trip, "Kitchen").unwrap();
     let trip_shelter = store.add_category(trip, "Shelter").unwrap();
-    let trip_pot = store.add_row(trip_kitchen, pot).unwrap();
+    let trip_pot = bench.row(trip_kitchen, pot);
     store.set_qty(trip_pot, 0).unwrap();
-    let trip_tarp = store.add_row(trip_shelter, tarp).unwrap();
+    let trip_tarp = bench.row(trip_shelter, tarp);
     store.set_qty(trip_tarp, 2).unwrap();
     let worn_luxury = Flags {
         worn: true,

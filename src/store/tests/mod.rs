@@ -9,11 +9,14 @@ mod drafts;
 mod items;
 mod links;
 mod lists;
+mod merge;
 mod migration;
+mod open;
 mod places;
 mod pois;
 mod round_trip;
 mod rows;
+mod tracks;
 mod trips;
 
 use std::path::PathBuf;
@@ -21,7 +24,10 @@ use std::path::PathBuf;
 use tempfile::TempDir;
 
 use super::Store;
-use crate::model::{Category, CategoryId, ClosetCategoryId, Grams, ItemId, Library, ListId, RowId};
+use crate::model::{
+    Category, CategoryId, ClosetCategoryId, ClosetPlace, Grams, Item, ItemDraft, ItemId, Library,
+    ListId, RowId, RowPlace,
+};
 
 /// A store in a temporary directory. The directory goes away when the value drops.
 pub(super) struct Bench {
@@ -56,8 +62,17 @@ impl Bench {
     /// Adds an item of the given weight in grams.
     pub(super) fn item(&self, name: &str, grams: u32, category: ClosetCategoryId) -> ItemId {
         self.store
-            .add_item(name, "", Grams::new(grams), category)
+            .add_item_from(&draft(name, "", Grams::new(grams), category), None)
             .unwrap()
+            .0
+    }
+
+    /// Adds a row of `item` at the end of `category`.
+    pub(super) fn row(&self, category: CategoryId, item: ItemId) -> RowId {
+        self.store
+            .add_row_in(&RowPlace::Category(category), item)
+            .unwrap()
+            .1
     }
 
     /// Adds a list with one category and `count` rows. The list, the category and the closet
@@ -73,7 +88,7 @@ impl Bench {
         let rows = (0..count)
             .map(|index| {
                 let item = self.item(&format!("{name} {index}"), 100 + index, closet_category);
-                self.store.add_row(category, item).unwrap()
+                self.row(category, item)
             })
             .collect();
         (list, category, rows)
@@ -107,6 +122,31 @@ impl Bench {
             })
             .unwrap()
     }
+}
+
+/// The form of the edit dialog for an item in an existing closet category.
+pub(super) fn draft(
+    name: &str,
+    description: &str,
+    weight: Grams,
+    closet_category: ClosetCategoryId,
+) -> ItemDraft {
+    ItemDraft {
+        name: name.to_owned(),
+        description: description.to_owned(),
+        weight,
+        closet_category: ClosetPlace::Existing(closet_category),
+    }
+}
+
+/// The form of the edit dialog that writes every field of `item`.
+pub(super) fn draft_of(item: &Item) -> ItemDraft {
+    draft(
+        &item.name,
+        &item.description,
+        item.weight,
+        item.closet_category,
+    )
 }
 
 /// Gives the ids of the rows of a category in their order.

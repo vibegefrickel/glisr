@@ -2,7 +2,7 @@
 
 use super::{Bench, fixture_path};
 use crate::model::Totals;
-use crate::model::{Grams, Library, List};
+use crate::model::{ClosetPlace, Grams, ItemDraft, Library, List};
 
 /// Gives the names of the categories of a list.
 fn category_names(list: &List) -> Vec<&str> {
@@ -102,10 +102,13 @@ fn a_second_import_links_the_known_items() {
 fn a_known_item_keeps_its_description_and_a_new_weight_makes_a_new_item() {
     let bench = Bench::new();
     let closet = bench.store.add_closet_category("Gear").unwrap();
-    bench
-        .store
-        .add_item("Tarp", "My own text", Grams::new(217), closet)
-        .unwrap();
+    let draft = ItemDraft {
+        name: "Tarp".to_owned(),
+        description: "My own text".to_owned(),
+        weight: Grams::new(217),
+        closet_category: ClosetPlace::Existing(closet),
+    };
+    bench.store.add_item_from(&draft, None).unwrap();
     let file = bench.write(
         "trip.csv",
         "Item Name,Category,desc,qty,weight\n Tarp ,Gear,Other text,1,217\nTarp,Gear,Heavy,1,300\n",

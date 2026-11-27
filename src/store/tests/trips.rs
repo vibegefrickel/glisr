@@ -206,7 +206,7 @@ fn a_merge_moves_a_trip_of_from_only_into_a_missing_direction_of_into() {
     bench.store.save_trip(from, &moved).unwrap();
     bench
         .store
-        .merge_adventures(&super::adventures::merge(from, into))
+        .merge_adventures(&super::merge::merge(from, into))
         .unwrap();
     let trips = bench.store.trips().unwrap();
     let found: Vec<_> = trips

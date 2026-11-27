@@ -18,6 +18,7 @@ mod items;
 mod links;
 mod lists;
 mod load;
+mod merge;
 mod places;
 mod pois;
 mod positions;
@@ -25,6 +26,7 @@ mod rows;
 mod schema;
 #[cfg(test)]
 mod tests;
+mod tracks;
 mod trips;
 
 use std::path::{Path, PathBuf};

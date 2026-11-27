@@ -1,6 +1,6 @@
 //! The edits of the items: add, update, move, remove and merge.
 
-use super::{Bench, dense, row_ids, row_positions};
+use super::{Bench, dense, draft, draft_of, row_ids, row_positions};
 use crate::model::{ClosetCategoryId, Grams, Item, ItemId};
 
 #[test]
@@ -9,8 +9,12 @@ fn add_stores_every_field() {
     let shelter = bench.closet_category("Shelter");
     let id = bench
         .store
-        .add_item("Tarp", "Silnylon, 2.4 x 3 m", Grams::new(217), shelter)
-        .unwrap();
+        .add_item_from(
+            &draft("Tarp", "Silnylon, 2.4 x 3 m", Grams::new(217), shelter),
+            None,
+        )
+        .unwrap()
+        .0;
     assert_eq!(
         bench.library().items,
         [Item {
@@ -29,8 +33,9 @@ fn a_weight_above_the_range_of_i32_survives() {
     let shelter = bench.closet_category("Shelter");
     let id = bench
         .store
-        .add_item("Anvil", "", Grams::new(u32::MAX), shelter)
-        .unwrap();
+        .add_item_from(&draft("Anvil", "", Grams::new(u32::MAX), shelter), None)
+        .unwrap()
+        .0;
     assert_eq!(
         bench.library().item(id).unwrap().weight,
         Grams::new(u32::MAX)
@@ -42,7 +47,10 @@ fn an_item_with_an_unknown_closet_category_is_an_error() {
     let bench = Bench::new();
     bench
         .store
-        .add_item("Tarp", "", Grams::new(217), ClosetCategoryId(99))
+        .add_item_from(
+            &draft("Tarp", "", Grams::new(217), ClosetCategoryId(99)),
+            None,
+        )
         .unwrap_err();
     assert!(bench.library().items.is_empty());
 }
@@ -60,7 +68,10 @@ fn update_writes_every_field() {
         weight: Grams::new(95),
         closet_category: kitchen,
     };
-    bench.store.update_item(&changed).unwrap();
+    bench
+        .store
+        .update_item_from(id, &draft_of(&changed))
+        .unwrap();
     assert_eq!(bench.library().items, [changed]);
 }
 
@@ -75,7 +86,10 @@ fn update_of_an_unknown_item_is_an_error() {
         weight: Grams::new(1),
         closet_category: shelter,
     };
-    let error = bench.store.update_item(&ghost).unwrap_err();
+    let error = bench
+        .store
+        .update_item_from(ghost.id, &draft_of(&ghost))
+        .unwrap_err();
     assert!(error.to_string().contains("99"), "{error}");
 }
 
@@ -103,7 +117,7 @@ fn remove_deletes_the_item_and_all_its_rows_and_closes_the_gaps() {
     let (first, first_category, first_rows) = bench.filled_category("Weekend", 3);
     let (second, second_category, second_rows) = bench.filled_category("Trip", 2);
     let item = bench.library().items[1].id;
-    let extra = bench.store.add_row(second_category, item).unwrap();
+    let extra = bench.row(second_category, item);
     bench.store.remove_item(item).unwrap();
     let library = bench.library();
     assert!(library.item(item).is_none());
@@ -194,11 +208,17 @@ fn a_new_closet_category_puts_the_item_at_its_end_and_closes_the_gap() {
     assert_eq!(bench.item_order(kitchen), [pot, tarp]);
     let mut moved = bench.library().item(pegs).unwrap().clone();
     moved.closet_category = kitchen;
-    bench.store.update_item(&moved).unwrap();
+    bench
+        .store
+        .update_item_from(pegs, &draft_of(&moved))
+        .unwrap();
     assert_eq!(bench.item_order(shelter), []);
     assert_eq!(bench.item_order(kitchen), [pot, tarp, pegs]);
     moved.name = "Stakes".to_owned();
-    bench.store.update_item(&moved).unwrap();
+    bench
+        .store
+        .update_item_from(pegs, &draft_of(&moved))
+        .unwrap();
     assert_eq!(bench.item_order(kitchen), [pot, tarp, pegs]);
 }
 
@@ -214,4 +234,24 @@ fn remove_and_merge_close_the_gap_in_the_closet_category() {
     assert_eq!(bench.item_order(shelter), [pegs, bivy, stakes]);
     bench.store.merge_item(pegs, stakes).unwrap();
     assert_eq!(bench.item_order(shelter), [bivy, stakes]);
+}
+
+#[test]
+fn a_damaged_row_stops_the_removal_of_its_item_and_changes_nothing() {
+    let bench = Bench::new();
+    let (_list, _category, rows) = bench.filled_category("Weekend", 2);
+    let item = bench.library().items[0].id;
+    let connection = rusqlite::Connection::open(&bench.path).unwrap();
+    connection
+        .execute_batch("PRAGMA foreign_keys = OFF;")
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE rows SET category_id = 'lost' WHERE id = ?1",
+            [rows[0].0],
+        )
+        .unwrap();
+    bench.store.remove_item(item).unwrap_err();
+    assert_eq!(bench.count("items"), 2);
+    assert_eq!(bench.count("rows"), 2);
 }

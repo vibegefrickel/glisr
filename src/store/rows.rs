@@ -8,27 +8,6 @@ use super::{Store, ensure_exists, expect_changed, lookup};
 use crate::model::{CategoryId, Flags, ItemId, RowId};
 
 impl Store {
-    /// Adds a row at the end of a category, with quantity 1 and no flag. The TUI uses
-    /// `add_row_in`. The tests build their lists with this method.
-    #[cfg(test)]
-    pub(crate) fn add_row(&self, category: CategoryId, item: ItemId) -> Result<RowId> {
-        self.edit(|connection| add_row_on(connection, category, item))
-    }
-
-    /// Puts a row at `position` of a category with its quantity and flags, for `p` and `P` of
-    /// the buffer. A position past the end means the end. The TUI uses `put_row_in`.
-    #[cfg(test)]
-    pub(crate) fn put_row(
-        &self,
-        category: CategoryId,
-        item: ItemId,
-        qty: u32,
-        flags: Flags,
-        position: u32,
-    ) -> Result<RowId> {
-        self.edit(|connection| put_row_on(connection, category, item, qty, flags, position))
-    }
-
     /// Sets the quantity of a row. Quantity 0 is valid and counts 0 g.
     pub(crate) fn set_qty(&self, id: RowId, qty: u32) -> Result<()> {
         self.edit(|connection| {
@@ -59,16 +38,6 @@ impl Store {
                 ),
             )?;
             expect_changed(changed, &format!("row {}", id.0))
-        })
-    }
-
-    /// Moves a row to a new position inside its category and renumbers the others. The TUI uses
-    /// `move_row_to_category` with the category of the row.
-    #[cfg(test)]
-    pub(crate) fn move_row(&self, id: RowId, position: u32) -> Result<()> {
-        self.edit(|connection| {
-            let category = row_category(connection, id)?;
-            ROWS.place(connection, Some(category), id.0, position)
         })
     }
 
@@ -113,7 +82,8 @@ pub(super) fn add_row_on(
     insert_row(connection, category, item, 1, Flags::default())
 }
 
-/// `put_row` on the connection of a transaction.
+/// Puts a row at `position` of a category with its quantity and flags, on the connection of a
+/// transaction. A position past the end means the end.
 pub(super) fn put_row_on(
     connection: &Connection,
     category: CategoryId,
