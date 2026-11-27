@@ -1,8 +1,8 @@
 # AGENTS.md
 
 This file is the entry point for each person and coding agent that works on glisr. Read it
-first. Then read `docs/HUB-PLAN.md` for the hub and its open milestones, and `docs/PLAN.md` for
-the design of the Gear tab.
+first. Then read `docs/HUB-PLAN.md` for the hub, its decisions and its open questions, and
+`docs/PLAN.md` for the design of the Gear tab.
 
 ## What this is
 
@@ -208,12 +208,13 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    messages, event_loop.rs: the tokio loop over the events and the `Msg`, the draw
                    and the editors of Ctrl-G, tests/. gear/: the edits through the store and the
                    editor of Ctrl-G. weather/: the fetch, the lookups, the commands and the
-                   messages. routes/: `follow_selection`, the reset of the view of `Tab` and the
-                   load of the track shapes in `spawn_blocking`, one task at a time, and map.rs: the
-                   task of the map with the fetch, the render and the trim, edit.rs: the edits
-                   through the store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the
-                   save, places.rs: the place search of `ob`, pois.rs: the task of the POIs and
-                   `r`), gear/, weather/ and routes/ (one tab each)
+                   messages. routes/: the reset of the view of `Tab`, shapes.rs: `follow_selection`
+                   and the load of the track shapes in `spawn_blocking`, one task at a time, map.rs:
+                   the task of the map with the fetch, the render and the trim, edit.rs: the edits,
+                   the layer of `gm`, the packing list of `p` and the merge of `M` through the
+                   store, editor.rs: Ctrl-G, import.rs: the two tasks of `i` and the save,
+                   places.rs: the place search of `ob`, pois.rs: the task of the POIs and `r`),
+                   gear/, weather/ and routes/ (one tab each)
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter,
                    the status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs,
                    order.rs (the `o` order of the rows), edit/ with the Edit type and the edit
@@ -227,20 +228,21 @@ src/tui/weather/   app/ (the state: the places, the navigation, the filter, the 
                    rows, the line of the current time, the rows and the rules, the headings, the
                    curve and the bars, the icons, the wind and the hour axis, header/ with the sun
                    row, icon, status), mouse/, keys, format, help
-src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Tab`, the
-                   filter, the cache of the shapes of the last 8 adventures, merge.rs for the
-                   pick and the question of `M`, map.rs for the state of the map picture,
-                   links.rs for the picker of `p`, `gp`, `gw` and the open of `gr`,
-                   dialog.rs for the prompts, the draft of the notes and the questions,
-                   details.rs for the cursor below the map and the link keys, edits.rs for
-                   the adventure keys and the reload after an edit, editor.rs for Ctrl-G,
-                   import.rs for `i`, places.rs for the place search and the picker of `ob`,
-                   fetches.rs for the fetches of the areas and the POIs, pois.rs for the
-                   shown POIs, `Enter`, Esc and `og`), draw/pois.rs for `Along the track`,
-                   draw/ (list, details with the header, map with the tiles or the braille map,
-                   the attribution, the profile, the notes and the links, status), mouse, keys,
-                   format, help, dates.rs (the dates of `d`, pure), path.rs (the path of `i`
-                   with `~`, quotes and backslashes, pure)
+src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for the message row,
+                   the mode and the overlay, view.rs for the views of `Tab` and `top_track`,
+                   shapes.rs for the cache of the shapes of the last 8 adventures, filter.rs for the
+                   `/` filter, merge.rs for the pick and the question of `M`, map.rs for the state
+                   of the map picture, links.rs for the picker of `p`, `gp`, `gw` and the open of
+                   `gr`, dialog.rs for the prompts, the draft of the notes and the questions,
+                   details.rs for the cursor below the map and the link keys, edits.rs for the
+                   adventure keys and the reload after an edit, editor.rs for Ctrl-G, import.rs for
+                   `i`, places.rs for the place search and the picker of `ob`, fetches.rs for the
+                   fetches of the areas and the POIs, pois.rs for the shown POIs, `Enter`, Esc and
+                   `og`), draw/pois.rs for `Along the track`, draw/ (list, details with the header,
+                   map/ with the tiles and the attribution (tiles.rs) or the braille map
+                   (braille.rs), below.rs with the profile, the areas, the notes and the links,
+                   status), mouse, keys/, format, help, dates.rs (the dates of `d`, pure), path.rs
+                   (the path of `i` with `~`, quotes and backslashes, pure)
 src/tui/transport/ app/ (the state: the two groups, the boxes, the search, the picker of the
                    results, actions.rs for the keys, the cursor, the scroll and the mouse, tests/
                    with one file per topic), draw/, format, help, keys, when.rs (the time of `f`,
@@ -251,8 +253,7 @@ lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)
 ```
 
-`docs/HUB-PLAN.md` lists the modules of the later milestones. A milestone that adds a module adds
-its line here.
+A milestone that adds a module adds its line here.
 
 ## Gotchas
 
