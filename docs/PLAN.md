@@ -248,7 +248,7 @@ The rules of the store:
 
 ## Totals
 
-The pure module `src/totals.rs` computes the totals from a `List` and the items. The rules copy
+The pure module `src/totals/` computes the totals from a `List` and the items. The rules copy
 lighterpack, plus the `partner` flag:
 
 - A row with `partner` counts 0 in every sum. The row shows its weight in the dim style. A row
