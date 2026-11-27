@@ -3,6 +3,8 @@
 //! the store without a network, and the cursor, Enter, Esc and `og` on a POI. No test asks
 //! Overpass or opens Google Maps.
 
+mod failures;
+
 use serde_json::json;
 
 use super::*;

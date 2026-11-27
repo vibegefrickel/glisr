@@ -7,6 +7,7 @@ mod event_loop;
 mod links;
 mod tabs;
 mod transport_links;
+mod wakes;
 
 use std::{
     path::Path,

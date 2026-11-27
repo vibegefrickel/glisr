@@ -101,3 +101,24 @@ async fn another_message_changes_nothing() {
     let (mut session, _messages) = session(&dir);
     assert!(!session.on_message(Msg::FetchEnded(1)));
 }
+
+#[tokio::test]
+async fn a_track_that_the_store_lost_meanwhile_has_no_shape_and_no_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let ridge = session.app.adventures[0].id;
+    assert_eq!(session.app.adventures[0].name, "Ridge");
+    // The store loses the tracked track. The list in memory still has the track.
+    session
+        .store
+        .remove_track(ridge, TrackKind::Tracked)
+        .unwrap();
+    session.on_event(&key(KeyCode::Char('j')));
+    assert!(session.app.loading.contains(&ridge));
+    settle(&mut session, &mut messages).await;
+    let shapes = &session.app.shapes[&ridge];
+    assert!(shapes.get(TrackKind::Planned).is_some());
+    assert!(shapes.get(TrackKind::Tracked).is_none());
+    assert_eq!(shapes.error(TrackKind::Tracked), None);
+}

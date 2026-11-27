@@ -200,3 +200,13 @@ fn a_task_that_loads_a_merged_adventure_becomes_stale() {
     assert!(app.stale.contains(&AdventureId(1)));
     assert!(!app.stale.contains(&AdventureId(2)));
 }
+
+#[test]
+fn enter_in_the_pick_without_a_selected_adventure_asks_nothing() {
+    let mut app = picking();
+    app.set_filter("no such adventure");
+    assert!(app.selected().is_none());
+    assert_eq!(app.apply(Action::Enter), None);
+    assert_eq!(app.overlay, Some(Overlay::Merge(AdventureId(3))));
+    assert!(!app.merge_asks());
+}

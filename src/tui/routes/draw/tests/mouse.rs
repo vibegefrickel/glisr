@@ -67,3 +67,16 @@ fn the_help_closes_on_a_click_and_the_filter_ignores_the_mouse() {
     app.mouse(event(MouseEventKind::Moved, 5, 2));
     assert_eq!(app.cursor, 2);
 }
+
+#[test]
+fn the_wheel_and_a_click_on_the_status_bar_change_nothing() {
+    let mut app = on_ridge();
+    let rows = rows(&drawn(&mut app, 100, 34));
+    assert!(rows[33].contains("a add · R rename"), "{}", rows[33]);
+    app.mouse(event(MouseEventKind::ScrollDown, 30, 33));
+    app.mouse(event(MouseEventKind::ScrollUp, 30, 33));
+    click(&mut app, 30, 33);
+    assert_eq!(app.cursor, 2);
+    assert_eq!(app.detail_scroll, 0);
+    assert_eq!(app.pane, Pane::Adventures);
+}

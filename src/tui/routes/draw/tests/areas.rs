@@ -5,7 +5,7 @@
 use super::*;
 use crate::{
     map::render::{AREA_COLOR, NO_NIGHT_COLOR},
-    model::{AreaClass, AreaSection, AreaSource},
+    model::{AdventureId, AreaClass, AreaSection, AreaSource},
 };
 
 fn section(
@@ -169,4 +169,71 @@ fn a_running_fetch_an_error_and_a_note_show_above_the_stored_areas() {
     assert!(app.areas.note_of(key).is_some());
     app.areas.noted(key, None);
     assert_eq!(app.areas.note_of(key), None);
+}
+
+#[test]
+fn areas_of_osm_alone_show_without_the_note_of_the_bfn() {
+    let mut app = with_areas();
+    let id = app.selected().unwrap().id;
+    for adventure in &mut app.adventures {
+        if adventure.id == id {
+            for track in &mut adventure.tracks {
+                track.areas.retain(|area| area.source == AreaSource::Osm);
+            }
+        }
+    }
+    let text = screen(&drawn(&mut app, 120, 60));
+    assert!(text.contains("Invented Marsh"), "{text}");
+    assert!(!text.contains("Invented Moor"), "{text}");
+    assert!(text.contains("1 area, 3.3 km inside"), "{text}");
+    assert!(!text.contains("not suitable for planning"), "{text}");
+}
+
+#[test]
+fn a_view_without_its_track_draws_the_other_track_and_no_sections() {
+    let mut app = app();
+    let valley = AdventureId(3);
+    app.shapes.insert(
+        valley,
+        Shapes {
+            planned: Some(crate::tui::routes::app::tests::shape(10, 50.0)),
+            ..Default::default()
+        },
+    );
+    let index = app
+        .order
+        .iter()
+        .position(|&entry| app.adventures[entry].id == valley)
+        .unwrap();
+    app.select(index);
+    app.view = View::Tracked;
+    let terminal = drawn(&mut app, 120, 60);
+    let text = screen(&terminal);
+    assert!(
+        text.contains("No tracked track. Tab shows the other track."),
+        "{text}"
+    );
+    assert!(text.contains("No track, so no areas."), "{text}");
+    assert!(!dot_colors(&terminal).is_empty(), "{text}");
+}
+
+#[test]
+fn the_sections_of_a_track_without_a_shape_leave_no_dots() {
+    let mut app = with_areas();
+    let id = app.selected().unwrap().id;
+    // Only the planned track has a shape. The areas belong to the tracked track.
+    app.store_shapes(
+        id,
+        Shapes {
+            planned: Some(crate::tui::routes::app::tests::shape(10, 0.0)),
+            ..Shapes::default()
+        },
+    );
+    let terminal = drawn(&mut app, 120, 60);
+    let text = screen(&terminal);
+    assert!(text.contains("Invented Moor"), "{text}");
+    let colors = dot_colors(&terminal);
+    assert!(!colors.is_empty(), "{text}");
+    assert!(!colors.contains(&rgb(NO_NIGHT_COLOR)), "{colors:?}");
+    assert!(!colors.contains(&rgb(AREA_COLOR)), "{colors:?}");
 }

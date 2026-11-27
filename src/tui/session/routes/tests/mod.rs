@@ -79,6 +79,17 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>) {
     (session, messages)
 }
 
+/// Makes each insert into `table` fail, as a full disk does.
+fn refuse_inserts(dir: &tempfile::TempDir, table: &str) {
+    rusqlite::Connection::open(Paths::below(dir.path()).database_file())
+        .unwrap()
+        .execute_batch(&format!(
+            "CREATE TRIGGER refuse BEFORE INSERT ON {table} \
+             BEGIN SELECT RAISE(ABORT, 'the disk is full'); END;"
+        ))
+        .unwrap();
+}
+
 /// Waits for the next message of a task and hands it to the session.
 async fn settle(session: &mut Session, messages: &mut mpsc::UnboundedReceiver<Msg>) -> bool {
     let message = tokio::time::timeout(Duration::from_secs(20), messages.recv())

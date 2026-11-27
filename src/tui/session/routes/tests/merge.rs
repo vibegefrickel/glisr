@@ -272,3 +272,19 @@ async fn a_load_error_of_the_trips_keeps_the_old_trips() {
     session.reload_trips();
     assert_eq!(session.app.trips.len(), 1);
 }
+
+#[tokio::test]
+async fn a_load_error_of_the_adventures_keeps_the_old_adventures_and_shows_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let before = session.app.adventures.clone();
+    rusqlite::Connection::open(Paths::below(dir.path()).database_file())
+        .unwrap()
+        .execute_batch("DROP TABLE areas;")
+        .unwrap();
+    session.reload_adventures();
+    assert_eq!(session.app.adventures, before);
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.starts_with("The adventures do not load: "), "{error}");
+}

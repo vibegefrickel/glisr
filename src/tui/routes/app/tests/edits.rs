@@ -141,3 +141,45 @@ fn an_edit_that_moves_another_adventure_onto_the_row_of_the_cursor_resets_the_de
     assert_eq!(app.cursor, 2);
     assert_eq!((app.detail_cursor, app.detail_scroll), (0, 0));
 }
+
+#[test]
+fn a_key_without_an_edit_keeps_the_prompt_and_its_text() {
+    let mut app = app();
+    app.apply(Action::Rename);
+    let before = app.editor_text();
+    assert!(before.is_some());
+    assert_eq!(app.dialog_key(&KeyEvent::from(KeyCode::F(5))), None);
+    assert_eq!(app.editor_text(), before);
+    assert!(matches!(app.overlay, Some(Overlay::Prompt(_))));
+}
+
+#[test]
+fn the_same_filter_from_the_editor_keeps_the_cursor() {
+    let mut app = app();
+    app.apply(Action::Filter);
+    app.take_editor_text("a".to_owned());
+    let first = app.cursor;
+    app.overlay = None;
+    app.apply(Action::Down);
+    let second = app.cursor;
+    assert_ne!(first, second);
+    app.apply(Action::Filter);
+    app.take_editor_text("a".to_owned());
+    assert_eq!(app.cursor, second);
+}
+
+#[test]
+fn an_edit_that_the_filter_hides_clears_the_filter_and_keeps_the_cursor_on_it() {
+    let mut app = app();
+    app.set_filter("ridge");
+    let id = app.selected().unwrap().id;
+    let mut adventures = adventures();
+    for adventure in &mut adventures {
+        if adventure.id == id {
+            "Coast Path".clone_into(&mut adventure.name);
+        }
+    }
+    app.edited(adventures, &Edit::Rename(id, "Coast Path".to_owned()), None);
+    assert_eq!(app.filter.text(), "");
+    assert_eq!(app.selected().unwrap().name, "Coast Path");
+}

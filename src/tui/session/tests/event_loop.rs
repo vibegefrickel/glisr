@@ -201,3 +201,40 @@ async fn the_loop_lends_the_terminal_after_ctrl_g() {
         "Three days on the ridge.\nDay 2"
     );
 }
+
+/// A writer whose bytes the test reads after the terminal took it.
+#[derive(Clone, Default)]
+struct Shared(std::rc::Rc<std::cell::RefCell<Vec<u8>>>);
+
+impl io::Write for Shared {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        self.0.borrow_mut().extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+#[test]
+fn a_crossterm_backend_gets_the_pictures_after_the_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let start = Start::for_kitty(frame::CellSize {
+        width: 8,
+        height: 16,
+    });
+    let (mut session, _messages) = session_on(dir.path(), start);
+    session.on_event(&shift('H'));
+    let out = Shared::default();
+    let backend = ratatui::backend::CrosstermBackend::new(out.clone());
+    let viewport = ratatui::Viewport::Fixed(ratatui::layout::Rect::new(0, 0, 100, 30));
+    let mut terminal =
+        Terminal::with_options(backend, ratatui::TerminalOptions { viewport }).unwrap();
+    session.draw_frame(&mut terminal).unwrap();
+    let out = String::from_utf8_lossy(&out.0.borrow()).into_owned();
+    // The Kitty graphics commands of the icons follow the text of the frame.
+    let pictures = out.find("\u{1b}_G").unwrap();
+    let text = out.find("Bavarian Forest").unwrap();
+    assert!(text < pictures, "{out:?}");
+}

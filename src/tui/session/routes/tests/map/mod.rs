@@ -11,6 +11,8 @@ use tuilibr::{
     terminal::{Palette, start::Start},
 };
 
+mod overlay;
+
 use super::*;
 use crate::{
     http::server::{Reply, Server},
@@ -18,7 +20,7 @@ use crate::{
     tui::{
         clock::Clock,
         pictures::PictureCache,
-        routes::{app::OVERLAY_PAUSE, draw},
+        routes::draw,
         tabs::{Tab, TabBar},
     },
 };
@@ -144,6 +146,53 @@ async fn without_a_tile_the_map_keeps_the_braille_dots_and_the_error() {
 }
 
 #[tokio::test]
+async fn a_frame_outside_the_world_asks_no_tile_and_gives_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    let mut terminal = Terminal::new(TestBackend::new(100, 34)).unwrap();
+    let clock = Clock {
+        now: Timestamp::UNIX_EPOCH,
+        zone: TimeZone::UTC,
+    };
+    terminal
+        .draw(|frame| {
+            draw::draw(
+                frame,
+                &mut session.app,
+                &mut pictures,
+                &clock,
+                &mut TabBar::new(Tab::Routes),
+            );
+        })
+        .unwrap();
+    // The picture lies far above the north edge of the world, so no tile row exists.
+    session.app.map.wanted.as_mut().unwrap().frame.top = -1.0e7;
+    session.load_map(Palette::default());
+    let (spec, size) = map_result(&mut session, &mut messages, &mut pictures).await;
+    assert!(spec.frame.tiles().is_empty());
+    assert_eq!(size, Err("the map has no tile".to_owned()));
+    assert_eq!(session.app.map.error_of(&spec), Some("the map has no tile"));
+    assert!(server.requests().is_empty());
+}
+
+#[tokio::test]
+async fn without_the_shapes_of_the_adventure_the_map_starts_no_task() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
+    let (mut session, _messages) = on_ridge(&dir, &server).await;
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    draw_and_load(&mut session, &mut pictures);
+    let spec = session.app.map.loading.take().unwrap();
+    // The cache drops the shapes between the draw and the start of the task.
+    session.app.drop_shapes(spec.adventure);
+    session.load_map(Palette::default());
+    assert_eq!(session.app.map.loading, None);
+    assert_eq!(session.app.map.wanted.as_ref(), Some(&spec));
+}
+
+#[tokio::test]
 async fn gm_stores_the_next_layer_and_keeps_the_cursor() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(Vec::new()).await;
@@ -207,70 +256,4 @@ async fn after_a_download_the_cache_keeps_its_cap() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert!(!dir.path().join("tiles/opentopomap").exists());
-}
-
-#[tokio::test]
-async fn a_failing_overlay_asks_one_tile_and_then_waits() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
-    let (mut session, mut messages) = on_ridge(&dir, &server).await;
-    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
-    draw_and_load(&mut session, &mut pictures);
-    let (spec, size) = map_result(&mut session, &mut messages, &mut pictures).await;
-    size.unwrap();
-    assert!(spec.overlay);
-    // The WMS answers 404: one request for the first tile of each half, and no more.
-    let overlay = server
-        .requests()
-        .into_iter()
-        .filter(|request| request.starts_with("/wms?"))
-        .count();
-    assert_eq!(overlay, 2);
-    assert!(session.app.map.overlay_waits(Instant::now()));
-    // The next picture leaves the overlay out until the pause ends.
-    draw_and_load(&mut session, &mut pictures);
-    let (next, _) = map_result(&mut session, &mut messages, &mut pictures).await;
-    assert!(!next.overlay);
-    assert!(
-        !session
-            .app
-            .map
-            .overlay_waits(Instant::now() + OVERLAY_PAUSE)
-    );
-}
-
-#[tokio::test]
-async fn a_half_of_the_overlay_that_loads_stays_and_starts_no_pause() {
-    let dir = tempfile::tempdir().unwrap();
-    // Only the layers of the "no night" half answer.
-    let server = Server::start(vec![
-        ("/osm/", Reply::ok(tile())),
-        ("LAYERS=Naturschutzgebiete", Reply::ok(tile())),
-    ])
-    .await;
-    let (mut session, mut messages) = on_ridge(&dir, &server).await;
-    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
-    draw_and_load(&mut session, &mut pictures);
-    let (spec, size) = map_result(&mut session, &mut messages, &mut pictures).await;
-    size.unwrap();
-    assert!(spec.overlay);
-    let tiles = spec.frame.tiles().len();
-    let requests = server.requests();
-    let other = requests
-        .iter()
-        .filter(|request| request.contains("LAYERS=Naturparke"))
-        .count();
-    let no_night = requests
-        .iter()
-        .filter(|request| request.contains("LAYERS=Naturschutzgebiete"))
-        .count();
-    assert_eq!((other, no_night), (1, tiles));
-    assert!(dir.path().join("tiles/bfn-no-night").is_dir());
-    assert!(!dir.path().join("tiles/bfn-areas").exists());
-    // The half that loaded stays: the overlay does not pause, and the next picture keeps it.
-    assert!(!session.app.map.overlay_waits(Instant::now()));
-    session.app.map.shown = None;
-    draw_and_load(&mut session, &mut pictures);
-    let (next, _) = map_result(&mut session, &mut messages, &mut pictures).await;
-    assert!(next.overlay);
 }

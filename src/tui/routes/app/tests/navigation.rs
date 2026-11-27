@@ -105,3 +105,14 @@ fn the_list_scrolls_to_show_both_rows_and_the_heading_of_a_group() {
     app.select(0);
     assert_eq!(app.scroll, 0);
 }
+
+#[test]
+fn tab_without_a_selected_adventure_changes_only_the_view() {
+    let mut app = app();
+    app.set_filter("no such adventure");
+    assert!(app.selected().is_none());
+    let view = app.view;
+    app.apply(Action::NextView);
+    assert_ne!(app.view, view);
+    assert_eq!(app.detail_cursor, 0);
+}

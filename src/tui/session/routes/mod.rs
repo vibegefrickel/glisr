@@ -63,7 +63,7 @@ pub(crate) struct Session {
     editor_pending: bool,
     /// Edits a text in the editor of the user. The tests put a function here that starts no
     /// editor.
-    edit_text: fn(&str, bool) -> Edited,
+    pub(super) edit_text: fn(&str, bool) -> Edited,
     /// The import of `i` between its steps.
     import: Option<import::Pending>,
     /// The web services of the import.

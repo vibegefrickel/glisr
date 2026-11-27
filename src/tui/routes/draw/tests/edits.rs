@@ -175,3 +175,30 @@ fn the_kind_question_of_the_import_and_the_running_import_show() {
     let bar = rows(&terminal).into_iter().rev().nth(1).unwrap();
     assert!(bar.contains("importing…"), "{bar}");
 }
+
+#[test]
+fn the_notes_drop_the_empty_lines_at_their_end() {
+    let mut app = on_ridge();
+    let id = app.selected().unwrap().id;
+    for adventure in &mut app.adventures {
+        if adventure.id == id {
+            "Day 1\n\n".clone_into(&mut adventure.notes);
+        }
+    }
+    let rows = rows(&drawn(&mut app, 120, 80));
+    let day = rows
+        .iter()
+        .position(|row| row.contains("│ Day 1"))
+        .unwrap_or_else(|| panic!("{}", rows.join("\n")));
+    // One empty line, then the next heading.
+    assert!(
+        !rows[day + 1].contains("Post-trip notes"),
+        "{}",
+        rows[day + 1]
+    );
+    assert!(
+        rows[day + 2].contains("Post-trip notes"),
+        "{}",
+        rows.join("\n")
+    );
+}

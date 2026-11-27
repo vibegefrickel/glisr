@@ -162,3 +162,22 @@ async fn the_routes_header_shows_the_stored_trips_and_g_t_opens_the_adventure_in
     press(&mut session, "L");
     assert_eq!(session.transport.app.selected().unwrap().id, second);
 }
+
+#[tokio::test]
+async fn a_load_error_of_the_trips_at_a_tab_change_keeps_the_trips_and_shows_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_with(&dir, &linked_adventures());
+    give_transport(&dir, &[AdventureId(1)]);
+    session.change_tab(Tab::Transport);
+    assert_eq!(session.transport.app.trips.len(), 1);
+    assert_eq!(session.transport.app.status.error, None);
+    rusqlite::Connection::open(Paths::below(dir.path()).database_file())
+        .unwrap()
+        .execute_batch("DROP TABLE trips;")
+        .unwrap();
+    session.change_tab(Tab::Routes);
+    session.change_tab(Tab::Transport);
+    assert_eq!(session.transport.app.trips.len(), 1);
+    let error = session.transport.app.status.error.clone().unwrap();
+    assert!(error.contains("trips"), "{error}");
+}

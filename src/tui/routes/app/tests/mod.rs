@@ -189,6 +189,11 @@ fn the_help_the_layout_and_the_list_keys() {
     app.apply(Action::ToggleList);
     assert!(!app.panes.list_shown());
     assert_eq!(app.pane, Pane::Details);
+    // The list shows again, and the focus stays in the details.
+    app.apply(Action::ToggleList);
+    assert!(app.panes.list_shown());
+    assert_eq!(app.pane, Pane::Details);
+    app.apply(Action::ToggleList);
     app.apply(Action::Filter);
     assert!(app.panes.list_shown());
     assert_eq!((app.mode(), app.pane), (Mode::Filter, Pane::Adventures));

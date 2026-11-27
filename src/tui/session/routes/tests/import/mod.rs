@@ -1,6 +1,7 @@
 //! `i` on a temporary store with the invented GPX fixtures. The test server answers for
 //! Open-Meteo and Nominatim.
 
+mod failures;
 mod files;
 mod races;
 
