@@ -20,7 +20,7 @@ use crate::{
 };
 
 /// The title of the picker of the results.
-pub(crate) const TRIP_PICKER_TITLE: &str = "Trips of Transitous";
+pub(super) const TRIP_PICKER_TITLE: &str = "Trips of Transitous";
 
 impl Question {
     /// `y` removes the trip, and Esc keeps it.
@@ -245,6 +245,20 @@ impl App {
             Some(Overlay::Picker(picker)) => Some(picker),
             _ => None,
         }
+    }
+
+    /// The title of the picker: the direction and the adventure of its search, so a picker
+    /// that opened while another tab showed says where Enter stores the trip.
+    pub(crate) fn picker_title(&self, picker: &TripPicker) -> String {
+        let name = self
+            .adventures
+            .iter()
+            .find(|adventure| adventure.id == picker.search.adventure)
+            .map_or("", |adventure| adventure.name.as_str());
+        format!(
+            "{TRIP_PICKER_TITLE} · {} · {name}",
+            picker.search.direction.key()
+        )
     }
 
     /// The choices that the filter of the picker lets through. Each picks the index into

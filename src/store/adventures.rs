@@ -93,6 +93,24 @@ impl Store {
             .optional()?)
     }
 
+    /// The file names and the GPX file of the track of `kind`, if the adventure has one. One
+    /// query, so `i` compares the stored track without a load of all adventures.
+    pub(crate) fn track_files(
+        &self,
+        id: AdventureId,
+        kind: TrackKind,
+    ) -> Result<Option<(Vec<String>, Vec<u8>)>> {
+        let connection = self.connect()?;
+        let found: Option<(String, Vec<u8>)> = connection
+            .query_row(
+                "SELECT file_names, gpx FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+                (id.0, kind.key()),
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        Ok(found.map(|(names, gpx)| (names.lines().map(str::to_owned).collect(), gpx)))
+    }
+
     /// Writes an imported track in one transaction and returns the id of its adventure. The
     /// track replaces the track of the same kind. A tracked track sets the status `done` and
     /// widens the dates of the adventure to its days.
@@ -144,6 +162,7 @@ impl Store {
                 insert_track(connection, into, joined)?;
                 update_adventure(connection, into, joined)?;
             }
+            move_trips(connection, from, into)?;
             connection.execute("DELETE FROM adventures WHERE id = ?1", [from.0])?;
             Ok(into)
         })
@@ -164,6 +183,16 @@ fn move_track(
     connection.execute(
         "UPDATE tracks SET adventure_id = ?2 WHERE adventure_id = ?1 AND kind = ?3",
         (from.0, into.0, kind.key()),
+    )?;
+    Ok(())
+}
+
+/// A trip of `from` fills a missing direction of `into`, so the cascade of the removal of
+/// `from` drops only the trips that `into` already has.
+fn move_trips(connection: &Connection, from: AdventureId, into: AdventureId) -> Result<()> {
+    connection.execute(
+        "UPDATE OR IGNORE trips SET adventure_id = ?2 WHERE adventure_id = ?1",
+        (from.0, into.0),
     )?;
     Ok(())
 }

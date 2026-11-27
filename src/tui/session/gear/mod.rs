@@ -15,7 +15,7 @@ use crate::{
     store::Store,
     tui::{
         gear::{
-            app::{App, Command},
+            app::{App, Command, Edit},
             keys::KeyMap,
         },
         links::Navigate,
@@ -124,12 +124,21 @@ impl Session {
 
     /// Runs the command of the app. An edit goes to the store, and the app then gets the new
     /// library before the next draw. The result is `true` when the user quits.
-    fn run(&mut self, command: Option<Command>) -> bool {
+    pub(super) fn run(&mut self, command: Option<Command>) -> bool {
         match command {
             Some(Command::Quit) => true,
             Some(Command::Edit(change)) => {
-                let result = edit::run(&self.store, &change)
-                    .and_then(|target| Ok((self.store.load()?, target)));
+                let written = edit::run(&self.store, &change);
+                // SQLite gives the id of the newest removed list to the next new list, so the
+                // links of the removed list go at once, not at the next tab change.
+                if written.is_ok()
+                    && let Edit::RemoveList(id) = &change
+                {
+                    self.app
+                        .adventures
+                        .retain(|adventure| adventure.list != *id);
+                }
+                let result = written.and_then(|target| Ok((self.store.load()?, target)));
                 self.app.edited(result);
                 false
             }

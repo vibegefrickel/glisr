@@ -290,6 +290,51 @@ fn a_version_6_file_keeps_its_places_and_gets_no_adventures() {
 }
 
 #[test]
+fn a_version_7_file_keeps_its_adventures_tracks_and_links_and_gets_the_new_tables() {
+    let bench = Bench::new();
+    let (list, _, _) = bench.filled_category("Weekend", 2);
+    let id = bench
+        .store
+        .save_track(
+            &crate::model::AdventureTarget::New("Ridge".to_owned()),
+            &super::adventures::draft(crate::model::TrackKind::Planned, 9000),
+        )
+        .unwrap();
+    bench
+        .store
+        .add_adventure_link(id, "Hut", "https://example.org/hut")
+        .unwrap();
+    bench.store.set_packing_list(id, Some(list)).unwrap();
+    bench
+        .store
+        .add_link(list, "Shop", "https://example.org/shop")
+        .unwrap();
+    let library = bench.library();
+    let before = bench.store.adventures().unwrap();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(
+            "DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; PRAGMA user_version=7;",
+        )
+        .unwrap();
+    let store = Store::open(&bench.path).unwrap();
+    let version: u32 = Connection::open(&bench.path)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, SCHEMA_VERSION);
+    assert_eq!(store.load().unwrap(), library);
+    let after = store.adventures().unwrap();
+    assert_eq!(after, before);
+    assert_eq!(after[0].list_id, Some(list));
+    assert_eq!(after[0].links.len(), 1);
+    assert!(after[0].track(crate::model::TrackKind::Planned).is_some());
+    for table in ["trips", "areas", "pois"] {
+        assert_eq!(bench.count(table), 0, "{table}");
+    }
+}
+
+#[test]
 fn a_version_8_file_keeps_its_adventures_and_gets_empty_areas() {
     let bench = Bench::new();
     let id = bench

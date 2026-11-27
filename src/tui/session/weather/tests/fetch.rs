@@ -55,9 +55,10 @@ async fn a_dropped_place_shows_in_the_message_row_until_the_next_good_fetch() {
         dropped: vec![dropped("Leipzig")],
     };
     assert!(session.on_message(Msg::ForecastsFetched(Ok(one))));
+    // The place has no old forecast, so the message says that nothing stays.
     assert_eq!(
         session.app.status.error.as_deref(),
-        Some("No new forecast for Leipzig: no value. The forecast stays as it was.")
+        Some("No forecast for Leipzig: no value.")
     );
     let two = Fetched {
         forecasts: Vec::new(),
@@ -65,7 +66,7 @@ async fn a_dropped_place_shows_in_the_message_row_until_the_next_good_fetch() {
     };
     session.on_message(Msg::ForecastsFetched(Ok(two)));
     let text = session.app.status.error.clone().unwrap();
-    assert!(text.starts_with("No new forecast for 2 places: "), "{text}");
+    assert!(text.starts_with("No forecast for 2 places: "), "{text}");
     session.on_message(Msg::ForecastsFetched(Ok(Fetched::default())));
     assert_eq!(session.app.status.error, None);
 }

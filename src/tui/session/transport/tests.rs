@@ -357,7 +357,7 @@ fn g_t_to_another_adventure_closes_a_prompt_of_f_and_keeps_a_question() {
     session.open_adventure(coast);
     assert_eq!(session.app.overlay, None);
     assert_eq!(session.app.selected().unwrap().id, coast);
-    // A question holds its adventure, so it stays.
+    // A question holds its adventure, so it stays, and the cursor stays on its adventure.
     let question = crate::tui::transport::app::Question {
         text: "remove the outbound trip".to_owned(),
         adventure: coast,
@@ -366,5 +366,5 @@ fn g_t_to_another_adventure_closes_a_prompt_of_f_and_keeps_a_question() {
     session.app.overlay = Some(Overlay::Question(question.clone()));
     session.open_adventure(ridge);
     assert_eq!(session.app.overlay, Some(Overlay::Question(question)));
-    assert_eq!(session.app.selected().unwrap().id, ridge);
+    assert_eq!(session.app.selected().unwrap().id, coast);
 }

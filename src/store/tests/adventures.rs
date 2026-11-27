@@ -351,7 +351,7 @@ fn the_outdooractive_links_join_the_links_one_time_each() {
 }
 
 /// A merge that moves nothing and keeps the fields empty.
-fn merge(from: AdventureId, into: AdventureId) -> AdventureMerge {
+pub(super) fn merge(from: AdventureId, into: AdventureId) -> AdventureMerge {
     AdventureMerge {
         from,
         into,

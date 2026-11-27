@@ -56,17 +56,13 @@ impl App {
     }
 
     /// The store saved the track into `id`, and `adventures` is the new state. The shapes and
-    /// the map of `id` draw again, and the cursor stays on its adventure.
+    /// the map of `id` draw again. The cursor stays on its adventure and on its line of the
+    /// details, also when the cascade of a replaced track removed POIs above it.
     pub(crate) fn imported(&mut self, adventures: Vec<Adventure>, id: AdventureId, text: String) {
-        let previous = self.selected().map(|adventure| adventure.id);
-        self.adventures = adventures;
+        self.reloaded(adventures);
         self.drop_shapes(id);
         self.map.shown = None;
         self.map.failed = None;
-        self.refresh_order();
-        if let Some(previous) = previous {
-            self.show(previous);
-        }
         self.importing = None;
         self.status.text = text;
     }

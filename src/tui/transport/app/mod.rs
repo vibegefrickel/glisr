@@ -26,8 +26,6 @@ use crate::{
     },
 };
 
-pub(crate) use search::TRIP_PICKER_TITLE;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
     Adventures,
@@ -230,10 +228,21 @@ impl App {
 
     /// `gt` of the Routes tab: the cursor goes to the adventure `id`, and the list takes the
     /// focus. A prompt of `f` belongs to the selected adventure and holds no id, so it closes
-    /// for another adventure. The picker and the question hold their adventure, so they stay.
+    /// for another adventure. The picker and the question hold their adventure, so they stay,
+    /// and the cursor stays on their adventure: Enter or `y` works on the adventure that the
+    /// list shows.
     pub(crate) fn open_adventure(&mut self, id: AdventureId) {
         if !self.adventures.iter().any(|adventure| adventure.id == id) {
             self.status.error = Some("The adventure is gone.".to_owned());
+            return;
+        }
+        if let Some(held) = self.held_adventure()
+            && held != id
+        {
+            self.select_adventure(held);
+            self.keep_cursor_visible();
+            "Esc closes the open dialog, then gt opens the other adventure."
+                .clone_into(&mut self.status.text);
             return;
         }
         let other = self.selected().is_none_or(|adventure| adventure.id != id);
@@ -244,6 +253,15 @@ impl App {
         self.keep_cursor_visible();
         self.pane = Pane::Adventures;
         self.panes.show_list();
+    }
+
+    /// The adventure of the open picker or question.
+    const fn held_adventure(&self) -> Option<AdventureId> {
+        match &self.overlay {
+            Some(Overlay::Picker(picker)) => Some(picker.search.adventure),
+            Some(Overlay::Question(question)) => Some(question.adventure),
+            _ => None,
+        }
     }
 
     /// Sorts the adventures into the two groups of the Routes tab: the planned ones by the start

@@ -591,3 +591,29 @@ fn g_t_of_the_routes_tab_selects_the_adventure_with_the_focus_on_the_list() {
     assert_eq!(app.selected().unwrap().id, AdventureId(3));
     assert_eq!(app.status.error.as_deref(), Some("The adventure is gone."));
 }
+
+#[test]
+fn the_picker_names_its_adventure_and_g_t_keeps_the_cursor_on_it() {
+    let mut app = on_ridge();
+    let running = ridge_search(&mut app);
+    app.searching = Some(running.clone());
+    let results = vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z")];
+    app.found(running, Ok(results));
+    let picker = app.picker().unwrap();
+    assert_eq!(
+        app.picker_title(picker),
+        format!("{} · outbound · Ridge Trail", search::TRIP_PICKER_TITLE)
+    );
+    // `gt` to another adventure keeps the picker and the cursor on Ridge Trail.
+    app.open_adventure(AdventureId(3));
+    assert_eq!(app.selected().unwrap().id, AdventureId(1));
+    assert!(app.picker().is_some());
+    assert!(app.status.text.contains("Esc closes the open dialog"));
+    let Some(Command::Save(id, _)) = app.picker_key(&key(KeyCode::Enter)) else {
+        panic!("no save");
+    };
+    assert_eq!(id, AdventureId(1));
+    // Without the picker, `gt` moves the cursor again.
+    app.open_adventure(AdventureId(3));
+    assert_eq!(app.selected().unwrap().id, AdventureId(3));
+}

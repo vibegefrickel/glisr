@@ -251,6 +251,18 @@ impl Session {
         false
     }
 
+    /// Loads the adventures again at a tab change, because another tab can change them in the
+    /// store: a list removal clears a packing list. An error keeps the old adventures.
+    pub(super) fn reload_adventures(&mut self) {
+        match self.store.adventures() {
+            Ok(adventures) => self.app.reloaded(adventures),
+            Err(error) => {
+                tracing::warn!(error = %error, "load the adventures again");
+                self.app.status.error = Some(format!("The adventures do not load: {error:#}"));
+            }
+        }
+    }
+
     /// `gm`: stores the next layer, then loads the adventures again. An error shows in the
     /// message row and changes nothing.
     fn set_layer(&mut self, id: AdventureId, layer: MapLayer) {
@@ -298,6 +310,7 @@ impl Session {
             self.app.status.error = Some(format!("The merge failed: {error:#}"));
             return;
         }
+        self.adventure_gone(from);
         // The tracks of both adventures changed, so their map draws again.
         self.app.map.shown = None;
         self.app.map.failed = None;

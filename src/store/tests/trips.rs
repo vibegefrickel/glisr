@@ -180,3 +180,44 @@ fn a_version_7_file_gets_the_table_of_the_trips() {
     store.save_trip(id, &trip).unwrap();
     assert_eq!(store.trips().unwrap().len(), 1);
 }
+
+#[test]
+fn a_merge_moves_a_trip_of_from_only_into_a_missing_direction_of_into() {
+    let bench = Bench::new();
+    let from = bench.store.add_adventure("Ridge walk").unwrap();
+    let into = bench.store.add_adventure("Ridge tour").unwrap();
+    let kept = draft(
+        Direction::Outbound,
+        "2026-05-18T05:12:00Z",
+        "2026-05-18T07:12:00Z",
+    );
+    let dropped = draft(
+        Direction::Outbound,
+        "2026-05-18T09:12:00Z",
+        "2026-05-18T11:12:00Z",
+    );
+    let moved = draft(
+        Direction::Return,
+        "2026-05-20T15:12:00Z",
+        "2026-05-20T17:12:00Z",
+    );
+    bench.store.save_trip(into, &kept).unwrap();
+    bench.store.save_trip(from, &dropped).unwrap();
+    bench.store.save_trip(from, &moved).unwrap();
+    bench
+        .store
+        .merge_adventures(&super::adventures::merge(from, into))
+        .unwrap();
+    let trips = bench.store.trips().unwrap();
+    let found: Vec<_> = trips
+        .iter()
+        .map(|trip| (trip.adventure, trip.direction, trip.itinerary.departure))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            (into, Direction::Outbound, kept.itinerary.departure),
+            (into, Direction::Return, moved.itinerary.departure),
+        ]
+    );
+}

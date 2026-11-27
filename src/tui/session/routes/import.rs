@@ -1,26 +1,25 @@
-//! `i` runs the steps of `glisr route import`. A task reads the file and asks Open-Meteo for the
-//! missing elevations. The loop asks the question of a track of the same kind. A second task
-//! calculates the stats and asks Nominatim for the name of the start. Then the loop writes the
-//! track through the store. One import runs at a time.
+//! `i` runs the steps of `glisr route import`. A task reads the file, asks Open-Meteo for the
+//! missing elevations and joins the file with the stored track outside the loop. The loop asks
+//! the question of a track of the same kind. A second task calculates the stats and asks
+//! Nominatim for the name of the start. Then the loop writes the track through the store. One
+//! import runs at a time.
 
-use std::{
-    hash::{DefaultHasher, Hash, Hasher},
-    path::PathBuf,
-    time::Duration,
-};
-
-use anyhow::{Context, Result};
+use std::{path::PathBuf, time::Duration};
 
 use crate::{
     http,
     model::{Adventure, AdventureId, AdventureTarget, TrackDraft, TrackKind},
     msg::Msg,
     tracks::{
-        import::{self, Join, Prepared, Services},
+        import::{self, Join, Loaded, Prepared, Seen, Services},
         summary,
     },
     tui::session::routes::Session,
 };
+
+/// The error of an import whose adventure went away. SQLite gives the id of the newest
+/// removed adventure to the next new one, so the import must not go on with the id.
+const GONE: &str = "The import failed: the adventure is gone. Nothing imported.";
 
 /// The timeout of one request to Open-Meteo or Nominatim.
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -52,17 +51,15 @@ pub(super) struct Pending {
     question: Option<String>,
     /// The track that waits for the answer to the question.
     waiting: Option<Prepared>,
-    /// The stored track of the kind when the file loaded. The save goes on only if the store
+    /// The adventure as the join saw it. The draft reads its region, and the error text its
+    /// name.
+    adventure: Option<Adventure>,
+    /// The stored track of the kind when the file joined. The save goes on only if the store
     /// still has it, so a removal, a merge or a second import in between does not get lost.
     seen: Option<Seen>,
-}
-
-/// The stored track of the kind at one moment: its files and a hash of its GPX file. An append
-/// of a known file name keeps the files, so only the hash shows it.
-#[derive(Debug, PartialEq, Eq)]
-struct Seen {
-    file_names: Vec<String>,
-    file_hash: Option<u64>,
+    /// The user removed the adventure, or merged it into another. The next step ends the
+    /// import.
+    gone: bool,
 }
 
 impl Session {
@@ -80,10 +77,14 @@ impl Session {
             days: None,
             question: None,
             waiting: None,
+            adventure: None,
             seen: None,
+            gone: false,
         });
         let elevation = self.import_sites.elevation.clone();
         let reverse = self.import_sites.reverse.clone();
+        let store = self.store.clone();
+        let zone = self.zone.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
             let result = async {
@@ -92,7 +93,11 @@ impl Session {
                 let mut notes = Vec::new();
                 let prepared = import::load(&services, &file, &mut notes).await?;
                 let notes = String::from_utf8_lossy(&notes).trim().replace('\n', " ");
-                anyhow::Ok((Box::new(prepared), notes))
+                // The join reads, parses and writes the stored GPX file: no work for the loop.
+                tokio::task::spawn_blocking(move || {
+                    import::join_stored(&store, id, kind, &zone, prepared, notes).map(Box::new)
+                })
+                .await?
             }
             .await
             .map_err(|error| format!("{error:#}"));
@@ -102,34 +107,48 @@ impl Session {
         });
     }
 
-    /// The file is read. A track of the same kind asks first, else the second step starts. An
-    /// error or a duplicate ends the import, and nothing changes.
-    pub(super) fn import_loaded(
-        &mut self,
-        result: Result<(Box<Prepared>, String), String>,
-    ) -> bool {
+    /// The file is read and joined. A track of the same kind asks first, else the second step
+    /// starts. An error, a duplicate or a gone adventure ends the import, and nothing changes.
+    pub(super) fn import_loaded(&mut self, result: Result<Box<Loaded>, String>) -> bool {
         let Some(pending) = self.import.as_mut() else {
             return false;
         };
-        let (id, kind) = (pending.id, pending.kind);
-        let joined = result.and_then(|(prepared, notes)| {
-            pending.notes = notes;
-            let adventure = stored_adventure(&self.store, id)?;
-            pending.seen = seen(&self.store, &adventure, kind)?;
-            import::join(&self.store, Some(&adventure), kind, &self.zone, *prepared)
-                .map_err(|error| format!("{error:#}"))
-        });
-        match joined {
-            Ok(Join::Ready(prepared)) => self.start_draft(prepared),
-            Ok(Join::Duplicate(text)) => self.end_import(Err(format!("{text} Nothing imported."))),
-            Ok(Join::Ask { question, prepared }) => {
+        if pending.gone {
+            self.end_import(Err(GONE.to_owned()));
+            return true;
+        }
+        let loaded = match result {
+            Ok(loaded) => *loaded,
+            Err(error) => {
+                self.end_import(Err(format!("The import failed: {error}")));
+                return true;
+            }
+        };
+        pending.notes = loaded.notes;
+        pending.seen = loaded.seen;
+        pending.adventure = Some(loaded.adventure);
+        match loaded.join {
+            Join::Ready(prepared) => self.start_draft(prepared),
+            Join::Duplicate(text) => self.end_import(Err(format!("{text} Nothing imported."))),
+            Join::Ask { question, prepared } => {
                 pending.question = Some(question);
                 pending.waiting = Some(prepared);
                 self.offer_question();
             }
-            Err(error) => self.end_import(Err(format!("The import failed: {error}"))),
         }
         true
+    }
+
+    /// The user removed the adventure `id`, or merged it into another. A pending import into
+    /// `id` ends: at once when it waits for an answer, else after the step of its task.
+    pub(super) fn adventure_gone(&mut self, id: AdventureId) {
+        let Some(pending) = self.import.as_mut().filter(|pending| pending.id == id) else {
+            return;
+        };
+        pending.gone = true;
+        if pending.waiting.take().is_some() {
+            self.end_import(Err(GONE.to_owned()));
+        }
     }
 
     /// Opens the question of the import while its track waits for the answer and no dialog
@@ -174,10 +193,7 @@ impl Session {
         };
         pending.days = prepared.note().map(str::to_owned);
         let kind = pending.kind;
-        let adventure = match stored_adventure(&self.store, pending.id) {
-            Ok(adventure) => adventure,
-            Err(error) => return self.end_import(Err(format!("The import failed: {error}"))),
-        };
+        let adventure = pending.adventure.clone();
         let elevation = self.import_sites.elevation.clone();
         let reverse = self.import_sites.reverse.clone();
         let zone = self.zone.clone();
@@ -186,7 +202,7 @@ impl Session {
             let result = async {
                 let client = http::http_client(TIMEOUT)?;
                 let services = services(&client, &elevation, &reverse);
-                import::draft(&services, Some(&adventure), kind, &zone, prepared)
+                import::draft(&services, adventure.as_ref(), kind, &zone, prepared)
                     .await
                     .map(Box::new)
             }
@@ -204,6 +220,10 @@ impl Session {
         let Some(pending) = self.import.take() else {
             return false;
         };
+        if pending.gone {
+            self.end_import(Err(GONE.to_owned()));
+            return true;
+        }
         let draft = match result {
             Ok(draft) => draft,
             Err(error) => {
@@ -238,19 +258,20 @@ impl Session {
     }
 
     /// `Ok` when the stored track of the kind still has the files and the GPX file that the
-    /// read of the file saw. A removal, a merge or a second import in between makes the joined
-    /// file old.
+    /// join saw. A removal, a merge or a second import in between makes the joined file old.
     fn unchanged(&self, pending: &Pending) -> Result<(), String> {
-        let failed = |error| format!("The import failed: {error}");
-        let adventure = stored_adventure(&self.store, pending.id).map_err(failed)?;
-        let now = seen(&self.store, &adventure, pending.kind).map_err(failed)?;
+        let now = Seen::now(&self.store, pending.id, pending.kind)
+            .map_err(|error| format!("The import failed: {error:#}"))?;
         if now == pending.seen {
             return Ok(());
         }
+        let name = pending
+            .adventure
+            .as_ref()
+            .map_or("", |adventure| adventure.name.as_str());
         Err(format!(
-            "The {} track of \"{}\" changed during the import. Nothing imported.",
+            "The {} track of \"{name}\" changed during the import. Nothing imported.",
             pending.kind.key(),
-            adventure.name
         ))
     }
 
@@ -273,39 +294,6 @@ const fn services<'a>(
         reverse,
         pause: Duration::ZERO,
     }
-}
-
-/// The files and the hash of the GPX file of the track of `kind`, or `None` without that track.
-fn seen(
-    store: &crate::store::Store,
-    adventure: &Adventure,
-    kind: TrackKind,
-) -> Result<Option<Seen>, String> {
-    let Some(track) = adventure.track(kind) else {
-        return Ok(None);
-    };
-    let file = store
-        .track_file(adventure.id, kind)
-        .map_err(|error| format!("{error:#}"))?;
-    Ok(Some(Seen {
-        file_names: track.file_names.clone(),
-        file_hash: file.map(|bytes| {
-            let mut hasher = DefaultHasher::new();
-            bytes.hash(&mut hasher);
-            hasher.finish()
-        }),
-    }))
-}
-
-/// The adventure `id` as the store has it now. The user can remove it while a task runs.
-fn stored_adventure(store: &crate::store::Store, id: AdventureId) -> Result<Adventure, String> {
-    let found: Result<Adventure> = store.adventures().and_then(|adventures| {
-        adventures
-            .into_iter()
-            .find(|adventure| adventure.id == id)
-            .context("the adventure is gone")
-    });
-    found.map_err(|error| format!("{error:#}"))
 }
 
 /// The notice after the save: the track, the adventure, the stats, the days that the file

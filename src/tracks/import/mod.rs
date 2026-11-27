@@ -7,6 +7,7 @@
 //! question of `join` in its message row.
 
 mod days;
+mod loaded;
 
 use std::{
     io::{BufRead, Write},
@@ -19,6 +20,7 @@ use gpx::Gpx;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 
 use self::days::Days;
+pub(crate) use self::loaded::{Loaded, Seen, join_stored};
 use super::{Point, elevation, file, find_adventure, matching::planned_match, stats, summary};
 use crate::{
     geo::reverse,

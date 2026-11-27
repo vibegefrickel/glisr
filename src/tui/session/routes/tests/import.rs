@@ -481,3 +481,82 @@ async fn a_second_import_with_the_same_file_names_during_the_question_stops_the_
         .unwrap();
     assert_eq!(stored, copy);
 }
+
+/// The error of an import whose adventure went away.
+const GONE: &str = "The import failed: the adventure is gone. Nothing imported.";
+
+#[tokio::test]
+async fn a_removal_and_a_new_adventure_with_the_same_id_during_the_read_end_the_import() {
+    let mut bench = Bench::plain().await;
+    bench.start(Some('p'), &fixture("planned.gpx"));
+    let remove = crate::tui::routes::app::Edit::RemoveAdventure(AdventureId(1));
+    bench.session.edit(&remove);
+    let add = crate::tui::routes::app::Edit::AddAdventure("Ridge".to_owned());
+    bench.session.edit(&add);
+    // SQLite gives the id of the removed newest adventure to the new one.
+    assert_eq!(bench.coast().id, AdventureId(1));
+    bench.settle().await;
+    assert_eq!(bench.error(), GONE);
+    let adventure = bench.coast();
+    assert_eq!(adventure.name, "Ridge");
+    assert!(adventure.tracks.is_empty());
+    assert!(bench.session.import.is_none());
+    assert_eq!(bench.session.app.importing, None);
+}
+
+#[tokio::test]
+async fn a_removal_during_the_question_ends_the_import_at_once() {
+    let mut bench = Bench::plain().await;
+    bench.import('t', "tracked_day1.gpx").await;
+    bench.import('t', "tracked_day2.gpx").await;
+    assert!(bench.question().contains("Add 2026-05-19"));
+    bench.session.app.overlay = None;
+    let remove = crate::tui::routes::app::Edit::RemoveAdventure(AdventureId(1));
+    bench.session.edit(&remove);
+    assert!(bench.session.import.is_none());
+    assert_eq!(bench.error(), GONE);
+    assert_eq!(bench.session.app.importing, None);
+    assert!(bench.session.store.adventures().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_merge_of_the_adventure_of_the_import_into_another_ends_the_import() {
+    let mut bench = Bench::plain().await;
+    let add = |name: &str| crate::tui::routes::app::Edit::AddAdventure(name.to_owned());
+    bench.session.edit(&add("Ridge"));
+    assert_eq!(bench.session.app.selected().unwrap().id, AdventureId(2));
+    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench
+        .session
+        .merge(AdventureId(2), AdventureId(1), KeepPlanned::Into);
+    bench.session.edit(&add("Lake"));
+    bench.settle().await;
+    assert_eq!(bench.error(), GONE);
+    let adventures = bench.session.store.adventures().unwrap();
+    assert_eq!(adventures.len(), 2);
+    assert!(
+        adventures
+            .iter()
+            .all(|adventure| adventure.tracks.is_empty())
+    );
+}
+
+#[tokio::test]
+async fn a_removal_of_another_adventure_keeps_the_import() {
+    let mut bench = Bench::plain().await;
+    let add = crate::tui::routes::app::Edit::AddAdventure("Ridge".to_owned());
+    bench.session.edit(&add);
+    for index in 0..2 {
+        bench.session.app.select(index);
+        if bench.session.app.selected().unwrap().id == AdventureId(1) {
+            break;
+        }
+    }
+    assert_eq!(bench.session.app.selected().unwrap().id, AdventureId(1));
+    bench.start(Some('p'), &fixture("planned.gpx"));
+    let remove = crate::tui::routes::app::Edit::RemoveAdventure(AdventureId(2));
+    bench.session.edit(&remove);
+    bench.settle().await;
+    assert_eq!(bench.error(), "");
+    assert!(bench.coast().track(TrackKind::Planned).is_some());
+}

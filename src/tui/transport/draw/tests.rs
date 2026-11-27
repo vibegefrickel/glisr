@@ -175,7 +175,10 @@ fn the_prompt_the_question_the_picker_and_the_help_draw() {
     };
     app.found(search, Ok(vec![found]));
     let text = screen(&mut app, 30);
-    assert!(text.contains(TRIP_PICKER_TITLE), "{text}");
+    assert!(
+        text.contains("Trips of Transitous · outbound · Ridge Trail"),
+        "{text}"
+    );
     assert!(text.contains("07:12–09:00  RE 9"), "{text}");
     assert!(text.contains("1:48 h · direct"), "{text}");
     app.overlay = None;

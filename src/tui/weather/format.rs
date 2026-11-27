@@ -217,20 +217,34 @@ pub(crate) fn fetch_error(error: &str, fetched_at: Option<Timestamp>, zone: &Tim
 
 /// The message of the places that dropped out of a fetch, or `None` when no place dropped out.
 /// One place gives its name and its reason. Several places give the count, the names and the
-/// first reason. The old forecast of a place stays, and the message says so.
-pub(crate) fn dropped(dropped: &[Dropped]) -> Option<String> {
+/// first reason. `kept` tells whether a place has an old forecast. Only an old forecast stays,
+/// and only then the message says so.
+pub(crate) fn dropped(dropped: &[Dropped], kept: impl Fn(&Dropped) -> bool) -> Option<String> {
     let reason = |text: &str| text.trim_end_matches('.').to_owned();
+    let old = dropped.iter().filter(|one| kept(one)).count();
     match dropped {
         [] => None,
-        [one] => Some(format!(
+        [one] if old == 1 => Some(format!(
             "No new forecast for {}: {}. The forecast stays as it was.",
+            one.place,
+            reason(&one.reason)
+        )),
+        [one] => Some(format!(
+            "No forecast for {}: {}.",
             one.place,
             reason(&one.reason)
         )),
         [first, ..] => {
             let names: Vec<&str> = dropped.iter().map(|one| one.place.as_str()).collect();
+            let (start, end) = match old {
+                0 => ("No forecast", ""),
+                all if all == dropped.len() => {
+                    ("No new forecast", " The forecasts stay as they were.")
+                }
+                _ => ("No new forecast", " The old forecasts stay."),
+            };
             Some(format!(
-                "No new forecast for {} places: {}. First reason: {}. The forecasts stay as they were.",
+                "{start} for {} places: {}. First reason: {}.{end}",
                 dropped.len(),
                 names.join(", "),
                 reason(&first.reason)
@@ -293,30 +307,45 @@ mod tests {
 
     #[test]
     fn no_dropped_place_gives_no_message() {
-        assert_eq!(dropped(&[]), None);
+        assert_eq!(dropped(&[], |_| true), None);
     }
 
     #[test]
     fn one_dropped_place_gives_its_name_and_its_reason() {
-        let text = dropped(&[dropped_place("Leipzig", "no day with a usable hour.")]);
+        let place = [dropped_place("Leipzig", "no day with a usable hour.")];
         assert_eq!(
-            text.as_deref(),
+            dropped(&place, |_| true).as_deref(),
             Some(
                 "No new forecast for Leipzig: no day with a usable hour. The forecast stays as it was."
             )
+        );
+        // A new place has no old forecast, so nothing stays.
+        assert_eq!(
+            dropped(&place, |_| false).as_deref(),
+            Some("No forecast for Leipzig: no day with a usable hour.")
         );
     }
 
     #[test]
     fn several_dropped_places_give_one_message_with_the_count() {
-        let text = dropped(&[
+        let places = [
             dropped_place("Leipzig", "no value"),
             dropped_place("Lisboa", "other"),
-        ]);
+        ];
         assert_eq!(
-            text.as_deref(),
+            dropped(&places, |_| true).as_deref(),
             Some(
                 "No new forecast for 2 places: Leipzig, Lisboa. First reason: no value. The forecasts stay as they were."
+            )
+        );
+        assert_eq!(
+            dropped(&places, |_| false).as_deref(),
+            Some("No forecast for 2 places: Leipzig, Lisboa. First reason: no value.")
+        );
+        assert_eq!(
+            dropped(&places, |one| one.place == "Leipzig").as_deref(),
+            Some(
+                "No new forecast for 2 places: Leipzig, Lisboa. First reason: no value. The old forecasts stay."
             )
         );
     }

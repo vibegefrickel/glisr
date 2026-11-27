@@ -131,8 +131,10 @@ impl Session {
     /// their base weights, the Gear tab gets the adventures with a list, and the Transport tab
     /// gets the adventures and the places. The Routes tab also gets the trips that the
     /// Transport tab loads from the store. Only the tab on the screen edits, so a change of the
-    /// tab is the moment to share.
+    /// tab is the moment to share. The adventures load again first: a list removal in the Gear
+    /// tab clears their packing list in the store, and SQLite gives the id to the next list.
     fn share_links(&mut self) {
+        self.routes.reload_adventures();
         self.routes.app.lists = links::packing_lists(&self.gear.app.library);
         self.gear.app.adventures = links::linked_adventures(&self.routes.app.adventures);
         self.transport.share(

@@ -43,8 +43,14 @@ impl Session {
     /// Writes the edit, then loads the adventures again. An error shows in the message row and
     /// changes nothing. A stored Outdooractive page opens at once.
     pub(super) fn edit(&mut self, edit: &Edit) {
-        let result =
-            write(&self.store, edit).and_then(|added| Ok((self.store.adventures()?, added)));
+        let written = write(&self.store, edit);
+        // The removal is in the store, also when the reload below fails.
+        if written.is_ok()
+            && let Edit::RemoveAdventure(id) = edit
+        {
+            self.adventure_gone(*id);
+        }
+        let result = written.and_then(|added| Ok((self.store.adventures()?, added)));
         match result {
             Ok((adventures, added)) => {
                 self.app.edited(adventures, edit, added);

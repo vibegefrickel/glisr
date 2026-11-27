@@ -61,7 +61,8 @@ struct PlanJson {
     itineraries: Vec<serde_json::Value>,
 }
 
-/// Asks Transitous for the itineraries of `query`, in the order of the answer.
+/// Asks Transitous for the itineraries of `query`, in the order of the answer. An itinerary
+/// that does not read drops out with a warning. The plan fails only when no itinerary reads.
 pub(crate) async fn plan(
     client: &reqwest::Client,
     site: &str,
@@ -85,15 +86,22 @@ pub(crate) async fn plan(
         ],
     )?;
     let answer: PlanJson = http::get_json(client, url).await?;
-    answer
-        .itineraries
-        .into_iter()
-        .map(|value| {
-            let json = value.to_string();
-            let itinerary = itinerary::from_value(value)?;
-            Ok(Found { itinerary, json })
-        })
-        .collect()
+    let mut found = Vec::new();
+    let mut first_error = None;
+    for value in answer.itineraries {
+        let json = value.to_string();
+        match itinerary::from_value(value) {
+            Ok(itinerary) => found.push(Found { itinerary, json }),
+            Err(error) => {
+                tracing::warn!(error = %format!("{error:#}"), "skip an itinerary of Transitous");
+                first_error.get_or_insert(error);
+            }
+        }
+    }
+    match first_error {
+        Some(error) if found.is_empty() => Err(error),
+        _ => Ok(found),
+    }
 }
 
 #[cfg(test)]
@@ -168,13 +176,29 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_itinerary_that_does_not_read_fails_the_plan() {
+    async fn an_itinerary_that_does_not_read_drops_out_and_only_no_readable_one_fails() {
+        let mut answer: serde_json::Value = serde_json::from_str(PLAN).unwrap();
+        let itineraries = answer["itineraries"].as_array_mut().unwrap();
+        let readable = itineraries.len();
+        itineraries.insert(0, serde_json::json!({"startTime": "now"}));
+        let server = Server::start(vec![("/api/v1/plan", Reply::ok(answer.to_string()))]).await;
+        let found = plan(&client(), server.base(), &query()).await.unwrap();
+        assert_eq!(found.len(), readable);
         let body = r#"{"itineraries": [{"startTime": "now"}]}"#;
         let server = Server::start(vec![("/api/v1/plan", Reply::ok(body))]).await;
         let error = plan(&client(), server.base(), &query()).await.unwrap_err();
         assert!(
             format!("{error:#}").contains("read the itinerary"),
             "{error:#}"
+        );
+        // An answer without itineraries is no error: the tab says that it found no trip.
+        let server =
+            Server::start(vec![("/api/v1/plan", Reply::ok(r#"{"itineraries": []}"#))]).await;
+        assert!(
+            plan(&client(), server.base(), &query())
+                .await
+                .unwrap()
+                .is_empty()
         );
     }
 }

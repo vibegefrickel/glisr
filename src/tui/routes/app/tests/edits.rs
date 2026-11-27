@@ -111,3 +111,33 @@ fn the_editor_takes_the_filter_of_the_picker_of_the_places() {
     assert_eq!(app.overlay, None);
     assert_eq!(app.place_picker_key(&KeyEvent::from(KeyCode::Enter)), None);
 }
+
+#[test]
+fn a_removed_track_with_pois_keeps_the_cursor_on_its_line() {
+    let mut app = import::on_ridge_notes();
+    let mut adventures = adventures();
+    adventures[0]
+        .tracks
+        .retain(|track| track.kind != TrackKind::Tracked);
+    app.edited(
+        adventures,
+        &Edit::RemoveTrack(AdventureId(1), TrackKind::Tracked),
+        None,
+    );
+    assert_eq!(app.selected().unwrap().id, AdventureId(1));
+    assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::Before)));
+}
+
+#[test]
+fn an_edit_that_moves_another_adventure_onto_the_row_of_the_cursor_resets_the_details() {
+    let mut app = import::on_ridge_notes();
+    app.detail_scroll = 4;
+    let mut adventures = app.adventures.clone();
+    let days = (date(2026, 7, 1), date(2026, 7, 2));
+    adventures[3].start_date = Some(days.0);
+    adventures[3].end_date = Some(days.1);
+    app.edited(adventures, &Edit::Dates(AdventureId(4), Some(days)), None);
+    assert_eq!(app.selected().unwrap().id, AdventureId(4));
+    assert_eq!(app.cursor, 2);
+    assert_eq!((app.detail_cursor, app.detail_scroll), (0, 0));
+}

@@ -129,6 +129,7 @@ impl App {
         added: Option<AdventureId>,
     ) {
         let previous = self.selected().map(|adventure| adventure.id);
+        let place = self.cursor_place();
         let (detail_cursor, detail_scroll) = (self.detail_cursor, self.detail_scroll);
         let old_name = edit
             .adventure()
@@ -145,10 +146,15 @@ impl App {
             Some(id) if self.adventure_by_id(id).is_some() => {
                 self.reveal(id);
                 // A new place in the order is still the same adventure, so the details stay.
+                // The cascade of a removed track removes its POIs, so the line goes by its stop.
                 if previous == Some(id) {
                     self.detail_cursor = detail_cursor;
                     self.detail_scroll = detail_scroll;
+                    self.restore_cursor(place);
                 } else {
+                    // `select` keeps the details when the index of the cursor stays the same.
+                    self.detail_cursor = 0;
+                    self.detail_scroll = 0;
                     self.focus_adventures();
                 }
             }

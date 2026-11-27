@@ -7,7 +7,7 @@ use crate::{
     map::{MapPicture, MapSpec},
     model::{AdventureId, Fetched, PlaceId, TrackDraft, TrackKind},
     pois,
-    tracks::{import::Prepared, shape::Shapes},
+    tracks::{import::Loaded, shape::Shapes},
     transit::{Found, Search},
 };
 
@@ -45,9 +45,10 @@ pub(crate) enum Msg {
         spec: MapSpec,
         result: Result<MapPicture, String>,
     },
-    /// The read of the GPX file of `i` ended: the file with its elevations and the notes of the
-    /// elevations, or the error. One import runs at a time.
-    ImportLoaded(Result<(Box<Prepared>, String), String>),
+    /// The read of the GPX file of `i` and its join with the stored track ended: the question
+    /// or the track to save, the notes of the elevations and the stored track that the join
+    /// saw, or the error. One import runs at a time.
+    ImportLoaded(Result<Box<Loaded>, String>),
     /// The stats and the region of the track of `i` are ready, or the error.
     ImportDrafted(Result<Box<TrackDraft>, String>),
     /// The search of `f` in the Transport tab ended: the itineraries of Transitous, or the

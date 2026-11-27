@@ -196,3 +196,51 @@ fn an_unknown_adventure_is_an_error() {
     }
     assert_eq!(bench.adventures().len(), 1);
 }
+
+#[test]
+fn the_trips_of_from_fill_the_missing_directions_of_into() {
+    let bench = Bench::new();
+    let ridge = bench.save("Ridge", &draft("planned.gpx", PLANNED, "ridge.gpx"));
+    let day = bench.save("Day 1", &draft("tracked_day1.gpx", TRACKED, "day1.gpx"));
+    let trip = |direction, departure: &str| crate::model::TripDraft {
+        direction,
+        origin: "Ashford".to_owned(),
+        destination: "Fernhill".to_owned(),
+        itinerary: crate::model::Itinerary {
+            departure: departure.parse().unwrap(),
+            arrival: departure.parse().unwrap(),
+            transfers: 0,
+            legs: Vec::new(),
+        },
+        json: "{}".to_owned(),
+    };
+    let outbound = crate::model::Direction::Outbound;
+    let back = crate::model::Direction::Return;
+    bench
+        .store
+        .save_trip(ridge, &trip(outbound, "2026-05-18T05:00:00Z"))
+        .unwrap();
+    bench
+        .store
+        .save_trip(day, &trip(outbound, "2026-05-18T09:00:00Z"))
+        .unwrap();
+    bench
+        .store
+        .save_trip(day, &trip(back, "2026-05-19T15:00:00Z"))
+        .unwrap();
+    bench.run("Day 1", "Ridge", "y\n").0.unwrap();
+    let trips: Vec<(_, _, Timestamp)> = bench
+        .store
+        .trips()
+        .unwrap()
+        .into_iter()
+        .map(|trip| (trip.adventure, trip.direction, trip.itinerary.departure))
+        .collect();
+    assert_eq!(
+        trips,
+        [
+            (ridge, outbound, "2026-05-18T05:00:00Z".parse().unwrap()),
+            (ridge, back, "2026-05-19T15:00:00Z".parse().unwrap()),
+        ]
+    );
+}
