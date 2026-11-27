@@ -8,7 +8,7 @@ use tuilibr::text_field::editor::EditorError;
 use super::*;
 use crate::{
     model::CategoryId,
-    tui::gear::app::{ContentLine, Overlay, Pane, Selection},
+    tui::gear::app::{ContentLine, Pane, Selection},
 };
 
 thread_local! {

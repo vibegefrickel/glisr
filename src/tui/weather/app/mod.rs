@@ -184,7 +184,7 @@ impl App {
     /// Gives the action its meaning in the current pane.
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
         // The help screen takes the next key, whatever it is.
-        if self.overlay == Some(Overlay::Help) {
+        if self.waits_for_a_key() {
             self.overlay = None;
             return None;
         }

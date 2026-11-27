@@ -68,8 +68,8 @@ fn fetching(app: &App) -> Option<Span<'static>> {
         .then(|| Span::styled(" fetching…", frame::note()))
 }
 
-/// The message row goes through the shared omnibox. It shows the typed filter, the error in
-/// red or a notice. The sun row sits in the header.
+/// The message row goes through the shared omnibox. It shows the command line, the typed
+/// filter, the error in red or a notice. The sun row sits in the header.
 pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let inset = Rect::new(
         area.x + 1,
@@ -78,7 +78,9 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
         area.height,
     );
     let question = app.remove_text();
-    let view = if app.filtering() {
+    let view = if let Some(Overlay::Command(line)) = &app.overlay {
+        line.view()
+    } else if app.filtering() {
         OmniboxView::Typed {
             prompt: Span::raw("/"),
             field: &app.filter,
@@ -125,6 +127,7 @@ const fn mode_color(mode: Mode) -> Color {
         Mode::Add | Mode::Rename => Color::Green,
         Mode::Confirm => Color::Yellow,
         Mode::Help => Color::LightCyan,
+        Mode::Command => Color::LightBlue,
     }
 }
 

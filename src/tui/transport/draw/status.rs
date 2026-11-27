@@ -57,7 +57,8 @@ pub(super) fn draw_bar(
     tabs.take_areas(areas);
 }
 
-/// The message row, in this order: a prompt, a question, an error, a notice, else the hint.
+/// The message row, in this order: the command line, a prompt, a question, an error, a notice,
+/// else the hint.
 pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let inset = Rect::new(
         area.x + 1,
@@ -72,6 +73,7 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     };
     let hint = hint(app);
     let view = match &app.overlay {
+        Some(Overlay::Command(line)) => line.view(),
         Some(Overlay::Prompt(prompt)) => OmniboxView::Typed {
             prompt: Span::raw(prompt.kind.label()),
             field: &prompt.field,
@@ -111,5 +113,6 @@ const fn mode_color(mode: Mode) -> Color {
         Mode::Pick => Color::Magenta,
         Mode::Help => Color::LightCyan,
         Mode::Edit => Color::Green,
+        Mode::Command => Color::LightBlue,
     }
 }

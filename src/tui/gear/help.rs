@@ -53,7 +53,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
         (
             "glisr",
             &[
-                ("B ^b", "boxes / hide the lists"),
+                ("B ^b :", "boxes, hide lists, :help"),
                 ("H L q ^c", "tab left / right, quit"),
                 ("mouse", "wheel scroll, click focus"),
             ],

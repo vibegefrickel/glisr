@@ -12,7 +12,6 @@ use crate::{
     paths::Paths,
     tracks::{file, stats},
     transit::booking,
-    tui::transport::app::Overlay,
 };
 
 const PLANNED: &str = include_str!("../../../tracks/fixtures/planned.gpx");

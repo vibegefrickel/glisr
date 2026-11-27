@@ -24,6 +24,7 @@ use crate::{
     },
     transit::{Found, Search},
     tui::{
+        command::CommandLine,
         frame::{Layout, Panes},
         links::{Navigate, PackingList},
         transport::when::When,
@@ -107,6 +108,10 @@ pub(crate) enum Overlay {
     Question(Question),
     Picker(TripPicker),
     Adventures(AdventurePicker),
+    /// The command line of `:`.
+    Command(CommandLine),
+    /// The box of `:help`.
+    Commands,
 }
 
 /// The mode block of the status bar.
@@ -116,7 +121,10 @@ pub(crate) enum Mode {
     Edit,
     Confirm,
     Pick,
+    /// The help screen or the box of `:help` is open.
     Help,
+    /// The user types a command after `:`.
+    Command,
 }
 
 impl Mode {
@@ -127,6 +135,7 @@ impl Mode {
             Self::Confirm => "CONFIRM",
             Self::Pick => "PICK",
             Self::Help => "HELP",
+            Self::Command => "COMMAND",
         }
     }
 }
@@ -363,7 +372,8 @@ impl App {
     pub(crate) const fn mode(&self) -> Mode {
         match self.overlay {
             None => Mode::Normal,
-            Some(Overlay::Help) => Mode::Help,
+            Some(Overlay::Help | Overlay::Commands) => Mode::Help,
+            Some(Overlay::Command(_)) => Mode::Command,
             Some(Overlay::Prompt(_)) => Mode::Edit,
             Some(Overlay::Question(_)) => Mode::Confirm,
             Some(Overlay::Picker(_) | Overlay::Adventures(_)) => Mode::Pick,

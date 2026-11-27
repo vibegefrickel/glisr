@@ -18,11 +18,15 @@ use crate::{
     store::Store,
     transit::{self, Search},
     tui::{
+        command::CommandLine,
         links::{Navigate, PackingList},
-        session::mouse_acts,
+        session::{
+            command::{CommandTab, NOTHING_SELECTED, yes},
+            mouse_acts,
+        },
         transport::{
-            app::{App, Command, Mode},
-            keys::KeyMap,
+            app::{App, Command, Mode, Overlay},
+            keys::{Action, KeyMap},
         },
         web::{self, OpenUrl},
     },
@@ -229,5 +233,57 @@ impl Session {
             Ok(trips) => self.app.set_trips(trips),
             Err(error) => self.app.status.error = Some(format!("{error:#}")),
         }
+    }
+}
+
+impl CommandTab for Session {
+    fn command_line(&mut self) -> Option<&mut CommandLine> {
+        match &mut self.app.overlay {
+            Some(Overlay::Command(line)) => Some(line),
+            _ => None,
+        }
+    }
+
+    fn open_command_line(&mut self) -> bool {
+        if self.app.overlay.is_some() {
+            return false;
+        }
+        self.keys.reset();
+        self.app.status.clear();
+        self.app.overlay = Some(Overlay::Command(CommandLine::default()));
+        true
+    }
+
+    fn close_command_line(&mut self) {
+        self.app.overlay = None;
+    }
+
+    /// The waiting results of a search open after the command, as after a question.
+    fn after_command(&mut self) {
+        self.app.open_ready();
+    }
+
+    fn show_commands(&mut self) {
+        self.app.overlay = Some(Overlay::Commands);
+    }
+
+    /// `x`: the trip of the box of the selected adventure.
+    fn delete(&mut self, ask: bool) {
+        self.app.status.clear();
+        let command = self.app.apply(Action::Remove);
+        let silent = self.app.status.text.is_empty() && self.app.status.error.is_none();
+        if command.is_none() && self.app.overlay.is_none() && silent {
+            NOTHING_SELECTED.clone_into(&mut self.app.status.text);
+        } else {
+            self.run(command);
+            if !ask && self.app.mode() == Mode::Confirm {
+                let command = self.app.dialog_key(&yes());
+                self.run(command);
+            }
+        }
+    }
+
+    fn command_error(&mut self, text: String) {
+        self.app.status.error = Some(text);
     }
 }

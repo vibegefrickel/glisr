@@ -15,11 +15,11 @@ use ratatui::{
 
 use crate::tui::{
     clock::Clock,
-    frame,
+    command, frame,
     picker::{PickerView, draw_picker},
-    tabs::TabBar,
+    tabs::{Tab, TabBar},
     transport::{
-        app::{ADVENTURE_PICKER_TITLE, App, Mode, Pane},
+        app::{ADVENTURE_PICKER_TITLE, App, Mode, Overlay, Pane},
         help,
     },
 };
@@ -80,7 +80,9 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &m
         };
         draw_picker(frame, &view, panes.trips);
     }
-    if app.mode() == Mode::Help {
+    if app.overlay == Some(Overlay::Commands) {
+        command::help::draw(frame, command::of(Tab::Transport));
+    } else if app.mode() == Mode::Help {
         help::draw(frame);
     }
 }

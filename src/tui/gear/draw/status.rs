@@ -138,10 +138,12 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame::draw_omnibox(frame, inset, &message_view(app, &hint));
 }
 
-/// What the message row shows, in this order: the filter, a draft or a prompt, a question, an
-/// error, a notice, else `hint`.
+/// What the message row shows, in this order: the command line, the filter, a draft or a prompt,
+/// a question, an error, a notice, else `hint`.
 fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
-    if app.filtering() {
+    if let Some(Overlay::Command(line)) = &app.overlay {
+        line.view()
+    } else if app.filtering() {
         OmniboxView::Typed {
             prompt: Span::raw("/"),
             field: app.filter(),
@@ -234,5 +236,6 @@ const fn mode_color(mode: Mode) -> Color {
         Mode::Edit => Color::Green,
         Mode::Pick => Color::Magenta,
         Mode::Confirm => Color::Yellow,
+        Mode::Command => Color::LightBlue,
     }
 }

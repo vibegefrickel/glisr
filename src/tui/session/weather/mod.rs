@@ -23,10 +23,14 @@ use crate::{
     paths::Paths,
     store::Store,
     tui::{
-        session::mouse_acts,
+        command::CommandLine,
+        session::{
+            command::{CommandTab, NOTHING_SELECTED, yes},
+            mouse_acts,
+        },
         weather::{
-            app::{App, Command},
-            keys::KeyMap,
+            app::{App, Command, Overlay},
+            keys::{Action, KeyMap},
         },
     },
 };
@@ -155,5 +159,56 @@ impl Session {
         };
         let command = self.app.apply(action);
         self.run(command)
+    }
+}
+
+impl CommandTab for Session {
+    fn command_line(&mut self) -> Option<&mut CommandLine> {
+        match &mut self.app.overlay {
+            Some(Overlay::Command(line)) => Some(line),
+            _ => None,
+        }
+    }
+
+    fn open_command_line(&mut self) -> bool {
+        if self.app.overlay.is_some() {
+            return false;
+        }
+        self.keys.reset();
+        self.app.status.clear();
+        self.app.overlay = Some(Overlay::Command(CommandLine::default()));
+        true
+    }
+
+    fn close_command_line(&mut self) {
+        self.app.overlay = None;
+    }
+
+    fn show_commands(&mut self) {
+        self.app.overlay = Some(Overlay::Commands);
+    }
+
+    fn delete(&mut self, ask: bool) {
+        self.app.status.clear();
+        let command = self.app.apply(Action::Remove);
+        if command.is_none() && self.app.overlay.is_none() {
+            NOTHING_SELECTED.clone_into(&mut self.app.status.text);
+            return;
+        }
+        self.run(command);
+        if !ask && self.app.in_dialog() {
+            let command = self.app.dialog_key(yes());
+            self.run(command);
+        }
+    }
+
+    fn reload(&mut self) {
+        self.app.status.clear();
+        let command = self.app.apply(Action::Refresh);
+        self.run(command);
+    }
+
+    fn command_error(&mut self, text: String) {
+        self.app.status.error = Some(text);
     }
 }

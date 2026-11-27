@@ -5,6 +5,7 @@
 //! its network steps in tasks too (`import`).
 
 mod areas;
+mod command;
 mod edit;
 mod editor;
 mod import;

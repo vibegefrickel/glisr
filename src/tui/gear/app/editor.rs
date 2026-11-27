@@ -16,7 +16,9 @@ impl App {
             Overlay::Prompt(prompt) => (&prompt.field, prompt.kind.multi_line()),
             Overlay::Picker(picker) => (&picker.filter, false),
             Overlay::Form(form) => (form_field(form)?, false),
-            Overlay::Help | Overlay::Question(_) => return None,
+            Overlay::Help | Overlay::Question(_) | Overlay::Command(_) | Overlay::Commands => {
+                return None;
+            }
         };
         Some((field.text().to_owned(), multi_line))
     }
@@ -42,7 +44,10 @@ impl App {
                 picker.cursor = 0;
             }
             Some(Overlay::Form(form)) => take_form_text(form, text),
-            Some(Overlay::Help | Overlay::Question(_)) | None => {}
+            Some(
+                Overlay::Help | Overlay::Question(_) | Overlay::Command(_) | Overlay::Commands,
+            )
+            | None => {}
         }
     }
 }

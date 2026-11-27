@@ -115,7 +115,10 @@ impl App {
             Overlay::Question(question) => self.question_key(question, &key),
             Overlay::Picker(picker) => self.picker_key(picker, &key),
             Overlay::Form(form) => self.form_key(form, &key),
-            overlay @ (Overlay::Filter | Overlay::Help) => {
+            overlay @ (Overlay::Filter
+            | Overlay::Help
+            | Overlay::Command(_)
+            | Overlay::Commands) => {
                 self.overlay = Some(overlay);
                 None
             }

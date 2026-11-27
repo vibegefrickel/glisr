@@ -143,8 +143,8 @@ pub(super) fn message_rows(app: &App, width: u16) -> u16 {
     frame::omnibox_rows(&message_view(app, &hint), width.saturating_sub(1))
 }
 
-/// What the message row shows outside a merge, in this order: the filter, a draft or a prompt, a
-/// question, an error, a notice, else `hint`.
+/// What the message row shows outside a merge, in this order: the command line, the filter, a
+/// draft or a prompt, a question, an error, a notice, else `hint`.
 fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
     let status = |text, tone| OmniboxView::Status {
         text,
@@ -152,6 +152,7 @@ fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
         keep_end: false,
     };
     match &app.overlay {
+        Some(Overlay::Command(line)) => line.view(),
         Some(Overlay::Filter) => OmniboxView::Typed {
             prompt: Span::raw("/"),
             field: &app.filter,
@@ -261,5 +262,6 @@ const fn mode_color(mode: Mode) -> Color {
         Mode::Pick => Color::Magenta,
         Mode::Help => Color::LightCyan,
         Mode::Edit => Color::Green,
+        Mode::Command => Color::LightBlue,
     }
 }

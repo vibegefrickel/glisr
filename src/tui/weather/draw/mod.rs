@@ -17,9 +17,11 @@ use ratatui::{
 };
 
 use crate::{
+    tui::command,
     tui::pictures::PictureCache,
+    tui::tabs::Tab,
     tui::weather::{
-        app::{App, Mode, Pane},
+        app::{App, Mode, Overlay, Pane},
         frame::{self, lines::rule},
         help,
         mouse::ScreenLayout,
@@ -95,7 +97,11 @@ pub(crate) fn draw(
     if app.mode() == Mode::Help {
         // The terminal draws a picture above the cells, so the help box hides the pictures.
         pictures.hide();
-        help::draw(frame);
+        if app.overlay == Some(Overlay::Commands) {
+            command::help::draw(frame, command::of(Tab::Weather));
+        } else {
+            help::draw(frame);
+        }
     }
 }
 

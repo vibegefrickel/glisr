@@ -3,7 +3,10 @@
 
 use crate::{
     model::AdventureId,
-    tui::routes::app::{App, ListPicker, MergeAsk, PlacePicker, Prompt, Question},
+    tui::{
+        command::CommandLine,
+        routes::app::{App, ListPicker, MergeAsk, PlacePicker, Prompt, Question},
+    },
 };
 
 /// A text or an error shows in the message row until the next key.
@@ -28,11 +31,14 @@ pub(crate) enum Mode {
     Filter,
     Merge,
     Pick,
+    /// The help screen or the box of `:help` is open.
     Help,
     /// The user types into a prompt or the draft of the notes.
     Edit,
     /// A question waits for `y` or Esc.
     Confirm,
+    /// The user types a command after `:`.
+    Command,
 }
 
 impl Mode {
@@ -46,6 +52,7 @@ impl Mode {
             Self::Help => "HELP",
             Self::Edit => "EDIT",
             Self::Confirm => "CONFIRM",
+            Self::Command => "COMMAND",
         }
     }
 }
@@ -69,6 +76,10 @@ pub(crate) enum Overlay {
     Prompt(Prompt),
     /// A question before a removal waits for `y` or Esc.
     Question(Question),
+    /// The command line of `:`.
+    Command(CommandLine),
+    /// The box of `:help`.
+    Commands,
 }
 
 impl App {
@@ -79,7 +90,8 @@ impl App {
             Some(Overlay::Filter) => Mode::Filter,
             Some(Overlay::Merge(_) | Overlay::MergeAsk(_)) => Mode::Merge,
             Some(Overlay::ListPicker(_) | Overlay::PlacePicker(_)) => Mode::Pick,
-            Some(Overlay::Help) => Mode::Help,
+            Some(Overlay::Help | Overlay::Commands) => Mode::Help,
+            Some(Overlay::Command(_)) => Mode::Command,
             Some(Overlay::Prompt(_)) => Mode::Edit,
             Some(Overlay::Question(_)) => Mode::Confirm,
         }
@@ -98,8 +110,9 @@ impl App {
         )
     }
 
-    /// `true` while the help waits. Then a click counts as a key, and the wheel does nothing.
-    pub(crate) fn waits_for_a_key(&self) -> bool {
-        self.overlay == Some(Overlay::Help)
+    /// `true` while the help or the box of `:help` waits. Then a click counts as a key, and the
+    /// wheel does nothing.
+    pub(crate) const fn waits_for_a_key(&self) -> bool {
+        matches!(self.overlay, Some(Overlay::Help | Overlay::Commands))
     }
 }

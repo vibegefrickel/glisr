@@ -25,7 +25,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             &[
                 ("H L", "previous / next tab"),
                 ("B ctrl+b", "layout / hide the list"),
-                ("?", "this help"),
+                ("? :", "this help / commands"),
                 ("q ctrl+c", "quit"),
             ],
         ),

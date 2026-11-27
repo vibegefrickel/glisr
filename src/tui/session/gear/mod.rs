@@ -14,12 +14,16 @@ use crate::{
     model::Library,
     store::Store,
     tui::{
+        command::CommandLine,
         gear::{
-            app::{App, Command, Edit},
-            keys::KeyMap,
+            app::{App, Command, Edit, Overlay},
+            keys::{Action, KeyMap},
         },
         links::Navigate,
-        session::mouse_acts,
+        session::{
+            command::{CommandTab, NOTHING_SELECTED, yes},
+            mouse_acts,
+        },
         web::{self, OpenUrl},
     },
 };
@@ -160,5 +164,52 @@ impl Session {
             Ok(text) => self.app.status.text = text,
             Err(error) => self.app.status.error = Some(error),
         }
+    }
+}
+
+impl CommandTab for Session {
+    fn command_line(&mut self) -> Option<&mut CommandLine> {
+        match &mut self.app.overlay {
+            Some(Overlay::Command(line)) => Some(line),
+            _ => None,
+        }
+    }
+
+    fn open_command_line(&mut self) -> bool {
+        if self.app.overlay.is_some() {
+            return false;
+        }
+        self.keys.reset();
+        self.app.status.clear();
+        self.app.overlay = Some(Overlay::Command(CommandLine::default()));
+        true
+    }
+
+    fn close_command_line(&mut self) {
+        self.app.overlay = None;
+    }
+
+    fn show_commands(&mut self) {
+        self.app.overlay = Some(Overlay::Commands);
+    }
+
+    /// `x` of the view: a row and an empty category go at once, the others ask first.
+    fn delete(&mut self, ask: bool) {
+        self.app.status.clear();
+        let command = self.app.apply(Action::Remove);
+        let silent = self.app.status.text.is_empty() && self.app.status.error.is_none();
+        if command.is_none() && self.app.overlay.is_none() && silent {
+            NOTHING_SELECTED.clone_into(&mut self.app.status.text);
+            return;
+        }
+        self.run(command);
+        if !ask && self.app.in_dialog() {
+            let command = self.app.dialog_key(yes());
+            self.run(command);
+        }
+    }
+
+    fn command_error(&mut self, text: String) {
+        self.app.status.error = Some(text);
     }
 }

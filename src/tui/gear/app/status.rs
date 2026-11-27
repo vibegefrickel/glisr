@@ -1,6 +1,9 @@
 //! The text of the message row and the mode of the status bar.
 
-use crate::tui::gear::app::{dialog::Prompt, dialog::Question, form::ItemForm, picker::Picker};
+use crate::tui::{
+    command::CommandLine,
+    gear::app::{dialog::Prompt, dialog::Question, form::ItemForm, picker::Picker},
+};
 
 /// A text or an error shows in the message row until the next key.
 #[derive(Debug, Default)]
@@ -24,7 +27,7 @@ pub(crate) enum Mode {
     Normal,
     /// The user types the `/` filter.
     Filter,
-    /// The help screen is open.
+    /// The help screen or the box of `:help` is open.
     Help,
     /// The user types into a prompt or the item form.
     Edit,
@@ -32,6 +35,8 @@ pub(crate) enum Mode {
     Pick,
     /// A question waits for `y` or Esc.
     Confirm,
+    /// The user types a command after `:`.
+    Command,
 }
 
 impl Mode {
@@ -44,6 +49,7 @@ impl Mode {
             Self::Edit => "EDIT",
             Self::Pick => "PICK",
             Self::Confirm => "CONFIRM",
+            Self::Command => "COMMAND",
         }
     }
 
@@ -68,6 +74,10 @@ pub(crate) enum Overlay {
     Form(ItemForm),
     /// A question in the message row.
     Question(Question),
+    /// The command line of `:`.
+    Command(CommandLine),
+    /// The box of `:help`.
+    Commands,
 }
 
 impl super::App {
@@ -76,7 +86,8 @@ impl super::App {
         match &self.overlay {
             None => Mode::Normal,
             Some(Overlay::Filter) => Mode::Filter,
-            Some(Overlay::Help) => Mode::Help,
+            Some(Overlay::Help | Overlay::Commands) => Mode::Help,
+            Some(Overlay::Command(_)) => Mode::Command,
             Some(Overlay::Prompt(_)) => Mode::Edit,
             Some(Overlay::Form(form)) if form.picker.is_none() => Mode::Edit,
             Some(Overlay::Picker(_) | Overlay::Form(_)) => Mode::Pick,
@@ -89,9 +100,10 @@ impl super::App {
         matches!(self.overlay, Some(Overlay::Filter))
     }
 
-    /// `true` while the help waits. Then a click counts as a key, and the wheel does nothing.
+    /// `true` while the help or the box of `:help` waits. Then a click counts as a key, and the
+    /// wheel does nothing.
     pub(crate) const fn waits_for_a_key(&self) -> bool {
-        matches!(self.overlay, Some(Overlay::Help))
+        matches!(self.overlay, Some(Overlay::Help | Overlay::Commands))
     }
 
     /// `true` while a prompt, the picker, the form or a question takes the keys. The session

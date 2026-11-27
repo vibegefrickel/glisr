@@ -25,7 +25,7 @@ fn trip(direction: Direction, departure: &str) -> TripDraft {
 
 /// Stores an outbound trip for each adventure of `ids` in the store below `dir`, so the
 /// Transport tab lists them after the next tab change.
-fn give_transport(dir: &tempfile::TempDir, ids: &[AdventureId]) {
+pub(super) fn give_transport(dir: &tempfile::TempDir, ids: &[AdventureId]) {
     let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
     for &id in ids {
         store

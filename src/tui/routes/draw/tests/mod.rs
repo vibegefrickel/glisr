@@ -14,12 +14,9 @@ use tuilibr::terminal::start::Start;
 
 use super::*;
 use crate::tracks::shape::Shapes;
-use crate::tui::{
-    routes::{
-        app::{View, tests::app},
-        keys::Action,
-    },
-    tabs::Tab,
+use crate::tui::routes::{
+    app::{View, tests::app},
+    keys::Action,
 };
 
 /// Draws `app` on a terminal of `width` × `height` cells without pictures.

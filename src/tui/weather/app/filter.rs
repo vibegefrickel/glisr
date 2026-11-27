@@ -13,7 +13,7 @@ pub(super) fn edit_text(field: &mut TextField, key: &KeyEvent) -> bool {
 
 impl App {
     /// `/` in the weather pane moves the focus to the places first.
-    pub(super) const fn start_filter(&mut self) {
+    pub(super) fn start_filter(&mut self) {
         self.focus_places();
         self.overlay = Some(Overlay::Filter);
     }

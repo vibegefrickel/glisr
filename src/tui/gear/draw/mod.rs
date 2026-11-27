@@ -37,7 +37,10 @@ use crate::tui::gear::{
 const PADDING: Margin = Margin::new(1, 1);
 
 pub(crate) use crate::tui::clock::Clock;
-use crate::tui::tabs::TabBar;
+use crate::tui::{
+    command,
+    tabs::{Tab, TabBar},
+};
 
 /// The left pane and the right pane, and what frames them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +99,9 @@ pub(crate) fn draw(
     status::draw_bar(frame, app, bar, clock, tabs);
     status::draw_message(frame, app, message);
     draw_dialog(frame, app, main, panes.content);
-    if app.mode() == Mode::Help {
+    if app.overlay == Some(Overlay::Commands) {
+        command::help::draw(frame, command::of(Tab::Gear));
+    } else if app.mode() == Mode::Help {
         help::draw(frame);
     }
     if app.overlay.is_some() || app.mode() == Mode::Help {

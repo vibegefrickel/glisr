@@ -1,8 +1,10 @@
 //! The session: the four tabs, the shared picture cache and the loop over the events of the
 //! terminal and the messages of the background tasks. The key `H`, the key `L` and a click on a
-//! tab change the tab. Every other event goes to the session of the current tab. The keys `gp`,
-//! `gr` and `gw` of a tab ask the loop for another tab (`links::Navigate`).
+//! tab change the tab. `:` opens the command line of the current tab (command.rs). Every other
+//! event goes to the session of the current tab. The keys `gp`, `gr` and `gw` of a tab ask the
+//! loop for another tab (`links::Navigate`).
 
+mod command;
 mod event_loop;
 pub(crate) mod gear;
 pub(crate) mod routes;
@@ -191,9 +193,13 @@ impl Session {
         ControlFlow::Continue(changed)
     }
 
-    /// Changes the tab, or hands the event to the session of the current tab. A request of
-    /// that tab for another tab changes to it. When the user quits, the result is `true`.
+    /// Hands the event to the command line, changes the tab, or hands the event to the session of
+    /// the current tab. A request of that tab for another tab changes to it. When the user quits,
+    /// the result is `true`.
     fn on_event(&mut self, event: &Event) -> bool {
+        if let Some(quit) = self.command_event(event) {
+            return quit;
+        }
         if let Some(tab) = self.tab_for(event) {
             self.change_tab(tab);
             return false;

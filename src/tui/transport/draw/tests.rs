@@ -9,15 +9,12 @@ use super::*;
 use crate::{
     model::{AdventureId, Direction, Trip},
     transit::{Found, SOURCES, Search},
-    tui::{
-        tabs::Tab,
-        transport::{
-            app::{
-                Command,
-                tests::{app, bare_app, home, itinerary, store_trip},
-            },
-            keys::Action,
+    tui::transport::{
+        app::{
+            Command,
+            tests::{app, bare_app, home, itinerary, store_trip},
         },
+        keys::Action,
     },
 };
 

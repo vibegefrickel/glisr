@@ -2,6 +2,7 @@
 //! between the tabs. No test touches the terminal or a real service. The sessions of the tabs
 //! have their own tests.
 
+mod command;
 mod event_loop;
 mod links;
 mod tabs;

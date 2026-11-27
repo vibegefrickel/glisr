@@ -20,15 +20,15 @@ use crate::{
     model::TrackKind,
     tui::{
         clock::Clock,
-        frame,
+        command, frame,
         picker::{PickerView, draw_picker},
         pictures::PictureCache,
         routes::{
-            app::{App, LIST_PICKER_TITLE, Mode, PLACE_PICKER_TITLE, Pane},
+            app::{App, LIST_PICKER_TITLE, Mode, Overlay, PLACE_PICKER_TITLE, Pane},
             help,
             mouse::ScreenLayout,
         },
-        tabs::TabBar,
+        tabs::{Tab, TabBar},
     },
 };
 
@@ -117,7 +117,11 @@ pub(crate) fn draw(
     }
     if app.mode() == Mode::Help {
         pictures.hide();
-        help::draw(frame);
+        if app.overlay == Some(Overlay::Commands) {
+            command::help::draw(frame, command::of(Tab::Routes));
+        } else {
+            help::draw(frame);
+        }
     }
 }
 

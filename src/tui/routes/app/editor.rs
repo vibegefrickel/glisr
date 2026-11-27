@@ -14,9 +14,12 @@ impl App {
             Overlay::Prompt(prompt) => (&prompt.field, prompt.kind.multi_line()),
             Overlay::ListPicker(picker) => (&picker.filter, false),
             Overlay::PlacePicker(picker) => (&picker.filter, false),
-            Overlay::Help | Overlay::Merge(_) | Overlay::MergeAsk(_) | Overlay::Question(_) => {
-                return None;
-            }
+            Overlay::Help
+            | Overlay::Merge(_)
+            | Overlay::MergeAsk(_)
+            | Overlay::Question(_)
+            | Overlay::Command(_)
+            | Overlay::Commands => return None,
         };
         Some((field.text().to_owned(), multi_line))
     }
@@ -42,7 +45,12 @@ impl App {
                 picker.cursor = 0;
             }
             Some(
-                Overlay::Help | Overlay::Merge(_) | Overlay::MergeAsk(_) | Overlay::Question(_),
+                Overlay::Help
+                | Overlay::Merge(_)
+                | Overlay::MergeAsk(_)
+                | Overlay::Question(_)
+                | Overlay::Command(_)
+                | Overlay::Commands,
             )
             | None => {}
         }

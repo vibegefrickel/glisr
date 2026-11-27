@@ -1,6 +1,7 @@
 //! `i` while other things change: an open dialog, `gr`, a removal, a merge or a second import.
 
 use super::*;
+use crate::tui::session::command::{CommandTab, NOTHING_SELECTED};
 
 #[tokio::test]
 async fn the_question_waits_until_no_other_dialog_is_open() {
@@ -16,6 +17,30 @@ async fn the_question_waits_until_no_other_dialog_is_open() {
         bench.question(),
         "\"Coast\" has a planned track. Replace it?"
     );
+}
+
+/// Enter on the command line closes the line, runs the command, then lets the question open. So
+/// `:delete!` with nothing to remove cannot answer the question of the import with its `y`.
+#[tokio::test]
+async fn the_question_waits_until_a_command_ran_and_delete_never_answers_it() {
+    let mut bench = Bench::plain().await;
+    bench.import('p', "planned.gpx").await;
+    bench.start(Some('p'), &fixture("planned.gpx"));
+    assert!(bench.session.open_command_line());
+    bench.settle_the_read().await;
+    assert_eq!(bench.session.app.mode(), Mode::Command);
+    // The filter hides every adventure, so `x` finds nothing.
+    bench.session.app.set_filter("no such adventure");
+    bench.session.close_command_line();
+    assert_eq!(bench.session.app.mode(), Mode::Normal);
+    bench.session.delete(false);
+    assert_eq!(bench.session.app.status.text, NOTHING_SELECTED);
+    bench.session.after_command();
+    assert_eq!(
+        bench.question(),
+        "\"Coast\" has a planned track. Replace it?"
+    );
+    assert_eq!(bench.session.store.adventures().unwrap().len(), 1);
 }
 
 #[tokio::test]

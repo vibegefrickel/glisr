@@ -1,5 +1,7 @@
 //! The text of the message row and the mode of the status bar.
 
+use crate::tui::command::CommandLine;
+
 /// A text or an error shows in the message row until the next key.
 #[derive(Debug, Default)]
 pub(crate) struct Status {
@@ -27,8 +29,10 @@ pub(crate) enum Mode {
     Rename,
     /// The question of `x` waits for a `y`.
     Confirm,
-    /// The help screen is open.
+    /// The help screen or the box of `:help` is open.
     Help,
+    /// The user types a command after `:`.
+    Command,
 }
 
 impl Mode {
@@ -41,6 +45,7 @@ impl Mode {
             Self::Rename => "RENAME",
             Self::Confirm => "CONFIRM",
             Self::Help => "HELP",
+            Self::Command => "COMMAND",
         }
     }
 
@@ -63,6 +68,10 @@ pub(crate) enum Overlay {
     Confirm,
     /// The help screen.
     Help,
+    /// The command line of `:`.
+    Command(CommandLine),
+    /// The box of `:help`.
+    Commands,
 }
 
 impl super::App {
@@ -74,7 +83,8 @@ impl super::App {
             Some(Overlay::Add) => Mode::Add,
             Some(Overlay::Rename) => Mode::Rename,
             Some(Overlay::Confirm) => Mode::Confirm,
-            Some(Overlay::Help) => Mode::Help,
+            Some(Overlay::Help | Overlay::Commands) => Mode::Help,
+            Some(Overlay::Command(_)) => Mode::Command,
         }
     }
 
@@ -92,8 +102,9 @@ impl super::App {
         )
     }
 
-    /// `true` while the help waits. Then a click counts as a key, and the wheel does nothing.
-    pub(crate) fn waits_for_a_key(&self) -> bool {
-        self.overlay == Some(Overlay::Help)
+    /// `true` while the help or the box of `:help` waits. Then a click counts as a key, and the
+    /// wheel does nothing.
+    pub(crate) const fn waits_for_a_key(&self) -> bool {
+        matches!(self.overlay, Some(Overlay::Help | Overlay::Commands))
     }
 }
