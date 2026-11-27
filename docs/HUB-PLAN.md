@@ -12,7 +12,7 @@ milestones H0 to H8.
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: 3cbd2cd
+- Commit: bc6a3b5
 - Done: H4 (the links between the tabs), H5 (the edits, `i`, the links, `oa`, `ob`), and the
   map layers OSM Standard, basemap.de grey and CyclOSM with softened tiles. OpenTopoMap is
   gone. The view of `Tab` goes back to "both" on another adventure. Four workers, merged.
@@ -21,17 +21,19 @@ milestones H0 to H8.
 - Open (user): run `just install`, then try the keys of H3 to H5 in Ghostty. No test asked a
   real tile server, Open-Meteo or Nominatim. Do not go back to an older build: it cannot read
   the layer keys `osm` and `basemapde`.
-- Decided (2026-11-27), work in `areas`: a taller map, a right pane that scrolls, and the tile
-  map with the tracks at the place of the braille line (a fractional scale, bigger labels).
+- Done: H6 (the protected areas) and the taller map that scrolls with the pane, with the tracks
+  of the tile map at the place of the braille line. The map scrolls as one unit: a smooth
+  scroll needs a crop of a picture in tuilibr (`PictureStore::place` with a source rect), a
+  request for the session of tuilibr.
 - Decided (2026-11-27), work in `routes-polish`: `p` and `g p` in the Routes hints, the place
   search and the route zoom of `ob`, `oA`, an unknown layer key reads as the default. `i`
   saves a track when the network fails, as the CLI does.
 - Open (user): the doubtful merges 24/57, 39 + 90, 27, 28. The request to tuilibr about wettr,
   the keys of Transport, the short tabs, the Gear items, the delete of the two backups.
 - Done: H8 (the Transport tab), except the departures in the Routes header and `gt`.
-- Open (agent): the worker `areas` (H6 and the map change), then `routes-polish`, the
-  departures and `gt`, H7.
-- Health: `just check` is green with 1326 tests.
+- Open (agent): the worker `routes-polish` (the decided Routes items, the departures and `gt`),
+  then H7. Overpass was at capacity all day: check `glisr` against it when it answers.
+- Health: `just check` is green with 1390 tests.
 
 ## The workflow of the maintainer
 
@@ -195,6 +197,8 @@ The maintainer made these decisions on 2026-11-21. They replace two decisions of
 - **Protected areas in Routes.** In Germany, the BfN is the source. The WMS gives the overlay of
   the map. The WFS gives the polygons for the sections of a track inside an area. Outside
   Germany, OSM through Overpass gives the polygons, and glisr draws them over the map itself.
+  glisr asks Overpass only for a track with a point outside Germany. A simplified outline of
+  Germany from Natural Earth (public domain) decides that (2026-11-27).
   glisr shows the class of each area. The maintainer decides where a night is allowed.
 - **The "no night" mark.** Four classes get the mark: Naturschutzgebiet, Nationalpark,
   Nationales Naturmonument and the core zone of a Biosphaerenreservat. The map draws them in a
@@ -376,8 +380,11 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
   `j` and `k` pick the target, and Enter asks in the message row. If both have a planned track,
   `y` keeps the one of the target and `o` the other one. The merge is the one of
   `glisr route merge`.
-- **Map.** The box below the header. Its height is about half of the pane. A short pane drops
-  the map before it drops the header. `ga` toggles the overlay of the protected areas.
+- **Map.** The box below the header. Its height is about two thirds of the pane, and the part
+  below keeps at least 6 rows. The header, the map and the sections scroll as one column, and
+  the map scrolls as one unit. The tile map and the braille map put the tracks at the same
+  place, with one cell of padding (2026-11-27). A short pane drops the map before it drops the
+  header. `ga` toggles the overlay of the protected areas.
 - **Below the map.** The attribution, the elevation profile, the protected areas, the POIs, the
   notes, the post-trip notes and the links. When the right pane has the focus, `j` and `k` move
   the cursor in this part. Since H5, the cursor stops on the headings `Notes`, `Post-trip notes`
@@ -603,6 +610,23 @@ Decisions of the work:
 - Add the links of an adventure with the keys of the list links in `PLAN.md`.
 
 ### H6: the protected areas
+
+Status: done on 2026-11-27. The code is in `src/areas/`, `src/store/areas.rs`,
+`src/model/area.rs`, `src/tui/routes/app/areas.rs` and `src/tui/session/routes/areas.rs`.
+Schema version 9 adds `areas` and `pois`, because H8 merged first with version 8. The
+orchestrator made sure of the BfN services on 2026-11-27 with 6 requests:
+
+- WFS `geodienste.bfn.de/ogc/wfs/schutzgebiet`: the type names are `schutzgebiet:` plus the
+  layer names of the WMS. `OUTPUTFORMAT=GEOJSON` with `SRSNAME=urn:ogc:def:crs:EPSG::4326`
+  works, although the capabilities list only EPSG:25832. The bounding box takes lat,lon, the
+  GeoJSON gives lon,lat. The name is `NAME`. The zone of a biosphere reserve is `ZONIERUNG`:
+  `Kernzone`, `Pflegezone` or `Entwicklungszone`.
+- WMS 1.3.0 `geodienste.bfn.de/ogc/wms/schutzgebiet`: the layers `Nationalparke`,
+  `Naturschutzgebiete`, `Nationale_Naturmonumente`, `Biosphaerenreservate`,
+  `Biosphaerenreservate_Zonierung`, `Fauna_Flora_Habitat_Gebiete`, `Vogelschutzgebiete`,
+  `Landschaftsschutzgebiete`, `Naturparke`. EPSG:3857 and a transparent PNG work.
+- The BfN was under maintenance for some hours on 2026-11-27. Overpass answered 502 (at
+  capacity) the whole day, so the Overpass code is checked only against the test server.
 
 - Add the schema version 8 with `areas` and `pois`.
 - Ask the BfN WFS for the areas in the bounding box of the track. Ask for EPSG:4326 and for

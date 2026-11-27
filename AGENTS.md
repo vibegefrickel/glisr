@@ -100,7 +100,9 @@ config, data and state directories below one root.
   pure module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`,
   `map/tiles`, `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`,
   `tui/routes/dates`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
-  `transit/booking`, `tui/transport/when`) reaches 90 % line coverage or more. The report of a worker gives the line coverage of each file that it changed.
+  `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
+  `areas/overpass`, `chart/fit`) reaches 90 % line coverage or more. The report of a worker
+  gives the line coverage of each file that it changed.
 
 ## Layout
 
@@ -117,18 +119,20 @@ src/model/         mod.rs: the ids, Grams, Library, Item, ClosetCategory, List, 
                    Hour, Day, and the fetch result Fetched with its Dropped places.
                    route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource,
                    Stats, Coordinate, and the import targets AdventureTarget, TrackDraft.
-                   trip.rs: Direction, TransitStop, Leg, Itinerary, Trip, TripDraft
+                   trip.rs: Direction, TransitStop, Leg, Itinerary, Trip, TripDraft.
+                   area.rs: AreaSource, AreaClass, AreaSection
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the
                    searches and the names of the Weather tab, `ShapesLoaded`,
                    `MapRendered`, `ImportLoaded` and `ImportDrafted` of the Routes tab,
-                   `TripsFound` of the Transport tab
+                   `TripsFound` of the Transport tab, `AreasFetched` of the protected areas
 src/totals.rs      the weight totals of a list and of a category, pure
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a
                    Library (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a
                    list and of an adventure (links.rs), the
                    edits with a new category or closet category in one transaction (drafts.rs),
                    the places of the Weather tab (places.rs), the trips of the Transport tab
-                   (trips.rs), the adventures and their tracks
+                   (trips.rs), the protected areas of a track (areas.rs), the adventures and
+                   their tracks
                    (adventures.rs), the edits of an adventure: the name, the dates, the notes,
                    the status, the Outdooractive page, the removal of an adventure or a track
                    (adventure_edits.rs), the dense positions
@@ -164,12 +168,19 @@ src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/map/           the tile map of the Routes tab: the tile math (tiles.rs, pure), the servers,
                    the URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM
                    (layer.rs, pure), the tile cache with the expiry and the cap (cache/), the
-                   fetch through the cache (fetch/), the picture with the softened tiles and
-                   the tracks (render.rs, pure)
+                   fetch through the cache (fetch/), the picture with the softened tiles, the
+                   WMS overlay of the BfN, the area sections and the tracks (render.rs, pure).
+                   layer.rs also holds the WMS of the BfN (`TileLayer`)
+src/areas/         the protected areas along a track: the WFS of the BfN (bfn.rs), Overpass
+                   (overpass.rs), the outline of Germany from Natural Earth (germany.rs,
+                   pure), the sections of a track inside each area, the drop of OSM doubles
+                   and the stats (sections.rs, pure), the fetch (mod.rs)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the
                    braille curve (braille.rs), the rain bars (rain.rs), the hour axis (axis.rs)
                    and the 256-color indexes (colors.rs) of the weather bands, the map of the
-                   tracks in braille dots (track.rs) and the samples of the profile (profile.rs)
+                   tracks in braille dots (track.rs), the samples of the profile (profile.rs),
+                   and the fit of the tracks into the box that the braille map and the tile
+                   map share (fit.rs)
 src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs.rs (Tab, the
                    tab group of the bar),
                    links.rs (pure: the request `Navigate` of a tab for another tab, and the
@@ -240,6 +251,13 @@ its line here.
 - A tab asks for another tab only through `take_navigation()`. The loop owns the `TabBar` and
   calls `left_tab()` of the old tab. The adventures of the Routes tab can hold the id of a list
   that the Gear tab removed. Read a link only through `App::packing_list`.
+- No test asks the BfN or Overpass. The session tests of Routes set `Session::area_sites` to
+  `None`, and a test of the areas sets `AreaSites::below(server.base())`. The WMS overlay uses
+  `Sources::below` with `<base>/wms`. The BfN wants the parameter order `SERVICE`, `REQUEST`,
+  `VERSION`. A track fully inside Germany asks only the BfN, so a test of Overpass needs a
+  point abroad. An `AreasFetched` of a changed track drops (`Stamp`). A failing overlay pauses
+  for 10 minutes. The map scrolls as one unit, because the picture store of tuilibr places only
+  whole pictures.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` to the test server and `App::zone` to UTC. The bar of the
   Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or more. The

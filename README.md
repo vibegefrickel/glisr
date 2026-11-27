@@ -14,7 +14,10 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   tab, `a` adds an adventure, `R` renames it, `d` sets the dates, `e` edits the notes, `D` toggles
   planned and done, and `x` removes it or one track. The links below the map take the keys of the
   list links of Gear. `oa` opens the Outdooractive page, and `ob` opens brouter-web at the planned
-  track.
+  track. The section `Protected areas` lists the parts of each track inside a protected area, from
+  the Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
+  "no night" mark, and the mark is no legal advice. The BfN says that its data is not suitable for
+  planning. `g a` shows or hides the overlay, and `r` fetches the areas again.
 - **Transport** searches the trip from home to the start of an adventure and back with
   [Transitous](https://transitous.org/sources/) and stores both trips. Home is the first starred
   place of the Weather tab. `f` searches the trip of the box (`d 7:00` departs, `a 10:00`
