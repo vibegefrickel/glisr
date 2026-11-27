@@ -155,9 +155,10 @@ src/http/          the reqwest client, the form POST with the backoff, and its t
 src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
                    (reverse.rs), the coordinates parse (coordinates.rs), `glisr weather add`
                    (add.rs), `glisr weather list` (list.rs)
-src/meteo/         the forecast request and its parse (forecast.rs), the WMO code table
-                   (codes.rs), the Phosphor icon and tint map (pictures.rs), the fetch with the
-                   cache (update.rs), the forecast cache files (cache.rs)
+src/meteo/         the forecast request (forecast/mod.rs) and the parse of its answer
+                   (forecast/answer.rs), the WMO code table (codes.rs), the Phosphor icon and tint
+                   map (pictures.rs), the fetch with the cache (update.rs), the forecast cache files
+                   (cache.rs)
 src/tracks/        the GPX file: the read, the points, the elevations, the append and the write
                    (file/), the stats (stats/, pure), the Elevation API of Open-Meteo
                    (elevation.rs), the match with a planned adventure (matching.rs, pure), the merge
@@ -220,10 +221,12 @@ src/tui/gear/      app/ (the state: the entries, the content lines, the navigati
                    (entries, closet, lists, list, details (the chart, the note, the links and
                    the section `Routes`), chart, body, form, picker,
                    status, icon), colors (the category colours), mouse/, keys, format, help
-src/tui/weather/   app/ (the state: the places, the navigation, the filter, the add dialog
-                   with `push_place`, open.rs for the place of `gw` and the scroll to a day),
-                   draw/ (places, weather, bands/ for the bands of 3 to 5 days, header/ with
-                   the sun row, icon, status), mouse/, keys, format, help
+src/tui/weather/   app/ (the state: the places, the navigation, the filter, the add dialog with
+                   `push_place`, open.rs for the place of `gw` and the scroll to a day), draw/
+                   (places, weather, bands/ for the bands of 3 to 5 days with the layout of the
+                   rows, the line of the current time, the rows and the rules, the headings, the
+                   curve and the bars, the icons, the wind and the hour axis, header/ with the sun
+                   row, icon, status), mouse/, keys, format, help
 src/tui/routes/    app/ (the state: the two groups, the cursor, the views of `Tab`, the
                    filter, the cache of the shapes of the last 8 adventures, merge.rs for the
                    pick and the question of `M`, map.rs for the state of the map picture,
