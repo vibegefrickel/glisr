@@ -10,29 +10,27 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-28
-- Commit: c477aa2
-- Done: the cleanup and refactor batch, and the areas along the line of a track with one mark per
-  source (schema 11). The map draws no band, and the profile has 10 rows with axes.
-- Done: the tab glyphs, the command line on `:`, the saved transports under a pinned search with
-  a link to an adventure (schema 12), and the split of a track with `S` and `glisr route split`.
-- Done: the repair of the real database. The backup is in `~/.local/share/glisr/glisr-backup-*`.
-- Done: `http::BUSY` holds 502 for the full queue of overpass-api.de. The headers use the `dimmed`
-  flag of `frame::draw_header` (tuilibr 0d20c72).
-- Open (user): commit c477aa2 has the message ".". Reword it before a push. Run `just install`.
-  The real database migrates from version 11 to 12 at the first start. Set the dates of the five
-  done adventures with `d`.
-- Open (user): the `od` format of bahn.de comes from a forum, and `ol` opens the planner of
-  l.de. For `opening_hours`, decide between an own parser and a deny exception for `chrono`.
-- Open (user): send tuilibr the request for a picture with a source crop, the parts of the
-  command line, and the request about wettr. Copy the summary line of `audit` in the `justfile`
-  to wettr, youtr, agendr and tuilibr.
-- Open (user): the short tabs, the Gear items of `PLAN.md`, a map legend, the removal of the
-  backups, and the doubtful merges 24/57, 39 + 90 and 28. `S` splits a wrong pair.
-- Open (agent): the live test of Overpass is partial: Děčín found 3 areas, Thun got 502 after both
-  waits, and Solothurn found 0 areas, although the track names the reserve Ämmeschache. Find
-  why, then test the POIs, `QUERY_LIMIT` and the 8 `is_in` with Leipzig–Bern and "Nur mal kurz".
-  The test code is in `/tmp/glisr-live`.
-- Health: `just check` is green with 1733 tests. No worker is live.
+- Commit: 77f09fd
+- Done: the earlier sessions: schemas 11 and 12, the saved transports, the split with `S`, the
+  repair of the real database (backup `~/.local/share/glisr/glisr-backup-*`), the 502 fix and
+  the `dimmed` flag of tuilibr 0d20c72.
+- Done (77f09fd): Overpass splits a long track into several queries (`corridor::split`). The
+  area query uses `wr` and two filters. The client waits 120 s, so the remark of a query that ran
+  out of time arrives.
+- Done: the live run. Solothurn has 0 OSM areas because OSM does not map the reserve Ämmeschache.
+  Děčín now takes 1 POI query in 52 s instead of 4. A track of 3192 km gets the note.
+- Open (agent): run the POIs of Leipzig–Bern live with the bound of 150 km² (14 queries, about
+  9 min). The test code is in `/tmp/glisr-live`.
+- Open (agent): a failed query discards the POIs of the earlier queries of the same fetch.
+- Open (user): commit the rest: the handoff, two doc comments and one test. Decide the next
+  milestone, because no milestone is open in either plan.
+- Open (user): `od` of bahn.de comes from a forum, `ol` opens the planner of l.de. For
+  `opening_hours`, decide between an own parser and a deny exception for `chrono`.
+- Open (user): send tuilibr the request for a picture with a source crop. Copy the summary line
+  of `audit` to wettr, youtr, agendr and tuilibr. Set the dates of the five done adventures.
+- Open (user): a map legend, the removal of the backups, and the doubtful merges 24/57, 39 + 90
+  and 28. The Gear items of `PLAN.md`.
+- Health: `just check` is green with 1743 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -768,9 +766,10 @@ No milestone is open. A new milestone goes here with its tasks.
    the tag, or a deny exception for `chrono` and the crate `opening-hours`.
 2. **The format of bahn.de.** Nobody opened the URL of `od` in a browser. The maintainer must
    make sure that bahn.de finds the DELFI names, for example `Leipzig Hbf`.
-3. **The values of the match and of the corridor.** The match (5 km, 3 days, 50 % within 200 m), the
-   corridor (1000 m), `QUERY_LIMIT` and the 8 `is_in` statements need a test with the real tracks of
-   the maintainer and the real Overpass. The values of the BfN (50 m, 7000 bytes, the retry after 2
-   s) passed one live run on 2026-11-27.
+3. **The values of the match and of the corridor.** The match (5 km, 3 days, 50 % within 200 m)
+   needs a test with the real tracks of the maintainer. The values of the BfN (50 m, 7000 bytes,
+   the retry after 2 s) passed one live run on 2026-11-27. The bounds of Overpass (250 m for the
+   areas, 150 km² for the POIs, 16 queries) passed the live run on 2026-11-28, except the POIs
+   of Leipzig–Bern.
 4. **A smooth scroll of the map.** The picture store of tuilibr places only whole pictures, so
    the map scrolls as one unit. A picture with a source crop in tuilibr can change this.

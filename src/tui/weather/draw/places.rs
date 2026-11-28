@@ -135,7 +135,7 @@ fn draw_place_entry(
     .min(area.width);
     let used = if box_columns == 0 { 0 } else { box_columns + 1 };
     let width = usize::from(area.width.saturating_sub(used));
-    let secondary = frame::secondary(selected, focused);
+    let secondary = frame::secondary(selected);
     let today = forecast.and_then(|forecast| forecast.days.get(format::today_index(forecast, now)));
     let temperatures = current.map(|current| {
         let temperature = current.temperature.map(format::temperature);

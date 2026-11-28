@@ -154,7 +154,6 @@ fn a_lost_picture_needs_a_draw() {
     // The first copy gets the Kitty id 1.
     cache.answer(&Answer {
         id: 1,
-        placement: Some(1),
         error: "ENOENT: image not found".to_owned(),
     });
     assert!(cache.has_lost());
@@ -167,7 +166,6 @@ fn a_refusal_does_not_mark_a_picture_lost() {
     flush(&mut cache, key());
     let refusal = |error: &str| Answer {
         id: 1,
-        placement: Some(1),
         error: error.to_owned(),
     };
     cache.answer(&refusal("EINVAL: bad"));

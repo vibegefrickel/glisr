@@ -149,7 +149,7 @@ fn draw_results(frame: &mut Frame<'_>, app: &mut App, results: &Results, area: R
             ))],
             vec![Span::styled(
                 format::choice_detail(&found.itinerary),
-                frame::secondary(selected, focused),
+                frame::secondary(selected),
             )],
             width,
         );

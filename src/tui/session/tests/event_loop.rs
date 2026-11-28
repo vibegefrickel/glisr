@@ -55,7 +55,6 @@ fn terminal_answers_resize_and_focus_update_the_picture_store() {
         events: Vec::new(),
         answers: vec![Answer {
             id: 99,
-            placement: Some(1),
             error: "EINVAL: bad placement".to_owned(),
         }],
     };
@@ -68,7 +67,6 @@ fn terminal_answers_resize_and_focus_update_the_picture_store() {
         events: vec![Event::Resize(90, 28), Event::FocusGained],
         answers: vec![Answer {
             id: 1,
-            placement: Some(1),
             error: "ENOENT: image not found".to_owned(),
         }],
     };

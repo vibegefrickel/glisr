@@ -140,3 +140,18 @@ async fn a_long_track_asks_several_queries_and_a_poi_of_two_answers_counts_once(
     assert_eq!(ids, ["node/66"]);
     assert!(server.bodies().len() >= 2, "{}", server.bodies().len());
 }
+
+#[tokio::test]
+async fn a_track_that_needs_too_many_queries_asks_nothing_and_is_the_error() {
+    let server = Server::start(vec![("/overpass", Reply::ok(answer()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    // 1400 km to the east, so the corridor of 2 km takes about 32 queries.
+    let line = (0..2000)
+        .map(|step| at(50.9, 10.0 + f64::from(step) / 100.0))
+        .collect();
+    let error = fetch(&interpreter, vec![line], &PoisConfig::default())
+        .await
+        .unwrap_err();
+    assert!(error.ends_with("more than 16."), "{error}");
+    assert!(server.requests().is_empty());
+}

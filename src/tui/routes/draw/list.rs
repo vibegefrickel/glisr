@@ -108,10 +108,7 @@ fn draw_entry_row(frame: &mut Frame<'_>, app: &App, index: usize, part: u16, are
         };
         Span::raw(format!("{mark}{}", adventure.name))
     } else {
-        Span::styled(
-            format::second_row(adventure),
-            frame::secondary(selected, focused),
-        )
+        Span::styled(format::second_row(adventure), frame::secondary(selected))
     };
     let line = spread(vec![text], Vec::new(), usize::from(area.width));
     frame.render_widget(Paragraph::new(line).style(style), area);

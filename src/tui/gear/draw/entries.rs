@@ -144,10 +144,7 @@ fn draw_entry(
         faint: false,
         count: u32::try_from(count).unwrap_or(u32::MAX),
         second_row: (
-            vec![Span::styled(
-                second_row,
-                frame::secondary(selected, focused),
-            )],
+            vec![Span::styled(second_row, frame::secondary(selected))],
             Vec::new(),
         ),
         selected,

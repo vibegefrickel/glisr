@@ -11,8 +11,8 @@
 //! `QUERY_LIMIT`, although each line repeats in each statement. The radius of `around` is the
 //! corridor plus the largest distance of a point of the track from the simplified line. A track
 //! that needs a radius wider than twice the corridor, or a corridor larger than
-//! `WIDEST_AREA_M2`, splits into several queries. The exact distance from the full track follows in `along`, which drops a POI
-//! outside the corridor.
+//! `WIDEST_AREA_M2`, splits into several queries. The exact distance from the full track follows
+//! in `along`, which drops a POI outside the corridor.
 
 #[cfg(test)]
 mod tests;

@@ -169,7 +169,7 @@ fn choice_line<P>(choice: &PickerChoice<P>, width: usize, selected: bool) -> Lin
     let line = Line::from(vec![
         Span::raw(label),
         Span::raw(" ".repeat(gap)),
-        Span::styled(choice.detail.clone(), frame::secondary(selected, true)),
+        Span::styled(choice.detail.clone(), frame::secondary(selected)),
     ]);
     if selected {
         line.style(frame::selection())

@@ -153,19 +153,15 @@ fn draw_entries(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
         };
         let cursor = index + 1;
         let selected = cursor == app.cursor;
-        let focused = app.pane == Pane::List;
         let (text, adventure) = if part == 0 {
             (Span::raw(format::places(trip)), Vec::new())
         } else {
             let adventure = app.trip_adventure(trip).map(|adventure| {
-                Span::styled(
-                    format!(" {}", adventure.name),
-                    frame::secondary(selected, focused),
-                )
+                Span::styled(format!(" {}", adventure.name), frame::secondary(selected))
             });
             let row = Span::styled(
                 format::second_row(trip, &app.zone),
-                frame::secondary(selected, focused),
+                frame::secondary(selected),
             );
             (row, adventure.into_iter().collect())
         };
