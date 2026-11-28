@@ -9,19 +9,18 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-11-27
-- Commit: 85382b2
+- Date: 2026-11-28
+- Commit: c477aa2
 - Done: the cleanup and refactor batch, and the areas along the line of a track with one mark per
   source (schema 11). The map draws no band, and the profile has 10 rows with axes.
 - Done: the tab glyphs, the command line on `:`, the saved transports under a pinned search with
   a link to an adventure (schema 12), and the split of a track with `S` and `glisr route split`.
-  The import match needs 50 % of the recording within 200 m of the plan.
-- Done: the repair of the real database: Tharandt v2 is adventure 105, five adventures are done,
-  and the Oberlausitzer Bergweg is one adventure. The backup from before is
-  `~/.local/share/glisr/glisr-backup-before-repair-2026-11-27.sqlite3`.
-- Done (uncommitted): `http::BUSY` holds 502, because overpass-api.de sends 502 with a full queue.
-- Open (user): commit the 502 fix. Run `just install`. The real database migrates from version 11
-  to 12 at the first start. Set the dates of the five done adventures with `d`.
+- Done: the repair of the real database. The backup is in `~/.local/share/glisr/glisr-backup-*`.
+- Done: `http::BUSY` holds 502 for the full queue of overpass-api.de. The headers use the `dimmed`
+  flag of `frame::draw_header` (tuilibr 0d20c72).
+- Open (user): commit c477aa2 has the message ".". Reword it before a push. Run `just install`.
+  The real database migrates from version 11 to 12 at the first start. Set the dates of the five
+  done adventures with `d`.
 - Open (user): the `od` format of bahn.de comes from a forum, and `ol` opens the planner of
   l.de. For `opening_hours`, decide between an own parser and a deny exception for `chrono`.
 - Open (user): send tuilibr the request for a picture with a source crop, the parts of the
