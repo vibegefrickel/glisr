@@ -15,7 +15,7 @@ mod tests;
 
 use geo::{LineString, SimplifyVwIdx};
 
-use crate::model::Coordinate;
+use crate::{model::Coordinate, tracks::stats::distance};
 
 /// The metres per degree of latitude on the sphere of `geo::Haversine`.
 const METRES_PER_DEGREE: f64 = 111_195.08;
@@ -36,11 +36,13 @@ const ROUNDING_M: f64 = 5.0;
 /// kilometres.
 const STRETCH: f64 = 1.05;
 
-/// A query along simplified lines and the radius around the lines that covers the track.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A query along simplified lines, the radius around the lines that covers the track, and the
+/// length of the lines.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Query {
     pub(crate) text: String,
     pub(crate) radius_m: u32,
+    pub(crate) length_m: f64,
 }
 
 /// The parts of `lines` where `keep` holds: each run of points that `keep` holds, with the point
@@ -107,6 +109,7 @@ pub(crate) fn fitted(
     let mut query = Query {
         text: String::new(),
         radius_m: base_m,
+        length_m: 0.0,
     };
     for _ in 0..STEPS {
         let mut deviation = 0.0_f64;
@@ -121,13 +124,86 @@ pub(crate) fn fitted(
         let radius_m = radius_m(base_m, deviation);
         let text = text(&kept, radius_m);
         let fits = encoded_len(&text) <= limit;
-        query = Query { text, radius_m };
+        query = Query {
+            text,
+            radius_m,
+            length_m: length_m(&kept),
+        };
         if fits {
             return (query, true);
         }
         tolerance *= std::f64::consts::SQRT_2;
     }
     (query, false)
+}
+
+/// The largest distance in metres of the track from the simplified line of one query of the
+/// areas. A long track splits into several queries, so `around` stays close to the track.
+/// Overpass tests each candidate of the corridor.
+pub(crate) const WIDEST_DEVIATION_M: u32 = 250;
+
+/// The bounds of one query: the widest radius of `around`, and the largest area of its corridor
+/// in square metres, the length of its lines times twice the radius.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Widest {
+    pub(crate) radius_m: u32,
+    pub(crate) area_m2: f64,
+}
+
+/// The queries of `segments` from `build`, each within `limit` bytes and within `widest`. A query
+/// that misses one of the bounds splits its points into two halves.
+pub(crate) fn split(
+    segments: &[Vec<Coordinate>],
+    limit: usize,
+    widest: Widest,
+    build: &impl Fn(&[Vec<Coordinate>]) -> Option<Query>,
+) -> Vec<Query> {
+    let Some(query) = build(segments) else {
+        return Vec::new();
+    };
+    let points: usize = segments.iter().map(Vec::len).sum();
+    let area_m2 = query.length_m * 2.0 * f64::from(query.radius_m);
+    let narrow = query.radius_m <= widest.radius_m && area_m2 <= widest.area_m2;
+    if points < 4 || (narrow && encoded_len(&query.text) <= limit) {
+        return vec![query];
+    }
+    let (first, second) = halves(segments, points / 2);
+    let mut queries = split(&first, limit, widest, build);
+    queries.extend(split(&second, limit, widest, build));
+    queries
+}
+
+/// The length of the lines in metres.
+fn length_m(segments: &[Vec<Coordinate>]) -> f64 {
+    segments
+        .iter()
+        .flat_map(|segment| segment.windows(2))
+        .map(|pair| distance(pair[0], pair[1]))
+        .sum()
+}
+
+/// The segments up to the point `cut` and the segments from it. The segment of `cut` splits, and
+/// both halves keep its point, so the track has no gap.
+fn halves(
+    segments: &[Vec<Coordinate>],
+    cut: usize,
+) -> (Vec<Vec<Coordinate>>, Vec<Vec<Coordinate>>) {
+    let (mut first, mut second) = (Vec::new(), Vec::new());
+    let mut start = 0;
+    for segment in segments {
+        let end = start + segment.len();
+        if end <= cut {
+            first.push(segment.clone());
+        } else if start >= cut {
+            second.push(segment.clone());
+        } else {
+            let at = cut - start;
+            first.push(segment[..=at].to_vec());
+            second.push(segment[at..].to_vec());
+        }
+        start = end;
+    }
+    (first, second)
 }
 
 /// The radius around a simplified line that covers the track: `base_m` plus the largest

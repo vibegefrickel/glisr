@@ -184,10 +184,11 @@ src/map/           the tile map of the Routes tab: the tile math (tiles/, pure),
 src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of the
                    GeoJSON answer in geojson.rs and the `Intersects` filters along the track in
                    filter.rs), Overpass (overpass.rs), the parts of a track near a region, the
-                   simplification and the fit to a byte limit that `pois::query` shares (corridor/,
-                   pure), the outline of Germany from Natural Earth (germany.rs, pure), the sections
-                   of a track inside each area, the drop of OSM doubles and the stats (sections/,
-                   pure), the fetch (mod.rs)
+                   simplification, the fit to a byte limit and the split of a long track into
+                   several queries that `pois::query` shares (corridor/, pure), the outline of
+                   Germany from Natural Earth (germany.rs, pure), the sections of a track inside
+                   each area, the drop of OSM doubles and the stats (sections/, pure), the fetch
+                   (mod.rs)
 src/pois/          the POIs along a track: the OSM tags of each category (categories.rs, pure), the
                    Overpass query with `around` in each tag statement and the simplified track
                    (query/, pure), the km and the distance from the track (along.rs, pure), the
@@ -305,14 +306,17 @@ A milestone that adds a module adds its line here.
   `gml:MultiCurve` of the track parts near Germany, each URL 7000 bytes or less. A POST answers with
   a redirect, and `DWithin` and `fes:Or` answer 400. A BfN request gets one retry after
   `RETRY_WAIT`, only after a network error, a 5xx or 429, and `AreaSites::below` sets the wait to
-  zero. Overpass gets only the parts abroad, with `around` and at most 8 `is_in` statements, and a
-  query over `QUERY_LIMIT` sends no request. The simplification of a BfN filter is
-  `corridor::within`, not the Douglas-Peucker of `geo`, because it measures in metres. A track fully
-  inside Germany asks only the BfN, so a test of Overpass needs a point abroad. The session drops an
-  `AreasFetched` of a changed track (`Stamp`). The WMS overlay shows from zoom 8. A half of the
-  overlay that loaded stays, and only an overlay without any half pauses for 10 minutes. The tile
-  client has a connect timeout of 3 s, and only a connect error sets `offline`. The map scrolls as
-  one unit, because the picture store of tuilibr places only whole pictures.
+  zero. Overpass gets only the parts abroad, with `around` and at most 8 `is_in` statements per
+  query. A track splits into several queries (`corridor::split`) when its simplified line is more
+  than 250 m from the track for the areas, or more than the corridor or 150 km² for the POIs. A
+  query over `QUERY_LIMIT` or more than `overpass::MOST_QUERIES` queries send no request. The
+  simplification of a BfN filter is `corridor::within`, not the Douglas-Peucker of `geo`, because
+  it measures in metres. A track fully inside Germany asks only the BfN, so a test of Overpass
+  needs a point abroad. The session drops an `AreasFetched` of a changed track (`Stamp`). The WMS
+  overlay shows from zoom 8. A half of the overlay that loaded stays, and only an overlay without
+  any half pauses for 10 minutes. The tile client has a connect timeout of 3 s, and only a connect
+  error sets `offline`. The map scrolls as one unit, because the picture store of tuilibr places
+  only whole pictures.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` and `Session::place_site` to the test server and `App::zone` to
   UTC. The bar of the

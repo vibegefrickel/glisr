@@ -92,10 +92,10 @@ pub(crate) const ATTRIBUTION: &str = "© OpenStreetMap contributors";
 /// this list.
 const NATURE_CLASSES: [&str; 8] = ["1", "1a", "1b", "2", "3", "4", "5", "6"];
 
-/// The tag filters of the protected areas.
-const FILTERS: [&str; 3] = [
-    "[\"boundary\"=\"protected_area\"]",
-    "[\"boundary\"=\"national_park\"]",
+/// The tag filters of the protected areas. Each filter repeats the line of each part, so two
+/// filters keep more points of the line than one filter per tag.
+const FILTERS: [&str; 2] = [
+    "[\"boundary\"~\"^(protected_area|national_park)$\"]",
     "[\"leisure\"=\"nature_reserve\"]",
 ];
 
@@ -105,28 +105,47 @@ const FILTERS: [&str; 3] = [
 /// `QUERY_LIMIT`.
 const HOLDERS: usize = 8;
 
-/// The query of the areas along `parts`, with the full geometry, within `QUERY_LIMIT`. `None`
-/// without a part. A query that does not fit after the simplification is the error.
-pub(crate) fn query(parts: &[Vec<Coordinate>]) -> Result<Option<String>, String> {
-    query_within(parts, QUERY_LIMIT)
+/// The most queries of one fetch. Each query waits for its answer, and a track of 700 km
+/// needs a few.
+pub(crate) const MOST_QUERIES: usize = 16;
+
+/// The queries of the areas along `parts`, with the full geometry, each within `QUERY_LIMIT` and
+/// with a radius of at most `corridor::WIDEST_DEVIATION_M`. No query without a part. A query that
+/// does not fit after the simplification is the error, and so are more than `MOST_QUERIES`.
+pub(crate) fn queries(parts: &[Vec<Coordinate>]) -> Result<Vec<String>, String> {
+    queries_within(parts, QUERY_LIMIT)
 }
 
-/// The query of `query` within `limit` bytes.
-fn query_within(parts: &[Vec<Coordinate>], limit: usize) -> Result<Option<String>, String> {
-    let starts = starts(parts);
-    let Some(query) = corridor::fit(parts, 0, limit, |lines, radius_m| {
-        text(lines, radius_m, &starts)
-    }) else {
-        return Ok(None);
+/// The queries of `queries` within `limit` bytes.
+fn queries_within(parts: &[Vec<Coordinate>], limit: usize) -> Result<Vec<String>, String> {
+    let build = |chunk: &[Vec<Coordinate>]| {
+        let starts = starts(chunk);
+        corridor::fit(chunk, 0, limit, |lines, radius_m| {
+            text(lines, radius_m, &starts)
+        })
     };
-    let length = corridor::encoded_len(&query.text);
-    if length > limit {
+    let widest = corridor::Widest {
+        radius_m: corridor::WIDEST_DEVIATION_M,
+        area_m2: f64::INFINITY,
+    };
+    let queries = corridor::split(parts, limit, widest, &build);
+    if queries.len() > MOST_QUERIES {
+        return Err(format!(
+            "The track abroad needs {} Overpass queries, more than {MOST_QUERIES}.",
+            queries.len()
+        ));
+    }
+    if let Some(length) = queries
+        .iter()
+        .map(|query| corridor::encoded_len(&query.text))
+        .find(|&length| length > limit)
+    {
         return Err(format!(
             "The Overpass query of the {} parts abroad takes {length} bytes, more than {limit}.",
             parts.len()
         ));
     }
-    Ok(Some(query.text))
+    Ok(queries.into_iter().map(|query| query.text).collect())
 }
 
 /// The first points of at most `HOLDERS` parts, spread evenly over the parts.
@@ -143,8 +162,8 @@ fn starts(parts: &[Vec<Coordinate>]) -> Vec<Coordinate> {
         .collect()
 }
 
-/// The text of the query: the areas that hold a point of `starts`, then a way and a relation
-/// statement per filter and per line, each with `around` along its line.
+/// The text of the query: the areas that hold a point of `starts`, then one statement for the
+/// ways and the relations per filter and per line, each with `around` along its line.
 fn text(lines: &[Vec<Coordinate>], radius_m: u32, starts: &[Coordinate]) -> String {
     let holders: Vec<String> = starts
         .iter()
@@ -154,13 +173,13 @@ fn text(lines: &[Vec<Coordinate>], radius_m: u32, starts: &[Coordinate]) -> Stri
     let statements: String = FILTERS
         .iter()
         .flat_map(|filter| {
-            let held = format!("way{filter}(pivot.holders);relation{filter}(pivot.holders);");
+            let held = format!("wr{filter}(pivot.holders);");
             let along = lines.iter().map(move |line| {
                 let around = format!(
                     "(around:{radius_m},{})",
                     corridor::positions(line, ",", ",")
                 );
-                format!("way{filter}{around};relation{filter}{around};")
+                format!("wr{filter}{around};")
             });
             std::iter::once(held).chain(along)
         })
@@ -382,37 +401,23 @@ mod tests {
 
     #[test]
     fn the_query_asks_along_each_part_and_for_the_areas_that_hold_its_start() {
-        assert_eq!(query(&[]), Ok(None));
+        assert_eq!(queries(&[]), Ok(Vec::new()));
         let morning = vec![at(50.0, 10.0), at(50.01, 10.01), at(50.0, 10.02)];
         let evening = vec![at(52.5, 13.4), at(52.51, 13.41)];
-        let text = query(&[morning, evening]).unwrap().unwrap();
+        let texts = queries(&[morning, evening]).unwrap();
         let first = "(around:5,50.00000,10.00000,50.01000,10.01000,50.00000,10.02000)";
         let second = "(around:5,52.50000,13.40000,52.51000,13.41000)";
+        let boundary = "[\"boundary\"~\"^(protected_area|national_park)$\"]";
+        let reserve = "[\"leisure\"=\"nature_reserve\"]";
         assert_eq!(
-            text,
-            format!(
+            texts,
+            [format!(
                 "[out:json][timeout:60];\
                  (is_in(50.00000,10.00000);is_in(52.50000,13.40000);)->.holders;(\
-                 way[\"boundary\"=\"protected_area\"](pivot.holders);\
-                 relation[\"boundary\"=\"protected_area\"](pivot.holders);\
-                 way[\"boundary\"=\"protected_area\"]{first};\
-                 relation[\"boundary\"=\"protected_area\"]{first};\
-                 way[\"boundary\"=\"protected_area\"]{second};\
-                 relation[\"boundary\"=\"protected_area\"]{second};\
-                 way[\"boundary\"=\"national_park\"](pivot.holders);\
-                 relation[\"boundary\"=\"national_park\"](pivot.holders);\
-                 way[\"boundary\"=\"national_park\"]{first};\
-                 relation[\"boundary\"=\"national_park\"]{first};\
-                 way[\"boundary\"=\"national_park\"]{second};\
-                 relation[\"boundary\"=\"national_park\"]{second};\
-                 way[\"leisure\"=\"nature_reserve\"](pivot.holders);\
-                 relation[\"leisure\"=\"nature_reserve\"](pivot.holders);\
-                 way[\"leisure\"=\"nature_reserve\"]{first};\
-                 relation[\"leisure\"=\"nature_reserve\"]{first};\
-                 way[\"leisure\"=\"nature_reserve\"]{second};\
-                 relation[\"leisure\"=\"nature_reserve\"]{second};\
+                 wr{boundary}(pivot.holders);wr{boundary}{first};wr{boundary}{second};\
+                 wr{reserve}(pivot.holders);wr{reserve}{first};wr{reserve}{second};\
                  );out geom;"
-            )
+            )]
         );
     }
 
@@ -425,7 +430,9 @@ mod tests {
                 vec![at(45.0, west), at(45.01, west + 0.01)]
             })
             .collect();
-        let text = query(&parts).unwrap().unwrap();
+        let texts = queries(&parts).unwrap();
+        assert_eq!(texts.len(), 1);
+        let text = &texts[0];
         assert_eq!(text.matches("is_in(").count(), HOLDERS);
         for index in [0, 5, 10, 35] {
             let start = corridor::positions(&parts[index][..1], ",", ",");
@@ -435,13 +442,13 @@ mod tests {
             );
         }
         assert!(!text.contains("is_in(45.00000,5.10000);"));
-        assert!(corridor::encoded_len(&text) <= QUERY_LIMIT);
+        assert!(corridor::encoded_len(text) <= QUERY_LIMIT);
     }
 
     #[test]
     fn a_query_over_the_limit_is_the_error() {
         let parts = vec![vec![at(45.0, 5.0), at(45.01, 5.01)]];
-        let error = query_within(&parts, 100).unwrap_err();
+        let error = queries_within(&parts, 100).unwrap_err();
         assert!(
             error.starts_with("The Overpass query of the 1 parts abroad takes"),
             "{error}"
@@ -458,10 +465,12 @@ mod tests {
                 at(45.0 + north, 5.0 + f64::from(index) * 0.0005)
             })
             .collect();
-        let text = query(&[zigzag]).unwrap().unwrap();
-        assert!(corridor::encoded_len(&text) <= QUERY_LIMIT);
+        let texts = queries(&[zigzag]).unwrap();
+        assert_eq!(texts.len(), 1);
+        let text = &texts[0];
+        assert!(corridor::encoded_len(text) <= QUERY_LIMIT);
         assert!(text.starts_with("[out:json][timeout:60];(is_in(45.00000,5.00000);)->.holders;"));
-        assert_eq!(text.matches("(around:").count(), 6);
+        assert_eq!(text.matches("(around:").count(), 2);
         // The zigzag swings 111 m, so the radius covers about 111 m.
         let radius: u32 = text
             .split("(around:")
@@ -471,6 +480,39 @@ mod tests {
             .parse()
             .unwrap();
         assert!((110..130).contains(&radius), "{radius}");
+    }
+
+    /// A zigzag of `count` points to the east, 0.005° apart, with a swing of 0.01° (1.1 km)
+    /// north. A simplification that drops a point leaves a point of the track 500 m or more away.
+    fn wide_zigzag(count: u32) -> Vec<Coordinate> {
+        (0..count)
+            .map(|index| {
+                let north = if index % 2 == 0 { 0.0 } else { 0.01 };
+                at(45.0 + north, 5.0 + f64::from(index) * 0.005)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_wide_track_splits_into_queries_that_each_ask_for_the_holder_of_their_start() {
+        let texts = queries(&[wide_zigzag(2000)]).unwrap();
+        assert!((2..=MOST_QUERIES).contains(&texts.len()), "{}", texts.len());
+        assert!(texts[0].contains("is_in(45.00000,5.00000);"));
+        for text in &texts {
+            assert!(corridor::encoded_len(text) <= QUERY_LIMIT);
+            assert_eq!(text.matches("is_in(").count(), 1);
+        }
+        assert_ne!(texts[0], texts[1]);
+    }
+
+    #[test]
+    fn a_track_that_needs_too_many_queries_is_the_error() {
+        let error = queries_within(&[wide_zigzag(1000)], 2000).unwrap_err();
+        assert!(error.starts_with("The track abroad needs"), "{error}");
+        assert!(
+            error.ends_with(&format!("more than {MOST_QUERIES}.")),
+            "{error}"
+        );
     }
 
     #[test]

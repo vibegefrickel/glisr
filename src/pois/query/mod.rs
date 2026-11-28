@@ -9,9 +9,10 @@
 //! the query takes one joined line: its chord over a gap is a corridor, but it needs fewer
 //! bytes. The lines are the segments simplified with `areas::corridor`, so the query stays below
 //! `QUERY_LIMIT`, although each line repeats in each statement. The radius of `around` is the
-//! corridor plus the largest distance of a point of the track from the simplified line. The
-//! exact distance from the full track follows in `along`, which drops a POI outside the
-//! corridor.
+//! corridor plus the largest distance of a point of the track from the simplified line. A track
+//! that needs a radius wider than twice the corridor, or a corridor larger than
+//! `WIDEST_AREA_M2`, splits into several queries. The exact distance from the full track follows in `along`, which drops a POI
+//! outside the corridor.
 
 #[cfg(test)]
 mod tests;
@@ -30,23 +31,34 @@ use crate::{
 /// 300 points per line with the default categories.
 pub(crate) const QUERY_LIMIT: usize = 32 * 1024;
 
-/// The query of the POIs of `categories` within `corridor_m` of the track `lines`, or `None`
-/// without a point or without a category.
+/// The largest corridor of one query in square metres. On 2026-11-28, a query of 139 km² took 40 s,
+/// and queries of 556 km² and 893 km² ran past the 60 s of the query.
+const WIDEST_AREA_M2: f64 = 150e6;
+
+/// The queries of the POIs of `categories` within `corridor_m` of the track `lines`, each with a
+/// radius of at most twice `corridor_m`, and at least `corridor_m` plus
+/// `corridor::WIDEST_DEVIATION_M`, and a corridor of at most `WIDEST_AREA_M2`. No query without a
+/// point or without a category.
 pub(crate) fn build(
     lines: &[Vec<Coordinate>],
     categories: &[PoiCategory],
     corridor_m: u32,
-) -> Option<Query> {
+) -> Vec<Query> {
     let filters = categories::filters(categories);
     if filters.is_empty() {
-        return None;
+        return Vec::new();
     }
-    corridor::fit(
-        &joined(lines, corridor_m),
-        corridor_m,
-        QUERY_LIMIT,
-        |lines, radius_m| text(lines, radius_m, &filters),
-    )
+    let build = |chunk: &[Vec<Coordinate>]| {
+        corridor::fit(chunk, corridor_m, QUERY_LIMIT, |lines, radius_m| {
+            text(lines, radius_m, &filters)
+        })
+    };
+    // Each query costs Overpass about 30 s, so the POIs accept a deviation up to the corridor.
+    let widest = corridor::Widest {
+        radius_m: corridor_m.saturating_add(corridor_m.max(corridor::WIDEST_DEVIATION_M)),
+        area_m2: WIDEST_AREA_M2,
+    };
+    corridor::split(&joined(lines, corridor_m), QUERY_LIMIT, widest, &build)
 }
 
 /// The segments of `lines` with a point. A segment that starts closer than `corridor_m` to the

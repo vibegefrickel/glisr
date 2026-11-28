@@ -32,10 +32,29 @@ fn zigzag(points: u32, swing: f64) -> Vec<Coordinate> {
         .collect()
 }
 
+/// The query of `lines` with all of `categories` before a split, as `build` fits each part.
+fn unsplit(lines: &[Vec<Coordinate>], categories: &[PoiCategory], corridor_m: u32) -> Query {
+    let filters = categories::filters(categories);
+    corridor::fit(
+        &joined(lines, corridor_m),
+        corridor_m,
+        QUERY_LIMIT,
+        |lines, radius_m| text(lines, radius_m, &filters),
+    )
+    .unwrap()
+}
+
+/// The one query of `build`.
+fn one(lines: &[Vec<Coordinate>], categories: &[PoiCategory], corridor_m: u32) -> Query {
+    let mut queries = build(lines, categories, corridor_m);
+    assert_eq!(queries.len(), 1, "{queries:?}");
+    queries.remove(0)
+}
+
 #[test]
 fn a_short_track_keeps_its_points_and_the_corridor() {
     let line = vec![at(50.9, 10.3), at(50.91, 10.31), at(50.9, 10.32)];
-    let query = build(&[line], &[PoiCategory::Bakery], 1000).unwrap();
+    let query = one(&[line], &[PoiCategory::Bakery], 1000);
     assert_eq!(query.radius_m, 1005);
     assert_eq!(
         query.text,
@@ -43,12 +62,11 @@ fn a_short_track_keeps_its_points_and_the_corridor() {
          (nwr[\"shop\"=\"bakery\"](around:1005,50.90000,10.30000,50.91000,10.31000,50.90000,10.32000);\
          );out center;"
     );
-    let two = build(
+    let two = one(
         &[vec![at(50.9, 10.3)]],
         &[PoiCategory::Bakery, PoiCategory::TrainStation],
         1000,
-    )
-    .unwrap();
+    );
     assert_eq!(
         two.text,
         "[out:json][timeout:60];\
@@ -60,7 +78,7 @@ fn a_short_track_keeps_its_points_and_the_corridor() {
 #[test]
 fn a_long_track_simplifies_until_the_query_fits_and_the_radius_grows() {
     let lines = vec![zigzag(3000, 0.002), zigzag(1000, 0.001)];
-    let query = build(&lines, &PoiCategory::ALL, 1000).unwrap();
+    let query = unsplit(&lines, &PoiCategory::ALL, 1000);
     let encoded = http::url("http://x", "", &[("data", &query.text)]).unwrap();
     let value = encoded.query().unwrap().trim_start_matches("data=");
     assert_eq!(encoded_len(&query.text), value.len());
@@ -87,12 +105,11 @@ fn a_long_track_simplifies_until_the_query_fits_and_the_radius_grows() {
 fn each_segment_gets_its_own_around_so_the_gap_is_no_corridor() {
     let morning = vec![at(50.9, 10.3), at(50.91, 10.31)];
     let evening = vec![at(52.5, 13.4), at(52.51, 13.41)];
-    let query = build(
+    let query = one(
         &[morning, Vec::new(), evening],
         &[PoiCategory::Bakery, PoiCategory::TrainStation],
         1000,
-    )
-    .unwrap();
+    );
     assert_eq!(
         query.text,
         "[out:json][timeout:60];(\
@@ -109,7 +126,7 @@ fn a_segment_that_starts_within_the_corridor_joins_the_one_before() {
     let morning = vec![at(50.9, 10.3), at(50.91, 10.31)];
     // A pause: the next segment starts about 110 m from the end of the morning.
     let afternoon = vec![at(50.911, 10.31), at(50.92, 10.32)];
-    let query = build(&[morning, afternoon], &[PoiCategory::Bakery], 1000).unwrap();
+    let query = one(&[morning, afternoon], &[PoiCategory::Bakery], 1000);
     assert_eq!(query.text.matches("(around:").count(), 1, "{}", query.text);
     assert_eq!(
         joined(&[vec![at(50.9, 10.3)], vec![at(50.9, 10.3)]], 0).len(),
@@ -134,7 +151,7 @@ fn many_segments_far_apart_fall_back_to_one_line() {
     let (separate, fits) = fitted(&segments, 1000, &filters);
     assert!(!fits);
     assert!(separate.radius_m > 1500, "{}", separate.radius_m);
-    let query = build(&segments, &PoiCategory::ALL, 1000).unwrap();
+    let query = unsplit(&segments, &PoiCategory::ALL, 1000);
     assert_eq!(query.text.matches("(around:").count(), 6);
     assert!(encoded_len(&query.text) <= QUERY_LIMIT);
     assert_eq!(query.radius_m, 1005);
@@ -159,16 +176,47 @@ fn separate_lines_that_fit_stay_separate_although_one_line_has_a_smaller_radius(
     let (single, _) = fitted(&[segments.concat()], 1000, &filters);
     assert!(fits);
     assert!(single.radius_m < separate.radius_m, "{single:?}");
-    let query = build(&segments, &PoiCategory::ALL, 1000).unwrap();
+    let query = corridor::fit(&segments, 1000, QUERY_LIMIT, |lines, radius_m| {
+        text(lines, radius_m, &filters)
+    })
+    .unwrap();
     assert_eq!(query, separate);
     assert_eq!(query.text.matches("(around:").count(), 12);
 }
 
 #[test]
+fn a_track_that_needs_more_than_twice_the_corridor_splits() {
+    // The zigzag swings 2.2 km over 42 km, so a simplified line leaves points up to 2.2 km off.
+    let lines = vec![zigzag(600, 0.02)];
+    let queries = build(&lines, &PoiCategory::ALL, 1000);
+    assert!(queries.len() > 1);
+    for query in &queries {
+        assert!(query.radius_m <= 2000, "{}", query.radius_m);
+        assert!(query.length_m * 2.0 * f64::from(query.radius_m) <= WIDEST_AREA_M2);
+        assert!(encoded_len(&query.text) <= QUERY_LIMIT);
+    }
+}
+
+#[test]
+fn a_long_straight_track_splits_into_corridors_of_at_most_150_square_km() {
+    // 200 km to the east at 50° north, one point per 0.01°.
+    let line: Vec<Coordinate> = (0..280)
+        .map(|step| at(50.0, 10.0 + f64::from(step) / 100.0))
+        .collect();
+    let queries = build(&[line], &[PoiCategory::Bakery], 1000);
+    // 200 km times 2 km is 400 km², so the track takes 4 queries of about 100 km².
+    assert_eq!(queries.len(), 4);
+    assert!(
+        queries.iter().all(|query| query.radius_m < 1100),
+        "{queries:?}"
+    );
+}
+
+#[test]
 fn no_point_or_no_category_gives_no_query() {
-    assert_eq!(build(&[Vec::new()], &PoiCategory::ALL, 1000), None);
-    assert_eq!(build(&[vec![at(50.9, 10.3)]], &[], 1000), None);
-    let lone = build(&[vec![at(50.9, 10.3)]], &[PoiCategory::Shelter], 500).unwrap();
+    assert_eq!(build(&[Vec::new()], &PoiCategory::ALL, 1000), Vec::new());
+    assert_eq!(build(&[vec![at(50.9, 10.3)]], &[], 1000), Vec::new());
+    let lone = one(&[vec![at(50.9, 10.3)]], &[PoiCategory::Shelter], 500);
     assert!(
         lone.text.contains("(around:505,50.90000,10.30000);"),
         "{}",

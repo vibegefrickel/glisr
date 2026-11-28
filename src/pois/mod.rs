@@ -18,8 +18,9 @@ use crate::{
     model::{Coordinate, Poi, PoiCategory},
 };
 
-/// The wait for one answer. The query asks Overpass for 60 s at most.
-const TIMEOUT: Duration = Duration::from_secs(90);
+/// The wait for one answer. Overpass stops a query after the 60 s of `[timeout:60]`, and a busy
+/// server sent that remark after 94 s, so the wait is longer.
+const TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The result of a fetch: the POIs by their metre, and a note when Overpass stopped early and
 /// the list can miss POIs.
@@ -38,24 +39,36 @@ pub(crate) async fn fetch(
 ) -> Result<Fetched, String> {
     // The simplification runs up to 40 times over each point of a long track.
     let (categories, corridor_m) = (config.categories.clone(), config.corridor_m);
-    let (lines, query) = tokio::task::spawn_blocking(move || {
-        let query = query::build(&lines, &categories, corridor_m);
-        (lines, query)
+    let (lines, queries) = tokio::task::spawn_blocking(move || {
+        let queries = query::build(&lines, &categories, corridor_m);
+        (lines, queries)
     })
     .await
     .map_err(|error| format!("build the query: {error}"))?;
-    let Some(query) = query else {
+    if queries.is_empty() {
         return Ok(Fetched::default());
-    };
+    }
+    if queries.len() > overpass::MOST_QUERIES {
+        return Err(format!(
+            "The track needs {} Overpass queries for the POIs, more than {}.",
+            queries.len(),
+            overpass::MOST_QUERIES
+        ));
+    }
     let client = http::http_client(TIMEOUT).map_err(|error| format!("{error:#}"))?;
-    let answer: Answer = overpass::ask(&client, interpreter, &query.text)
-        .await
-        .map_err(|error| format!("Overpass does not answer: {error:#}"))?;
-    let note = answer
-        .remark
-        .as_ref()
-        .map(|remark| format!("Overpass stopped early, so the list can miss POIs: {remark}."));
-    let found = candidates(answer, &config.categories);
+    let (mut found, mut note) = (Vec::new(), None);
+    // The queries go one after the other. `along::place` drops a POI that two queries find.
+    for query in &queries {
+        let answer: Answer = overpass::ask(&client, interpreter, &query.text)
+            .await
+            .map_err(|error| format!("Overpass does not answer: {error:#}"))?;
+        if let Some(remark) = &answer.remark {
+            note.get_or_insert_with(|| {
+                format!("Overpass stopped early, so the list can miss POIs: {remark}.")
+            });
+        }
+        found.extend(candidates(answer, &config.categories));
+    }
     let corridor_m = config.corridor_m;
     let pois = tokio::task::spawn_blocking(move || along::place(&lines, found, corridor_m))
         .await

@@ -74,12 +74,15 @@ fn wfs(features: &[Value]) -> String {
     .to_string()
 }
 
+/// A closed way of OSM around the box of `corners`, with an id of its own, as Overpass gives it.
 fn osm_way(tags: &Value, west: f64, east: f64, south: f64) -> Value {
+    static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let geometry: Vec<Value> = corners(west, east, south)
         .iter()
         .map(|&(lon, lat)| json!({ "lat": lat, "lon": lon }))
         .collect();
-    json!({ "type": "way", "tags": tags, "geometry": geometry })
+    json!({ "type": "way", "id": id, "tags": tags, "geometry": geometry })
 }
 
 fn route(layer: &str) -> String {

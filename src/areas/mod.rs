@@ -17,8 +17,9 @@ use crate::{
     model::{AreaSection, AreaSource, AreaWrite, Coordinate, Track},
 };
 
-/// The wait for one answer. A WFS layer or an Overpass query of a long track takes a while.
-const TIMEOUT: Duration = Duration::from_secs(90);
+/// The wait for one answer. Overpass stops a query after the 60 s of `[timeout:60]`, and a busy
+/// server sent that remark after 94 s, so the wait is longer.
+const TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The services of the fetch. A test points them at the test server.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,10 +193,10 @@ enum Ask<T> {
     Refused(String),
 }
 
-/// The requests of a fetch: the filters of the BfN and the query of Overpass.
+/// The requests of a fetch: the filters of the BfN and the queries of Overpass.
 struct Plan {
     bfn: Ask<Vec<String>>,
-    osm: Ask<String>,
+    osm: Ask<Vec<String>>,
 }
 
 impl Plan {
@@ -215,9 +216,9 @@ impl Plan {
         let osm = if marked.contains(&AreaSource::Osm) {
             Ask::Marked
         } else {
-            match overpass::query(&germany::abroad(lines)) {
-                Ok(Some(query)) => Ask::Send(query),
-                Ok(None) => Ask::Needless,
+            match overpass::queries(&germany::abroad(lines)) {
+                Ok(queries) if queries.is_empty() => Ask::Needless,
+                Ok(queries) => Ask::Send(queries),
                 Err(cause) => Ask::Refused(cause),
             }
         };
@@ -280,7 +281,7 @@ pub(crate) async fn fetch(
         Ask::Marked => None,
         Ask::Needless => Some(Answer::none()),
         Ask::Refused(cause) => Some(Answer::refused(cause)),
-        Ask::Send(query) => Some(ask_osm(&client, sites, &query).await),
+        Ask::Send(queries) => Some(ask_osm(&client, sites, &queries).await),
     };
     let down: Vec<&str> = [&bfn, &osm]
         .into_iter()
@@ -330,24 +331,37 @@ async fn ask_bfn(client: &reqwest::Client, sites: &AreaSites, filters: &[String]
     }
 }
 
-/// The answer of Overpass to `query`.
-async fn ask_osm(client: &reqwest::Client, sites: &AreaSites, query: &str) -> Answer {
-    match overpass::areas(client, &sites.overpass, query).await {
-        Ok(found) => match found.remark {
-            None => Answer::Areas {
-                areas: found.areas,
-                note: None,
-            },
-            Some(remark) => Answer::Failed {
-                cause: format!("Overpass stopped early, so OSM areas can be missing: {remark}."),
-                down: false,
-            },
-        },
-        Err(error) => Answer::Failed {
-            cause: format!("Overpass does not answer: {error:#}."),
-            down: true,
-        },
+/// The answer of Overpass to `queries`, one after the other. An area that two queries find
+/// counts once. The first failure ends the fetch of the source. Only a failure of the first query
+/// counts as a service that does not answer.
+async fn ask_osm(client: &reqwest::Client, sites: &AreaSites, queries: &[String]) -> Answer {
+    let mut areas: Vec<sections::Area> = Vec::new();
+    for (index, query) in queries.iter().enumerate() {
+        match overpass::areas(client, &sites.overpass, query).await {
+            Ok(found) => {
+                if let Some(remark) = found.remark {
+                    return Answer::Failed {
+                        cause: format!(
+                            "Overpass stopped early, so OSM areas can be missing: {remark}."
+                        ),
+                        down: false,
+                    };
+                }
+                for area in found.areas {
+                    if !areas.iter().any(|known| known.id == area.id) {
+                        areas.push(area);
+                    }
+                }
+            }
+            Err(error) => {
+                return Answer::Failed {
+                    cause: format!("Overpass does not answer: {error:#}."),
+                    down: index == 0,
+                };
+            }
+        }
     }
+    Answer::Areas { areas, note: None }
 }
 
 #[cfg(test)]

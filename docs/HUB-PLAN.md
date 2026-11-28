@@ -132,8 +132,18 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
 - The usage policy of `overpass-api.de` asks for light use. The rules of glisr:
   - `areas::overpass::ask` holds one static slot. One request of the areas or of the POIs runs
     at a time.
-  - The timeout is 90 s on the client and 60 s in the query.
+  - The timeout is 120 s on the client and 60 s in the query. A busy server sent the remark of a
+    query that ran out of time after 94 s.
   - After 429, 502 or 504, `ask` waits 15 s, then 45 s. Then the status is the error.
+  - A track splits into several queries when the simplified line is too far from the track: more
+    than 250 m for the areas (`corridor::WIDEST_DEVIATION_M`), more than the corridor for the
+    POIs. A POI query also splits when its corridor is larger than 150 km²: a query of 139 km²
+    took 40 s, and queries of 556 km² and 893 km² ran past the 60 s. The queries go one after the other. A fetch with more than 16 queries
+    (`overpass::MOST_QUERIES`) sends no request and shows a note.
+  - The live run on 2026-11-28: each query took 30 s to 50 s. Leipzig–Bern (677 km) needs 2 area
+    queries. A track of 3192 km needs more than 16 POI queries and gets the note.
+  - On 2026-11-28, overpass-api.de answered 502 with "the request queue is full" for many
+    minutes. The answer asks automated clients to run their own instance.
 - The query of the POIs is
   `[out:json][timeout:60];(nwr["shop"~"^(supermarket|bakery)$"](around:R,<line>);nwr[…](around:R,<line>);…);out center;`.
   - Each tag statement carries its own `around`, so Overpass looks only into the corridor (the
@@ -405,7 +415,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   simplified to 50 m with a distance bound, as `Intersects` filters of 7000 bytes of URL at
   most. A failed request gets one retry after 2 s, only after a network error, a 5xx or 429.
   Overpass gets the parts abroad as `around` lines, and at most 8 `is_in` statements find a
-  park that holds the whole track. The WMS overlay shows from zoom 8, because a tile below that
+  park that holds the whole track. The query asks with `wr` and two filters, so each line
+  repeats twice. The WMS overlay shows from zoom 8, because a tile below that
   zoom takes longer than the timeout of 10 s.
 - **The areas per source** (2026-11-27). The store keeps one mark per track and source in
   `area_fetches`. A complete source replaces its rows and gets its mark. A failed layer, a

@@ -120,3 +120,23 @@ async fn no_category_or_no_point_asks_nothing() {
     assert_eq!(fetched, Ok(Fetched::default()));
     assert!(server.requests().is_empty());
 }
+
+#[tokio::test]
+async fn a_long_track_asks_several_queries_and_a_poi_of_two_answers_counts_once() {
+    let body = json!({
+        "elements": [{ "type": "node", "id": 66, "lat": 50.9, "lon": 10.0005,
+                       "tags": { "railway": "station" } }]
+    });
+    let server = Server::start(vec![("/overpass", Reply::ok(body.to_string()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    // 200 km to the east, so the corridor of 2 km takes more than one query.
+    let line = (0..280)
+        .map(|step| at(50.9, 10.0 + f64::from(step) / 100.0))
+        .collect();
+    let fetched = fetch(&interpreter, vec![line], &PoisConfig::default())
+        .await
+        .unwrap();
+    let ids: Vec<&str> = fetched.pois.iter().map(|poi| poi.osm_id.as_str()).collect();
+    assert_eq!(ids, ["node/66"]);
+    assert!(server.bodies().len() >= 2, "{}", server.bodies().len());
+}

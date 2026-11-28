@@ -2,7 +2,6 @@
 //! encoded length.
 
 use super::*;
-use crate::tracks::stats::distance;
 
 fn at(latitude: f64, longitude: f64) -> Coordinate {
     Coordinate {
@@ -153,4 +152,92 @@ fn within_keeps_each_point_inside_the_tolerance_and_the_tip_of_a_spur() {
     let bend = [at(50.0, 10.0), at(50.00036, 10.005), at(50.0, 10.01)];
     assert_eq!(within(&bend, 50.0).len(), 2);
     assert_eq!(within(&bend, 30.0).len(), 3);
+}
+
+#[test]
+fn the_halves_share_the_point_of_the_cut() {
+    let morning = eastward();
+    let evening = vec![at(51.0, 10.0), at(51.0, 10.1)];
+    let (first, second) = halves(&[morning.clone(), evening.clone()], 4);
+    assert_eq!(longitudes(&first), [[10.0, 10.1, 10.2, 10.3, 10.4]]);
+    assert_eq!(
+        longitudes(&second),
+        [vec![10.4, 10.5, 10.6, 10.7, 10.8, 10.9], vec![10.0, 10.1]]
+    );
+    let (first, second) = halves(&[morning, evening], 10);
+    assert_eq!((first.len(), second.len()), (1, 1));
+    assert_eq!(longitudes(&second), [[10.0, 10.1]]);
+}
+
+#[test]
+fn a_query_that_is_too_wide_splits_until_each_part_is_narrow() {
+    // A zigzag of 4000 points to the east, 0.001° apart, with a swing of 0.01° (1.1 km) north.
+    let zigzag: Vec<Coordinate> = (0..4000)
+        .map(|index| {
+            let north = if index % 2 == 0 { 0.0 } else { 0.01 };
+            at(50.0 + north, 10.0 + f64::from(index) * 0.001)
+        })
+        .collect();
+    let text = |lines: &[Vec<Coordinate>], radius_m: u32| {
+        let line: Vec<String> = lines.iter().map(|line| positions(line, ",", ",")).collect();
+        format!("{radius_m}:{}", line.join(";"))
+    };
+    let build = |lines: &[Vec<Coordinate>]| fit(lines, 0, 4000, text);
+    let open = Widest {
+        radius_m: u32::MAX,
+        area_m2: f64::INFINITY,
+    };
+    let one = split(std::slice::from_ref(&zigzag), 1_000_000, open, &build);
+    assert_eq!(one.len(), 1);
+    assert!(one[0].radius_m > 1000, "{}", one[0].radius_m);
+    let narrow = Widest {
+        radius_m: 250,
+        ..open
+    };
+    let queries = split(std::slice::from_ref(&zigzag), 4000, narrow, &build);
+    assert!(queries.len() > 1);
+    for query in &queries {
+        assert!(query.radius_m <= 250, "{}", query.radius_m);
+        assert!(encoded_len(&query.text) <= 4000);
+    }
+    let first = positions(&zigzag[..1], ",", ",");
+    let last = positions(&zigzag[zigzag.len() - 1..], ",", ",");
+    assert!(queries[0].text.contains(&first));
+    assert!(queries.last().unwrap().text.ends_with(&last));
+    assert!(split(&[], 4000, narrow, &build).is_empty());
+}
+
+#[test]
+fn a_query_with_a_large_corridor_splits_until_each_corridor_is_small() {
+    // 90 km to the east in steps of 0.01°, about 0.7 km each.
+    let line: Vec<Coordinate> = (0..=128)
+        .map(|step| at(50.0, 10.0 + f64::from(step) / 100.0))
+        .collect();
+    let text = |lines: &[Vec<Coordinate>], radius_m: u32| {
+        format!("{radius_m}:{}", positions(&lines.concat(), ",", ","))
+    };
+    let build = |lines: &[Vec<Coordinate>]| fit(lines, 1000, 1_000_000, text);
+    let small = Widest {
+        radius_m: u32::MAX,
+        area_m2: 50e6,
+    };
+    let queries = split(std::slice::from_ref(&line), 1_000_000, small, &build);
+    // The corridor of 90 km is about 180 km², so it takes 4 queries of about 45 km².
+    assert_eq!(queries.len(), 4, "{queries:?}");
+    let lengths: Vec<f64> = queries
+        .iter()
+        .map(|query| {
+            let points: Vec<f64> = query
+                .text
+                .split(':')
+                .nth(1)
+                .unwrap()
+                .split(',')
+                .map(|value| value.parse().unwrap())
+                .collect();
+            let longitudes: Vec<f64> = points.chunks(2).map(|pair| pair[1]).collect();
+            longitudes.last().unwrap() - longitudes.first().unwrap()
+        })
+        .collect();
+    assert!(lengths.iter().all(|&degrees| degrees < 0.4), "{lengths:?}");
 }

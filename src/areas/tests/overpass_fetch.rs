@@ -115,3 +115,34 @@ async fn when_both_services_fail_the_errors_join() {
     assert!(error.contains("The BfN does not answer"), "{error}");
     assert!(error.contains(" · Overpass does not answer"), "{error}");
 }
+
+#[tokio::test]
+async fn a_wide_track_asks_several_queries_and_an_area_of_two_answers_counts_once() {
+    let server = Server::start(vec![(
+        "/overpass",
+        Reply::ok(
+            json!({ "elements": [
+                osm_way(&json!({ "leisure": "nature_reserve", "name": "Invented Marsh" }), -9.25, -9.15, 38.68),
+            ]})
+            .to_string(),
+        ),
+    )])
+    .await;
+    // A zigzag to the east, 0.005° apart, with a swing of 0.01° north, which needs a wide radius.
+    let zigzag = (0..2000)
+        .map(|index| {
+            let north = if index % 2 == 0 { 0.0 } else { 0.01 };
+            at(38.70 + north, -9.20 + f64::from(index) * 0.005)
+        })
+        .collect();
+    let fetched = fetch(&AreaSites::below(server.base()), vec![zigzag], Vec::new())
+        .await
+        .unwrap();
+    let (sections, _) = complete(&fetched);
+    let names: Vec<&str> = sections
+        .iter()
+        .map(|section| section.name.as_str())
+        .collect();
+    assert_eq!(names, ["Invented Marsh"]);
+    assert!(server.bodies().len() >= 2, "{}", server.bodies().len());
+}
