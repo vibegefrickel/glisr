@@ -138,11 +138,7 @@ pub(super) fn draw_header(
 ) -> Option<Rect> {
     if has_full_room(area) {
         let mut icon = header.icon.picture(pictures);
-        let areas = if focused {
-            frame::draw_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT)
-        } else {
-            frame::draw_dimmed_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT)
-        };
+        let areas = frame::draw_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT, !focused);
         if let Some(areas) = areas
             && !areas.single_row
         {

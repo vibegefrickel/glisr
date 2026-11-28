@@ -77,9 +77,10 @@ pub(crate) async fn get_json<T: DeserializeOwned>(
     get_json_with_backoff(client, url, &[]).await
 }
 
-/// The statuses of a busy service: 429 Too Many Requests and 504 Gateway Timeout. Overpass
-/// gives them while all its slots are taken.
-const BUSY: [u16; 2] = [429, 504];
+/// The statuses of a busy service: 429 Too Many Requests, 502 Bad Gateway and 504 Gateway
+/// Timeout. Overpass gives them while all its slots are taken. Since 2026-11, overpass-api.de
+/// answers 502 when its request queue is full, and its answer asks for a retry with a backoff.
+const BUSY: [u16; 3] = [429, 502, 504];
 
 /// Gets a JSON answer as `get_json` does. After a status of `BUSY`, the request waits for the
 /// next entry of `waits` and asks again. Without a wait left, the status is the error.

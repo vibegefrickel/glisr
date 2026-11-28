@@ -133,12 +133,8 @@ fn draw_full_header(
 ) -> Option<Rect> {
     let forecast = app.forecast(place)?;
     let mut icon = weather_icon(pictures, Some(format::current_condition(&forecast.current)));
-    let draw = if app.pane == Pane::Places {
-        frame::draw_dimmed_header
-    } else {
-        frame::draw_header
-    };
-    let areas = draw(frame, Some(&mut icon), area, FULL_MIN_HEIGHT)?;
+    let dimmed = app.pane == Pane::Places;
+    let areas = frame::draw_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT, dimmed)?;
     // The text keeps one column away from the right side, as in the short header.
     let width = usize::from(areas.text.width.saturating_sub(1));
     let lines: Vec<Line<'_>> = full_rows(place, forecast, now)

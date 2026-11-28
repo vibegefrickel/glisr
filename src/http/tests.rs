@@ -88,6 +88,18 @@ async fn a_busy_service_gets_one_more_request_per_wait() {
     assert_eq!(server.requests().len(), 4);
 }
 
+#[tokio::test]
+async fn a_full_queue_with_502_gets_one_more_request_per_wait() {
+    let server = Server::start(vec![("/", Reply::status(502))]).await;
+    let waits = [Duration::from_millis(1); 2];
+    let full = url(server.base(), "/full", &[]).unwrap();
+    let error = get_json_with_backoff::<Vec<u32>>(&client(), full, &waits)
+        .await
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("502"), "{error:#}");
+    assert_eq!(server.requests().len(), 3);
+}
+
 #[test]
 fn the_form_encodes_as_the_query_of_a_url() {
     let parameters = [("data", "[out:json];nwr(around:5,1.5,-2);ü ~*")];

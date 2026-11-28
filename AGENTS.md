@@ -294,7 +294,7 @@ A milestone that adds a module adds its line here.
   a fetch clears only the error that its own kind wrote (`Fetches::shown`).
 - No test asks Overpass for the POIs. The session tests of Routes set `Session::poi_site` to
   `None`, and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets
-  one Overpass request run at a time, for the areas and the POIs, and waits after 429 or 504.
+  one Overpass request run at a time, for the areas and the POIs, and waits after 429, 502 or 504.
   The session drops a `PoisFetched` of a changed track (`Stamp`). A `PoisFetched` with a note
   keeps the stored POIs. `App::stops` depends on the view: a change of the stops goes through
   `cursor_place` and `restore_cursor`, so the cursor keeps its line.
@@ -364,7 +364,7 @@ A milestone that adds a module adds its line here.
   `just lints-diff` compares the lint tables. An intended lint difference gets one line with its
   reason in `[app.glisr]` of `tuilibr/lints-allow.toml`.
 - `frame::accent()` is the one colour of everything active. A highlight of the active state goes
-  through `frame::selection()`, `unfocused_selection()`, `pill()`, `selected_pill()` or
+  through `frame::selection()`, `unfocused_selection()`, `pill()` or
   `accent()`, never through a colour literal of its own. The category colours are the one
   exception: `tui::colors` gives each category of a list one of ten RGB colours with distinct
   hues. The ANSI palette has too many blue tones for a chart. The heading block and the chart bar

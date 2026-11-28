@@ -10,27 +10,30 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-27
-- Commit: b946e40
-- Done: H4 to H8 with three review rounds, the STE cleanup of the docs and the comments, and a
-  refactor batch of seven workers: the large files split by responsibility, the test-only store
-  methods gone, the stale config texts fixed, and both plans trimmed to the current state.
-- Done: the protected areas of long tracks: the BfN and Overpass get the line of the track, not
-  its box, the areas go into the store per source (schema 11), and the overlay starts at zoom 8.
-- Done: 41 merges in the real database, from 104 to 63 adventures. The backup from before is
-  `~/.local/share/glisr/glisr-backup-before-merge-2026-11-26.sqlite3`.
-- Open (user): back up `glisr.sqlite3`, run `just install` and start glisr. The real database
-  migrates from version 7 to 11. A copy of version 10 migrated to version 11 with every row.
-- Open (user): try H3 to H8 in Ghostty. No test asked a real service. When Overpass answers,
-  test the POIs and the areas abroad, and tune `QUERY_LIMIT`.
+- Commit: 85382b2
+- Done: the cleanup and refactor batch, and the areas along the line of a track with one mark per
+  source (schema 11). The map draws no band, and the profile has 10 rows with axes.
+- Done: the tab glyphs, the command line on `:`, the saved transports under a pinned search with
+  a link to an adventure (schema 12), and the split of a track with `S` and `glisr route split`.
+  The import match needs 50 % of the recording within 200 m of the plan.
+- Done: the repair of the real database: Tharandt v2 is adventure 105, five adventures are done,
+  and the Oberlausitzer Bergweg is one adventure. The backup from before is
+  `~/.local/share/glisr/glisr-backup-before-repair-2026-11-27.sqlite3`.
+- Done (uncommitted): `http::BUSY` holds 502, because overpass-api.de sends 502 with a full queue.
+- Open (user): commit the 502 fix. Run `just install`. The real database migrates from version 11
+  to 12 at the first start. Set the dates of the five done adventures with `d`.
 - Open (user): the `od` format of bahn.de comes from a forum, and `ol` opens the planner of
   l.de. For `opening_hours`, decide between an own parser and a deny exception for `chrono`.
-- Open (user): send tuilibr the request for a picture with a source crop and the request about
-  wettr. Copy the summary line of `audit` in the `justfile` to wettr, youtr, agendr and tuilibr.
-- Open (user): the short tabs, the Gear items of `PLAN.md`, the doubtful merges 24/57, 39 + 90,
-  27 and 28, and the removal of the two backups.
-- Open (agent): no milestone is open. The next step is a test of Overpass against the real
-  service.
-- Health: `just check` is green with 1732 tests. No worker is live.
+- Open (user): send tuilibr the request for a picture with a source crop, the parts of the
+  command line, and the request about wettr. Copy the summary line of `audit` in the `justfile`
+  to wettr, youtr, agendr and tuilibr.
+- Open (user): the short tabs, the Gear items of `PLAN.md`, a map legend, the removal of the
+  backups, and the doubtful merges 24/57, 39 + 90 and 28. `S` splits a wrong pair.
+- Open (agent): the live test of Overpass is partial: Děčín found 3 areas, Thun got 502 after both
+  waits, and Solothurn found 0 areas, although the track names the reserve Ämmeschache. Find
+  why, then test the POIs, `QUERY_LIMIT` and the 8 `is_in` with Leipzig–Bern and "Nur mal kurz".
+  The test code is in `/tmp/glisr-live`.
+- Health: `just check` is green with 1733 tests. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -131,7 +134,7 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   - `areas::overpass::ask` holds one static slot. One request of the areas or of the POIs runs
     at a time.
   - The timeout is 90 s on the client and 60 s in the query.
-  - After 429 or 504, `ask` waits 15 s, then 45 s. Then the status is the error.
+  - After 429, 502 or 504, `ask` waits 15 s, then 45 s. Then the status is the error.
 - The query of the POIs is
   `[out:json][timeout:60];(nwr["shop"~"^(supermarket|bakery)$"](around:R,<line>);nwr[…](around:R,<line>);…);out center;`.
   - Each tag statement carries its own `around`, so Overpass looks only into the corridor (the

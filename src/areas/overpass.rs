@@ -12,9 +12,9 @@
 //!
 //! The usage policy of `overpass-api.de` asks for fewer than 10 000 requests and less than 1 GB
 //! a day, and gives each client a few slots. An answer with the status 429 means that no slot is
-//! free, and 504 means that the server is at capacity. glisr sends one request per fetch, and
-//! `ask` lets one request of the areas or of the POIs run at a time, with a User-Agent that
-//! names glisr. After 429 or 504, `ask` waits and asks again.
+//! free, and 502 or 504 means that the server is at capacity. glisr sends one request per fetch,
+//! and `ask` lets one request of the areas or of the POIs run at a time, with a User-Agent that
+//! names glisr. After 429, 502 or 504, `ask` waits and asks again.
 
 use std::{collections::HashMap, time::Duration};
 
