@@ -9,28 +9,28 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-11-28
-- Commit: 77f09fd
-- Done: the earlier sessions: schemas 11 and 12, the saved transports, the split with `S`, the
-  repair of the real database (backup `~/.local/share/glisr/glisr-backup-*`), the 502 fix and
-  the `dimmed` flag of tuilibr 0d20c72.
-- Done (77f09fd): Overpass splits a long track into several queries (`corridor::split`). The
-  area query uses `wr` and two filters. The client waits 120 s, so the remark of a query that ran
-  out of time arrives.
-- Done: the live run. Solothurn has 0 OSM areas because OSM does not map the reserve Ämmeschache.
-  Děčín now takes 1 POI query in 52 s instead of 4. A track of 3192 km gets the note.
+- Date: 2026-11-29
+- Commit: c44a3fb
+- Done (e403f0f to 9a93ed0): five herdr workers fixed the 16 findings of the review and the audit
+  of 2026-11-29: the row checks of a merge and an import, the early stops of the POI and BfN
+  fetches, the elevation backoff, the antimeridian, the stale map picture and the duplicates.
+- Done (b0f3e56): the Transport search is one spoken line, as `Bern tomorrow around 11`, from
+  home. The parser is `tuilibr::time::Spoken` (tuilibr fe8453c, the `pm` rule in ce565b5).
 - Open (agent): run the POIs of Leipzig–Bern live with the bound of 150 km² (14 queries, about
-  9 min). The test code is in `/tmp/glisr-live`.
-- Open (agent): a failed query discards the POIs of the earlier queries of the same fetch.
-- Open (user): commit the rest: the handoff, two doc comments and one test. Decide the next
-  milestone, because no milestone is open in either plan.
+  9 min). The test code is in `/tmp/glisr-live`. Try the spoken search live once.
+- Open (user): a failed POI query loses the POIs of the earlier queries. The session keeps the
+  stored POIs on a note anyway. Decide if a partial result replaces them.
+- Open (user): send tuilibr two requests: a picture with a source crop, and `edit_text_with`
+  that deletes the temp file when the editor exits non-zero (`:cq` loses the text). Decide if
+  agendr switches to `tuilibr::time::Spoken`.
+- Open (user): commits c4e9239, ebd5eb1 and earlier have the message ".". Reword them before a
+  push. Decide the next milestone, because no milestone is open in either plan.
 - Open (user): `od` of bahn.de comes from a forum, `ol` opens the planner of l.de. For
   `opening_hours`, decide between an own parser and a deny exception for `chrono`.
-- Open (user): send tuilibr the request for a picture with a source crop. Copy the summary line
-  of `audit` to wettr, youtr, agendr and tuilibr. Set the dates of the five done adventures.
-- Open (user): a map legend, the removal of the backups, and the doubtful merges 24/57, 39 + 90
-  and 28. The Gear items of `PLAN.md`.
-- Health: `just check` is green with 1743 tests. No worker is live.
+- Open (user): copy the summary line of `audit` to wettr, youtr, agendr and tuilibr. Set the
+  dates of the five done adventures. A map legend, the removal of the backups, the doubtful
+  merges 24/57, 39 + 90 and 28, and the Gear items of `PLAN.md`.
+- Health: `just check` is green with 1781 tests on c44a3fb and tuilibr ce565b5. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -318,6 +318,12 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **The merge of two adventures.** `glisr route merge <from> <into>` and `M` of the Routes tab
   join two adventures in one transaction (`Store::merge_adventures`). If both have a planned
   track, the user picks one. The trips of `from` move into the missing directions of `into`.
+  - The merge drops each segment of `from` that `into` already has, by its first time. A segment
+    without a time counts as known only when `into` has every file name of `from`.
+  - The Outdooractive page follows the planned track that the merge keeps. A split moves or keeps
+    the link of the page with the page (2026-11-29).
+  - A merge or a CLI import that finds changed rows stops and changes nothing. After a failed
+    merge, the Routes tab loads the adventures again, so the next `M` reads the new rows.
 
 ### The links of an adventure
 
@@ -424,7 +430,7 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **POIs in Routes.** Overpass gives the POIs in a corridor along the track, sorted by the km of
   the track. The default categories are supermarket, bakery, drinking water, water tap,
   cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
-  the list. `pois.corridor_m` changes the corridor: 1000 m by default, from 100 to 5000. A
+  the list. `pois.corridor_m` changes the corridor: 1000 m by default, from 100 to 2000. A
   failed fetch and an answer with a `remark` keep the stored POIs and show the error or the
   note.
 - **Opening hours** (2026-11-27). `cargo deny` rejects `chrono`, so glisr cannot use the crate
@@ -467,11 +473,17 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   rows each: from and to, then the departure, the duration, the changes and the name of the
   linked adventure. The coming transports come first by departure, then the past ones, the
   latest first.
-- **The search fields.** A place takes the name of a Weather place with completion (the starred
-  places first), a name of the Open-Meteo search (several hits open the picker of `PLAN.md`)
-  or `lat, lon`. `when` takes `d 7:00` (departs) or `a 10:00` (arrives) and an optional date
-  (`d 18.5.2026 7:00`). Without a date, the search runs today. In `when`, `+` and `-` move the
-  day and keep the time. A time without a date moves from today.
+- **The search line.** The search is one line with the destination and a spoken time, as
+  `Bern tomorrow around 11`. `tuilibr::time::Spoken` parses it. The start is home, the first
+  starred Weather place, and shows as a label row. A `gt` return trip starts at the track end.
+  When the line is empty, Backspace puts the start back on home. The destination takes the name
+  of a Weather place with completion (the starred places first), a name of the Open-Meteo
+  search (several hits open the picker of `PLAN.md`) or `lat, lon`.
+- **The time words.** `around` departs 30 minutes before the time, `at` departs at the time, and
+  `by` arrives by the time. A line without a time departs now. A date without a time departs at
+  7:00. A time without a date that is more than 30 minutes before the clock is tomorrow. A dim
+  row shows the read moment or the parse error before Enter. `↑` and `↓` move the day, because
+  `+` and `-` are characters of place names.
 - **Saving and linking.** A search stores nothing. `a` saves a result as a transport and refuses
   a result whose departure, arrival, origin and destination equal a saved transport. `A` links a
   transport to an adventure through the picker and a question for the direction, and asks
