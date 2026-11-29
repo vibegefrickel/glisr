@@ -84,7 +84,9 @@ feature `pictures` of tuilibr.
   from 1900 to 2099 is a template: the migration, `a` and `glisr import` share this rule
   (`store::lists::is_template_name`). `T` changes the mark. The lists table shows the
   templates first, then a rule, then the trip lists. `p` of the Routes tab copies a template
-  for each adventure, and a copy is never a template. The copy keeps the kind of its template.
+  for each adventure, and a copy is never a template. The copy takes the kind of the adventure
+  activity, so the trip list and its adventure show one icon. `t` of the Routes tab changes the
+  kind of a linked trip list too, and a linked template keeps its kind.
 - **Import matching.** `glisr import` matches a CSV row to a closet item on the name and the
   weight in grams, after a trim of the name. A match links the row to the item and keeps the
   description of the item. No match creates the item with the description of the row. The two

@@ -353,8 +353,10 @@ A milestone that adds a module adds its line here.
   (`App::attachment`). A test of the search keeps home starred.
 - A test that rolls the schema back below version 13 drops `rows.packed` and `lists.template`
   first. A test list without a year in its name is a template, from `add_list`, the import and
-  a migration. Only template lists show in the picker of `p`. The copy of `p` sets
-  `routes::Session::copied_list`, and `share_links` then loads the library of the Gear tab again.
+  a migration. Only template lists show in the picker of `p`. The copy of `p` takes the list
+  kind of the adventure activity. `t` changes the kind of a linked trip list, never of a linked
+  template. Both set `routes::Session::gear_stale`, and `share_links` then loads the library of
+  the Gear tab again.
 - A test that rolls the schema back below version 14 with the `adventures` table kept runs
   `UNDO_V14` of `store/tests/mod.rs` first.
 - An adventure and its packing list share one icon set: `Activity::list_kind` gives the
