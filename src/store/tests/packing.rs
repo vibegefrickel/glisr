@@ -3,7 +3,7 @@
 use rusqlite::Connection;
 
 use super::Bench;
-use crate::model::{Flags, ListKind};
+use crate::model::{Activity, Flags, ListKind};
 use crate::store::Store;
 use crate::store::lists::is_template_name;
 
@@ -34,6 +34,7 @@ fn the_copy_has_every_category_and_row_and_links_to_the_adventure() {
         .add_link(template, "", "https://example.org")
         .unwrap();
     let adventure = bench.store.add_adventure("Elbe Valley").unwrap();
+    bench.store.set_activity(adventure, Activity::Bike).unwrap();
     let copy = bench
         .store
         .copy_list_to_adventure(template, "Elbe Valley, 1.12.2026", adventure)
@@ -43,7 +44,8 @@ fn the_copy_has_every_category_and_row_and_links_to_the_adventure() {
     let copied = library.list(copy).unwrap();
     assert_eq!(copied.name, "Elbe Valley, 1.12.2026");
     assert_eq!(copied.description, "below -10 °C");
-    assert_eq!(copied.kind, ListKind::Winter);
+    assert_eq!(copied.kind, ListKind::Bike);
+    assert_eq!(original.kind, ListKind::Winter);
     assert!(!copied.starred && !copied.template);
     assert!(copied.links.is_empty(), "the links stay with the template");
     let names = |list: &crate::model::List| -> Vec<String> {

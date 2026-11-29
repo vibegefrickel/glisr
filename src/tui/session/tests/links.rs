@@ -5,6 +5,7 @@
 use super::*;
 use crate::{
     http::server::{Reply, Server},
+    model::ListKind,
     tui::gear::app::{Command as GearCommand, Edit as GearEdit, Mode as GearMode, Selection},
 };
 
@@ -182,6 +183,31 @@ async fn a_new_list_with_the_id_of_a_removed_linked_list_shows_as_no_link() {
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Routes);
     assert!(drawn(&mut session).contains("No packing list. p links one."));
+}
+
+#[tokio::test]
+async fn t_reloads_a_linked_trip_list_at_the_next_gear_tab_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_with(&dir, &linked_adventures());
+    let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
+    let trip = store.add_list("Coast 2026").unwrap();
+    store.set_list_kind(trip, ListKind::Hike).unwrap();
+    session.gear.load_library();
+    session.change_tab(Tab::Routes);
+    assert_eq!(session.routes.app.selected().unwrap().list_id, Some(trip));
+    press(&mut session, "t");
+    assert!(session.routes.gear_stale);
+    assert_eq!(
+        session.gear.app.library.list(trip).unwrap().kind,
+        ListKind::Hike,
+        "the Gear tab keeps its library until the tab change"
+    );
+    session.change_tab(Tab::Gear);
+    assert_eq!(
+        session.gear.app.library.list(trip).unwrap().kind,
+        ListKind::Bike
+    );
+    assert!(!session.routes.gear_stale);
 }
 
 #[tokio::test]

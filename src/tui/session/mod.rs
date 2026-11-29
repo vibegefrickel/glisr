@@ -99,7 +99,7 @@ impl Session {
             self.transport.app.forget_adventure(id);
         }
         self.routes.reload_adventures();
-        if std::mem::take(&mut self.routes.copied_list) {
+        if std::mem::take(&mut self.routes.gear_stale) {
             self.gear.load_library();
         }
         self.routes.app.lists = links::packing_lists(&self.gear.app.library);

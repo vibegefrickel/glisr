@@ -9,7 +9,7 @@ use super::{
     adventures::{draft, stats},
 };
 use crate::model::{
-    Activity, Adventure, AdventureId, AdventureTarget, NoteKind, Status, TrackKind,
+    Activity, Adventure, AdventureId, AdventureTarget, ListKind, NoteKind, Status, TrackKind,
 };
 
 /// An old stamp, so a test sees that an edit moves it on.
@@ -293,6 +293,7 @@ fn the_activity_and_the_group_change_and_stamp_updated_at() {
     let bench = Bench::new();
     let id = bench.store.add_adventure("Coast walk").unwrap();
     let adventure = bench.adventure(id);
+    assert!(adventure.list_id.is_none());
     assert_eq!(
         (adventure.activity, adventure.group),
         (Activity::Hike, false)
@@ -312,4 +313,40 @@ fn the_activity_and_the_group_change_and_stamp_updated_at() {
     let gone = AdventureId(99);
     bench.store.set_activity(gone, Activity::Bike).unwrap_err();
     bench.store.set_group(gone, true).unwrap_err();
+}
+
+#[test]
+fn the_activity_changes_a_linked_trip_list_but_not_a_template() {
+    let bench = Bench::new();
+    let trip = bench.store.add_list("Coast 2026").unwrap();
+    let template = bench.store.add_list("Coast equipment").unwrap();
+    bench
+        .store
+        .set_list_kind(template, ListKind::Winter)
+        .unwrap();
+    let trip_adventure = bench.store.add_adventure("Coast walk").unwrap();
+    let template_adventure = bench.store.add_adventure("Coast ride").unwrap();
+    bench
+        .store
+        .set_packing_list(trip_adventure, Some(trip))
+        .unwrap();
+    bench
+        .store
+        .set_packing_list(template_adventure, Some(template))
+        .unwrap();
+    bench
+        .store
+        .set_activity(trip_adventure, Activity::Fastpack)
+        .unwrap();
+    bench
+        .store
+        .set_activity(template_adventure, Activity::Fastpack)
+        .unwrap();
+    let library = bench.library();
+    let trip_list = library.list(trip).unwrap();
+    let linked_template = library.list(template).unwrap();
+    assert!(!trip_list.template);
+    assert_eq!(trip_list.kind, ListKind::Fastpack);
+    assert!(linked_template.template);
+    assert_eq!(linked_template.kind, ListKind::Winter);
 }

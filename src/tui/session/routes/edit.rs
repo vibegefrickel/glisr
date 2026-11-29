@@ -51,6 +51,15 @@ impl Session {
     /// changes nothing. A stored Outdooractive page opens at once.
     pub(super) fn edit(&mut self, edit: &Edit) {
         let written = write(&self.store, edit, &self.zone);
+        if written.is_ok()
+            && let Edit::Activity(id, _) = edit
+            && self
+                .app
+                .adventure_by_id(*id)
+                .is_some_and(|adventure| adventure.list_id.is_some())
+        {
+            self.gear_stale = true;
+        }
         // The removal is in the store, also when the reload below fails.
         if written.is_ok()
             && let Edit::RemoveAdventure(id) = edit
@@ -128,7 +137,7 @@ impl Session {
             .map(App::copy_name)
             .with_context(|| format!("the adventure {} does not exist", id.0))?;
         self.store.copy_list_to_adventure(template, &name, id)?;
-        self.copied_list = true;
+        self.gear_stale = true;
         self.app.lists = links::packing_lists(&self.store.load()?);
         Ok(())
     }

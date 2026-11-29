@@ -1,11 +1,11 @@
 //! The edits of the lists and of the categories inside a list.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rusqlite::Connection;
 
 use super::positions::{CATEGORIES, LISTS};
 use super::{Store, ensure_exists, expect_changed, lookup, now};
-use crate::model::{AdventureId, CategoryId, ListId, ListKind};
+use crate::model::{Activity, AdventureId, CategoryId, ListId, ListKind};
 
 impl Store {
     /// Adds an empty list at the end of the lists.
@@ -82,9 +82,10 @@ impl Store {
         })
     }
 
-    /// `p` of the Routes tab: copies a list with its description, kind, categories and rows under
-    /// `name`, and links the copy to the adventure. The copy has no star, is no template, and has
-    /// no packed row. The links of the list stay with the original.
+    /// `p` of the Routes tab: copies a list with its description, categories and rows under `name`,
+    /// and links the copy to the adventure. The copy takes its kind from the activity of the
+    /// adventure. The copy has no star, is no template, and has no packed row. The links of the
+    /// list stay with the original.
     pub(crate) fn copy_list_to_adventure(
         &self,
         list: ListId,
@@ -93,13 +94,24 @@ impl Store {
     ) -> Result<ListId> {
         self.edit(|connection| {
             ensure_exists(connection, "lists", list.0, "list")?;
+            ensure_exists(connection, "adventures", adventure.0, "the adventure")?;
+            let activity: String = connection.query_row(
+                "SELECT activity FROM adventures WHERE id = ?1",
+                [adventure.0],
+                |row| row.get(0),
+            )?;
+            let kind = Activity::from_key(&activity)
+                .with_context(|| {
+                    format!("the adventure {} has the activity {activity}", adventure.0)
+                })?
+                .list_kind();
             let copy = insert_list(connection, name)?;
             connection.execute(
                 "UPDATE lists
                  SET (description, kind, template) =
-                     (SELECT description, kind, 0 FROM lists WHERE id = ?2)
+                     (SELECT description, ?3, 0 FROM lists WHERE id = ?2)
                  WHERE id = ?1",
-                (copy.0, list.0),
+                (copy.0, list.0, kind.key()),
             )?;
             copy_categories(connection, list, copy)?;
             let changed = connection.execute(

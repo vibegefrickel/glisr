@@ -121,9 +121,18 @@ impl Store {
         expect_changed(changed, &format!("the adventure {}", id.0))
     }
 
-    /// `t`: stores the activity of the adventure.
+    /// `t`: stores the activity of the adventure and sets the kind of a linked trip list. A linked
+    /// template keeps its kind.
     pub(crate) fn set_activity(&self, id: AdventureId, activity: Activity) -> Result<()> {
-        set(&self.connect()?, id, "activity = ?2", activity.key())
+        self.edit(|connection| {
+            set(connection, id, "activity = ?2", activity.key())?;
+            connection.execute(
+                "UPDATE lists SET kind = ?1, updated_at = ?2
+                 WHERE id = (SELECT list_id FROM adventures WHERE id = ?3) AND template = 0",
+                (activity.list_kind().key(), now(), id.0),
+            )?;
+            Ok(())
+        })
     }
 
     /// `T`: stores whether the adventure is a group trip.

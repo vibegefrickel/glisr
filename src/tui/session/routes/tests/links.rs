@@ -50,7 +50,7 @@ async fn p_and_enter_link_a_copy_of_the_template_and_the_header_has_it() {
         session.app.status.text,
         "packing list: a copy of Summer Hike"
     );
-    assert!(session.copied_list, "the Gear tab loads the copy");
+    assert!(session.gear_stale, "the Gear tab loads the copy");
     let library = session.store.load().unwrap();
     let copied = library.list(copy).unwrap();
     assert_eq!(copied.name, name, "the adventure has no date");
