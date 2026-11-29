@@ -6,7 +6,9 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
 - **Weather** shows the [Open-Meteo](https://open-meteo.com/) forecast of your places, with
   hourly curves and the sun times. It replaces the separate app wettr.
 - **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
-  bikepacking, with the weight totals and a bar chart per category.
+  bikepacking, with the weight totals and a bar chart per category. A list without a year in
+  its name is a template, and `T` changes the mark. Space checks off a row while you pack, and
+  `U` unpacks the list.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
   The tab shows the stats, the tracks on a map and the elevation profile.
   - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `g m` changes the
@@ -52,9 +54,9 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - `o d` opens bahn.de, `o l` opens l.de, `g r` opens the linked adventure in Routes and `g p`
     its packing list.
 
-The tabs link to each other. In Routes, `p` picks the packing list of the adventure, `g p`
-opens that list in Gear, and `g w` opens the weather at the start point. If no place exists
-there, `g w` adds one. In Gear, `g r` on a list opens its adventure in Routes.
+The tabs link to each other. In Routes, `p` links a copy of a template as the packing list of the
+adventure, `g p` opens that list in Gear, and `g w` opens the weather at the start point. If no
+place exists there, `g w` adds one. In Gear, `g r` on a list opens its adventure in Routes.
 
 glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need no API key and no
 login.

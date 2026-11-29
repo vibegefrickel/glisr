@@ -74,10 +74,17 @@ feature `pictures` of tuilibr.
 - **Where the flags live.** The closet item holds the name, the description, the weight and the
   closet category. The list row holds `qty` and the flags. The same item can be worn in one list
   and packed in another, as on lighterpack.
-- **Flags of a list row.** Seven flags. Two change the totals: `worn` and `consumable`. One
-  zeroes the row: `partner`, for a part that the hiking partner carries. Four are marks only:
-  `undecided`, `reweigh` (the weight is a guess, weigh it again), `luxury` and `review` (look
-  at the row again).
+- **Flags of a list row.** Eight flags. Two change the totals: `worn` and `consumable`. One
+  zeroes the row: `partner`, for a part that the hiking partner carries. Five are marks only:
+  `undecided`, `reweigh` (the weight is a guess, weigh it again), `luxury`, `review` (look at
+  the row again) and `packed` (the row is in the pack). lighterpack does not know `packed`: the
+  import sets 0, and the export leaves it out. `yy` drops it, and `dd` keeps it. A packed row
+  has a dim name, and the list header ends with `packed N/M` (the rows with `qty` above 0).
+- **Templates** (2026-11-29). A template is a generic list. A list whose name holds no year
+  from 1900 to 2099 is a template: the migration, `a` and `glisr import` share this rule
+  (`store::lists::is_template_name`). `T` changes the mark. The lists table shows the
+  templates first, then a rule, then the trip lists. `p` of the Routes tab copies a template
+  for each adventure, and a copy is never a template. The copy keeps the kind of its template.
 - **Import matching.** `glisr import` matches a CSV row to a closet item on the name and the
   weight in grams, after a trim of the name. A match links the row to the item and keeps the
   description of the item. No match creates the item with the description of the row. The two
@@ -284,6 +291,7 @@ terminals draw the glyph wider. A test makes sure that no text starts in the cel
 | reweigh | `md-scale_balance` | U+F05D1 |
 | luxury | `md-diamond_stone` | U+F01C8 |
 | review | `md-flag_outline` | U+F023D |
+| packed | `md-check` | U+F012C |
 
 The star of a list is the plain `★`.
 
@@ -401,6 +409,9 @@ The new keys follow vim.
 | `M` | the closet | merges the item into a picked item: every row moves, the item goes away |
 | `+` `-` | a list | `qty` one up or one down. `-` stops at 0 |
 | `w` `C` `%` `u` `!` `$` `v` | a list | toggles worn, consumable, partner, undecided, reweigh, luxury, review |
+| `space` | a list | toggles packed and moves to the next row |
+| `U` | a list | asks, then unpacks every row of the list |
+| `T` | a list in the left pane or in the lists table | marks a template or a trip list |
 | `s` | the left pane, `Lists` | stars the list |
 | `t` | a list | the next measure of the chart |
 | `o` | a list | the next order of the rows: the store order, the weight, the name |

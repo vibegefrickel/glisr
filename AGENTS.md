@@ -133,18 +133,19 @@ src/msg.rs         Msg: what the background tasks send to the TUI loop: the fore
                    `TransportPlacesFound` of the Transport tab, `AreasFetched` and `PoisFetched`
 src/totals/        the weight totals of a list and of a category, pure (mod.rs), tests.rs
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a Library
-                   (load.rs), the edits (items.rs, lists.rs, rows.rs), the links of a list and of an
-                   adventure (links.rs), the edits with a new category or closet category in one
-                   transaction (drafts.rs), the places of the Weather tab (places.rs), the saved
-                   transports of the Transport tab, with an optional link to an adventure
-                   (trips.rs), the protected areas with one mark per source in `area_fetches` and
-                   the POIs of a track (areas.rs, pois.rs), the read of the adventures and their
-                   tracks (adventures.rs), the save of an imported track (tracks.rs), the merge of
-                   two adventures with the check of the rows that it read (merge.rs), the edits of
-                   an adventure: the name, the dates, the notes, the status, the Outdooractive page,
-                   the map layer, the packing list, the removal of an adventure or a track
-                   (adventure_edits.rs), the dense positions (positions.rs), the import transaction
-                   (import.rs), the split of an adventure (split.rs), tests/
+                   (load.rs), the edits (items.rs, rows.rs, lists.rs with the template rule, the
+                   unpack and the copy of `p`), the links of a list and of an adventure (links.rs),
+                   the edits with a new category or closet category in one transaction (drafts.rs),
+                   the places of the Weather tab (places.rs), the saved transports of the Transport
+                   tab, with an optional link to an adventure (trips.rs), the protected areas with
+                   one mark per source in `area_fetches` and the POIs of a track (areas.rs,
+                   pois.rs), the read of the adventures and their tracks (adventures.rs), the save
+                   of an imported track (tracks.rs), the merge of two adventures with the check of
+                   the rows that it read (merge.rs), the edits of an adventure: the name, the dates,
+                   the notes, the status, the Outdooractive page, the map layer, the packing list,
+                   the removal of an adventure or a track (adventure_edits.rs), the dense positions
+                   (positions.rs), the import transaction (import.rs), the split of an adventure
+                   (split.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
                    `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
@@ -349,6 +350,10 @@ A milestone that adds a module adds its line here.
   searches the place `Bern 18`, and `Bern at 18` departs at 18:00. When the name of a `gt` search
   holds a date or a time, `fill_search` shows an error, and the save links no adventure
   (`App::attachment`). A test of the search keeps home starred.
+- A test that rolls the schema back below version 13 drops `rows.packed` and `lists.template`
+  first. A test list without a year in its name is a template, from `add_list`, the import and
+  a migration. Only template lists show in the picker of `p`. The copy of `p` sets
+  `routes::Session::copied_list`, and `share_links` then loads the library of the Gear tab again.
 - A transport stands alone. The removal of an adventure keeps its transports without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
   hands it to `transport.app.forget_adventure` before the adventures load again, because SQLite

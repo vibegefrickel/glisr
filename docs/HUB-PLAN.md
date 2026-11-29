@@ -752,7 +752,7 @@ other tabs. `o` holds the external websites.
 | `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, it opens a picker. In Gear, it also works on a row of the lists table. Enter on an adventure line of the details opens it too |
 | `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels. The question shows the share of the recording on each planned track that the merge can keep |
 | `S` | Routes, the view planned or tracked | moves the track of the view into a new adventure after `y`. Esc keeps all |
-| `p` | Routes | the list picker for the packing list of the adventure |
+| `p` | Routes | the picker of the templates. Enter links a fresh copy `<adventure>, <d.m.yyyy>`, and `No packing list` removes the link |
 | `a` | Routes | a name prompt for a new adventure |
 | `R` | Routes | renames the adventure |
 | `d` | Routes | a prompt for the dates in spoken words: `18.5.2026`, `next sat`, `sat to mon`, `18.5.-20.5.` |
