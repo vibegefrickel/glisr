@@ -163,7 +163,7 @@ brouter_profile = "hiking-mountain"   # the profile of `ob`: letters, digits, `-
 [pois]
 categories = ["supermarket", "bakery", "drinking_water", "water_tap", "cemetery",
               "train_station", "shelter", "trekking_site"]
-corridor_m = 1000       # the corridor along the track, from 100 to 5000 m
+corridor_m = 1000       # the corridor along the track, from 100 to 2000 m
 ```
 
 A wrong value stops glisr with an error. The error names the key and the allowed values.

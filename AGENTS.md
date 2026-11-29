@@ -298,9 +298,10 @@ A milestone that adds a module adds its line here.
 - No test asks Overpass for the POIs. The session tests of Routes set `Session::poi_site` to
   `None`, and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets
   one Overpass request run at a time, for the areas and the POIs, and waits after 429, 502 or 504.
-  The session drops a `PoisFetched` of a changed track (`Stamp`). A `PoisFetched` with a note
-  keeps the stored POIs. `App::stops` depends on the view: a change of the stops goes through
-  `cursor_place` and `restore_cursor`, so the cursor keeps its line.
+  The session drops a `PoisFetched` of a changed track (`Stamp`). The first remark of Overpass
+  ends the POI fetch, and the `PoisFetched` with the note keeps the stored POIs. `App::stops`
+  depends on the view: a change of the stops goes through `cursor_place` and `restore_cursor`, so
+  the cursor keeps its line.
 - No test asks the BfN or Overpass. The session tests of Routes set `Session::area_sites` to `None`,
   and a test of the areas sets `AreaSites::below(server.base())`. The WMS overlay uses
   `Sources::below` with `<base>/wms`. The BfN wants the parameter order `SERVICE`, `REQUEST`,
@@ -308,25 +309,26 @@ A milestone that adds a module adds its line here.
   `gml:MultiCurve` of the track parts near Germany, each URL 7000 bytes or less. A POST answers with
   a redirect, and `DWithin` and `fes:Or` answer 400. A BfN request gets one retry after
   `RETRY_WAIT`, only after a network error, a 5xx or 429, and `AreaSites::below` sets the wait to
-  zero. Overpass gets only the parts abroad, with `around` and at most 8 `is_in` statements per
-  query. A track splits into several queries (`corridor::split`) when its simplified line is more
-  than 250 m from the track for the areas, or more than the corridor or 150 km² for the POIs. A
-  query over `QUERY_LIMIT` or more than `overpass::MOST_QUERIES` queries send no request. The
-  simplification of a BfN filter is `corridor::within`, not the Douglas-Peucker of `geo`, because
-  it measures in metres. A track fully inside Germany asks only the BfN, so a test of Overpass
-  needs a point abroad. The session drops an `AreasFetched` of a changed track (`Stamp`). The WMS
-  overlay shows from zoom 8. A half of the overlay that loaded stays, and only an overlay without
-  any half pauses for 10 minutes. The tile client has a connect timeout of 3 s, and only a connect
-  error sets `offline`. The map scrolls as one unit, because the picture store of tuilibr places
-  only whole pictures.
+  zero. When the retry fails again with a network error, a 5xx or 429, the BfN fetch stops and the
+  BfN counts as down. A 400 or an answer that does not parse fails only its layer. Overpass gets
+  only the parts abroad, with `around` and at most 8 `is_in` statements per query. A track splits
+  into several queries (`corridor::split`) when its simplified line is more than 250 m from the
+  track for the areas, or more than the corridor or 150 km² for the POIs. A query over `QUERY_LIMIT`
+  or more than `overpass::MOST_QUERIES` queries send no request. The simplification of a BfN filter
+  is `corridor::within`, not the Douglas-Peucker of `geo`, because it measures in metres. A track
+  fully inside Germany asks only the BfN, so a test of Overpass needs a point abroad. The session
+  drops an `AreasFetched` of a changed track (`Stamp`). The WMS overlay shows from zoom 8. A half of
+  the overlay that loaded stays, and only an overlay without any half pauses for 10 minutes. The
+  tile client has a connect timeout of 3 s, and only a connect error sets `offline`. The map scrolls
+  as one unit, because the picture store of tuilibr places only whole pictures.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` and `Session::place_site` to the test server and `App::zone` to
   UTC. `gt` asks `/api/v1/reverse-geocode` of `Session::site` for the stops near the track end,
   so a test of `gt` serves it too. An app test of `gt` without the stops calls `tests::gt`. The
   bar of the Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or
   more. The Transport tab reads a packing list only through `App::packing_list`, as the Routes
-  tab does. The Transport tab lists every saved transport. The search at the top is cursor 0. A test of
-  the order sets `App::clock`.
+  tab does. The Transport tab lists every saved transport. The search at the top is cursor 0. A
+  test of the order sets `App::clock`.
 - A transport stands alone. The removal of an adventure keeps its transports without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
   hands it to `transport.app.forget_adventure` before the adventures load again, because SQLite
@@ -394,7 +396,12 @@ A milestone that adds a module adds its line here.
 - The map draws no band along the sections of the areas. `ga` toggles the overlay of the BfN
   only. The profile gets its rows before the map (`details::map_rows`). The map has no frame,
   only a rule under it. A draw test finds that rule with `map_rules`: the row ends with `──│`.
-- The share of `tracks::matching` uses `areas::corridor::plane` and `off_segment`.
+- The share of `tracks::matching` and the POI distance of `pois::along` use
+  `areas::corridor::plane` and `off_segment`. `corridor::encoded_len` measures with
+  `http::form_encoded`, the encoder of the form body.
+- `corridor::near` and `corridor::unwrapped` keep a line across the antimeridian in one piece.
+  `Stats` can have a longitude larger than 180. `Fit::pixel` and `MapFrame::pixel` place a point in
+  the copy of the world nearest to the centre of the map.
 
 ## Workflow for agents
 
