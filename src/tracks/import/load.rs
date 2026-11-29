@@ -49,25 +49,30 @@ async fn fill_elevations(
     if missing.is_empty() {
         return Ok(bytes);
     }
-    match elevation::elevations(services.client, services.elevation, &missing).await {
-        Ok(values) => {
-            file::fill_elevations(gpx, &values);
-            tracing::info!(points = values.len(), "filled the missing elevations");
-            writeln!(
-                output,
-                "Open-Meteo gave {} missing elevations.",
-                values.len()
-            )?;
-            file::write(gpx)
-        }
-        Err(error) => {
-            tracing::warn!(error = format!("{error:#}"), "fill the missing elevations");
-            writeln!(
-                output,
-                "{} points have no elevation, and Open-Meteo did not answer: {error:#}",
-                missing.len()
-            )?;
-            Ok(bytes)
-        }
+    let (values, failure) = elevation::elevations(
+        services.client,
+        services.elevation,
+        &missing,
+        &elevation::WAITS,
+    )
+    .await;
+    let found = values.iter().flatten().count();
+    if found > 0 {
+        file::fill_elevations(gpx, &values);
+        tracing::info!(points = found, "filled the missing elevations");
+        writeln!(output, "Open-Meteo gave {found} missing elevations.")?;
+    }
+    if let Some(error) = failure {
+        tracing::warn!(error = format!("{error:#}"), "fill the missing elevations");
+        writeln!(
+            output,
+            "{} points have no elevation, and Open-Meteo did not answer: {error:#}",
+            missing.len() - found
+        )?;
+    }
+    if found > 0 {
+        file::write(gpx)
+    } else {
+        Ok(bytes)
     }
 }

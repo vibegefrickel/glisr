@@ -59,7 +59,7 @@ impl Store {
 }
 
 /// The id of the track of `kind` of the adventure `id`.
-fn track_id(connection: &Connection, id: AdventureId, kind: TrackKind) -> Result<i64> {
+pub(super) fn track_id(connection: &Connection, id: AdventureId, kind: TrackKind) -> Result<i64> {
     connection
         .query_row(
             "SELECT id FROM tracks WHERE adventure_id = ?1 AND kind = ?2",

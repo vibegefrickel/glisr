@@ -97,8 +97,9 @@ pub(crate) fn file_name(name: &str) -> String {
 }
 
 /// Writes one file per list into the directory and gives back the paths. A file that exists
-/// is written over. When two lists give the same file name, the second file name gets the id
-/// of its list, because the volume of macOS ignores the case and a backup must not lose a list.
+/// is written over. When two lists give the same file name, the later file name gets the id
+/// of its list, and a counter if that name is taken too, because the volume of macOS ignores the
+/// case and a backup must not lose a list.
 pub(crate) fn write_all(library: &Library, directory: &Path) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(directory)
         .with_context(|| format!("cannot create {}", directory.display()))?;
@@ -106,9 +107,15 @@ pub(crate) fn write_all(library: &Library, directory: &Path) -> Result<Vec<PathB
     let mut paths = Vec::new();
     for list in &library.lists {
         let mut name = file_name(&list.name);
-        if !taken.insert(name.to_lowercase()) {
-            name = file_name(&format!("{} ({})", list.name, list.id.0));
-            taken.insert(name.to_lowercase());
+        let mut counter = 1;
+        while !taken.insert(name.to_lowercase()) {
+            let suffix = if counter == 1 {
+                list.id.0.to_string()
+            } else {
+                format!("{}-{counter}", list.id.0)
+            };
+            name = file_name(&format!("{} ({suffix})", list.name));
+            counter += 1;
         }
         let path = directory.join(name);
         write_file(&path, &csv_text(list, library)?)?;

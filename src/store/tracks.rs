@@ -100,9 +100,6 @@ pub(super) fn outdooractive_label(kind: TrackKind) -> String {
     format!("Outdooractive {}", kind.key())
 }
 
-/// The label of the link of a planned Outdooractive tour, from the import or from `oa`.
-pub(super) const OUTDOORACTIVE_PLANNED: &str = "Outdooractive planned";
-
 /// A link goes to the end of the links of the adventure, unless the adventure has its URL.
 pub(super) fn append_link(
     connection: &Connection,

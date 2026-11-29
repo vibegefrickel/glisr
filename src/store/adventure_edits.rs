@@ -10,8 +10,10 @@ use rusqlite::Connection;
 use super::{
     Store,
     adventures::{ensure_adventure, insert_adventure},
-    expect_changed, now,
-    tracks::{OUTDOORACTIVE_PLANNED, append_link},
+    expect_changed,
+    links::touch,
+    now,
+    tracks::{append_link, outdooractive_label},
     trips::detach_all,
 };
 use crate::model::{AdventureId, ListId, MapLayer, NoteKind, Status, TrackKind};
@@ -62,7 +64,12 @@ impl Store {
     pub(crate) fn set_outdooractive_url(&self, id: AdventureId, url: &str) -> Result<()> {
         self.edit(|connection| {
             set(connection, id, "outdooractive_url = ?2", url)?;
-            append_link(connection, id, OUTDOORACTIVE_PLANNED, url)
+            append_link(
+                connection,
+                id,
+                &outdooractive_label(TrackKind::Planned),
+                url,
+            )
         })
     }
 
@@ -100,7 +107,7 @@ impl Store {
                 changed,
                 &format!("the {} track of the adventure {}", kind.key(), id.0),
             )?;
-            touch(connection, id)
+            touch(connection, id.0)
         })
     }
 
@@ -133,13 +140,4 @@ fn set(connection: &Connection, id: AdventureId, assignment: &str, value: &str) 
         (id.0, value, now()),
     )?;
     expect_changed(changed, &format!("the adventure {}", id.0))
-}
-
-/// Stamps `updated_at` of the adventure.
-fn touch(connection: &Connection, id: AdventureId) -> Result<()> {
-    connection.execute(
-        "UPDATE adventures SET updated_at = ?2 WHERE id = ?1",
-        (id.0, now()),
-    )?;
-    Ok(())
 }

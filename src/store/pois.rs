@@ -3,9 +3,10 @@
 
 use std::collections::HashMap;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use rusqlite::Connection;
 
+use super::areas::track_id;
 use super::{Store, now};
 use crate::model::{AdventureId, Coordinate, Poi, PoiCategory, TrackKind};
 
@@ -19,13 +20,7 @@ impl Store {
         pois: &[Poi],
     ) -> Result<()> {
         self.edit(|connection| {
-            let track: i64 = connection
-                .query_row(
-                    "SELECT id FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
-                    (id.0, kind.key()),
-                    |row| row.get(0),
-                )
-                .with_context(|| format!("the {} track of the adventure {}", kind.key(), id.0))?;
+            let track = track_id(connection, id, kind)?;
             connection.execute("DELETE FROM pois WHERE track_id = ?1", [track])?;
             let fetched_at = now();
             let mut insert = connection.prepare(

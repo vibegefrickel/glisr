@@ -119,6 +119,20 @@ fn lists_with_one_file_name_all_get_a_file() {
 }
 
 #[test]
+fn a_file_name_with_the_id_that_is_taken_too_gets_a_counter() {
+    let bench = Bench::new();
+    // The ids are 1, 2 and 3: the third list asks for `kit (3).csv`, the file of the first.
+    for name in ["Kit (3)", "Kit", "kit"] {
+        bench.store.add_list(name).unwrap();
+    }
+    let directory = bench.directory.path().join("backup");
+    let mut out = Vec::new();
+    export(&bench.store, None, None, Some(&directory), &mut out).unwrap();
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 3);
+    assert!(directory.join("kit (3-2).csv").exists());
+}
+
+#[test]
 fn the_option_combinations_are_errors() {
     let bench = Bench::new();
     bench.import_fixture();

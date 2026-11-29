@@ -152,11 +152,11 @@ pub(crate) fn missing_elevations(gpx: &Gpx) -> Vec<Coordinate> {
 }
 
 /// Gives the points without an elevation the values of `elevations`, in the order of
-/// `missing_elevations`.
-pub(crate) fn fill_elevations(gpx: &mut Gpx, elevations: &[f64]) {
+/// `missing_elevations`. A `None` leaves its point without an elevation.
+pub(crate) fn fill_elevations(gpx: &mut Gpx, elevations: &[Option<f64>]) {
     let missing = points_mut(gpx).filter(|waypoint| waypoint.elevation.is_none());
     for (waypoint, &elevation) in missing.zip(elevations) {
-        waypoint.elevation = Some(elevation);
+        waypoint.elevation = elevation;
     }
 }
 

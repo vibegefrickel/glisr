@@ -169,7 +169,7 @@ fn owner(connection: &Connection, links: LinkTable, id: LinkId) -> Result<i64> {
 }
 
 /// A link edit changes its adventure, so `updated_at` moves on.
-fn touch(connection: &Connection, adventure: i64) -> Result<()> {
+pub(super) fn touch(connection: &Connection, adventure: i64) -> Result<()> {
     connection.execute(
         "UPDATE adventures SET updated_at = ?2 WHERE id = ?1",
         (adventure, now()),

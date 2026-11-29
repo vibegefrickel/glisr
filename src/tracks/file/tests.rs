@@ -81,7 +81,7 @@ fn the_missing_elevations_fill_in_their_order_and_survive_the_write() {
     let missing = missing_elevations(&gpx);
     assert_eq!(missing.len(), 3);
     assert_eq!(missing[1].latitude, 47.51);
-    fill_elevations(&mut gpx, &[700.0, 710.0, 720.0]);
+    fill_elevations(&mut gpx, &[Some(700.0), Some(710.0), Some(720.0)]);
     assert!(missing_elevations(&gpx).is_empty());
     let again = read(&write(&gpx).unwrap()).unwrap();
     let elevations: Vec<_> = segments(&again)[0]
@@ -197,7 +197,7 @@ fn the_missing_elevations_of_a_track_segment_fill_too() {
 </trkseg></trk></gpx>"#;
     let mut gpx = parsed(text);
     assert_eq!(missing_elevations(&gpx).len(), 2);
-    fill_elevations(&mut gpx, &[400.0, 600.0]);
+    fill_elevations(&mut gpx, &[Some(400.0), Some(600.0)]);
     let elevations: Vec<_> = segments(&gpx)[0]
         .iter()
         .map(|point| point.elevation)
