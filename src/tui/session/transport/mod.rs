@@ -13,9 +13,9 @@ use tokio::sync::mpsc;
 
 use crate::{
     config::Config,
-    geo::search as place_search,
+    geo::search as places,
     http,
-    model::{Adventure, AdventureId, Attachment, Coordinate, Direction, Place, TripDraft, TripId},
+    model::{Adventure, AdventureId, Attachment, Direction, Place, TripDraft, TripId},
     msg::Msg,
     store::Store,
     transit::{self, Search},
@@ -71,7 +71,7 @@ impl Session {
             navigation: None,
             open_url: web::open_in_browser,
             site: transit::SITE.to_owned(),
-            place_site: place_search::BASE_URL.to_owned(),
+            place_site: places::BASE_URL.to_owned(),
         };
         session.reload_trips();
         session
@@ -167,11 +167,25 @@ impl Session {
     }
 
     /// Runs the work that the app asked for. When the user quits, the result is `true`.
+    #[expect(
+        closure_returning_async_block,
+        reason = "an async closure cannot bound its future as Send on stable Rust"
+    )]
     fn run(&mut self, command: Option<Command>) -> bool {
         match command {
             Some(Command::Quit) => return true,
-            Some(Command::FindPlace(query)) => self.start_place_search(query),
-            Some(Command::FindStops { query, at }) => self.start_stop_search(query, at),
+            Some(Command::FindPlace(query)) => self.start_lookup(
+                query.clone(),
+                self.place_site.clone(),
+                move |client, site| async move { places::search(&client, &site, &query).await },
+                "the loop ended before the place search of a transport",
+            ),
+            Some(Command::FindStops { query, at }) => self.start_lookup(
+                query,
+                self.site.clone(),
+                move |client, site| async move { transit::stops::stops(&client, &site, at).await },
+                "the loop ended before the stop search of a transport",
+            ),
             Some(Command::Search(search)) => self.start_search(*search),
             Some(Command::Save(draft, attachment)) => self.save(&draft, attachment),
             Some(Command::Remove(id)) => {
@@ -192,36 +206,18 @@ impl Session {
         false
     }
 
-    /// Asks the place search of Open-Meteo in a task, as the Weather tab and `ob` do. The answer
-    /// comes back as `Msg::TransportPlacesFound`.
-    fn start_place_search(&self, query: String) {
-        let site = self.place_site.clone();
-        let tx = self.tx.clone();
-        tokio::spawn(async move {
-            let result = async {
-                let client = http::http_client(PLACE_TIMEOUT)?;
-                place_search::search(&client, &site, &query).await
-            }
-            .await
-            .map_err(|error| format!("{error:#}"));
-            if tx
-                .send(Msg::TransportPlacesFound { query, result })
-                .is_err()
-            {
-                tracing::debug!("the loop ended before the place search of a transport");
-            }
-        });
-    }
-
-    /// Asks Transitous for the stops near the track end `at` in a task. The answer comes back as
+    /// Asks for places or stops in a task. The answer comes back as
     /// `Msg::TransportPlacesFound` of `query`.
-    fn start_stop_search(&self, query: String, at: Coordinate) {
-        let site = self.site.clone();
+    fn start_lookup<F, Fut>(&self, query: String, site: String, fetch: F, loop_ended: &'static str)
+    where
+        F: FnOnce(reqwest::Client, String) -> Fut + Send + 'static,
+        Fut: Future<Output = anyhow::Result<Vec<places::Hit>>> + Send + 'static,
+    {
         let tx = self.tx.clone();
         tokio::spawn(async move {
             let result = async {
                 let client = http::http_client(PLACE_TIMEOUT)?;
-                transit::stops::stops(&client, &site, at).await
+                fetch(client, site).await
             }
             .await
             .map_err(|error| format!("{error:#}"));
@@ -229,7 +225,7 @@ impl Session {
                 .send(Msg::TransportPlacesFound { query, result })
                 .is_err()
             {
-                tracing::debug!("the loop ended before the stop search of a transport");
+                tracing::debug!("{loop_ended}");
             }
         });
     }

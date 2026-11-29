@@ -213,6 +213,25 @@ fn gt_puts_the_track_end_on_a_stop_and_keeps_the_link() {
 }
 
 #[test]
+fn esc_cancels_a_stop_search_before_its_answer() {
+    let mut app = app();
+    let Some(Command::FindStops { query, .. }) = app.open_adventure(AdventureId(3)) else {
+        panic!("no stop search");
+    };
+    assert_eq!(app.search_key(&key(KeyCode::Esc)), None);
+    let two = vec![
+        hit("Example Village Station", 50.01),
+        hit("Example Village Quay", 50.02),
+    ];
+    assert_eq!(app.places_found(&query, Ok(two)), None);
+    assert_eq!(app.overlay, None);
+    assert!(app.place_picker().is_none());
+    assert!(app.ready.is_none());
+    assert_eq!(app.form.to.text(), "Example Village");
+    assert_eq!(app.place_point(Field::To).unwrap().unwrap().latitude, 50.0);
+}
+
+#[test]
 fn a_failed_or_empty_stop_search_keeps_the_point_of_the_track() {
     let mut app = app();
     let Some(Command::FindStops { query, .. }) = app.open_adventure(AdventureId(3)) else {

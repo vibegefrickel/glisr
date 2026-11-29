@@ -149,11 +149,14 @@ impl App {
     }
 
     /// A key while the search takes the keys. `Tab` changes the field, Enter runs the search,
-    /// Esc leaves the search and keeps the texts, `→` at the end of a place takes the
-    /// completion, and `+` and `-` in `when` move the day.
+    /// Esc leaves the search, drops a stop lookup and keeps the texts, `→` at the end of a
+    /// place takes the completion, and `+` and `-` in `when` move the day.
     pub(crate) fn search_key(&mut self, key: &KeyEvent) -> Option<Command> {
         match key.code {
-            KeyCode::Esc => self.overlay = None,
+            KeyCode::Esc => {
+                self.overlay = None;
+                self.lookup.take_if(|lookup| lookup.stops);
+            }
             KeyCode::Tab => self.form.field = self.form.field.next(true),
             KeyCode::BackTab => self.form.field = self.form.field.next(false),
             KeyCode::Enter => {

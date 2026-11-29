@@ -4,9 +4,7 @@
 //! goes on a stop near it (`transit::stops`). The return trip arrives home by `HOME_BY` on the
 //! last day: the end date of the adventure, else the day after the start.
 
-use jiff::civil::Time;
-
-use jiff::civil::Date;
+use jiff::civil::{Date, Time};
 
 use crate::{
     model::{Adventure, AdventureId, Attachment, Coordinate, Direction, TrackKind},
