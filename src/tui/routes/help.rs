@@ -11,13 +11,13 @@ const COLUMNS: [&[Section<'static>]; 2] = [
         (
             "Move",
             &[
-                ("j k", "next / previous"),
+                ("j k gg G", "next/previous/first/last"),
                 ("l enter", "show the details"),
                 ("h esc", "back to the list"),
-                ("g g  G", "first / last"),
                 ("ctrl+d u", "half a page down / up"),
-                ("wheel", "scroll under the pointer"),
-                ("click", "select an adventure"),
+                ("wheel", "scroll, with ctrl: zoom"),
+                ("click", "select, drag: pan map"),
+                ("+ - 0", "zoom the map in/out/fit"),
             ],
         ),
         (
@@ -121,5 +121,7 @@ mod tests {
         assert!(text.contains("fetch areas, POIs again"), "{text}");
         assert!(text.contains("toggle planned / done"), "{text}");
         assert!(text.contains("import GPX into the view"), "{text}");
+        assert!(text.contains("zoom the map in/out/fit"), "{text}");
+        assert!(text.contains("select, drag: pan map"), "{text}");
     }
 }

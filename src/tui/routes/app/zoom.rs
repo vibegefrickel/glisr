@@ -1,0 +1,216 @@
+//! The zoom and the pan of the tile map. `+` and `-` zoom one tile level, Ctrl and the wheel
+//! zoom at the pointer, and `0` fits the tracks again. A left drag moves the picture with the
+//! pointer. The picture has a margin around the box, so a drag moves only the crop. When the
+//! drag ends or the crop reaches the margin, the map takes the new centre and the next picture
+//! draws around it. The braille map ignores the zoom and the pan.
+
+use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::layout::{Position, Rect};
+
+use crate::{
+    map::tiles::{MAX_ZOOM, MapFrame, zoom_at},
+    tui::routes::{
+        app::{App, Pane},
+        keys::Action,
+    },
+};
+
+/// The zoom and the centre of the map of the adventure in view. `follow_selection` resets them.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct MapView {
+    /// The tile levels above the fit of the tracks.
+    pub(crate) steps: u8,
+    /// The centre in shares of the world after a pan or a zoom at the pointer. `None` keeps the
+    /// centre of the fit.
+    pub(crate) centre: Option<(f64, f64)>,
+    /// The cells that the drag moved the picture since the last centre, to the right and down.
+    pub(crate) pan: (i32, i32),
+    /// The left button went down on the map, at this cell.
+    pub(crate) drag: Option<Position>,
+    /// The tile map of the last draw. `None` while the tile map does not show.
+    pub(crate) drawn: Option<Drawn>,
+}
+
+/// The place of the tile map in the last draw.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Drawn {
+    /// The frame of the box at the zoom and the centre of the view, without the pan.
+    pub(crate) frame: MapFrame,
+    /// The zoom of the fit of the tracks, the lowest zoom of the view.
+    pub(crate) fit_zoom: u8,
+    /// The screen column and row of the top left cell of the box. The row lies above the pane
+    /// when the column scrolls into the map.
+    pub(crate) origin: (i32, i32),
+    /// The cells of the box across and down.
+    pub(crate) cells: (u16, u16),
+    /// The cells of the box on the screen.
+    pub(crate) visible: Rect,
+    /// The cells of the margin of the picture on each side of the box.
+    pub(crate) margin: (u16, u16),
+}
+
+impl Drawn {
+    /// The pixels of the picture in one cell.
+    fn cell_pixels(&self) -> (f64, f64) {
+        (
+            f64::from(self.frame.width) / f64::from(self.cells.0.max(1)),
+            f64::from(self.frame.height) / f64::from(self.cells.1.max(1)),
+        )
+    }
+
+    /// The rectangle of the box frame that shows, moved by `pan` cells. `None` when no row of
+    /// the box shows.
+    pub(crate) fn part(&self, pan: (i32, i32)) -> Option<[f64; 4]> {
+        if self.visible.is_empty() {
+            return None;
+        }
+        let (across, down) = self.cell_pixels();
+        let cut = i32::from(self.visible.y) - self.origin.1;
+        Some([
+            -f64::from(pan.0) * across,
+            f64::from(cut - pan.1) * down,
+            f64::from(self.frame.width),
+            f64::from(self.visible.height) * down,
+        ])
+    }
+
+    /// The point under the centre of the cell `position`, in shares of the world.
+    pub(crate) fn share_at(&self, position: Position) -> (f64, f64) {
+        let (across, down) = self.cell_pixels();
+        let column = i32::from(position.x) - self.origin.0;
+        let row = i32::from(position.y) - self.origin.1;
+        self.frame.share_at((
+            (f64::from(column) + 0.5) * across,
+            (f64::from(row) + 0.5) * down,
+        ))
+    }
+
+    /// The centre after a pan of `pan` cells.
+    fn panned_centre(&self, pan: (i32, i32)) -> (f64, f64) {
+        let (across, down) = self.cell_pixels();
+        self.frame.share_at((
+            f64::from(self.frame.width) / 2.0 - f64::from(pan.0) * across,
+            f64::from(self.frame.height) / 2.0 - f64::from(pan.1) * down,
+        ))
+    }
+}
+
+impl MapView {
+    /// The pan ends: the map takes the place under the box as its new centre, so the next
+    /// picture draws around it.
+    fn settle(&mut self) {
+        if self.pan == (0, 0) {
+            return;
+        }
+        if let Some(drawn) = &self.drawn {
+            self.centre = Some(drawn.panned_centre(self.pan));
+        }
+        self.pan = (0, 0);
+    }
+
+    /// Zooms by `delta` levels between the fit and `MAX_ZOOM`. With `pointer`, the place under
+    /// the pointer stays under it.
+    fn zoom(&mut self, delta: i32, pointer: Option<Position>) {
+        self.settle();
+        let Some(drawn) = self.drawn else {
+            return;
+        };
+        let most = MAX_ZOOM.saturating_sub(drawn.fit_zoom);
+        let steps = (i32::from(self.steps) + delta).clamp(0, i32::from(most));
+        let Ok(steps) = u8::try_from(steps) else {
+            return;
+        };
+        if steps == self.steps {
+            return;
+        }
+        if let Some(pointer) = pointer {
+            let centre = self.centre.unwrap_or_else(|| drawn.frame.centre_share());
+            let levels = i32::from(steps) - i32::from(self.steps);
+            self.centre = Some(zoom_at(centre, drawn.share_at(pointer), levels));
+        }
+        self.steps = steps;
+    }
+
+    /// A drag to `position`: the picture moves with the pointer. At the margin, the map takes
+    /// the new centre.
+    fn drag_to(&mut self, position: Position) {
+        let Some(last) = self.drag.replace(position) else {
+            return;
+        };
+        self.pan.0 += i32::from(position.x) - i32::from(last.x);
+        self.pan.1 += i32::from(position.y) - i32::from(last.y);
+        let margin = self.drawn.map_or((0, 0), |drawn| drawn.margin);
+        // An axis counts only when it moved, so a margin of 0 cells on the other axis waits.
+        let reaches = |pan: i32, margin: u16| pan != 0 && pan.unsigned_abs() >= u32::from(margin);
+        if reaches(self.pan.0, margin.0) || reaches(self.pan.1, margin.1) {
+            self.settle();
+        }
+    }
+}
+
+impl App {
+    /// `+`, `-` and `0` in the details pane. `0` also works without the tile map, so it always
+    /// leaves the box of a POI.
+    pub(super) fn zoom_key(&mut self, action: Action) {
+        if action == Action::FitMap {
+            self.end_poi_focus();
+            return;
+        }
+        if self.map_view.drawn.is_none() {
+            self.status.error = Some("The zoom needs the tile map in view.".to_owned());
+            return;
+        }
+        match action {
+            Action::ZoomIn => self.map_view.zoom(1, None),
+            _ => self.map_view.zoom(-1, None),
+        }
+    }
+
+    /// The map shows the fit of the tracks again, without a zoom or a pan.
+    pub(crate) fn reset_map_view(&mut self) {
+        let drawn = self.map_view.drawn.take();
+        self.map_view = MapView {
+            drawn,
+            ..MapView::default()
+        };
+    }
+
+    /// The mouse on the tile map: Ctrl and the wheel zoom at the pointer, and a left drag pans.
+    /// `true` when the map took the event. A press on the map starts a drag and leaves the click
+    /// to the pane. Ctrl and the wheel keep the focus, as the plain wheel does. A drag gives the
+    /// details the focus, except during the pick of a merge.
+    pub(in crate::tui::routes) fn map_mouse(&mut self, event: MouseEvent) -> bool {
+        let position = Position::new(event.column, event.row);
+        let on_map = self
+            .map_view
+            .drawn
+            .is_some_and(|drawn| drawn.visible.contains(position));
+        let control = event.modifiers.contains(KeyModifiers::CONTROL);
+        match event.kind {
+            MouseEventKind::ScrollUp if on_map && control => {
+                self.map_view.zoom(1, Some(position));
+                return true;
+            }
+            MouseEventKind::ScrollDown if on_map && control => {
+                self.map_view.zoom(-1, Some(position));
+                return true;
+            }
+            MouseEventKind::Down(MouseButton::Left) if on_map => {
+                self.map_view.drag = Some(position);
+                return false;
+            }
+            MouseEventKind::Drag(MouseButton::Left) if self.map_view.drag.is_some() => {
+                self.map_view.drag_to(position);
+            }
+            MouseEventKind::Up(MouseButton::Left) if self.map_view.drag.is_some() => {
+                self.map_view.drag = None;
+                self.map_view.settle();
+            }
+            _ => return false,
+        }
+        if !self.merging() {
+            self.pane = Pane::Details;
+        }
+        true
+    }
+}

@@ -1,8 +1,6 @@
 //! The details pane: the header of the selected adventure with a rule under it, the map box,
 //! and the part below the map. The three scroll as one column, so a tall map hides nothing.
-//!
-//! A terminal places a picture only whole, so the map scrolls as one unit: it shows whole or
-//! not at all. A scroll into the map goes on past it, or back to its top.
+//! The map scrolls row by row as the text does: the picture shows its rows in view with a crop.
 
 use std::ops::Range;
 
@@ -72,34 +70,6 @@ pub(super) fn map_rows(height: u16, rest: u16, (full, least): (u16, u16)) -> u16
     if rows < MAP_MIN_ROWS { 0 } else { rows }
 }
 
-/// The scroll that shows the map whole or not at all. A scroll into the map moves on to the
-/// end of the map when it came from above `previous`, else back to the start of the map.
-pub(super) const fn snap(scroll: usize, previous: usize, map: &Range<usize>) -> usize {
-    if scroll <= map.start || scroll >= map.end {
-        scroll
-    } else if scroll > previous {
-        map.end
-    } else {
-        map.start
-    }
-}
-
-/// The scroll that shows `line` below the map in `rows` rows and the map whole or not at all.
-/// A scroll that cuts the map moves on past it, so the line stays in view.
-pub(super) const fn snap_to_show(
-    scroll: usize,
-    line: usize,
-    rows: usize,
-    map: &Range<usize>,
-) -> usize {
-    let scroll = scroll_to_show(scroll, line, rows);
-    if scroll > map.start && scroll < map.end {
-        map.end
-    } else {
-        scroll
-    }
-}
-
 /// Draws the pane and returns the row of the rule under the header, if it shows. The year of
 /// `clock` goes into the attribution of basemap.de.
 pub(super) fn draw_details(
@@ -163,19 +133,24 @@ pub(super) fn draw_details(
         );
     }
     let map = column.map();
-    if column.map_rows > 0
-        && let Some(y) = row_of(map.start)
-    {
+    app.map_view.drawn = None;
+    let shown = map.start.max(scroll)..map.end.min(scroll + usize::from(area.height));
+    if !shown.is_empty() {
+        let window = map::Window {
+            rows: tuilibr::cells::to_u16(column.map_rows),
+            cut: tuilibr::cells::to_u16(shown.start - map.start),
+            area: Rect {
+                y: area.y + tuilibr::cells::to_u16(shown.start - scroll),
+                height: tuilibr::cells::to_u16(shown.len()),
+                ..area
+            },
+        };
         map::draw_map(
             frame,
             app,
             pictures,
             &adventure,
-            Rect {
-                y,
-                height: tuilibr::cells::to_u16(column.map_rows),
-                ..area
-            },
+            window,
             clock.zone.to_datetime(clock.now).year(),
         );
     }
@@ -202,33 +177,27 @@ pub(super) fn draw_details(
     rule_y
 }
 
-/// Keeps the scroll of the column in its range, follows the cursor after a move, and keeps the
-/// map whole or out. The result is the scroll of this draw.
+/// Keeps the scroll of the column in its range and follows the cursor after a move. The result
+/// is the scroll of this draw.
 fn scroll_column(app: &mut App, column: &Column, stops: &[usize], rows: usize) -> usize {
-    let map = column.map();
     let rows = rows.max(1);
-    // When the column ends inside the map, the last scroll moves past the map.
-    let mut last = column.len().saturating_sub(rows);
-    if last > map.start && last < map.end {
-        last = map.end;
-    }
+    let last = column.len().saturating_sub(rows);
     app.detail_rows = rows;
     app.detail_lines = last + rows;
     app.detail_cursor = app.detail_cursor.min(stops.len().saturating_sub(1));
     let cursor_line = stops
         .get(app.detail_cursor)
         .map(|&line| column.below_start() + line);
-    let mut scroll = snap(app.detail_scroll, app.detail_previous, &map);
+    let mut scroll = app.detail_scroll;
     if std::mem::take(&mut app.detail_follow)
         && let Some(line) = cursor_line
     {
         // The first stop also shows the header and the map above it, if the room allows.
         let from = if app.detail_cursor == 0 { 0 } else { scroll };
-        scroll = snap_to_show(from, line, rows, &map);
+        scroll = scroll_to_show(from, line, rows);
     }
     scroll = scroll.min(last);
     app.detail_scroll = scroll;
-    app.detail_previous = scroll;
     scroll
 }
 

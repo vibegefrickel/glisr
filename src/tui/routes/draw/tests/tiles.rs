@@ -18,23 +18,30 @@ const CELL: CellSize = CellSize {
     height: 16,
 };
 
-fn kitty() -> PictureCache {
+pub(super) fn kitty() -> PictureCache {
     PictureCache::new(Start::for_kitty(CELL), true)
 }
 
 /// Draws the ridge one time and gives the spec of the picture that the draw asks for.
-fn wanted(app: &mut App, pictures: &mut PictureCache) -> MapSpec {
+pub(super) fn wanted(app: &mut App, pictures: &mut PictureCache) -> MapSpec {
     drawn_with(app, pictures, 100, 34);
     app.map.wanted.clone().unwrap()
 }
 
 /// The task of `spec` ended with a picture.
-fn rendered(app: &mut App, pictures: &mut PictureCache, spec: &MapSpec) {
+pub(super) fn rendered(app: &mut App, pictures: &mut PictureCache, spec: &MapSpec) {
     pictures.insert_map(Bitmap::Rgb(RgbImage::new(
         spec.frame.width,
         spec.frame.height,
     )));
     app.map.rendered(spec.clone(), Ok(0), Instant::now());
+}
+
+/// The escape sequences that the next flush sends, with the crop of the map.
+pub(super) fn placement(pictures: &mut PictureCache) -> String {
+    let mut out = Vec::new();
+    pictures.flush(&mut out).unwrap();
+    String::from_utf8(out).unwrap()
 }
 
 /// `true` when a braille dot shows in `area`. The profile below the map has dots too.
@@ -75,10 +82,24 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
     pictures.flush(&mut Vec::new()).unwrap();
     let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
     let cells = pictures.placed_map().unwrap();
+    // The picture has a margin around the box, and the box shows its middle.
+    let (margin_x, margin_y) = app.map_view.drawn.unwrap().margin;
+    assert!(margin_x > 0 && margin_y > 0);
     assert_eq!(
-        (u32::from(cells.width) * 8, u32::from(cells.height) * 16),
+        (
+            u32::from(cells.width + 2 * margin_x) * 8,
+            u32::from(cells.height + 2 * margin_y) * 16
+        ),
         (spec.frame.width, spec.frame.height)
     );
+    let crop = format!(
+        "x={},y={},w={},h={}",
+        margin_x * 8,
+        margin_y * 16,
+        cells.width * 8,
+        cells.height * 16
+    );
+    assert!(placement(&mut pictures).contains(&crop), "{crop}");
     let text = screen(&terminal);
     // The ridge lies in Germany, so the overlay of the BfN shows and names its source.
     assert!(spec.overlay);

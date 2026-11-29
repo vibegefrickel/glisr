@@ -11,7 +11,8 @@
 //! along its whole length. After `ga`, the picture gets the overlay of the BfN with the
 //! protected areas from zoom `OVERLAY_MIN_ZOOM` on. Below it, the attribution says so. The POIs
 //! of the track of the view show as small dots. After Enter on a POI, the map shows the box of
-//! `FOCUS_M` around it, with the POI in the centre.
+//! `FOCUS_M` around it, with the POI in the centre. The zoom and the pan of `app::zoom` change
+//! the picture, not the braille map.
 
 mod braille;
 mod legend;
@@ -21,6 +22,7 @@ use std::time::Instant;
 
 use ratatui::{
     Frame,
+    buffer::Buffer,
     layout::{Margin, Rect},
     style::Color,
     widgets::Paragraph,
@@ -33,8 +35,10 @@ use crate::{
     },
     chart::{fit::Fit, track::Viewport},
     map::{
-        self, MapSpec, Pin, Stroke, layer::OVERLAY_MIN_ZOOM, render::NO_NIGHT_COLOR,
-        tiles::MapFrame,
+        self, MapSpec, Pin, Stroke,
+        layer::OVERLAY_MIN_ZOOM,
+        render::NO_NIGHT_COLOR,
+        tiles::{MAX_ZOOM, MapFrame},
     },
     model::{Adventure, Coordinate, TrackKind},
     tracks::shape::Shapes,
@@ -42,7 +46,7 @@ use crate::{
         frame::{self, lines::rule},
         pictures::PictureCache,
         routes::{
-            app::{App, View},
+            app::{App, Drawn, View},
             draw::map::{
                 braille::{draw_braille, draw_braille_pins},
                 legend::Legend,
@@ -55,15 +59,54 @@ use crate::{
 /// The metres from the POI to each side of the box of the map after Enter on a POI.
 const FOCUS_M: f64 = 1500.0;
 
-/// Draws the box, the tracks in it and the rule under it. An area of fewer than 3 rows draws
-/// nothing. With pictures, the row above the rule holds the attribution. `year` is the year of
-/// the data of basemap.de in its attribution.
+/// The rows of the map that show when the column scrolls into it.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Window {
+    /// The rows of the whole map, with the attribution and the rule.
+    pub(super) rows: u16,
+    /// The rows of the map above the pane.
+    pub(super) cut: u16,
+    /// The cells of the rows that show.
+    pub(super) area: Rect,
+}
+
+/// Draws the rows of the map that `window` shows. The map draws whole into a buffer of its own,
+/// and the rows in view go to the screen, so the braille dots and the texts scroll row by row.
 pub(super) fn draw_map(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
     adventure: &Adventure,
-    area: Rect,
+    window: Window,
+    year: i16,
+) {
+    let whole = Rect {
+        y: 0,
+        height: window.rows,
+        ..window.area
+    };
+    let screen = std::mem::replace(frame.buffer_mut(), Buffer::empty(whole));
+    draw_whole(frame, app, pictures, adventure, (whole, window), year);
+    let drawn = std::mem::replace(frame.buffer_mut(), screen);
+    let buffer = frame.buffer_mut();
+    for (row, y) in (window.cut..).zip(window.area.top()..window.area.bottom()) {
+        for x in window.area.left()..window.area.right() {
+            if let (Some(from), Some(to)) = (drawn.cell((x, row)), buffer.cell_mut((x, y))) {
+                *to = from.clone();
+            }
+        }
+    }
+}
+
+/// Draws the box, the tracks in it and the rule under it into `area`, the whole map. An area of
+/// fewer than 3 rows draws nothing. With pictures, the row above the rule holds the attribution.
+/// `year` is the year of the data of basemap.de in its attribution.
+fn draw_whole(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    adventure: &Adventure,
+    (area, window): (Rect, Window),
     year: i16,
 ) {
     if area.height < 3 || area.width < 3 {
@@ -120,7 +163,8 @@ pub(super) fn draw_map(
             latitude: f64::midpoint(south_west.latitude, north_east.latitude),
             longitude: f64::midpoint(south_west.longitude, north_east.longitude),
         };
-        let map_frame = MapFrame::fit(&fit, anchor, size);
+        let map_frame = MapFrame::fit(&fit, anchor, size)
+            .map(|fitted| view_frame(app, fitted, (inner, window), (cell.width, cell.height)));
         let low = map_frame.is_some_and(|map_frame| map_frame.zoom < OVERLAY_MIN_ZOOM);
         let overlay = wanted && !low && !app.map.overlay_waits(Instant::now());
         let spec = map_frame.map(|map_frame| MapSpec {
@@ -135,13 +179,7 @@ pub(super) fn draw_map(
         // The legend names only the overlay that the picture shows.
         let legend = Legend::new(app.legend, pois, overlay);
         if let Some(spec) = spec
-            && draw_tiles(
-                frame,
-                app,
-                pictures,
-                spec,
-                (inner, credit, year, sources, &legend),
-            )
+            && draw_tiles(frame, app, pictures, spec, (credit, year, sources, &legend))
         {
             return;
         }
@@ -165,6 +203,41 @@ pub(super) fn draw_map(
         ..inner
     };
     Legend::new(app.legend, pois, false).draw(frame, last);
+}
+
+/// The frame of the picture: the fit of the tracks with the zoom and the centre of the view,
+/// and the margin around the box. Keeps the place of the box in `app.map_view.drawn` for the
+/// crop and the mouse. `inner` is the box in the whole map, and `window` the rows in view.
+fn view_frame(
+    app: &mut App,
+    fitted: MapFrame,
+    (inner, window): (Rect, Window),
+    cell: (u16, u16),
+) -> MapFrame {
+    let view = &mut app.map_view;
+    let steps = view.steps.min(MAX_ZOOM.saturating_sub(fitted.zoom));
+    let centre = view.centre.unwrap_or_else(|| fitted.centre_share());
+    let zoom = fitted.zoom + steps;
+    let boxed = MapFrame::around(centre, zoom, fitted.scale, (fitted.width, fitted.height));
+    let margin = map::capped_margin(&boxed, (inner.width, inner.height), cell);
+    let grown = (inner.width + 2 * margin.0, inner.height + 2 * margin.1);
+    // The rows of the box in view: the window without the rows above it and the rows below the box.
+    let first = window.cut.max(inner.y);
+    let last = (window.cut + window.area.height).min(inner.bottom());
+    let top = i32::from(window.area.y) - i32::from(window.cut);
+    view.drawn = Some(Drawn {
+        frame: boxed,
+        fit_zoom: fitted.zoom,
+        origin: (i32::from(inner.x), top + i32::from(inner.y)),
+        cells: (inner.width, inner.height),
+        visible: Rect {
+            y: window.area.y + first.saturating_sub(window.cut),
+            height: last.saturating_sub(first),
+            ..inner
+        },
+        margin,
+    });
+    MapFrame::around(centre, zoom, fitted.scale, map::picture_size(grown, cell))
 }
 
 /// The POIs of the track of the view on the map.

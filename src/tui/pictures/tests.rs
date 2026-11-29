@@ -209,10 +209,10 @@ fn the_end_deletes_every_picture() {
 fn a_new_map_replaces_the_old_one_beside_the_icons() {
     let mut cache = loaded(key());
     let cells = Rect::new(0, 4, 10, 3);
-    assert!(!cache.place_map(cells));
+    assert!(!cache.place_map(cells, CROP));
     let map = |shade| Bitmap::Rgb(image::RgbImage::from_pixel(80, 48, image::Rgb([shade; 3])));
     cache.insert_map(map(10));
-    assert!(cache.place_map(cells));
+    assert!(cache.place_map(cells, CROP));
     cache
         .store()
         .place(&PictureKey::from(key()), Rect::new(1, 0, 4, 2));
@@ -221,9 +221,48 @@ fn a_new_map_replaces_the_old_one_beside_the_icons() {
     let mut out = Vec::new();
     cache.flush(&mut out).unwrap();
     cache.insert_map(map(20));
-    assert!(cache.place_map(cells));
+    assert!(cache.place_map(cells, CROP));
     let mut out = Vec::new();
     cache.flush(&mut out).unwrap();
     // The first map leaves the terminal.
     assert!(String::from_utf8(out).unwrap().contains("d=I"));
+}
+
+/// The whole map picture of 80 × 48 pixels.
+const CROP: Crop = Crop {
+    x: 0,
+    y: 0,
+    width: 80,
+    height: 48,
+};
+
+#[test]
+fn a_new_crop_of_the_map_sends_a_placement_and_no_new_pixels() {
+    let mut cache = cache();
+    cache.insert_map(Bitmap::Rgb(image::RgbImage::new(80, 48)));
+    let mut flush = |crop: Crop| {
+        assert!(cache.place_map(Rect::new(0, 4, 10, 2), crop));
+        let mut out = Vec::new();
+        cache.flush(&mut out).unwrap();
+        String::from_utf8(out).unwrap()
+    };
+    let first = flush(Crop {
+        x: 0,
+        y: 16,
+        width: 80,
+        height: 32,
+    });
+    assert!(first.contains("a=T") || first.contains("a=t"), "{first}");
+    assert!(first.contains("x=0,y=16,w=80,h=32"), "{first}");
+    let second = flush(Crop {
+        x: 8,
+        y: 16,
+        width: 80,
+        height: 32,
+    });
+    assert!(second.contains("x=8,y=16,w=80,h=32"), "{second}");
+    assert!(
+        !second.contains("a=T") && !second.contains("a=t"),
+        "{second}"
+    );
 }

@@ -42,7 +42,7 @@ use crate::{
             app::{App, Command},
             keys::KeyMap,
         },
-        session::mouse_acts,
+        session::{mouse_acts, mouse_drags},
         web::{self, OpenUrl},
     },
 };
@@ -176,7 +176,9 @@ impl Session {
             // A pointer move carries no action and keeps the text on the screen. The picker and
             // a dialog keep the list under them still.
             Event::Mouse(mouse)
-                if mouse_acts(mouse.kind) && !self.app.picking() && !self.app.in_dialog() =>
+                if (mouse_acts(mouse.kind) || mouse_drags(mouse.kind))
+                    && !self.app.picking()
+                    && !self.app.in_dialog() =>
             {
                 self.app.mouse(*mouse);
                 return false;

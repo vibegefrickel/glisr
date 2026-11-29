@@ -8,6 +8,8 @@
 #[cfg(test)]
 mod tests;
 
+use tuilibr::cells::round_to_u32;
+
 use crate::{
     chart::fit::{Fit, MAX_LATITUDE},
     model::Coordinate,
@@ -117,6 +119,61 @@ impl MapFrame {
         })
     }
 
+    /// The frame of a picture of `width` × `height` pixels at `zoom` around `centre`, a point in
+    /// shares of the world (`centre_share`). A zoom step keeps the growth `scale` of the fit.
+    pub(crate) fn around(
+        centre: (f64, f64),
+        zoom: u8,
+        scale: f64,
+        (width, height): (u32, u32),
+    ) -> Self {
+        let size = world_size(zoom);
+        Self {
+            zoom,
+            left: centre.0 * size - f64::from(width) / scale / 2.0,
+            top: centre.1 * size - f64::from(height) / scale / 2.0,
+            scale,
+            width,
+            height,
+        }
+    }
+
+    /// The centre of the picture in shares of the world: x from the west edge, y from the north
+    /// edge. A share keeps its place at each zoom.
+    pub(crate) fn centre_share(&self) -> (f64, f64) {
+        self.share_at((f64::from(self.width) / 2.0, f64::from(self.height) / 2.0))
+    }
+
+    /// The point under the pixel `(x, y)` of the picture, in shares of the world.
+    pub(crate) fn share_at(&self, (x, y): (f64, f64)) -> (f64, f64) {
+        let size = world_size(self.zoom);
+        (
+            (self.left + x / self.scale) / size,
+            (self.top + y / self.scale) / size,
+        )
+    }
+
+    /// The rectangle `[x, y, width, height]` in whole pixels of this picture that shows the
+    /// rectangle `part` of the picture of `view`. The view can have another zoom. A rectangle
+    /// that reaches past this picture moves inside it, and the rounding never ends past its
+    /// edge. `None` when this picture is too small for the rectangle.
+    pub(crate) fn crop(&self, view: &Self, part: [f64; 4]) -> Option<[u32; 4]> {
+        let factor = world_size(self.zoom) / world_size(view.zoom) * self.scale / view.scale;
+        let place = |start: f64, length: f64, view_start: f64, own_start: f64, own: u32| {
+            let length = length * factor;
+            let room = f64::from(own) - length;
+            // Half a pixel of rounding is no reason to drop the picture.
+            (room > -0.5).then(|| {
+                let start = (view_start * view.scale + start) * factor - own_start * self.scale;
+                let start = round_to_u32(start.clamp(0.0, room.max(0.0))).min(own - 1);
+                (start, round_to_u32(length).clamp(1, own - start))
+            })
+        };
+        let (x, width) = place(part[0], part[2], view.left, self.left, self.width)?;
+        let (y, height) = place(part[1], part[3], view.top, self.top, self.height)?;
+        Some([x, y, width, height])
+    }
+
     /// The part of the world at the own size of the tiles that covers the picture.
     pub(crate) fn canvas(&self) -> Canvas {
         let left = self.left.floor();
@@ -187,4 +244,14 @@ impl MapFrame {
         let north = half - f64::from(tile.y) * step;
         (west, north - step, west + step, north)
     }
+}
+
+/// The centre after a zoom of `steps` levels that keeps the point `pointer` at its place on
+/// the screen. Both points are in shares of the world. A positive step zooms in.
+pub(crate) fn zoom_at(centre: (f64, f64), pointer: (f64, f64), steps: i32) -> (f64, f64) {
+    let factor = 0.5_f64.powi(steps);
+    (
+        pointer.0 + (centre.0 - pointer.0) * factor,
+        pointer.1 + (centre.1 - pointer.1) * factor,
+    )
 }

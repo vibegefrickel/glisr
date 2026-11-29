@@ -1,6 +1,7 @@
 //! The state of the tile map: the spec of the picture in the store, the spec that a task draws,
 //! the spec that failed, and the spec that the last draw wanted. A spec changes with the
-//! adventure, the layer, the view and the size of the box, so each change draws a new picture.
+//! adventure, the layer, the view, the size of the box, the zoom and the centre, so each change
+//! draws a new picture. A scroll and a drag inside the margin move only the crop.
 //!
 //! A picture that failed, and a picture with gaps of tiles that did not load, load again after
 //! `RETRY`. The loop draws at each full minute, so a network that returns fills the map.

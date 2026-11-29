@@ -9,6 +9,7 @@ mod mouse;
 mod pois;
 mod profile;
 mod tiles;
+mod zoom;
 
 use jiff::{Timestamp, tz::TimeZone};
 use ratatui::{Terminal, backend::TestBackend, style::Color};
@@ -303,7 +304,7 @@ fn no_size_of_the_screen_panics() {
 }
 
 #[test]
-fn the_map_leaves_the_profile_its_rows_and_scrolls_as_one_unit() {
+fn the_map_leaves_the_profile_its_rows() {
     // A profile of one legend line takes 13 rows, and 7 rows at least.
     let profile = (13, 7);
     assert_eq!(details::map_rows(34, 28, profile), 15);
@@ -324,41 +325,27 @@ fn the_map_leaves_the_profile_its_rows_and_scrolls_as_one_unit() {
         0,
         "a short pane drops the map"
     );
-    let map = 4..20;
-    assert_eq!(
-        details::snap(5, 3, &map),
-        20,
-        "down into the map goes past it"
-    );
-    assert_eq!(
-        details::snap(19, 20, &map),
-        4,
-        "up into the map goes to its top"
-    );
-    assert_eq!(details::snap(4, 0, &map), 4);
-    assert_eq!(details::snap(25, 0, &map), 25);
-    assert_eq!(details::snap_to_show(0, 25, 10, &map), 20);
-    assert_eq!(details::snap_to_show(0, 31, 10, &map), 22);
-    assert_eq!(details::snap_to_show(30, 21, 10, &map), 21);
-    assert_eq!(details::snap_to_show(0, 2, 10, &map), 0);
 }
 
 #[test]
-fn a_scroll_into_the_map_jumps_over_it_or_back_to_its_top() {
+fn a_scroll_into_the_map_moves_it_up_one_row() {
     let mut app = on_ridge();
     drawn(&mut app, 100, 34);
     // The header has five rows, so the map starts at the row 6 of the column.
     app.detail_scroll = 6;
-    let text = screen(&drawn(&mut app, 100, 34));
-    assert_eq!(app.detail_scroll, 6);
-    assert_eq!(map_rules(&text), 1, "{text}");
+    let whole = screen(&drawn(&mut app, 100, 34));
     app.detail_scroll = 7;
-    let text = screen(&drawn(&mut app, 100, 34));
-    assert!(app.detail_scroll > 7);
-    assert_eq!(map_rules(&text), 0, "{text}");
-    assert!(text.contains("Protected areas"), "{text}");
-    app.detail_scroll -= 1;
-    let text = screen(&drawn(&mut app, 100, 34));
-    assert_eq!(app.detail_scroll, 6);
-    assert_eq!(map_rules(&text), 1, "{text}");
+    let cut = screen(&drawn(&mut app, 100, 34));
+    assert_eq!(app.detail_scroll, 7);
+    assert_eq!(map_rules(&cut), 1, "{cut}");
+    // The details pane takes the right part of each row.
+    let tail = |row: &str| row.chars().rev().take(60).collect::<String>();
+    let rows = |text: &str| text.lines().map(tail).collect::<Vec<_>>();
+    let (whole, cut) = (rows(&whole), rows(&cut));
+    let rule = whole.iter().position(|row| row.starts_with("│──")).unwrap();
+    assert!(rule > 10);
+    // The row 0 is the border of the pane.
+    for row in 2..rule {
+        assert_eq!(cut[row - 1], whole[row], "row {row}");
+    }
 }

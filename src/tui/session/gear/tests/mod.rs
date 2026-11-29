@@ -31,7 +31,7 @@ impl Session {
         if self.on_event(event) {
             return ControlFlow::Break(());
         }
-        ControlFlow::Continue(changes_screen(event))
+        ControlFlow::Continue(changes_screen(event, false))
     }
 }
 

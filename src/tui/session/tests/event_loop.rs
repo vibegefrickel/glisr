@@ -19,16 +19,24 @@ fn the_input_quits_or_asks_for_a_draw() {
 
 #[test]
 fn only_events_that_act_need_a_draw() {
-    assert!(changes_screen(&key(KeyCode::Char('j'))));
-    assert!(changes_screen(&mouse(MouseEventKind::ScrollUp)));
-    assert!(!changes_screen(&mouse(MouseEventKind::Moved)));
-    assert!(changes_screen(&Event::Resize(80, 26)));
-    assert!(changes_screen(&Event::FocusGained));
-    assert!(!changes_screen(&Event::FocusLost));
-    assert!(!changes_screen(&Event::Paste("text".to_owned())));
+    assert!(changes_screen(&key(KeyCode::Char('j')), false));
+    assert!(changes_screen(&mouse(MouseEventKind::ScrollUp), false));
+    assert!(!changes_screen(&mouse(MouseEventKind::Moved), false));
+    // Only the Routes tab acts on a left drag and its release.
+    let left_drag = mouse(MouseEventKind::Drag(MouseButton::Left));
+    assert!(changes_screen(&left_drag, true));
+    assert!(!changes_screen(&left_drag, false));
+    let left_release = mouse(MouseEventKind::Up(MouseButton::Left));
+    assert!(changes_screen(&left_release, true));
+    let right_drag = mouse(MouseEventKind::Drag(MouseButton::Right));
+    assert!(!changes_screen(&right_drag, true));
+    assert!(changes_screen(&Event::Resize(80, 26), false));
+    assert!(changes_screen(&Event::FocusGained, false));
+    assert!(!changes_screen(&Event::FocusLost, false));
+    assert!(!changes_screen(&Event::Paste("text".to_owned()), false));
     let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
     release.kind = KeyEventKind::Release;
-    assert!(!changes_screen(&Event::Key(release)));
+    assert!(!changes_screen(&Event::Key(release), false));
 }
 
 #[test]

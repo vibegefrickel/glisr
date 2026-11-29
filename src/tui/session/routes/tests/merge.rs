@@ -255,7 +255,7 @@ async fn the_wheel_over_the_details_does_not_move_the_pick() {
     session.app.mouse.layout.adventures = ratatui::layout::Rect::new(0, 0, 40, 30);
     let wheel = |column| {
         Event::Mouse(MouseEvent {
-            kind: crossterm::event::MouseEventKind::ScrollDown,
+            kind: MouseEventKind::ScrollDown,
             column,
             row: 5,
             modifiers: KeyModifiers::NONE,

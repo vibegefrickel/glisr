@@ -1,6 +1,7 @@
 //! The mouse of the Routes tab: the wheel scrolls the pane under the pointer without a change of
-//! the focus, and a click selects an adventure or moves the focus to the details. The draw
-//! stores the screen areas of the last frame, so a position maps to a target.
+//! the focus, and a click selects an adventure or moves the focus to the details. Over the tile
+//! map, Ctrl and the wheel zoom and a left drag pans (`app::zoom`). The draw stores the screen
+//! areas of the last frame, so a position maps to a target.
 
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
@@ -64,6 +65,9 @@ impl App {
             if event.kind == MouseEventKind::Down(MouseButton::Left) {
                 self.overlay = None;
             }
+            return;
+        }
+        if self.map_mouse(event) {
             return;
         }
         match event.kind {

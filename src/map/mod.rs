@@ -11,6 +11,7 @@ pub(crate) mod tiles;
 use tuilibr::pictures::shape::copies::Bitmap;
 
 use crate::model::{AdventureId, Coordinate, MapLayer, TrackKind};
+use tiles::MapFrame;
 
 /// One track in the picture, in the order of the draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -34,7 +35,7 @@ pub(crate) struct Pin {
 pub(crate) struct MapSpec {
     pub(crate) adventure: AdventureId,
     pub(crate) layer: MapLayer,
-    pub(crate) frame: tiles::MapFrame,
+    pub(crate) frame: MapFrame,
     /// The tracks in the order of the draw, the track of the view last.
     pub(crate) strokes: Vec<Stroke>,
     /// `ga` over a box in Germany: the overlay of the BfN.
@@ -67,9 +68,87 @@ pub(crate) fn picture_size((columns, rows): (u16, u16), (width, height): (u16, u
     )
 }
 
+/// The cells of the margin on each side of a box of `columns` × `rows` cells of `cell` pixels.
+/// A drag inside the margin moves only the crop of the picture. The margin is the same on
+/// each side in pixels and at most doubles the pixels of the picture. `capped_margin` makes it
+/// smaller for the tiles (the tile usage policy of the OSMF allows no prefetch).
+pub(crate) fn margin_cells((columns, rows): (u16, u16), (width, height): (u16, u16)) -> (u16, u16) {
+    let across = f64::from(columns) * f64::from(width);
+    let down = f64::from(rows) * f64::from(height);
+    // (across + 2m) × (down + 2m) = 2 × across × down
+    let sum = across + down;
+    let margin = (sum.mul_add(sum, 4.0 * across * down).sqrt() - sum) / 4.0;
+    let cells = |size: u16| {
+        tuilibr::cells::clamp_to_u16(tuilibr::cells::trunc_to_i64(
+            margin / f64::from(size.max(1)),
+        ))
+    };
+    (cells(width), cells(height))
+}
+
+/// The margin of `margin_cells` around the box frame `boxed` of `cells`, made smaller until the
+/// picture asks for at most twice the tiles of the box alone. An axis whose tiles double with
+/// one cell of margin gets no margin. Then the axis with more pixels of margin gives up one cell
+/// at a time.
+pub(crate) fn capped_margin(boxed: &MapFrame, cells: (u16, u16), cell: (u16, u16)) -> (u16, u16) {
+    let most = 2 * boxed.tiles().len();
+    let tiles = |(x, y): (u16, u16)| {
+        let size = picture_size((cells.0 + 2 * x, cells.1 + 2 * y), cell);
+        MapFrame::around(boxed.centre_share(), boxed.zoom, boxed.scale, size)
+            .tiles()
+            .len()
+    };
+    let (mut x, mut y) = margin_cells(cells, cell);
+    if x > 0 && tiles((1, 0)) >= most {
+        x = 0;
+    }
+    if y > 0 && tiles((0, 1)) >= most {
+        y = 0;
+    }
+    while (x, y) != (0, 0) && tiles((x, y)) > most {
+        if x > 0 && u32::from(x) * u32::from(cell.0) >= u32::from(y) * u32::from(cell.1) {
+            x -= 1;
+        } else {
+            y -= 1;
+        }
+    }
+    (x, y)
+}
+
+impl MapSpec {
+    /// `true` when `other` differs only in its frame, so the picture of this spec can show the
+    /// place of `other` with a crop until the picture of `other` comes.
+    pub(crate) fn same_scene(&self, other: &Self) -> bool {
+        Self {
+            frame: other.frame,
+            ..self.clone()
+        } == *other
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_margin_at_most_doubles_the_pixels_in_whole_cells() {
+        for (cells, cell) in [
+            ((100, 30), (8, 16)),
+            ((60, 12), (8, 16)),
+            ((200, 40), (16, 32)),
+        ] {
+            let (x, y) = margin_cells(cells, cell);
+            assert!(x > 0 && y > 0, "{cells:?}");
+            let area = |columns: u16, rows: u16| {
+                u32::from(columns) * u32::from(cell.0) * u32::from(rows) * u32::from(cell.1)
+            };
+            let grown = area(cells.0 + 2 * x, cells.1 + 2 * y);
+            assert!(grown <= 2 * area(cells.0, cells.1), "{cells:?}");
+        }
+        // The same pixels on each side: a cell twice as tall gets half the rows.
+        assert_eq!(margin_cells((100, 30), (8, 16)), (15, 7));
+        assert_eq!(margin_cells((0, 30), (8, 16)), (0, 0));
+    }
 
     #[test]
     fn a_dense_screen_gets_half_the_pixels() {

@@ -13,7 +13,7 @@ mod shapes;
 mod split;
 mod view;
 
-use crossterm::event::{KeyEvent, MouseButton, MouseEvent};
+use crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 
 use std::{cell::RefCell, io, time::Duration};
 
@@ -142,12 +142,35 @@ async fn a_click_reaches_the_app() {
     session.app.mouse.layout.screen = ratatui::layout::Rect::new(0, 0, 80, 24);
     session.app.mouse.layout.details = ratatui::layout::Rect::new(40, 0, 40, 20);
     session.on_event(&Event::Mouse(MouseEvent {
-        kind: crossterm::event::MouseEventKind::Down(MouseButton::Left),
+        kind: MouseEventKind::Down(MouseButton::Left),
         column: 50,
         row: 5,
         modifiers: KeyModifiers::NONE,
     }));
     assert_eq!(session.app.pane, crate::tui::routes::app::Pane::Details);
+}
+
+#[tokio::test]
+async fn a_drag_and_its_release_reach_the_app() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    session.app.mouse.layout.screen = ratatui::layout::Rect::new(0, 0, 80, 24);
+    session.app.map_view.drag = Some(ratatui::layout::Position::new(50, 5));
+    let mouse = |kind, column| {
+        Event::Mouse(MouseEvent {
+            kind,
+            column,
+            row: 5,
+            modifiers: KeyModifiers::NONE,
+        })
+    };
+    session.on_event(&mouse(MouseEventKind::Drag(MouseButton::Left), 52));
+    assert_eq!(
+        session.app.map_view.drag,
+        Some(ratatui::layout::Position::new(52, 5))
+    );
+    session.on_event(&mouse(MouseEventKind::Up(MouseButton::Left), 52));
+    assert_eq!(session.app.map_view.drag, None);
 }
 
 /// Presses the keys of the list: `M`, then `j` or `k` to the target, then Enter.

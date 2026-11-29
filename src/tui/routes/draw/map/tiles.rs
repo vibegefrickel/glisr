@@ -2,6 +2,7 @@
 //! in the row below it.
 
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
+use tuilibr::pictures::kitty::protocol::Crop;
 
 use super::legend::Legend;
 use crate::{
@@ -89,15 +90,15 @@ pub(super) fn draw_tiles(
     app: &mut App,
     pictures: &mut PictureCache,
     spec: MapSpec,
-    (inner, credit, year, sources, legend): (Rect, Rect, i16, Sources, &Legend),
+    (credit, year, sources, legend): (Rect, i16, Sources, &Legend),
 ) -> bool {
     let layer = spec.layer;
     let width = usize::from(credit.width.saturating_sub(1));
-    let shown = app.map.shown.as_ref() == Some(&spec) && pictures.place_map(inner);
-    let text = if shown {
-        self::credit(layer, sources, width, year)
-    } else if let Some(error) = app.map.error_of(&spec) {
+    let shown = place(app, pictures, &spec);
+    let text = if let Some(error) = app.map.error_of(&spec) {
         format!("The {} tiles do not load: {error}", layer.name())
+    } else if shown {
+        self::credit(layer, sources, width, year)
     } else {
         format!("Loading the {} tiles…", layer.name())
     };
@@ -110,7 +111,7 @@ pub(super) fn draw_tiles(
             ..credit
         },
     );
-    if shown {
+    if shown && app.map.error_of(&spec).is_none() {
         // The legend takes only the cells right of the attribution, with one cell between.
         let gap = used.saturating_add(2);
         legend.draw(
@@ -125,4 +126,31 @@ pub(super) fn draw_tiles(
     // The session decides if the picture needs a task: a picture with gaps loads again later.
     app.map.wanted = Some(spec);
     shown
+}
+
+/// Places the rows of the box in view with a crop of the picture in the store. Until the
+/// picture of `spec` comes, a picture that differs only in its frame stands in, when it covers
+/// the box. `true` when a picture shows, also when only the attribution row is in view.
+fn place(app: &App, pictures: &mut PictureCache, spec: &MapSpec) -> bool {
+    let (Some(shown), Some(drawn)) = (app.map.shown.as_ref(), app.map_view.drawn.as_ref()) else {
+        return false;
+    };
+    if !shown.same_scene(spec) {
+        return false;
+    }
+    let Some(part) = drawn.part(app.map_view.pan) else {
+        return true;
+    };
+    shown
+        .frame
+        .crop(&drawn.frame, part)
+        .is_some_and(|[x, y, width, height]| {
+            let crop = Crop {
+                x,
+                y,
+                width,
+                height,
+            };
+            pictures.place_map(drawn.visible, crop)
+        })
 }

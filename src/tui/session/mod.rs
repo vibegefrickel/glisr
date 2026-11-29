@@ -196,7 +196,7 @@ impl Session {
             if self.on_event(&event) {
                 return ControlFlow::Break(());
             }
-            changed |= changes_screen(&event);
+            changed |= changes_screen(&event, self.bar.current == Tab::Routes);
         }
         ControlFlow::Continue(changed)
     }
@@ -269,12 +269,22 @@ pub(super) const fn mouse_acts(kind: MouseEventKind) -> bool {
     )
 }
 
+/// The left drag and its release, for the pan of the map of the Routes tab. The other tabs do
+/// not get them, so a release does not clear the status of their click.
+pub(super) const fn mouse_drags(kind: MouseEventKind) -> bool {
+    matches!(
+        kind,
+        MouseEventKind::Drag(MouseButton::Left) | MouseEventKind::Up(MouseButton::Left)
+    )
+}
+
 /// `false` for the events that `on_event` ignores. Mouse capture reports every pointer move,
-/// and a draw for each move costs time but changes nothing.
-fn changes_screen(event: &Event) -> bool {
+/// and a draw for each move costs time but changes nothing. Only the Routes tab (`routes`)
+/// acts on a left drag and its release.
+fn changes_screen(event: &Event, routes: bool) -> bool {
     match event {
         Event::Key(key) => key.kind != KeyEventKind::Release,
-        Event::Mouse(mouse) => mouse_acts(mouse.kind),
+        Event::Mouse(mouse) => mouse_acts(mouse.kind) || routes && mouse_drags(mouse.kind),
         Event::Resize(..) | Event::FocusGained => true,
         _ => false,
     }

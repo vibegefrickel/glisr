@@ -52,6 +52,7 @@ impl App {
         let place = self.cursor_place();
         self.view = self.view.next();
         self.poi_focus = None;
+        self.reset_map_view();
         self.detail_scroll = 0;
         self.detail_follow = true;
         self.restore_cursor(place);

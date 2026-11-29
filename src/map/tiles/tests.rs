@@ -198,3 +198,143 @@ fn a_track_across_the_antimeridian_stays_in_one_piece() {
     assert!((0.0..800.0).contains(&west), "{west}");
     assert!(west > east, "{west} {east}");
 }
+
+#[test]
+fn a_frame_around_its_own_centre_is_the_same_frame() {
+    let (south_west, north_east) = (at(50.60, 10.60), at(50.70, 10.80));
+    let frame = MapFrame::fit(
+        &fit(south_west, north_east, (100, 30)),
+        at(50.65, 10.7),
+        (800, 480),
+    )
+    .unwrap();
+    let again = MapFrame::around(frame.centre_share(), frame.zoom, frame.scale, (800, 480));
+    close(again.left, frame.left);
+    close(again.top, frame.top);
+    // One zoom step doubles the world pixels and keeps the centre.
+    let closer = MapFrame::around(
+        frame.centre_share(),
+        frame.zoom + 1,
+        frame.scale,
+        (800, 480),
+    );
+    close(closer.centre_share().0, frame.centre_share().0);
+    let (x, y) = frame.pixel(at(50.65, 10.7));
+    let (closer_x, closer_y) = closer.pixel(at(50.65, 10.7));
+    close(closer_x - 400.0, 2.0 * (x - 400.0));
+    close(closer_y - 240.0, 2.0 * (y - 240.0));
+}
+
+/// A picture of 1000 × 600 pixels at zoom 10 and its box with 100 pixels of margin.
+fn picture_and_box() -> (MapFrame, MapFrame) {
+    let centre = (0.53, 0.34);
+    (
+        MapFrame::around(centre, 10, 1.5, (1000, 600)),
+        MapFrame::around(centre, 10, 1.5, (800, 400)),
+    )
+}
+
+#[test]
+fn the_crop_of_the_box_lies_in_the_margin_and_follows_a_pan() {
+    let (picture, view) = picture_and_box();
+    let crop = picture.crop(&view, [0.0, 0.0, 800.0, 400.0]).unwrap();
+    assert_eq!(crop, [100, 100, 800, 400]);
+    // A drag of 30 pixels to the right shows the pixels further left. The scroll cuts the top.
+    let crop = picture.crop(&view, [-30.0, 64.0, 800.0, 336.0]).unwrap();
+    assert_eq!(crop, [70, 164, 800, 336]);
+    // A pan past the margin stops at the edge of the picture.
+    let crop = picture.crop(&view, [500.0, -500.0, 800.0, 400.0]).unwrap();
+    assert_eq!(crop, [200, 0, 800, 400]);
+}
+
+#[test]
+fn a_closer_view_crops_a_smaller_part_and_a_farther_view_does_not_fit() {
+    let (picture, view) = picture_and_box();
+    let closer = MapFrame::around(view.centre_share(), 11, 1.5, (800, 400));
+    let crop = picture.crop(&closer, [0.0, 0.0, 800.0, 400.0]).unwrap();
+    assert_eq!(crop, [300, 200, 400, 200]);
+    let farther = MapFrame::around(view.centre_share(), 9, 1.5, (800, 400));
+    assert_eq!(picture.crop(&farther, [0.0, 0.0, 800.0, 400.0]), None);
+}
+
+#[test]
+fn a_zoom_at_the_pointer_keeps_the_point_under_it() {
+    let view = MapFrame::around((0.53, 0.34), 10, 1.5, (800, 400));
+    let pointer = (120.0, 300.0);
+    let under = view.share_at(pointer);
+    for steps in [1, -1, 2] {
+        let centre = zoom_at(view.centre_share(), under, steps);
+        let zoom = u8::try_from(10 + steps).unwrap();
+        let after = MapFrame::around(centre, zoom, 1.5, (800, 400));
+        let moved = after.share_at(pointer);
+        close(moved.0, under.0);
+        close(moved.1, under.1);
+    }
+}
+
+#[test]
+fn the_rounding_of_a_crop_never_ends_past_the_picture() {
+    let picture = MapFrame::around((0.53, 0.34), 10, 1.0, (100, 50));
+    // At the right edge, the start 59.5 and the length 40.5 both round up to 60 and 41.
+    let crop = picture.crop(&picture, [80.0, 0.0, 40.5, 10.5]).unwrap();
+    assert_eq!(crop, [60, 0, 40, 11]);
+    assert!(crop[0] + crop[2] <= 100);
+    let crop = picture.crop(&picture, [0.0, 45.0, 10.0, 40.5]).unwrap();
+    assert_eq!(crop, [0, 10, 10, 40]);
+}
+
+/// The box frame of `cells` cells of 8 × 16 pixels with its top left corner at the world
+/// pixel `corner` of zoom 12.
+fn box_at((columns, rows): (u16, u16), corner: (f64, f64)) -> MapFrame {
+    let size = (u32::from(columns) * 8, u32::from(rows) * 16);
+    let world = f64::from(TILE_SIZE) * 4096.0;
+    let centre = (
+        (corner.0 + f64::from(size.0) / 2.0) / world,
+        (corner.1 + f64::from(size.1) / 2.0) / world,
+    );
+    MapFrame::around(centre, 12, 1.0, size)
+}
+
+/// The tiles of the picture of `boxed` with the margin of `capped_margin`.
+fn grown_tiles(boxed: &MapFrame, cells: (u16, u16)) -> usize {
+    let (x, y) = crate::map::capped_margin(boxed, cells, (8, 16));
+    let size = crate::map::picture_size((cells.0 + 2 * x, cells.1 + 2 * y), (8, 16));
+    MapFrame::around(boxed.centre_share(), boxed.zoom, boxed.scale, size)
+        .tiles()
+        .len()
+}
+
+#[test]
+fn the_margin_at_most_doubles_the_tiles_of_each_picture() {
+    for cells in [(100_u16, 22_u16), (60, 12), (140, 30), (20, 3)] {
+        // Each place of the box on the tiles, in steps of 8 pixels.
+        for step_x in 0..32_u32 {
+            for step_y in 0..32_u32 {
+                let corner = (
+                    256.0 * 1000.0 + f64::from(step_x * 8),
+                    256.0 * 1000.0 + f64::from(step_y * 8),
+                );
+                let boxed = box_at(cells, corner);
+                let plain = boxed.tiles().len();
+                let grown = grown_tiles(&boxed, cells);
+                assert!(
+                    grown <= 2 * plain,
+                    "{cells:?} at {corner:?}: {grown} > 2 × {plain}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_axis_whose_tiles_double_with_one_cell_gets_no_margin() {
+    // 480 × 192 pixels inside 2 × 1 tiles, 2 pixels below a tile edge: one row of margin
+    // crosses the edge and doubles the tiles. The full margin would ask for 12 tiles.
+    let cells = (60, 12);
+    let boxed = box_at(cells, (256.0 * 1000.0 + 10.0, 256.0 * 1000.0 + 2.0));
+    assert_eq!(boxed.tiles().len(), 2);
+    let capped = crate::map::capped_margin(&boxed, cells, (8, 16));
+    // The columns keep their full margin: 4 columns of 1 row are twice the tiles.
+    assert_eq!(capped, (crate::map::margin_cells(cells, (8, 16)).0, 0));
+    assert!(grown_tiles(&boxed, cells) <= 4);
+}

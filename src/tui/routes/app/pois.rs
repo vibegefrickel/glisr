@@ -79,14 +79,16 @@ impl App {
             at: poi.at,
         };
         self.poi_focus = Some(focus);
+        self.reset_map_view();
         self.status.text = text;
         self.detail_scroll = 0;
         self.detail_follow = false;
     }
 
-    /// Esc after Enter on a POI: the map shows the whole track again.
+    /// Esc after Enter on a POI, and `0`: the map shows the whole track again, without a zoom.
     pub(super) fn end_poi_focus(&mut self) {
         self.poi_focus = None;
+        self.reset_map_view();
         "map: the whole track".clone_into(&mut self.status.text);
     }
 

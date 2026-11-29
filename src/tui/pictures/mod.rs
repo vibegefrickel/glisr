@@ -15,6 +15,7 @@ use tuilibr::{
     pictures::{
         kitty::{
             answers::Answer,
+            protocol::Crop,
             store::{AnswerNote, PictureStore},
         },
         shape::copies::Bitmap,
@@ -91,12 +92,13 @@ impl PictureCache {
         self.store.insert(PictureKey::Map, bitmap);
     }
 
-    /// Places the map picture on `cells`. `false` when the store has no map.
-    pub(crate) fn place_map(&mut self, cells: Rect) -> bool {
+    /// Places the part `crop` of the map picture on `cells`. A new crop sends no new pixels.
+    /// `false` when the store has no map.
+    pub(crate) fn place_map(&mut self, cells: Rect, crop: Crop) -> bool {
         if self.store.get(&PictureKey::Map).is_none() {
             return false;
         }
-        self.store.place(&PictureKey::Map, cells);
+        self.store.place_crop(&PictureKey::Map, cells, crop);
         true
     }
 

@@ -22,6 +22,7 @@ mod status;
 #[cfg(test)]
 pub(crate) mod tests;
 mod view;
+mod zoom;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
@@ -58,6 +59,7 @@ pub(crate) use pois::PoiFocus;
 pub(crate) use shapes::SHAPE_CACHE;
 pub(crate) use status::{Mode, Overlay, Status};
 pub(crate) use view::View;
+pub(crate) use zoom::{Drawn, MapView};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
@@ -149,8 +151,6 @@ pub(crate) struct App {
     /// The first row of the column of the details on the screen: the header, the map and the
     /// lines below the map scroll together.
     pub(crate) detail_scroll: usize,
-    /// The scroll of the last draw, so a scroll into the map knows its direction.
-    pub(crate) detail_previous: usize,
     /// The rows of the details that the last draw had room for, and the rows of the column.
     pub(crate) detail_rows: usize,
     pub(crate) detail_lines: usize,
@@ -177,6 +177,8 @@ pub(crate) struct App {
     pub(crate) pois: Fetches,
     /// `Enter` on a POI: the map shows the POI in its centre. Esc and another adventure end it.
     pub(crate) poi_focus: Option<PoiFocus>,
+    /// The zoom and the pan of the tile map. Another adventure resets them.
+    pub(crate) map_view: MapView,
     /// The packing lists of the Gear tab with their base weights. The loop hands them in.
     pub(crate) lists: Vec<PackingList>,
     /// The profile of brouter-web for `ob`, from the config.
@@ -211,7 +213,6 @@ impl App {
             scroll: 0,
             rows: 1,
             detail_scroll: 0,
-            detail_previous: 0,
             detail_rows: 1,
             detail_lines: 0,
             detail_cursor: 0,
@@ -227,6 +228,7 @@ impl App {
             legend: false,
             pois: Fetches::default(),
             poi_focus: None,
+            map_view: MapView::default(),
             lists: Vec::new(),
             brouter_profile: RoutesConfig::default().brouter_profile,
             importing: None,

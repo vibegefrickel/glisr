@@ -3,7 +3,7 @@
 use tuilibr::frame::scroll_to_show;
 
 use crate::tui::routes::{
-    app::{App, Command, Pane, View},
+    app::{App, Command, MapView, Pane, View},
     keys::Action,
 };
 
@@ -52,6 +52,7 @@ impl App {
             Action::HalfPageUp => self.detail_scroll = self.detail_scroll.saturating_sub(half),
             Action::Enter if self.detail_takes(action) => return self.detail_key(action),
             Action::Left | Action::Back => self.focus_adventures(),
+            Action::ZoomIn | Action::ZoomOut | Action::FitMap => self.zoom_key(action),
             _ => {}
         }
         None
@@ -66,6 +67,7 @@ impl App {
         if selected != self.view_adventure {
             self.view_adventure = selected;
             self.view = View::Both;
+            self.map_view = MapView::default();
         }
         if self
             .poi_focus
