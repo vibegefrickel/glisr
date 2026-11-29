@@ -79,3 +79,51 @@ fn the_reload_after_the_store_write_keeps_the_selection_and_the_details() {
     assert_eq!(app.selected().unwrap().id, selected);
     assert_eq!((app.detail_cursor, app.detail_scroll), (2, 5));
 }
+
+#[test]
+fn g_l_shows_the_legend_and_says_when_the_map_has_nothing_to_name() {
+    let mut app = app();
+    assert!(!app.legend);
+    app.apply(Action::ToggleLegend);
+    assert!(app.legend);
+    assert_eq!(app.status.text, "legend: shown on the map");
+    app.apply(Action::ToggleLegend);
+    assert!(!app.legend);
+    assert_eq!(app.status.text, "legend: hidden");
+    // Without the overlay and without POIs, the legend has no entry.
+    app.apply(Action::ToggleAreas);
+    app.apply(Action::ToggleLegend);
+    assert!(
+        app.status.text.contains("nothing to name"),
+        "{}",
+        app.status.text
+    );
+}
+
+#[test]
+fn g_l_says_so_for_a_track_abroad() {
+    let mut app = app();
+    let id = app.selected().unwrap().id;
+    for adventure in app
+        .adventures
+        .iter_mut()
+        .filter(|adventure| adventure.id == id)
+    {
+        for track in &mut adventure.tracks {
+            track.stats.south_west = Coordinate {
+                latitude: 46.5,
+                longitude: 7.5,
+            };
+            track.stats.north_east = Coordinate {
+                latitude: 46.6,
+                longitude: 7.6,
+            };
+        }
+    }
+    app.apply(Action::ToggleLegend);
+    assert!(
+        app.status.text.contains("nothing to name"),
+        "{}",
+        app.status.text
+    );
+}

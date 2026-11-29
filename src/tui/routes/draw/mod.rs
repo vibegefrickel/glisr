@@ -4,7 +4,7 @@
 mod below;
 mod details;
 mod list;
-mod map;
+pub(in crate::tui::routes) mod map;
 mod pois;
 mod status;
 #[cfg(test)]

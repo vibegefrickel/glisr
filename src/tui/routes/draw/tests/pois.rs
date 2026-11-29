@@ -20,7 +20,7 @@ fn poi(osm_id: &str, category: PoiCategory, at_m: u32, offset: f64) -> Poi {
 }
 
 /// The ridge with a tap and a bakery along its tracked track.
-fn with_pois() -> App {
+pub(super) fn with_pois() -> App {
     let mut app = on_ridge();
     let tracked = app.adventures[0]
         .tracks

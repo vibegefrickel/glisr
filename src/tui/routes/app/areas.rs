@@ -3,8 +3,12 @@
 //! or hides the areas on the map.
 
 use crate::{
+    areas::bfn,
     model::{Adventure, AreaSection, TrackKind},
-    tui::routes::app::{App, Command},
+    tui::routes::{
+        app::{App, Command},
+        draw,
+    },
 };
 
 impl App {
@@ -17,6 +21,32 @@ impl App {
             "protected areas: hidden on the map"
         };
         text.clone_into(&mut self.status.text);
+    }
+
+    /// `gl`: shows or hides the legend. The note says when the map has no colour to name.
+    pub(crate) fn toggle_legend(&mut self) {
+        self.legend = !self.legend;
+        let pois = self
+            .selected()
+            .and_then(|adventure| self.shown_pois(adventure))
+            .is_some_and(|(_, pois)| !pois.is_empty());
+        let text = if !self.legend {
+            "legend: hidden"
+        } else if pois || self.area_overlay_shown() {
+            "legend: shown on the map"
+        } else {
+            "legend: no POIs and no areas on the map, nothing to name"
+        };
+        text.clone_into(&mut self.status.text);
+    }
+
+    /// `true` when `ga` is on and the track of the adventure can have areas on the map.
+    fn area_overlay_shown(&self) -> bool {
+        self.area_overlay
+            && self
+                .selected()
+                .and_then(draw::map::bounds)
+                .is_some_and(bfn::touches_germany)
     }
 
     /// `r`: asks the session to fetch the areas and the POIs of the track of the view.

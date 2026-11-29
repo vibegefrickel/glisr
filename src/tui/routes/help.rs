@@ -54,7 +54,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("tab", "view both/planned/tracked"),
                 ("M S", "merge / split view track"),
                 ("g m", "map: OSM/basemap/CyclOSM"),
-                ("g a", "areas on the map"),
+                ("g a  g l", "areas / legend on the map"),
                 ("r", "fetch areas, POIs again"),
             ],
         ),

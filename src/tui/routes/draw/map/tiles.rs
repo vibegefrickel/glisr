@@ -3,6 +3,7 @@
 
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 
+use super::legend::Legend;
 use crate::{
     areas::{bfn, overpass},
     map::{
@@ -88,7 +89,7 @@ pub(super) fn draw_tiles(
     app: &mut App,
     pictures: &mut PictureCache,
     spec: MapSpec,
-    (inner, credit, year, sources): (Rect, Rect, i16, Sources),
+    (inner, credit, year, sources, legend): (Rect, Rect, i16, Sources, &Legend),
 ) -> bool {
     let layer = spec.layer;
     let width = usize::from(credit.width.saturating_sub(1));
@@ -100,6 +101,7 @@ pub(super) fn draw_tiles(
     } else {
         format!("Loading the {} tiles…", layer.name())
     };
+    let used = u16::try_from(display_width(&text)).unwrap_or(u16::MAX);
     frame.render_widget(
         Paragraph::new(text).style(frame::note()),
         Rect {
@@ -108,6 +110,18 @@ pub(super) fn draw_tiles(
             ..credit
         },
     );
+    if shown {
+        // The legend takes only the cells right of the attribution, with one cell between.
+        let gap = used.saturating_add(2);
+        legend.draw(
+            frame,
+            Rect {
+                x: credit.x.saturating_add(gap),
+                width: credit.width.saturating_sub(gap),
+                ..credit
+            },
+        );
+    }
     // The session decides if the picture needs a task: a picture with gaps loads again later.
     app.map.wanted = Some(spec);
     shown

@@ -189,3 +189,17 @@ fn the_control_keys_and_a_release() {
     release.kind = KeyEventKind::Release;
     assert_eq!(map.action(release), None);
 }
+
+#[test]
+fn g_l_toggles_the_legend() {
+    let mut map = KeyMap::default();
+    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+    assert_eq!(
+        press(&mut map, KeyCode::Char('l'), KeyModifiers::NONE),
+        Some(Action::ToggleLegend)
+    );
+    assert_eq!(
+        press(&mut map, KeyCode::Char('l'), KeyModifiers::NONE),
+        Some(Action::Right)
+    );
+}

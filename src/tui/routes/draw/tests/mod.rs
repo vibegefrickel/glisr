@@ -2,6 +2,7 @@
 
 mod areas;
 mod edits;
+mod legend;
 mod links;
 mod merge;
 mod mouse;

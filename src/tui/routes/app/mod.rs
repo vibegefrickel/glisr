@@ -171,6 +171,8 @@ pub(crate) struct App {
     pub(crate) areas: Fetches,
     /// `ga`: the areas show on the map. On at the start.
     pub(crate) area_overlay: bool,
+    /// `gl`: the legend of the map colours shows. Off at the start.
+    pub(crate) legend: bool,
     /// The fetches of the POIs.
     pub(crate) pois: Fetches,
     /// `Enter` on a POI: the map shows the POI in its centre. Esc and another adventure end it.
@@ -222,6 +224,7 @@ impl App {
             map: MapState::default(),
             areas: Fetches::default(),
             area_overlay: true,
+            legend: false,
             pois: Fetches::default(),
             poi_focus: None,
             lists: Vec::new(),
@@ -280,6 +283,7 @@ impl App {
             Action::Back if self.poi_focus.is_some() => self.end_poi_focus(),
             Action::NextLayer => return self.next_layer(),
             Action::ToggleAreas => self.toggle_areas(),
+            Action::ToggleLegend => self.toggle_legend(),
             Action::Fetch => return self.fetch_key(),
             Action::OpenMaps => return self.open_maps_key(),
             Action::PackingList => self.open_list_picker(),

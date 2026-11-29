@@ -36,6 +36,8 @@ pub(crate) enum Action {
     NextLayer,
     /// `ga`: shows or hides the protected areas on the map.
     ToggleAreas,
+    /// `gl`: shows or hides the legend of the map colours.
+    ToggleLegend,
     /// `r`: fetches the protected areas and the POIs of the track of the view again.
     Fetch,
     /// `p`: the picker of the packing list of the adventure.
@@ -79,7 +81,7 @@ pub(crate) enum Action {
 /// The first key of a pair, because one key event alone cannot tell `g g` from `g m`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pending {
-    /// `g g`, `g m`, `g a`, `g p`, `g w` and `g t`.
+    /// `g g`, `g m`, `g a`, `g l`, `g p`, `g w` and `g t`.
     G,
     /// `o a`, `o A` and `o b`.
     O,
@@ -161,6 +163,7 @@ const fn pair_action(pending: Pending, code: KeyCode) -> Option<Action> {
         (Pending::G, KeyCode::Char('g')) => Some(Action::First),
         (Pending::G, KeyCode::Char('m')) => Some(Action::NextLayer),
         (Pending::G, KeyCode::Char('a')) => Some(Action::ToggleAreas),
+        (Pending::G, KeyCode::Char('l')) => Some(Action::ToggleLegend),
         (Pending::G, KeyCode::Char('p')) => Some(Action::OpenList),
         (Pending::G, KeyCode::Char('w')) => Some(Action::OpenWeather),
         (Pending::G, KeyCode::Char('t')) => Some(Action::OpenTransport),

@@ -14,6 +14,7 @@
 //! `FOCUS_M` around it, with the POI in the centre.
 
 mod braille;
+mod legend;
 mod tiles;
 
 use std::time::Instant;
@@ -44,6 +45,7 @@ use crate::{
             app::{App, View},
             draw::map::{
                 braille::{draw_braille, draw_braille_pins},
+                legend::Legend,
                 tiles::{Sources, draw_tiles},
             },
         },
@@ -105,6 +107,8 @@ pub(super) fn draw_map(
     ) else {
         return;
     };
+    let wanted = app.area_overlay && bfn::touches_germany((south_west, north_east));
+    let pois = !pins.is_empty();
     if with_tiles {
         let credit = Rect {
             y: area.bottom() - 2,
@@ -117,7 +121,6 @@ pub(super) fn draw_map(
             longitude: f64::midpoint(south_west.longitude, north_east.longitude),
         };
         let map_frame = MapFrame::fit(&fit, anchor, size);
-        let wanted = app.area_overlay && bfn::touches_germany((south_west, north_east));
         let low = map_frame.is_some_and(|map_frame| map_frame.zoom < OVERLAY_MIN_ZOOM);
         let overlay = wanted && !low && !app.map.overlay_waits(Instant::now());
         let spec = map_frame.map(|map_frame| MapSpec {
@@ -129,8 +132,16 @@ pub(super) fn draw_map(
             pins: pins.clone(),
         });
         let sources = Sources::of(app, adventure, overlay, wanted && low);
+        // The legend names only the overlay that the picture shows.
+        let legend = Legend::new(app.legend, pois, overlay);
         if let Some(spec) = spec
-            && draw_tiles(frame, app, pictures, spec, (inner, credit, year, sources))
+            && draw_tiles(
+                frame,
+                app,
+                pictures,
+                spec,
+                (inner, credit, year, sources, &legend),
+            )
         {
             return;
         }
@@ -148,6 +159,12 @@ pub(super) fn draw_map(
     };
     draw_braille(frame, shapes, &strokes, viewport, inner);
     draw_braille_pins(frame, &pins, viewport, inner);
+    let last = Rect {
+        y: inner.bottom() - 1,
+        height: 1,
+        ..inner
+    };
+    Legend::new(app.legend, pois, false).draw(frame, last);
 }
 
 /// The POIs of the track of the view on the map.
@@ -215,7 +232,7 @@ pub(super) fn failure(kind: TrackKind, error: &str) -> String {
 }
 
 /// The box around both tracks, so the two tracks share one scale.
-fn bounds(adventure: &Adventure) -> Option<(Coordinate, Coordinate)> {
+pub(in crate::tui::routes) fn bounds(adventure: &Adventure) -> Option<(Coordinate, Coordinate)> {
     joined(
         adventure
             .tracks
