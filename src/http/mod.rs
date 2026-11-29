@@ -150,25 +150,27 @@ async fn json_with_backoff<T: DeserializeOwned>(
     }
 }
 
-/// The body of a form, `application/x-www-form-urlencoded`: a letter, a digit and `*-._` stay,
-/// a space becomes `+`, and every other byte becomes `%` and two hex digits.
+/// The body of a form, `application/x-www-form-urlencoded`.
 fn form(parameters: &[(&str, &str)]) -> String {
-    let encode = |text: &str| -> String {
-        text.bytes()
-            .map(|byte| match byte {
-                b' ' => "+".to_owned(),
-                _ if byte.is_ascii_alphanumeric() || b"*-._".contains(&byte) => {
-                    char::from(byte).to_string()
-                }
-                _ => format!("%{byte:02X}"),
-            })
-            .collect()
-    };
     parameters
         .iter()
-        .map(|(name, value)| format!("{}={}", encode(name), encode(value)))
+        .map(|(name, value)| format!("{}={}", form_encoded(name), form_encoded(value)))
         .collect::<Vec<_>>()
         .join("&")
+}
+
+/// `text` as a name or a value of a form: a letter, a digit and `*-._` stay, a space becomes `+`,
+/// and every other byte becomes `%` and two hex digits.
+pub(crate) fn form_encoded(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b' ' => "+".to_owned(),
+            _ if byte.is_ascii_alphanumeric() || b"*-._".contains(&byte) => {
+                char::from(byte).to_string()
+            }
+            _ => format!("%{byte:02X}"),
+        })
+        .collect()
 }
 
 #[cfg(test)]

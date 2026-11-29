@@ -77,10 +77,10 @@ pub(crate) fn moon_phase(unix_seconds: i64) -> Phase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sky::Date;
+    use crate::sky::midnight_unix;
 
-    fn noon(year: i32, month: u8, day: u8) -> i64 {
-        Date::new(year, month, day).midnight_unix() + 12 * 3600
+    fn noon(year: i16, month: i8, day: i8) -> i64 {
+        midnight_unix(jiff::civil::date(year, month, day)) + 12 * 3600
     }
 
     #[test]

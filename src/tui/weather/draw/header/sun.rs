@@ -5,7 +5,7 @@ use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{
     model::Place,
-    sky::{self, Polar, moon_phase, sun_times},
+    sky::{Polar, moon_phase, sun_times},
     tui::weather::format,
 };
 
@@ -19,12 +19,7 @@ const SUNSET: char = '\u{e34d}';
 /// `no sunset`, a polar night `no sunrise`.
 pub(super) fn sun_parts(place: &Place, zone: &TimeZone, now: Timestamp) -> Vec<String> {
     let today = now.to_zoned_datetime(zone.clone()).date();
-    let date = sky::Date::new(
-        i32::from(today.year()),
-        today.month().unsigned_abs(),
-        today.day().unsigned_abs(),
-    );
-    let sun = sun_times(date, place.latitude, place.longitude);
+    let sun = sun_times(today, place.latitude, place.longitude);
     // The nearest minute: 06:54:50 reads 06:55, as in the report of wttr.in.
     let time = |seconds: i64| {
         Timestamp::from_second(seconds + 30).map_or_else(

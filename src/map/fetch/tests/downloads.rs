@@ -85,6 +85,36 @@ async fn asks_with_the_validators(layer: MapLayer) {
 }
 
 #[tokio::test]
+async fn a_new_tile_drops_the_validators_of_the_old_tile() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = Server::start(vec![(PATH, Reply::ok(png("old")).header("ETag", "\"v1\""))]).await;
+    fetch(first.base(), dir.path())
+        .tile(MapLayer::OsmStandard, TILE, now())
+        .await
+        .unwrap();
+    let second = Server::start(vec![(
+        PATH,
+        Reply::ok(png("new")).header("Last-Modified", "Thu, 26 Nov 2026 10:00:00 GMT"),
+    )])
+    .await;
+    let fetched = fetch(second.base(), dir.path())
+        .tile(MapLayer::OsmStandard, TILE, later())
+        .await
+        .unwrap();
+    assert!(fetched.downloaded);
+    let meta = cache::read(&TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE))
+        .unwrap()
+        .unwrap()
+        .meta
+        .unwrap();
+    assert_eq!(meta.etag, None);
+    assert_eq!(
+        meta.last_modified.as_deref(),
+        Some("Thu, 26 Nov 2026 10:00:00 GMT")
+    );
+}
+
+#[tokio::test]
 async fn all_the_tiles_of_a_picture_count_the_downloads_and_the_errors() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(vec![

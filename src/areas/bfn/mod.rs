@@ -15,7 +15,7 @@ mod tests;
 
 use std::{collections::HashSet, time::Duration};
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use geo::{LineString, MultiPolygon, Polygon};
 use serde_json::{Map, Value};
 
@@ -129,7 +129,9 @@ pub(crate) fn filters(base: &str, lines: &[Vec<Coordinate>]) -> Result<Vec<Strin
 }
 
 /// The areas of all layers along the track, one request per filter. A layer that fails or
-/// that reaches `COUNT` gives a text. When every layer fails, the result is the first error.
+/// that reaches `COUNT` gives a text. When every layer fails, the result is the first error. A
+/// layer that fails its retry with a network error, a 5xx or 429 ends the fetch with that error:
+/// a service that hangs costs `TIMEOUT` per request, and the 8 layers would wait 32 minutes.
 pub(crate) async fn areas(
     client: &reqwest::Client,
     (base, retry): (&str, Duration),
@@ -150,12 +152,19 @@ pub(crate) async fn areas(
                 }
                 layers.areas.extend(found);
             }
-            Err(error) => {
+            Err(failure) => {
+                let down = matches!(failure, Failure::Retry(_));
+                let error = failure
+                    .into_error()
+                    .context(format!("the layer {PREFIX}{layer}"));
                 tracing::warn!(
                     error = format!("{error:#}"),
                     layer,
                     "fetch a layer of the BfN"
                 );
+                if down {
+                    return Err(error);
+                }
                 layers
                     .failed
                     .push(format!("The BfN layer {layer} does not answer."));
@@ -171,20 +180,19 @@ pub(crate) async fn areas(
 
 /// The areas of one layer along the track, and `true` when a request reached `COUNT`. An area
 /// that two requests give stays once. A request that fails a second time after `retry` ends the
-/// layer.
+/// layer with the failure of the retry.
 async fn layer_areas(
     client: &reqwest::Client,
     (base, retry): (&str, Duration),
     (layer, class): (&str, AreaClass),
     filters: &[String],
-) -> Result<(Vec<Area>, bool)> {
+) -> Result<(Vec<Area>, bool), Failure> {
     let mut areas = Vec::new();
     let mut ids = HashSet::new();
     let mut full = false;
     for filter in filters {
-        let url = url(base, layer, filter)?;
+        let url = url(base, layer, filter).map_err(Failure::Final)?;
         let collection = match get(client, url.clone()).await {
-            Ok(collection) => Ok(collection),
             Err(Failure::Retry(error)) => {
                 tracing::warn!(
                     error = format!("{error:#}"),
@@ -192,11 +200,10 @@ async fn layer_areas(
                     "a request to the BfN failed, one retry follows"
                 );
                 tokio::time::sleep(retry).await;
-                get(client, url).await.map_err(Failure::into_error)
+                get(client, url).await
             }
-            Err(Failure::Final(error)) => Err(error),
-        }
-        .with_context(|| format!("the layer {PREFIX}{layer}"))?;
+            first => first,
+        }?;
         full |= collection.features.total >= COUNT;
         areas.extend(
             parse(collection, class)

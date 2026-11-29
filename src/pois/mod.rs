@@ -56,15 +56,19 @@ pub(crate) async fn fetch(
         ));
     }
     let client = http::http_client(TIMEOUT).map_err(|error| format!("{error:#}"))?;
-    let (mut found, mut note) = (Vec::new(), None);
+    let mut found = Vec::new();
     // The queries go one after the other. `along::place` drops a POI that two queries find.
     for query in &queries {
         let answer: Answer = overpass::ask(&client, interpreter, &query.text)
             .await
             .map_err(|error| format!("Overpass does not answer: {error:#}"))?;
+        // A remark ends the fetch: the session keeps the stored POIs, so more queries are waste.
         if let Some(remark) = &answer.remark {
-            note.get_or_insert_with(|| {
-                format!("Overpass stopped early, so the list can miss POIs: {remark}.")
+            return Ok(Fetched {
+                pois: Vec::new(),
+                note: Some(format!(
+                    "Overpass stopped early, so the list can miss POIs: {remark}."
+                )),
             });
         }
         found.extend(candidates(answer, &config.categories));
@@ -73,7 +77,7 @@ pub(crate) async fn fetch(
     let pois = tokio::task::spawn_blocking(move || along::place(&lines, found, corridor_m))
         .await
         .map_err(|error| format!("place the POIs: {error}"))?;
-    Ok(Fetched { pois, note })
+    Ok(Fetched { pois, note: None })
 }
 
 /// An answer of Overpass with `out center`. A query that runs out of time or memory still

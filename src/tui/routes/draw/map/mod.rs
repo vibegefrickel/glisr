@@ -4,8 +4,7 @@
 //! the lines below. In a terminal with the Kitty graphics protocol, the box shows the picture of
 //! the tiles with the tracks, and the row above the rule shows the attribution of the layer.
 //! Until the picture comes, and in a terminal without pictures, the box shows the tracks in
-//! braille dots. Both
-//! share the fit of `chart::fit`, so a track sits at the same place in both.
+//! braille dots. Both share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
 //! The map draws the track of the view on top. In the views "planned" and "tracked", the other
 //! track is dim. The view "both" draws both tracks in their colours. Each track keeps its colour
@@ -27,7 +26,10 @@ use ratatui::{
 };
 
 use crate::{
-    areas::bfn,
+    areas::{
+        bfn,
+        corridor::{self, METRES_PER_DEGREE},
+    },
     chart::{fit::Fit, track::Viewport},
     map::{
         self, MapSpec, Pin, Stroke, layer::OVERLAY_MIN_ZOOM, render::NO_NIGHT_COLOR,
@@ -51,12 +53,9 @@ use crate::{
 /// The metres from the POI to each side of the box of the map after Enter on a POI.
 const FOCUS_M: f64 = 1500.0;
 
-/// The metres per degree of latitude on the sphere of `geo::Haversine`.
-const METRES_PER_DEGREE: f64 = 111_195.08;
-
 /// Draws the box, the tracks in it and the rule under it. An area of fewer than 3 rows draws
-/// nothing. With pictures, the row above the rule holds the attribution. `year` is the year of the data of
-/// basemap.de in its attribution.
+/// nothing. With pictures, the row above the rule holds the attribution. `year` is the year of
+/// the data of basemap.de in its attribution.
 pub(super) fn draw_map(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -217,22 +216,77 @@ pub(super) fn failure(kind: TrackKind, error: &str) -> String {
 
 /// The box around both tracks, so the two tracks share one scale.
 fn bounds(adventure: &Adventure) -> Option<(Coordinate, Coordinate)> {
-    adventure
-        .tracks
-        .iter()
-        .map(|track| (track.stats.south_west, track.stats.north_east))
-        .reduce(
-            |(south_west, north_east), (other_south_west, other_north_east)| {
-                (
-                    Coordinate {
-                        latitude: south_west.latitude.min(other_south_west.latitude),
-                        longitude: south_west.longitude.min(other_south_west.longitude),
-                    },
-                    Coordinate {
-                        latitude: north_east.latitude.max(other_north_east.latitude),
-                        longitude: north_east.longitude.max(other_north_east.longitude),
-                    },
-                )
-            },
-        )
+    joined(
+        adventure
+            .tracks
+            .iter()
+            .map(|track| (track.stats.south_west, track.stats.north_east)),
+    )
+}
+
+/// The box around `boxes`. Each further box moves by whole turns to the copy of the world
+/// nearest to the first box, so two tracks across the antimeridian keep a narrow box.
+fn joined(
+    boxes: impl Iterator<Item = (Coordinate, Coordinate)>,
+) -> Option<(Coordinate, Coordinate)> {
+    boxes.reduce(
+        |(south_west, north_east), (other_south_west, other_north_east)| {
+            let shift = corridor::near(other_south_west.longitude, south_west.longitude)
+                - other_south_west.longitude;
+            (
+                Coordinate {
+                    latitude: south_west.latitude.min(other_south_west.latitude),
+                    longitude: south_west.longitude.min(other_south_west.longitude + shift),
+                },
+                Coordinate {
+                    latitude: north_east.latitude.max(other_north_east.latitude),
+                    longitude: north_east.longitude.max(other_north_east.longitude + shift),
+                },
+            )
+        },
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(latitude: f64, longitude: f64) -> Coordinate {
+        Coordinate {
+            latitude,
+            longitude,
+        }
+    }
+
+    #[test]
+    fn the_box_of_two_tracks_holds_both() {
+        let boxes = [
+            (at(50.0, 10.0), at(50.5, 11.0)),
+            (at(49.5, 10.5), at(50.2, 12.0)),
+        ];
+        assert_eq!(
+            joined(boxes.into_iter()),
+            Some((at(49.5, 10.0), at(50.5, 12.0)))
+        );
+        assert_eq!(joined(std::iter::empty()), None);
+    }
+
+    #[test]
+    fn two_tracks_across_the_antimeridian_keep_a_narrow_box() {
+        // The plan goes to the east across the antimeridian, the recording to the west.
+        let boxes = [
+            (at(-16.1, 179.9), at(-16.0, 180.1)),
+            (at(-16.2, -180.1), at(-16.0, -179.9)),
+        ];
+        let (south_west, north_east) = joined(boxes.into_iter()).unwrap();
+        assert!(
+            (south_west.longitude - 179.9).abs() < 1e-9,
+            "{south_west:?}"
+        );
+        assert!(
+            (north_east.longitude - 180.1).abs() < 1e-9,
+            "{north_east:?}"
+        );
+        assert!((south_west.latitude + 16.2).abs() < 1e-9);
+    }
 }

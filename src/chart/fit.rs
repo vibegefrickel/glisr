@@ -37,6 +37,8 @@ pub(crate) struct Fit {
     /// The Mercator coordinates of the west and the north edge of the tracks.
     west: f64,
     north: f64,
+    /// The Mercator x of the centre of the tracks.
+    middle: f64,
     /// The pixels per Mercator unit.
     pub(crate) scale: f64,
     /// The pixel of the west and the north edge in the box.
@@ -84,6 +86,7 @@ impl Fit {
         Some(Self {
             west,
             north,
+            middle: west + across.max(0.0) / 2.0,
             scale,
             left: start_x + (span_x - across.max(0.0) * scale) / 2.0,
             top: start_y + (span_y - down.max(0.0) * scale) / 2.0,
@@ -93,9 +96,12 @@ impl Fit {
     }
 
     /// The pixel of `coordinate` in the box. A point outside the tracks can give a pixel
-    /// outside the box.
+    /// outside the box. The point counts in the copy of the world nearest to the centre of the
+    /// tracks, so a track across the antimeridian stays in one piece.
     pub(crate) fn pixel(&self, coordinate: Coordinate) -> (f64, f64) {
         let (x, y) = mercator(coordinate);
+        let turn = std::f64::consts::TAU;
+        let x = x - turn * ((x - self.middle) / turn).round();
         (
             self.left + (x - self.west) * self.scale,
             self.top + (self.north - y) * self.scale,
@@ -174,6 +180,17 @@ mod tests {
         let tiny = Fit::new(point, at(50.0, 10.1), (2, 2), (8, 16)).unwrap();
         assert!((tiny.pixel(point).0 - 2.0).abs() < 1e-9);
         assert_eq!(tiny.size(), (16.0, 32.0));
+    }
+
+    #[test]
+    fn a_point_beyond_the_antimeridian_stays_in_the_box() {
+        let fit = Fit::new(at(-16.1, 179.9), at(-16.0, 180.1), (40, 10), (8, 16)).unwrap();
+        let (east, _) = fit.pixel(at(-16.05, 179.95));
+        let (west, _) = fit.pixel(at(-16.05, -179.95));
+        let (width, _) = fit.size();
+        assert!((0.0..width).contains(&east), "{east}");
+        assert!((0.0..width).contains(&west), "{west}");
+        assert!(west > east, "{west} {east}");
     }
 
     #[test]

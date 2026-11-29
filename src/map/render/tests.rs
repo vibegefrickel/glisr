@@ -329,3 +329,29 @@ fn a_marked_track_without_points_draws_no_end_dots() {
     let picture = draw(&frame(), &tiles, &[bare], PLAIN);
     assert_eq!(pixel(&picture, 32, 16), GREEN);
 }
+
+#[test]
+fn a_point_beyond_the_antimeridian_lands_in_the_picture() {
+    // 64 pixels around the antimeridian at zoom 10.
+    let edge = MapFrame {
+        left: 256.0 * 1024.0 - 32.0,
+        ..frame()
+    };
+    let latitude = at(0.0, 16.0).latitude;
+    let (east, _) = point(
+        &edge,
+        Coordinate {
+            latitude,
+            longitude: 179.99,
+        },
+    );
+    let (west, _) = point(
+        &edge,
+        Coordinate {
+            latitude,
+            longitude: -179.99,
+        },
+    );
+    assert!((20.0..32.0).contains(&east), "{east}");
+    assert!((32.0..44.0).contains(&west), "{west}");
+}

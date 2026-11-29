@@ -225,7 +225,8 @@ async fn a_layer_that_does_not_answer_keeps_the_stored_areas_and_leaves_a_note()
     let server = Server::start(vec![
         (
             "TYPENAMES=schutzgebiet%3ANaturschutzgebiete",
-            Reply::status(500),
+            // 400 ends only the layer. A 5xx after its retry ends the whole BfN fetch.
+            Reply::status(400),
         ),
         (
             "/wfs",

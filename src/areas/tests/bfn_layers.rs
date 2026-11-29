@@ -45,32 +45,31 @@ async fn a_track_in_germany_asks_only_the_bfn_and_names_a_full_layer() {
 }
 
 #[tokio::test]
-async fn a_layer_that_fails_gives_a_partial_result_that_names_it() {
-    let server = Server::start(vec![
-        (
-            route("Naturschutzgebiete").as_str(),
-            Reply::ok(wfs(&[feature("Invented Moor", 10.05, 10.1, 50.05)])),
-        ),
-        (route("Vogelschutzgebiete").as_str(), Reply::status(500)),
-        ("/wfs", Reply::ok(wfs(&[]))),
-    ])
-    .await;
-    let lines = in_germany();
-    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new())
-        .await
-        .unwrap();
-    let note = partial(&fetched);
-    assert_eq!(
-        note,
-        "The BfN layer Vogelschutzgebiete does not answer. The stored areas stay."
-    );
-    // The failed request gets one retry, and the other layers one request each.
-    let requests = server.requests();
-    let failed = requests
-        .iter()
-        .filter(|request| request.contains(&route("Vogelschutzgebiete")))
-        .count();
-    assert_eq!((failed, requests.len()), (2, 9));
+async fn a_layer_that_fails_its_retry_ends_the_fetch_as_a_service_that_does_not_answer() {
+    for status in [500, 429] {
+        let server = Server::start(vec![
+            (
+                route("Naturschutzgebiete").as_str(),
+                Reply::ok(wfs(&[feature("Invented Moor", 10.05, 10.1, 50.05)])),
+            ),
+            (route("Vogelschutzgebiete").as_str(), Reply::status(status)),
+            ("/wfs", Reply::ok(wfs(&[]))),
+        ])
+        .await;
+        let error = fetch(&AreaSites::below(server.base()), in_germany(), Vec::new())
+            .await
+            .unwrap_err();
+        assert!(error.starts_with("The BfN does not answer"), "{error}");
+        assert!(error.contains("Vogelschutzgebiete"), "{error}");
+        // The 5 layers before it get one request each, the failed request one retry, and the 2
+        // layers after it no request.
+        let requests = server.requests();
+        let failed = requests
+            .iter()
+            .filter(|request| request.contains(&route("Vogelschutzgebiete")))
+            .count();
+        assert_eq!((failed, requests.len()), (2, 7), "{status}");
+    }
 }
 
 #[tokio::test]
@@ -78,7 +77,6 @@ async fn a_refused_request_and_an_answer_that_does_not_parse_get_no_retry() {
     let server = Server::start(vec![
         (route("Vogelschutzgebiete").as_str(), Reply::status(400)),
         (route("Naturparke").as_str(), Reply::ok("not json")),
-        (route("Nationalparke").as_str(), Reply::status(429)),
         ("/wfs", Reply::ok(wfs(&[]))),
     ])
     .await;
@@ -101,15 +99,9 @@ async fn a_refused_request_and_an_answer_that_does_not_parse_get_no_retry() {
             .filter(|request| request.contains(&route(layer)))
             .count()
     };
-    // 400 and a bad answer end the layer at once, 429 gets one retry.
-    assert_eq!(
-        (
-            count("Vogelschutzgebiete"),
-            count("Naturparke"),
-            count("Nationalparke")
-        ),
-        (1, 1, 2)
-    );
+    // 400 and a bad answer end the layer at once, and the next layers still go out.
+    assert_eq!((count("Vogelschutzgebiete"), count("Naturparke")), (1, 1));
+    assert_eq!(requests.len(), 8);
 }
 
 #[tokio::test]
@@ -196,17 +188,14 @@ async fn a_cut_answer_of_a_layer_is_a_network_failure_with_one_retry() {
         ("/wfs", Reply::ok(wfs(&[]))),
     ])
     .await;
-    let fetched = fetch(&AreaSites::below(server.base()), in_germany(), Vec::new())
+    let error = fetch(&AreaSites::below(server.base()), in_germany(), Vec::new())
         .await
-        .unwrap();
-    assert_eq!(
-        partial(&fetched),
-        "The BfN layer Naturschutzgebiete does not answer. The stored areas stay."
-    );
-    let cut = server
-        .requests()
+        .unwrap_err();
+    assert!(error.contains("Naturschutzgebiete"), "{error}");
+    let requests = server.requests();
+    let cut = requests
         .iter()
         .filter(|request| request.contains(&route("Naturschutzgebiete")))
         .count();
-    assert_eq!(cut, 2);
+    assert_eq!((cut, requests.len()), (2, 4));
 }

@@ -231,7 +231,11 @@ impl TileFetch {
             }
         };
         let status = response.status();
-        let meta = meta_of(response.headers(), cached.as_ref(), now);
+        // Only a `304` keeps the old validators: a new tile brings its own or none.
+        let old = cached
+            .as_ref()
+            .filter(|_| status == StatusCode::NOT_MODIFIED);
+        let meta = meta_of(response.headers(), old, now);
         if status == StatusCode::NOT_MODIFIED
             && let Some(cached) = cached
         {
@@ -293,7 +297,7 @@ fn expired(cached: Option<Cached>, error: anyhow::Error) -> anyhow::Result<Fetch
 }
 
 /// The expiry and the validators of an answer. A `304` can leave out a validator, so the old one
-/// stays.
+/// of `cached` stays.
 fn meta_of(headers: &HeaderMap, cached: Option<&Cached>, now: Timestamp) -> Meta {
     let text = |name| headers.get(name).and_then(|value| value.to_str().ok());
     let old = cached.and_then(|cached| cached.meta.as_ref());

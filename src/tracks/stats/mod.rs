@@ -6,7 +6,10 @@ use ::geo::{Distance, Haversine, Point as GeoPoint};
 use tuilibr::cells;
 
 use super::Point;
-use crate::model::{Coordinate, Stats};
+use crate::{
+    areas::corridor,
+    model::{Coordinate, Stats},
+};
 
 /// The climb uses the mean elevation of the points within this length along the track. With
 /// the threshold, it gives 3537 m up and 3666 m down for an Outdooractive tour, where
@@ -129,20 +132,24 @@ fn smoothed(points: &[(Coordinate, f64)]) -> Vec<f64> {
     means
 }
 
-/// The south-west and the north-east corner of the coordinates.
+/// The south-west and the north-east corner of the coordinates. Each longitude stays within 180°
+/// of the one before, so the box of a track across the antimeridian is narrow and a corner can
+/// leave -180..=180.
 fn bounds(
     coordinates: impl Iterator<Item = Coordinate>,
     first: Coordinate,
 ) -> (Coordinate, Coordinate) {
+    let mut previous = first.longitude;
     coordinates.fold((first, first), |(south_west, north_east), coordinate| {
+        previous = corridor::near(coordinate.longitude, previous);
         (
             Coordinate {
                 latitude: south_west.latitude.min(coordinate.latitude),
-                longitude: south_west.longitude.min(coordinate.longitude),
+                longitude: south_west.longitude.min(previous),
             },
             Coordinate {
                 latitude: north_east.latitude.max(coordinate.latitude),
-                longitude: north_east.longitude.max(coordinate.longitude),
+                longitude: north_east.longitude.max(previous),
             },
         )
     })

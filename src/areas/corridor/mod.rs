@@ -15,10 +15,10 @@ mod tests;
 
 use geo::{LineString, SimplifyVwIdx};
 
-use crate::{model::Coordinate, tracks::stats::distance};
+use crate::{http, model::Coordinate, tracks::stats::distance};
 
 /// The metres per degree of latitude on the sphere of `geo::Haversine`.
-const METRES_PER_DEGREE: f64 = 111_195.08;
+pub(crate) const METRES_PER_DEGREE: f64 = 111_195.08;
 
 /// The first tolerance of the simplification in metres. Each step multiplies it by √2, so the
 /// query uses most of its limit. Visvalingam–Whyatt takes its square, an area.
@@ -222,14 +222,15 @@ fn radius_m(base_m: u32, deviation: f64) -> u32 {
 pub(crate) fn simplified(points: &[Coordinate], tolerance_m: f64) -> (Vec<Coordinate>, f64) {
     let count = f64::from(u32::try_from(points.len()).unwrap_or(u32::MAX));
     let mean = points.iter().map(|point| point.latitude).sum::<f64>() / count;
-    let flat: Vec<(f64, f64)> = points.iter().map(|&point| plane(point, mean)).collect();
+    let continuous = unwrapped(points);
+    let flat: Vec<(f64, f64)> = continuous.iter().map(|&point| plane(point, mean)).collect();
     let kept = LineString::from(flat).simplify_vw_idx(tolerance_m * tolerance_m);
     let deviation = kept
         .windows(2)
         .filter_map(|pair| {
             let (&from, &to) = (pair.first()?, pair.last()?);
-            let (start, end) = (*points.get(from)?, *points.get(to)?);
-            points.get(from + 1..to).map(|inside| {
+            let (start, end) = (*continuous.get(from)?, *continuous.get(to)?);
+            continuous.get(from + 1..to).map(|inside| {
                 inside
                     .iter()
                     .map(|&point| {
@@ -257,12 +258,13 @@ pub(crate) fn within(points: &[Coordinate], tolerance_m: f64) -> Vec<Coordinate>
     let mut kept = vec![false; points.len()];
     kept[0] = true;
     kept[last] = true;
+    let continuous = unwrapped(points);
     let mut stack = vec![(0, last)];
     while let Some((from, to)) = stack.pop() {
-        let (start, end) = (points[from], points[to]);
+        let (start, end) = (continuous[from], continuous[to]);
         let farthest = (from + 1..to)
             .map(|index| {
-                let point = points[index];
+                let point = continuous[index];
                 let at = |coordinate| plane(coordinate, point.latitude);
                 (index, off_segment(at(point), at(start), at(end)))
             })
@@ -282,22 +284,49 @@ pub(crate) fn within(points: &[Coordinate], tolerance_m: f64) -> Vec<Coordinate>
         .collect()
 }
 
+/// `longitude` moved by whole turns to within 180° of `reference`.
+pub(crate) fn near(longitude: f64, reference: f64) -> f64 {
+    longitude - 360.0 * ((longitude - reference) / 360.0).round()
+}
+
+/// The points of `line` with each longitude within 180° of the one before, so a line across the
+/// antimeridian stays in one piece in a plane. A longitude can leave -180..=180.
+pub(crate) fn unwrapped(line: &[Coordinate]) -> Vec<Coordinate> {
+    let mut previous = line.first().map(|point| point.longitude);
+    line.iter()
+        .map(|&point| {
+            let longitude =
+                previous.map_or(point.longitude, |before| near(point.longitude, before));
+            previous = Some(longitude);
+            Coordinate { longitude, ..point }
+        })
+        .collect()
+}
+
 /// The position of `point` in metres in the plane that keeps the distances at `latitude`.
 pub(crate) fn plane(point: Coordinate, latitude: f64) -> (f64, f64) {
     let scale = latitude.to_radians().cos() * METRES_PER_DEGREE;
     (point.longitude * scale, point.latitude * METRES_PER_DEGREE)
 }
 
+/// The share from 0 to 1 of the segment from `from` to `to` at the point of the segment closest
+/// to `point`, in the plane. A segment of length 0 gives 0.
+pub(crate) fn share_on_segment(point: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
+    let (step_x, step_y) = (to.0 - from.0, to.1 - from.1);
+    let (rest_x, rest_y) = (point.0 - from.0, point.1 - from.1);
+    let length = step_x.mul_add(step_x, step_y * step_y);
+    if length > 0.0 {
+        (rest_x.mul_add(step_x, rest_y * step_y) / length).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
 /// The distance of `point` from the segment from `from` to `to`, in the plane.
 pub(crate) fn off_segment(point: (f64, f64), from: (f64, f64), to: (f64, f64)) -> f64 {
     let (step_x, step_y) = (to.0 - from.0, to.1 - from.1);
     let (rest_x, rest_y) = (point.0 - from.0, point.1 - from.1);
-    let length = step_x.mul_add(step_x, step_y * step_y);
-    let share = if length > 0.0 {
-        (rest_x.mul_add(step_x, rest_y * step_y) / length).clamp(0.0, 1.0)
-    } else {
-        0.0
-    };
+    let share = share_on_segment(point, from, to);
     share
         .mul_add(-step_x, rest_x)
         .hypot(share.mul_add(-step_y, rest_y))
@@ -313,16 +342,7 @@ pub(crate) fn positions(points: &[Coordinate], separator: &str, between: &str) -
         .join(between)
 }
 
-/// The length of `text` as a form-encoded parameter value: a letter, a digit and `*-._` stay, a
-/// space becomes `+`, and every other byte takes 3 bytes.
+/// The length of `text` as a value of the form that `http` sends.
 pub(crate) fn encoded_len(text: &str) -> usize {
-    text.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"*-._ ".contains(&byte) {
-                1
-            } else {
-                3
-            }
-        })
-        .sum()
+    http::form_encoded(text).len()
 }

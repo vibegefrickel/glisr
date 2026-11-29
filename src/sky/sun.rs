@@ -1,7 +1,9 @@
 //! The sun times of a local day, from the NOAA solar equations.
 
-use super::Date;
+use jiff::civil::Date;
 use tuilibr::cells;
+
+use super::midnight_unix;
 
 /// The zenith angle of the sun at sunrise and sunset, in degrees. The altitude is -0.833°.
 const SUNRISE_ZENITH: f64 = 90.833;
@@ -120,7 +122,7 @@ fn event(
 /// longitude / 15 by more than 12 hours, for example Apia, the times belong to the next day. The
 /// sun times of two days differ by about one minute, so the caller does not shift the date.
 pub(crate) fn sun_times(date: Date, latitude: f64, longitude: f64) -> SunTimes {
-    let midnight = date.midnight_unix();
+    let midnight = midnight_unix(date);
     let noon = solar_noon(midnight, longitude);
     let at = |zenith, rising| event(noon, midnight, latitude, longitude, zenith, rising);
     let sunrise = at(SUNRISE_ZENITH, true);
@@ -143,13 +145,15 @@ pub(crate) fn sun_times(date: Date, latitude: f64, longitude: f64) -> SunTimes {
 
 #[cfg(test)]
 mod tests {
+    use jiff::civil::date;
+
     use super::*;
 
-    const NOVEMBER_19: Date = Date::new(2026, 11, 19);
+    const NOVEMBER_19: Date = date(2026, 11, 19);
 
     /// Gives the UTC Unix seconds of a UTC clock time on a date.
     fn utc(date: Date, hours: i64, minutes: i64, seconds: i64) -> i64 {
-        date.midnight_unix() + hours * 3600 + minutes * 60 + seconds
+        midnight_unix(date) + hours * 3600 + minutes * 60 + seconds
     }
 
     fn assert_near(actual: Option<i64>, expected: i64, tolerance: i64, label: &str) {
@@ -205,7 +209,7 @@ mod tests {
 
     #[test]
     fn tromso_has_polar_night_in_december() {
-        let times = sun_times(Date::new(2026, 12, 15), 69.65, 18.96);
+        let times = sun_times(date(2026, 12, 15), 69.65, 18.96);
         assert_eq!((times.sunrise, times.sunset), (None, None));
         assert_eq!(times.polar, Some(Polar::Night));
         assert!(
@@ -216,7 +220,7 @@ mod tests {
 
     #[test]
     fn tromso_has_polar_day_in_june() {
-        let times = sun_times(Date::new(2026, 6, 21), 69.65, 18.96);
+        let times = sun_times(date(2026, 6, 21), 69.65, 18.96);
         assert_eq!((times.sunrise, times.sunset), (None, None));
         assert_eq!(times.polar, Some(Polar::Day));
         assert_eq!((times.dawn, times.dusk), (None, None));
@@ -225,11 +229,11 @@ mod tests {
     #[test]
     fn edge_days_of_the_polar_day_keep_both_events() {
         let cases = [
-            (66.0, Date::new(2026, 6, 12)),
-            (68.0, Date::new(2026, 7, 17)),
-            (72.0, Date::new(2026, 5, 8)),
-            (72.0, Date::new(2026, 8, 4)),
-            (-69.65, Date::new(2026, 11, 19)),
+            (66.0, date(2026, 6, 12)),
+            (68.0, date(2026, 7, 17)),
+            (72.0, date(2026, 5, 8)),
+            (72.0, date(2026, 8, 4)),
+            (-69.65, date(2026, 11, 19)),
         ];
         for (latitude, date) in cases {
             let times = sun_times(date, latitude, 18.96);

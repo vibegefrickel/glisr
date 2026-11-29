@@ -66,6 +66,21 @@ fn a_straight_line_loses_its_middle_points() {
 }
 
 #[test]
+fn a_line_across_the_antimeridian_stays_in_one_piece() {
+    // From 179.80° east to 179.80° west along 16° south, about 43 km.
+    let line: Vec<Coordinate> = (0..=40)
+        .map(|index| at(-16.0, near(179.8 + f64::from(index) * 0.01, 0.0)))
+        .collect();
+    assert!(line[30].longitude < 0.0);
+    let (kept, deviation) = simplified(&line, 10.0);
+    assert_eq!(kept, [line[0], line[40]]);
+    assert!(deviation < 0.01, "{deviation}");
+    assert_eq!(within(&line, 10.0), [line[0], line[40]]);
+    let continuous = unwrapped(&line);
+    assert!((continuous[40].longitude - 180.2).abs() < 1e-9);
+}
+
+#[test]
 fn the_distance_from_the_line_holds_at_the_latitude_of_the_point() {
     // A meridian from Garmisch to Flensburg, and one point 0.05° east of it at 54.5° north.
     let mut line: Vec<Coordinate> = (0..=100)

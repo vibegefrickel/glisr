@@ -70,18 +70,23 @@ async fn the_fetch_asks_overpass_once_and_places_the_wanted_pois() {
 }
 
 #[tokio::test]
-async fn a_remark_of_overpass_keeps_the_pois_with_a_note() {
+async fn a_remark_of_overpass_ends_the_fetch_with_a_note() {
     let body = json!({
         "remark": "runtime error: Query timed out",
-        "elements": [{ "type": "node", "id": 66, "lat": 50.9, "lon": 10.34,
+        "elements": [{ "type": "node", "id": 66, "lat": 50.9, "lon": 10.0005,
                        "tags": { "railway": "station" } }]
     });
     let server = Server::start(vec![("/overpass", Reply::ok(body.to_string()))]).await;
     let interpreter = Interpreter::below(server.base());
-    let fetched = fetch(&interpreter, track(), &PoisConfig::default())
+    // 200 km to the east, so the corridor of 2 km takes more than one query.
+    let line = (0..280)
+        .map(|step| at(50.9, 10.0 + f64::from(step) / 100.0))
+        .collect();
+    let fetched = fetch(&interpreter, vec![line], &PoisConfig::default())
         .await
         .unwrap();
-    assert_eq!(fetched.pois.len(), 1);
+    assert!(fetched.pois.is_empty());
+    assert_eq!(server.bodies().len(), 1);
     assert!(
         fetched.note.as_deref().unwrap().contains("Query timed out"),
         "{:?}",

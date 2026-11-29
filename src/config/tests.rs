@@ -169,10 +169,10 @@ fn config_reads_the_categories_and_the_corridor_of_the_pois() {
             corridor_m: 500,
         }
     );
-    for bad in ["50", "5001"] {
+    for bad in ["50", "2001"] {
         let error = load_config(&format!("[pois]\ncorridor_m = {bad}\n")).unwrap_err();
         assert!(
-            format!("{error:#}").contains("pois.corridor_m must be from 100 to 5000"),
+            format!("{error:#}").contains("pois.corridor_m must be from 100 to 2000"),
             "{error:#}"
         );
     }

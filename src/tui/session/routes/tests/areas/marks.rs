@@ -188,7 +188,7 @@ async fn the_marks_in_memory_decide_the_fetch_without_the_store() {
 async fn a_failed_layer_and_a_failed_overpass_write_nothing_and_leave_both_notes() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(vec![
-        ("TYPENAMES=schutzgebiet%3ANationalparke", Reply::status(500)),
+        ("TYPENAMES=schutzgebiet%3ANationalparke", Reply::status(400)),
         (
             "/wfs",
             Reply::ok(r#"{"type":"FeatureCollection","features":[]}"#),

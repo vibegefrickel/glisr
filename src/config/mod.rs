@@ -102,8 +102,9 @@ impl Default for RoutesConfig {
     }
 }
 
-/// The limits of `pois.corridor_m`.
-const CORRIDOR_M: std::ops::RangeInclusive<u32> = 100..=5000;
+/// The limits of `pois.corridor_m`. A wider corridor makes each query shorter, and at 5000 m a
+/// track of 300 km needs more queries than `overpass::MOST_QUERIES`.
+const CORRIDOR_M: std::ops::RangeInclusive<u32> = 100..=2000;
 
 /// The table `[pois]` of `config.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]

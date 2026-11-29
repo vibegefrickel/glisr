@@ -157,6 +157,22 @@ fn the_bounding_box_holds_every_point() {
 }
 
 #[test]
+fn the_bounding_box_of_a_track_across_the_antimeridian_is_narrow() {
+    let at = |longitude| Point {
+        coordinate: Coordinate {
+            latitude: -16.0,
+            longitude,
+        },
+        ..point(0.0, None, None)
+    };
+    let stats = of_segments(&[vec![at(179.9), at(-179.95), at(-179.9)]], false).unwrap();
+    let west = stats.south_west.longitude;
+    let east = stats.north_east.longitude;
+    assert!((west - 179.9).abs() < 1e-9, "{west}");
+    assert!((east - 180.1).abs() < 1e-9, "{east}");
+}
+
+#[test]
 fn the_conversions_round_and_clamp() {
     assert_eq!(metres(-3.0), 0);
     assert_eq!(metres(1.5), 2);

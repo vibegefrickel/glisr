@@ -6,12 +6,10 @@
 use std::collections::HashSet;
 
 use crate::{
+    areas::corridor::{off_segment, plane, share_on_segment},
     model::{Coordinate, Poi},
     tracks::stats::distance,
 };
-
-/// The metres per degree of latitude on the sphere of `geo::Haversine`.
-const METRES_PER_DEGREE: f64 = 111_195.08;
 
 /// A point of the track with its distance from the start.
 #[derive(Debug, Clone, Copy)]
@@ -66,14 +64,8 @@ fn along(lines: &[Vec<Coordinate>]) -> Vec<Vec<Along>> {
 /// The metre of the closest point of the track to `target` and the distance to it, both whole
 /// metres. `None` for a track without a point.
 fn closest(segments: &[Vec<Along>], target: Coordinate) -> Option<(u32, u32)> {
-    let scale = target.latitude.to_radians().cos() * METRES_PER_DEGREE;
-    // The plane around `target` in metres, x to the east.
-    let flat = |point: Coordinate| {
-        (
-            (point.longitude - target.longitude) * scale,
-            (point.latitude - target.latitude) * METRES_PER_DEGREE,
-        )
-    };
+    let flat = |point: Coordinate| plane(point, target.latitude);
+    let here = flat(target);
     let mut best: Option<(f64, f64)> = None;
     let mut consider = |off: f64, at: f64| {
         if best.is_none_or(|(best_off, _)| off < best_off) {
@@ -82,24 +74,17 @@ fn closest(segments: &[Vec<Along>], target: Coordinate) -> Option<(u32, u32)> {
     };
     for segment in segments {
         if let [lone] = segment.as_slice() {
-            let (x, y) = flat(lone.point);
-            consider(x.hypot(y), lone.metres);
+            let at = flat(lone.point);
+            consider(off_segment(here, at, at), lone.metres);
         }
         for pair in segment.windows(2) {
             let [from, to] = pair else { continue };
-            let (from_x, from_y) = flat(from.point);
-            let (to_x, to_y) = flat(to.point);
-            let (step_x, step_y) = (to_x - from_x, to_y - from_y);
-            let length = step_x.mul_add(step_x, step_y * step_y);
-            let share = if length > 0.0 {
-                (-from_x.mul_add(step_x, from_y * step_y) / length).clamp(0.0, 1.0)
-            } else {
-                0.0
-            };
-            let off = share
-                .mul_add(step_x, from_x)
-                .hypot(share.mul_add(step_y, from_y));
-            consider(off, share.mul_add(to.metres - from.metres, from.metres));
+            let (start, end) = (flat(from.point), flat(to.point));
+            let share = share_on_segment(here, start, end);
+            consider(
+                off_segment(here, start, end),
+                share.mul_add(to.metres - from.metres, from.metres),
+            );
         }
     }
     best.map(|(off, at)| (metres(at), metres(off)))

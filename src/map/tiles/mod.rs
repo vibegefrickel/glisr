@@ -169,9 +169,13 @@ impl MapFrame {
     }
 
     /// The pixel of `coordinate` in the picture. A point outside the frame gives a pixel outside
-    /// the picture.
+    /// the picture. The point counts in the copy of the world nearest to the centre of the
+    /// picture, so a track across the antimeridian stays in one piece.
     pub(crate) fn pixel(&self, coordinate: Coordinate) -> (f64, f64) {
         let (x, y) = world_pixel(coordinate, self.zoom);
+        let size = world_size(self.zoom);
+        let centre = self.left + f64::from(self.width) / self.scale / 2.0;
+        let x = x - size * ((x - centre) / size).round();
         ((x - self.left) * self.scale, (y - self.top) * self.scale)
     }
 

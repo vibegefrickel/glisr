@@ -186,3 +186,15 @@ fn a_column_wraps_around_the_world_and_a_row_beyond_a_pole_has_no_tile() {
     };
     assert!(below.tiles().is_empty());
 }
+
+#[test]
+fn a_track_across_the_antimeridian_stays_in_one_piece() {
+    let box_fit = fit(at(-16.1, 179.9), at(-16.0, 180.1), (100, 30));
+    let frame = MapFrame::fit(&box_fit, at(-16.05, 180.0), (800, 480)).unwrap();
+    assert!(frame.zoom >= 8, "{}", frame.zoom);
+    let (east, _) = frame.pixel(at(-16.05, 179.95));
+    let (west, _) = frame.pixel(at(-16.05, -179.95));
+    assert!((0.0..800.0).contains(&east), "{east}");
+    assert!((0.0..800.0).contains(&west), "{west}");
+    assert!(west > east, "{west} {east}");
+}
