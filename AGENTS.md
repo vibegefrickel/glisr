@@ -353,6 +353,9 @@ A milestone that adds a module adds its line here.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a
   while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.
   A test of many imports uses a temporary profile and a test server, never the real service.
+- The Elevation API of Open-Meteo gets one request per 100 points. After 429, 502 or 504 it waits
+  1 s, 3 s and 10 s. A batch that still fails keeps no values, and the other batches keep theirs.
+  A batch that stays busy after all waits stops the fill, and no further request goes out.
 - No test asks a real tile server. The tile usage policy of the OSMF allows no bulk download and no
   prefetch. glisr asks basemap.de in the same way. basemap.de sends transparent tiles outside
   Germany, so the render blends each tile over the background by its alpha. The store reads the
