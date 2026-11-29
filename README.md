@@ -28,11 +28,14 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     again.
 - **Transport** searches trips with [Transitous](https://transitous.org/sources/) and keeps the
   ones that you save. Transitous asks for light use.
-  - The search sits at the top of the list: from, to and when. `s` or Enter focuses it, Tab
-    changes the field, `→` takes the completion, and Enter searches. A place is a Weather place,
-    a place name or `lat, lon`. `when` takes `d 7:00` (departs), `a 10:00` (arrives) and an
-    optional date (`d 18.5.2026 7:00`). Without a date, the search runs today. In `when`, `+`
-    and `-` move the day.
+  - The search sits at the top of the list. It is one line with the destination and a spoken
+    time, as `Bern tomorrow around 11`. The trip starts at home, the first starred Weather
+    place. `s` or Enter focuses the line, `→` takes the completion, and Enter searches. A place
+    is a Weather place, a place name or `lat, lon`.
+  - `at 11` departs at 11:00, `around 11` departs from 10:30, and `by 18` arrives by 18:00. A
+    bare hour after a place is part of the name, so write `Bern at 18`. A line without a time
+    departs now. A date without a time departs at 7:00. A dim row under the line shows the time
+    that the search uses. `↑` and `↓` move the day.
   - `gt` in Routes fills the search from home to a stop near the start of the track, at 7:00 on
     the start date. After the save of the outbound trip, it fills the return search from a stop
     near the end: it arrives home by 18:00 on the last day. That is the end date, else the day

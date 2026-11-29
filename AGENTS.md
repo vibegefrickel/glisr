@@ -253,15 +253,16 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    areas, the notes and the links, status), mouse, keys/, format, help, dates.rs
                    (the dates of `d`, pure), path.rs (the path of `i` with `~`, quotes and
                    backslashes, pure)
-src/tui/transport/ app/ (the state: the search at the top with its fields and completion (form.rs),
-                   the read of the places, the place search and its picker (places.rs), the results,
-                   `a` and the refusal of a duplicate (results.rs), `x`, `A`, `od`, `gr`, `gp` and
-                   the questions (saved.rs), `gt` with the search of the missing direction
-                   (open.rs), the keys, the cursor, the scroll and the mouse (actions.rs), tests/
-                   with one file per topic), draw/ (list.rs: the pinned search and the transports,
-                   detail.rs: the results or the legs, status.rs), format, help, keys, when.rs (the
-                   time of the search, with an optional date, pure). The session is
-                   src/tui/session/transport/
+src/tui/transport/ app/ (the state: the search at the top: the start (home or the track end of
+                   `gt`), the spoken line, its completion and its keys (form.rs), the read of the
+                   places, the place search and its picker (places.rs), the results, `a` and the
+                   refusal of a duplicate (results.rs), `x`, `A`, `od`, `gr`, `gp` and the
+                   questions (saved.rs), `gt` with the search of the missing direction (open.rs),
+                   the keys, the cursor, the scroll and the mouse (actions.rs), tests/ with one file
+                   per topic), draw/ (list.rs: the pinned search and the transports, detail.rs: the
+                   results or the legs, status.rs), format, help, keys, when.rs (the moment of the
+                   spoken time of the line: the anchors, the roll-over to tomorrow and the DST gap,
+                   pure). The session is src/tui/session/transport/
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
@@ -329,6 +330,12 @@ A milestone that adds a module adds its line here.
   more. The Transport tab reads a packing list only through `App::packing_list`, as the Routes
   tab does. The Transport tab lists every saved transport. The search at the top is cursor 0. A
   test of the order sets `App::clock`.
+- The search of the Transport tab is one line that `tuilibr::time::Spoken` parses. The start is
+  home (`App::home`) or the track end of a `gt` return trip. When the line is empty, Backspace
+  puts the start back on home. A bare hour after a place is a word of the place: `Bern 18`
+  searches the place `Bern 18`, and `Bern at 18` departs at 18:00. When the name of a `gt` search
+  holds a date or a time, `fill_search` shows an error, and the save links no adventure
+  (`App::attachment`). A test of the search keeps home starred.
 - A transport stands alone. The removal of an adventure keeps its transports without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
   hands it to `transport.app.forget_adventure` before the adventures load again, because SQLite
