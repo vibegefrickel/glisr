@@ -10,27 +10,28 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: c44a3fb
+- Commit: 7f5236d
 - Done (e403f0f to 9a93ed0): five herdr workers fixed the 16 findings of the review and the audit
   of 2026-11-29: the row checks of a merge and an import, the early stops of the POI and BfN
   fetches, the elevation backoff, the antimeridian, the stale map picture and the duplicates.
 - Done (b0f3e56): the Transport search is one spoken line, as `Bern tomorrow around 11`, from
   home. The parser is `tuilibr::time::Spoken` (tuilibr fe8453c, the `pm` rule in ce565b5).
-- Open (agent): run the POIs of Leipzig–Bern live with the bound of 150 km² (14 queries, about
-  9 min). The test code is in `/tmp/glisr-live`. Try the spoken search live once.
-- Open (user): a failed POI query loses the POIs of the earlier queries. The session keeps the
-  stored POIs on a note anyway. Decide if a partial result replaces them.
-- Open (user): send tuilibr two requests: a picture with a source crop, and `edit_text_with`
-  that deletes the temp file when the editor exits non-zero (`:cq` loses the text). Decide if
-  agendr switches to `tuilibr::time::Spoken`.
+- Done: the live POIs of Leipzig–Bern: 14 queries, 2496 POIs, no remark, 15.5 min.
+- Done (2026-11-29): the maintainer kept the stored POIs on a failed query and the raw
+  `opening_hours`. The three backups of the database are deleted.
+- Done (c533fe3, fb3e938): H9, the legend of `gl` and two fixes of the Gear tab.
+- Sent: tuilibr has `EditorError::Kept` (`:cq` keeps a changed text) and
+  `PictureStore::place_crop` (a source crop, untested in a real terminal) since c374ae0.
+  A smooth scroll of the map with `place_crop` is a candidate after H9.
+  agendr uses the shared time rules of tuilibr since b83295f and 1d2d2fd.
+- Open (agent): try the spoken search and `gl` live once in Ghostty. No milestone is open.
 - Open (user): commits c4e9239, ebd5eb1 and earlier have the message ".". Reword them before a
-  push. Decide the next milestone, because no milestone is open in either plan.
-- Open (user): `od` of bahn.de comes from a forum, `ol` opens the planner of l.de. For
-  `opening_hours`, decide between an own parser and a deny exception for `chrono`.
+  push. Commit 13d6eec has the message "." too.
+- Open (user): `od` of bahn.de comes from a forum, `ol` opens the planner of l.de.
 - Open (user): copy the summary line of `audit` to wettr, youtr, agendr and tuilibr. Set the
-  dates of the five done adventures. A map legend, the removal of the backups, the doubtful
-  merges 24/57, 39 + 90 and 28, and the Gear items of `PLAN.md`.
-- Health: `just check` is green with 1781 tests on c44a3fb and tuilibr ce565b5. No worker is live.
+  dates of the five done adventures. Check the doubtful merges 24/57, 39 + 90 and 28 (no backup
+  is left). Item 58 "Sea", the sort of `Unsorted` and the merges with `M` of `PLAN.md`.
+- Health: `just check` is green with 1794 tests on 7f5236d. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -432,11 +433,12 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
   the list. `pois.corridor_m` changes the corridor: 1000 m by default, from 100 to 2000. A
   failed fetch and an answer with a `remark` keep the stored POIs and show the error or the
-  note.
+  note. A long track with several queries keeps no partial result: when one query fails, the
+  stored POIs stay, and `r` fetches all again (2026-11-29, the same rule as a failed area source).
 - **Opening hours** (2026-11-27). `cargo deny` rejects `chrono`, so glisr cannot use the crate
   `opening-hours`. glisr shows the tag `opening_hours` as OSM gives it, with the spaces joined,
-  cut to 18 cells with `…`. glisr does not show `open` or `closed`. The maintainer can still
-  change this decision (open question 1).
+  cut to 18 cells with `…`. glisr does not show `open` or `closed`. On 2026-11-29 the
+  maintainer kept the raw tag: no own parser and no deny exception for `chrono`.
 - **A POI on the map.** `Enter` on a POI shows the box of ±1.5 km around the POI, through the
   shared fit of `chart::fit`. The normal view keeps the fit of the tracks. After a reload of the
   areas or the POIs and after `Tab`, the cursor below the map keeps its line. On a POI, the
@@ -738,6 +740,7 @@ other tabs. `o` holds the external websites.
 | `j` `k` | Routes, the right pane | the cursor in the part below the map |
 | `gm` | Routes | the next tile layer |
 | `ga` | Routes | toggles the overlay of the protected areas |
+| `gl` | Routes | shows or hides the legend of the map colours, off at the start |
 | `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
 | `gt` | Routes | selects the first linked transport. Without one, or without a return trip, it fills the search of the missing direction |
@@ -770,7 +773,7 @@ other tabs. `o` holds the external websites.
 Each milestone ends with `just check` green and a coverage report of the changed files. A pure
 module reaches 90 % line coverage. The milestone that needs a crate adds it to `Cargo.toml`.
 
-The milestones H0 to H8 are done:
+The milestones H0 to H9 are done:
 
 - H0: the tabs and the Weather tab (2026-11-21).
 - H1: the adventures, the GPX import and `glisr route` (2026-11-25).
@@ -781,19 +784,18 @@ The milestones H0 to H8 are done:
 - H6: the protected areas (2026-11-27).
 - H7: the POIs along the track (2026-11-27).
 - H8: the Transport tab (2026-11-27).
+- H9: the legend of `gl` and the polish of the Gear tab (2026-11-29).
 
 No milestone is open. A new milestone goes here with its tasks.
 
 ## Open questions
 
-1. **Opening hours.** glisr shows the tag `opening_hours` raw. The options: an own parser for
-   the tag, or a deny exception for `chrono` and the crate `opening-hours`.
-2. **The format of bahn.de.** Nobody opened the URL of `od` in a browser. The maintainer must
+1. **The format of bahn.de.** Nobody opened the URL of `od` in a browser. The maintainer must
    make sure that bahn.de finds the DELFI names, for example `Leipzig Hbf`.
-3. **The values of the match and of the corridor.** The match (5 km, 3 days, 50 % within 200 m)
+2. **The values of the match and of the corridor.** The match (5 km, 3 days, 50 % within 200 m)
    needs a test with the real tracks of the maintainer. The values of the BfN (50 m, 7000 bytes,
    the retry after 2 s) passed one live run on 2026-11-27. The bounds of Overpass (250 m for the
-   areas, 150 km² for the POIs, 16 queries) passed the live run on 2026-11-28, except the POIs
-   of Leipzig–Bern.
-4. **A smooth scroll of the map.** The picture store of tuilibr places only whole pictures, so
+   areas, 150 km² for the POIs, 16 queries) passed the live run on 2026-11-28. The POIs of
+   Leipzig–Bern passed on 2026-11-29: 14 queries, 2496 POIs, no remark, in 15.5 minutes.
+3. **A smooth scroll of the map.** The picture store of tuilibr places only whole pictures, so
    the map scrolls as one unit. A picture with a source crop in tuilibr can change this.
