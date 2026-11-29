@@ -39,8 +39,9 @@ pub(super) fn draw_detail(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
         let note = if app.searching.is_some() || app.lookup.is_some() {
             "Transitous searches the trips…"
         } else {
-            "s gives the search the keys: from, to and when. Tab changes the field, → takes the \
-             name of a Weather place, and Enter searches. The results show here, and a saves one."
+            "s gives the search the keys. Type the destination and a time, as Bern tomorrow \
+             around 11: the trip starts at home. → takes the name of a Weather place, and Enter \
+             searches. The results show here, and a saves one."
         };
         let paragraph = Paragraph::new(note)
             .style(frame::note())

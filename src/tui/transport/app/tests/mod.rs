@@ -139,7 +139,7 @@ pub(crate) fn key(code: KeyCode) -> KeyEvent {
     KeyEvent::from(code)
 }
 
-/// Clears the field with the focus of the search and types `text`.
+/// Clears the line of the search and types `text`.
 pub(crate) fn type_in(app: &mut App, text: &str) {
     let clear = KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL);
     app.search_key(&clear);
@@ -148,13 +148,10 @@ pub(crate) fn type_in(app: &mut App, text: &str) {
     }
 }
 
-/// `s`, then the texts of the three fields.
-pub(crate) fn fill(app: &mut App, from: &str, to: &str, when: &str) {
+/// `s`, then the line.
+pub(crate) fn fill(app: &mut App, line: &str) {
     app.apply(crate::tui::transport::keys::Action::EditSearch);
-    for (field, text) in [(Field::From, from), (Field::To, to), (Field::When, when)] {
-        app.form.field = field;
-        type_in(app, text);
-    }
+    type_in(app, line);
 }
 
 /// A result of a search at `departure`.

@@ -5,17 +5,16 @@
 //! last day: the end date of the adventure, else the day after the start.
 
 use jiff::civil::{Date, Time};
+use tuilibr::time::{Anchor, Spoken};
 
 use crate::{
     model::{Adventure, AdventureId, Attachment, Coordinate, Direction, TrackKind},
     tui::transport::{
-        app::{App, Command, Field, Overlay, Pane, PlaceField, Target},
-        when::When,
+        app::{App, Command, Field, KnownPlace, Overlay, Pane, Target, form::same_words},
+        when::LEAVE_AT,
     },
 };
 
-/// The departure of the outbound trip on the first day.
-const LEAVE_AT: Time = Time::constant(7, 0, 0, 0);
 /// The latest arrival of the return trip at home on the last day.
 const HOME_BY: Time = Time::constant(18, 0, 0, 0);
 
@@ -63,9 +62,11 @@ impl App {
     }
 
     /// Fills the search of the trip of `direction` of the adventure `id` between home and its
-    /// track, and gives the search the focus. A save of its result links the transport to the
-    /// adventure. The command asks for the stops near the track end. Without a track, an error
-    /// shows, the search stays as it is, and no command comes.
+    /// track, and gives the search the focus. The outbound trip starts at home and goes to the
+    /// track. The return trip starts at the track end, and the line holds home and the time. A
+    /// save of its result links the transport to the adventure. The command asks for the stops
+    /// near the track end. Without a track, an error shows, the search stays as it is, and no
+    /// command comes. A name with a date or a time does not read back, and an error says so.
     pub(crate) fn fill_search(&mut self, id: AdventureId, direction: Direction) -> Option<Command> {
         let adventure = self.adventure(id)?;
         let Some(point) = track_point(adventure, direction) else {
@@ -78,32 +79,37 @@ impl App {
             .clone()
             .filter(|region| !region.trim().is_empty())
             .unwrap_or_else(|| adventure.name.clone());
-        let when = match direction {
-            Direction::Outbound => When {
-                arrive_by: false,
-                date: adventure.start_date,
-                time: LEAVE_AT,
-            },
-            Direction::Return => When {
-                arrive_by: true,
-                date: last_day(adventure),
-                time: HOME_BY,
-            },
+        let (anchor, date, time) = match direction {
+            Direction::Outbound => (Anchor::At, adventure.start_date, LEAVE_AT),
+            Direction::Return => (Anchor::By, last_day(adventure), HOME_BY),
         };
-        let home = self.home().map_or_else(PlaceField::default, |home| {
-            let point = Coordinate {
-                latitude: home.latitude,
-                longitude: home.longitude,
-            };
-            PlaceField::known(&home.short_name(), point)
-        });
-        let track_field = PlaceField::known(&track, point);
-        let home_missing = home.text().is_empty();
-        (self.form.from, self.form.to) = match direction {
-            Direction::Outbound => (home, track_field),
-            Direction::Return => (track_field, home),
+        let track_place = KnownPlace {
+            text: track.clone(),
+            point,
         };
-        self.form.when = when.text().as_str().into();
+        let (start, destination) = match direction {
+            Direction::Outbound => (None, Some(track_place)),
+            Direction::Return => (Some(track_place), self.home_place()),
+        };
+        let spoken = Spoken {
+            date,
+            time: Some(time),
+            anchor,
+            rest: destination
+                .as_ref()
+                .map_or_else(String::new, |place| place.text.clone()),
+        };
+        self.form.line = spoken.text(self.today()).as_str().into();
+        let read = self.read_line().map(|(read, _)| read.rest);
+        if !read.is_ok_and(|rest| same_words(&rest, &spoken.rest)) {
+            self.status.error = Some(format!(
+                "the name \"{}\" holds a date or a time: edit the line, then press Enter. The \
+                 save links no adventure.",
+                spoken.rest
+            ));
+        }
+        self.form.start = start;
+        self.form.known = destination;
         self.form.target = Some(Target {
             attachment: Attachment {
                 adventure: id,
@@ -111,11 +117,6 @@ impl App {
             },
             track,
         });
-        self.form.field = match (home_missing, direction) {
-            (true, Direction::Outbound) => Field::From,
-            (true, Direction::Return) => Field::To,
-            (false, _) => Field::When,
-        };
         self.edit_search();
         let track_end = match direction {
             Direction::Outbound => Field::To,

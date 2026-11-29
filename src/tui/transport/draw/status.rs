@@ -11,7 +11,7 @@ use crate::{
         clock::Clock,
         frame::{self, BarView, ModeView, OmniboxView, Tone, truncate_width},
         tabs::TabBar,
-        transport::app::{App, Field, Mode, Overlay, Pane},
+        transport::app::{App, Mode, Overlay, Pane},
     },
 };
 
@@ -84,10 +84,10 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
 /// The main keys of the state. `?` shows every key.
 fn hint(app: &App) -> &'static str {
     if app.overlay == Some(Overlay::Search) {
-        if app.form.field == Field::When {
-            return "tab next field · + - day · enter search · esc leave";
+        if app.form.start.is_some() {
+            return "↑ ↓ day · backspace on an empty line: home · enter search · esc leave";
         }
-        return "tab next field · → completion · enter search · esc leave";
+        return "→ completion · ↑ ↓ day · enter search · esc leave";
     }
     match (app.pane, app.selected_trip(), app.shown_results()) {
         (Pane::Detail, None, Some(_)) => {

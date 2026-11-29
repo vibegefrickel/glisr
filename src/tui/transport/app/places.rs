@@ -1,8 +1,9 @@
-//! Enter in the search: the read of the two places and the time, a place name through the place
-//! search of Open-Meteo, the picker of several hits, and the request to Transitous.
+//! Enter in the search: the read of the start, the destination and the time, a place name
+//! through the place search of Open-Meteo, the picker of several hits, and the request to
+//! Transitous.
 
 use crossterm::event::KeyEvent;
-use tuilibr::text_field::TextField;
+use tuilibr::{text_field::TextField, time::Spoken};
 
 use crate::{
     geo::search::Hit,
@@ -10,10 +11,7 @@ use crate::{
     transit::{Query, Search},
     tui::{
         picker::{PickerChoice, PickerKey, filter_matches, picker_key},
-        transport::{
-            app::{App, Command, Field, Lookup, Overlay, PlaceField, PlacePicker},
-            when,
-        },
+        transport::app::{App, Command, Field, KnownPlace, Lookup, Overlay, PlacePicker},
     },
 };
 
@@ -23,71 +21,50 @@ pub(crate) const PLACE_PICKER_TITLE: &str = "Places of Open-Meteo";
 pub(crate) const STOP_PICKER_TITLE: &str = "Stops of Transitous";
 
 impl App {
-    /// Reads the search and asks for the next step: the place search of a name, or the search
-    /// of Transitous. An error shows in the message row and puts the focus on its field.
+    /// Reads the search and asks for the next step: the place search of the destination, or the
+    /// search of Transitous. An error shows in the message row and in the dim row.
     pub(crate) fn run_search(&mut self) -> Option<Command> {
         if self.searching.is_some() || self.lookup.is_some() {
             self.status.error = Some("a search runs: wait for its results".to_owned());
             return None;
         }
-        let time = match self.search_time() {
-            Ok(time) => time,
-            Err(error) => return self.field_error(Field::When, error),
+        let read = self.read_line().and_then(|read| Ok((read, self.start()?)));
+        let ((spoken, moment), start) = match read {
+            Ok(read) => read,
+            Err(error) => return self.search_error(error),
         };
-        let mut points = Vec::new();
-        for field in [Field::From, Field::To] {
-            match self.place_point(field) {
-                Ok(Some(point)) => points.push(point),
-                Ok(None) => {
-                    let query = self.form.place(field)?.text().to_owned();
-                    self.lookup = Some(Lookup {
-                        field,
-                        query: query.clone(),
-                        stops: false,
-                    });
-                    return Some(Command::FindPlace(query));
-                }
-                Err(error) => return self.field_error(field, error),
+        let to = match self.destination_point(&spoken.rest) {
+            Ok(Some(point)) => point,
+            Ok(None) => {
+                self.lookup = Some(Lookup {
+                    field: Field::To,
+                    query: spoken.rest.clone(),
+                    stops: false,
+                });
+                return Some(Command::FindPlace(spoken.rest));
             }
-        }
-        let (from, to) = (points[0], points[1]);
-        Some(Command::Search(Box::new(self.search_of(from, to, time))))
-    }
-
-    /// The search of the form between two read places.
-    fn search_of(&self, from: Coordinate, to: Coordinate, time: (jiff::Timestamp, bool)) -> Search {
-        Search {
-            origin: self.form.from.text().to_owned(),
-            destination: self.form.to.text().to_owned(),
+            Err(error) => return self.search_error(error),
+        };
+        Some(Command::Search(Box::new(Search {
             query: Query {
-                from,
+                from: start.point,
                 to,
-                time: time.0,
-                arrive_by: time.1,
+                time: moment.time,
+                arrive_by: moment.arrive_by,
             },
-            attachment: self.form.attachment(),
-        }
+            origin: start.text,
+            destination: spoken.rest,
+            attachment: self.attachment(),
+        })))
     }
 
-    /// The moment of the field `when` and whether the trip arrives by it. An empty field
-    /// departs now.
-    fn search_time(&self) -> Result<(jiff::Timestamp, bool), String> {
-        let text = self.form.when.text().trim();
-        if text.is_empty() {
-            return Ok(((self.clock)(), false));
-        }
-        let when = when::parse(text)?;
-        Ok((when.on(self.today(), &self.zone)?, when.arrive_by))
-    }
-
-    /// Shows `error` and puts the focus of the search on `field`.
-    fn field_error(&mut self, field: Field, error: String) -> Option<Command> {
-        self.form.field = field;
+    /// Shows `error` and gives no command.
+    fn search_error(&mut self, error: String) -> Option<Command> {
         self.status.error = Some(error);
         None
     }
 
-    /// The end of the place search of `query`. No hit is an error, one hit fills its field and
+    /// The end of the place search of `query`. No hit is an error, one hit fills its place and
     /// the search goes on, and several hits open the picker. An answer of another name changes
     /// nothing.
     pub(crate) fn places_found(
@@ -100,15 +77,10 @@ impl App {
             return self.stops_found(lookup.field, result);
         }
         match result {
-            Err(error) => {
-                self.lookup_error(lookup.field, format!("the place search failed: {error}"))
-            }
-            Ok(hits) if hits.is_empty() => self.lookup_error(
-                lookup.field,
-                format!(
-                    "no place \"{query}\": type a place of Weather, another place name or lat, lon"
-                ),
-            ),
+            Err(error) => self.lookup_error(format!("the place search failed: {error}")),
+            Ok(hits) if hits.is_empty() => self.lookup_error(format!(
+                "no place \"{query}\": type a place of Weather, another place name or lat, lon"
+            )),
             Ok(mut hits) if hits.len() == 1 => {
                 let hit = hits.remove(0);
                 self.take_hit(lookup.field, &hit)
@@ -128,7 +100,7 @@ impl App {
     }
 
     /// Asks for the stops near the track end `at` of `field`. Until the answer comes, and
-    /// without a stop, the field keeps the point of the track.
+    /// without a stop, the place keeps the point of the track.
     pub(super) fn find_stops(&mut self, field: Field, at: Coordinate) -> Command {
         let query = format!("{},{}", at.latitude, at.longitude);
         self.lookup = Some(Lookup {
@@ -139,7 +111,7 @@ impl App {
         Command::FindStops { query, at }
     }
 
-    /// The end of the stop search of a track end. One stop fills the field, and several open
+    /// The end of the stop search of a track end. One stop fills the place, and several open
     /// the picker, the nearest first. An error or no stop keeps the point of the track.
     fn stops_found(&mut self, field: Field, result: Result<Vec<Hit>, String>) -> Option<Command> {
         match result {
@@ -173,32 +145,25 @@ impl App {
         None
     }
 
-    /// The stop goes into the field of the track end, which stays the field of the link. The
-    /// search takes the keys on `when`, so the day can change before Enter.
+    /// The stop goes into the place of the track end, which stays the place of the link. The
+    /// search takes the keys, so the day can change before Enter.
     fn take_stop(&mut self, field: Field, hit: &Hit) {
-        let point = Coordinate {
-            latitude: hit.latitude,
-            longitude: hit.longitude,
-        };
-        if let Some(place) = self.form.place_mut(field) {
-            *place = PlaceField::known(&hit.name, point);
-        }
+        self.take_place(field, hit);
         if let Some(target) = &mut self.form.target {
             hit.name.clone_into(&mut target.track);
         }
-        self.form.field = Field::When;
         if self.overlay.is_none() {
             self.overlay = Some(Overlay::Search);
         }
     }
 
-    /// An error of the place search: the search takes the keys again on `field`, unless
-    /// another overlay is open.
-    fn lookup_error(&mut self, field: Field, error: String) -> Option<Command> {
+    /// An error of the place search: the search takes the keys again, unless another overlay
+    /// is open.
+    fn lookup_error(&mut self, error: String) -> Option<Command> {
         if self.overlay.is_none() {
             self.overlay = Some(Overlay::Search);
         }
-        self.field_error(field, error)
+        self.search_error(error)
     }
 
     /// Opens the picker of the waiting hits. While a question or the help is open, the hits
@@ -212,14 +177,35 @@ impl App {
         }
     }
 
-    /// The hit goes into its field with its point, and the search goes on.
+    /// The hit goes into its place with its point, and the search goes on.
     fn take_hit(&mut self, field: Field, hit: &Hit) -> Option<Command> {
-        let point = Coordinate {
-            latitude: hit.latitude,
-            longitude: hit.longitude,
-        };
-        *self.form.place_mut(field)? = PlaceField::known(&hit.name, point);
+        self.take_place(field, hit);
         self.run_search()
+    }
+
+    /// The hit with its point becomes the start, or the destination in the line before the
+    /// time. The line gets the text of the parser. A line that does not parse keeps only the
+    /// name.
+    fn take_place(&mut self, field: Field, hit: &Hit) {
+        let known = KnownPlace {
+            text: hit.name.clone(),
+            point: Coordinate {
+                latitude: hit.latitude,
+                longitude: hit.longitude,
+            },
+        };
+        if field == Field::From {
+            self.form.start = Some(known);
+            return;
+        }
+        let today = self.today();
+        let spoken = Spoken::parse(self.form.line.text(), today).unwrap_or_default();
+        let line = Spoken {
+            rest: hit.name.clone(),
+            ..spoken
+        };
+        self.form.line = line.text(today).as_str().into();
+        self.form.known = Some(known);
     }
 
     /// The open picker of the hits.
@@ -246,7 +232,7 @@ impl App {
     }
 
     /// A key while the picker of the hits is open. Enter takes the hit, and Esc ends the
-    /// search with the focus on the field.
+    /// search with the focus on the line.
     pub(crate) fn place_picker_key(&mut self, key: &KeyEvent) -> Option<Command> {
         let Some(Overlay::Places(mut picker)) = self.overlay.take() else {
             return None;
@@ -255,7 +241,6 @@ impl App {
         let mut cursor = picker.cursor;
         match picker_key(&mut picker.filter, &mut cursor, choices.len(), key) {
             PickerKey::Close => {
-                self.form.field = picker.field;
                 self.overlay = Some(Overlay::Search);
                 None
             }

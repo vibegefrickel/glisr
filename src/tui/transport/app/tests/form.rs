@@ -1,11 +1,11 @@
-//! The search at the top: `s`, the keys of its fields, the completion of the Weather places and
-//! each kind of place text.
+//! The search at the top: `s`, the keys of the line, the completion of the Weather places, the
+//! day keys, the start and each kind of destination.
 
 use super::*;
 use crate::tui::transport::keys::Action;
 
 #[test]
-fn s_gives_the_search_the_keys_and_tab_changes_the_field() {
+fn s_gives_the_line_the_keys() {
     let mut app = app();
     app.select_trip(TripId(3));
     app.pane = Pane::Detail;
@@ -13,31 +13,20 @@ fn s_gives_the_search_the_keys_and_tab_changes_the_field() {
     assert!(app.on_search());
     assert_eq!(app.pane, Pane::List);
     assert_eq!(app.mode(), Mode::Edit);
-    assert_eq!(app.form.field, Field::From);
+    type_in(&mut app, "Brook");
     app.search_key(&key(KeyCode::Tab));
-    assert_eq!(app.form.field, Field::To);
-    app.search_key(&key(KeyCode::Tab));
-    assert_eq!(app.form.field, Field::When);
-    app.search_key(&key(KeyCode::Tab));
-    assert_eq!(app.form.field, Field::From);
-    app.search_key(&key(KeyCode::BackTab));
-    assert_eq!(app.form.field, Field::When);
-    app.search_key(&key(KeyCode::BackTab));
-    assert_eq!(app.form.field, Field::To);
-    app.search_key(&key(KeyCode::BackTab));
-    assert_eq!(app.form.field, Field::From);
+    assert_eq!(app.form.line.text(), "Brook");
 }
 
 #[test]
-fn enter_on_the_search_gives_it_the_keys_and_esc_leaves_it_with_its_texts() {
+fn enter_on_the_search_gives_it_the_keys_and_esc_leaves_it_with_its_line() {
     let mut app = app();
     app.apply(Action::Enter);
     assert_eq!(app.overlay, Some(Overlay::Search));
-    type_in(&mut app, "Brook");
-    app.search_key(&key(KeyCode::Up));
+    type_in(&mut app, "Garmisch-Partenkirchen");
     assert_eq!(app.search_key(&key(KeyCode::Esc)), None);
     assert_eq!(app.overlay, None);
-    assert_eq!(app.form.from.text(), "Brook");
+    assert_eq!(app.form.line.text(), "Garmisch-Partenkirchen");
 }
 
 #[test]
@@ -48,88 +37,98 @@ fn the_completion_takes_the_starred_place_first_and_right_takes_it_at_the_end() 
     starred.starred = true;
     app.places = vec![home(), brookmere(), starred];
     app.apply(Action::EditSearch);
-    assert_eq!(app.completion(Field::From), None);
+    assert_eq!(app.completion(), None);
     type_in(&mut app, "as");
-    assert_eq!(app.completion(Field::From).as_deref(), Some("hford"));
+    assert_eq!(app.completion().as_deref(), Some("hford"));
     app.places.swap(0, 2);
-    assert_eq!(app.completion(Field::From).as_deref(), Some("hby"));
+    assert_eq!(app.completion().as_deref(), Some("hby"));
     app.search_key(&key(KeyCode::Left));
     app.search_key(&key(KeyCode::Right));
-    assert_eq!(app.form.from.text(), "as");
+    assert_eq!(app.form.line.text(), "as");
     app.search_key(&key(KeyCode::Right));
-    assert_eq!(app.form.from.text(), "ashby");
-    assert_eq!(app.completion(Field::From), None);
-    assert_eq!(app.completion(Field::When), None);
-    app.form.field = Field::When;
-    app.search_key(&key(KeyCode::Right));
-    assert_eq!(app.form.when.text(), "");
+    assert_eq!(app.form.line.text(), "ashby");
+    assert_eq!(app.completion(), None);
 }
 
 #[test]
-fn a_place_reads_as_coordinates_a_weather_place_a_known_point_or_a_name_to_look_up() {
+fn a_line_with_a_time_or_a_date_completes_nothing() {
     let mut app = app();
-    fill(&mut app, "51.3, 12.3", "brookmere", "");
+    app.apply(Action::EditSearch);
+    for line in ["tomorrow as", "9 as", "31.2. as"] {
+        type_in(&mut app, line);
+        assert_eq!(app.completion(), None, "{line}");
+    }
+}
+
+#[test]
+fn a_destination_reads_as_coordinates_a_weather_place_a_known_point_or_a_name_to_look_up() {
+    let mut app = app();
     assert_eq!(
-        app.place_point(Field::From),
+        app.destination_point("51.3, 12.3"),
         Ok(Some(Coordinate {
             latitude: 51.3,
             longitude: 12.3
         }))
     );
     assert_eq!(
-        app.place_point(Field::To),
+        app.destination_point("brookmere"),
         Ok(Some(Coordinate {
             latitude: 50.5,
             longitude: 11.5
         }))
     );
-    app.form.to.field = TextField::from("Ashford, Example County");
-    assert_eq!(app.place_point(Field::To).unwrap().unwrap().latitude, 51.34);
-    app.form.to.field = TextField::from("Fernhill");
-    assert_eq!(app.place_point(Field::To), Ok(None));
+    let home = app.destination_point("Ashford, Example County");
+    assert_eq!(home.unwrap().unwrap().latitude, 51.34);
+    assert_eq!(app.destination_point("Fernhill"), Ok(None));
     let point = Coordinate {
         latitude: 49.0,
         longitude: 9.0,
     };
-    app.form.to = PlaceField::known("Fernhill", point);
-    assert_eq!(app.place_point(Field::To), Ok(Some(point)));
-    app.form.to.field.insert('s');
-    assert_eq!(app.place_point(Field::To), Ok(None));
-    assert_eq!(app.place_point(Field::When), Ok(None));
+    app.form.known = Some(KnownPlace {
+        text: "Fern  hill".to_owned(),
+        point,
+    });
+    assert_eq!(app.destination_point("Fern hill"), Ok(Some(point)));
+    assert_eq!(app.destination_point("Fern hills"), Ok(None));
 }
 
 #[test]
-fn an_empty_place_and_bad_coordinates_are_errors() {
-    let mut app = app();
-    let error = app.place_point(Field::From).unwrap_err();
-    assert!(error.contains("type the place of from"), "{error}");
-    app.form.to.field = TextField::from("91, 12");
-    let error = app.place_point(Field::To).unwrap_err();
+fn an_empty_destination_and_bad_coordinates_are_errors() {
+    let app = app();
+    let error = app.destination_point("").unwrap_err();
+    assert!(error.contains("type the destination"), "{error}");
+    let error = app.destination_point("91, 12").unwrap_err();
     assert!(error.contains("latitude"), "{error}");
 }
 
 #[test]
-fn plus_and_minus_in_when_move_the_day_and_keep_the_time() {
+fn up_and_down_move_the_day_and_keep_the_time() {
     let mut app = app();
     app.apply(Action::EditSearch);
-    app.form.field = Field::When;
-    app.form.when = "a 31.5.2026 18:00".into();
-    app.search_key(&key(KeyCode::Char('+')));
-    assert_eq!(app.form.when.text(), "a 1.6.2026 18:00");
-    app.search_key(&key(KeyCode::Char('-')));
-    app.search_key(&key(KeyCode::Char('-')));
-    assert_eq!(app.form.when.text(), "a 30.5.2026 18:00");
-    // A time without a day moves from today, 10 May.
-    app.form.when = "d 7:00".into();
-    app.search_key(&key(KeyCode::Char('+')));
-    assert_eq!(app.form.when.text(), "d 11.5.2026 7:00");
-    app.form.when = "later".into();
-    app.search_key(&key(KeyCode::Char('+')));
-    assert!(app.status.error.as_ref().unwrap().contains("is no time"));
-    assert_eq!(app.form.when.text(), "later");
-    // In a place field, `-` is a character of the name.
-    app.form.field = Field::From;
-    app.form.from.field = "Halle".into();
-    app.search_key(&key(KeyCode::Char('-')));
-    assert_eq!(app.form.from.text(), "Halle-");
+    app.form.line = "Fernhill 31.5. by 18".into();
+    app.search_key(&key(KeyCode::Up));
+    assert_eq!(app.form.line.text(), "Fernhill 1.6. by 18");
+    app.search_key(&key(KeyCode::Down));
+    app.search_key(&key(KeyCode::Down));
+    assert_eq!(app.form.line.text(), "Fernhill 30.5. by 18");
+    // A line without a date moves from the day that it means: 9:00 is past, so tomorrow.
+    app.form.line = "Fernhill at 9".into();
+    app.search_key(&key(KeyCode::Up));
+    assert_eq!(app.form.line.text(), "Fernhill on tuesday at 9");
+    app.form.line = "Fernhill".into();
+    app.search_key(&key(KeyCode::Up));
+    assert_eq!(app.form.line.text(), "Fernhill tomorrow");
+    app.form.line = "Fernhill 31.2.".into();
+    app.search_key(&key(KeyCode::Up));
+    assert!(app.status.error.as_ref().unwrap().contains("31.2."));
+    assert_eq!(app.form.line.text(), "Fernhill 31.2.");
+}
+
+#[test]
+fn the_start_is_home_and_without_home_an_error_names_the_weather_tab() {
+    let mut app = app();
+    assert_eq!(app.start().unwrap().text, "Ashford");
+    app.places = vec![brookmere()];
+    let error = app.start().unwrap_err();
+    assert!(error.contains("star a place in the Weather tab"), "{error}");
 }

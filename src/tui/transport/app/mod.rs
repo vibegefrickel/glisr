@@ -20,7 +20,7 @@ use ratatui::layout::Rect;
 use tuilibr::text_field::TextField;
 
 pub(crate) use self::{
-    form::{Field, PlaceField, SearchForm, Target},
+    form::{Field, KnownPlace, SearchForm, Target},
     places::{PLACE_PICKER_TITLE, STOP_PICKER_TITLE},
     saved::ADVENTURE_PICKER_TITLE,
 };
@@ -109,7 +109,7 @@ pub(crate) struct Question {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PlacePicker {
     pub(crate) field: Field,
-    /// `true`: the stops near a track end, which fill the field and run no search.
+    /// `true`: the stops near a track end, which fill the place and run no search.
     pub(crate) stops: bool,
     pub(crate) hits: Vec<Hit>,
     pub(crate) filter: TextField,
@@ -124,7 +124,7 @@ pub(crate) struct AdventurePicker {
     pub(crate) cursor: usize,
 }
 
-/// The place name that a task looks up, and the field that waits for it.
+/// The place name that a task looks up, and the place of the search that waits for it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Lookup {
     pub(crate) field: Field,
@@ -144,7 +144,7 @@ pub(crate) struct Results {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Overlay {
     Help,
-    /// `s`: the fields of the search take the keys.
+    /// `s`: the line of the search takes the keys.
     Search,
     Question(Question),
     /// Several hits of a place name.

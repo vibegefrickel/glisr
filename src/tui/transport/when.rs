@@ -1,176 +1,190 @@
-//! The time of the search: `d 7:00` departs at 7:00, `a 10:00` arrives by 10:00. A time without a
-//! letter departs. A date before the time, as in `d 18.5.2026 7:00`, picks the day, else the
-//! search runs today. Pure.
+//! The moment of the search from the spoken time of the line (`tuilibr::time::Spoken`): `around
+//! 11` departs from 10:30, `at 11` departs at 11:00, and `by 18` arrives by 18:00. A line
+//! without a time departs now, a date without a time departs at `LEAVE_AT`, and a time without a
+//! date is today, or tomorrow when it is more than 30 minutes before the clock. Pure.
 
-use jiff::{Timestamp, civil::Date, civil::Time, tz::TimeZone};
+use jiff::{
+    SignedDuration, Timestamp,
+    civil::{Date, Time},
+    tz::TimeZone,
+};
+use tuilibr::time::{Anchor, Spoken};
 
-/// The typed time: by the departure or by the arrival, on a day or today.
+/// The departure on a day without a time, and of the outbound trip of `gt`.
+pub(crate) const LEAVE_AT: Time = Time::constant(7, 0, 0, 0);
+/// The margin of `around`, and how far a time without a date can be before the clock.
+const MARGIN: SignedDuration = SignedDuration::from_mins(30);
+
+/// The moment of the search and whether the trip arrives by it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct When {
+pub(crate) struct Moment {
+    pub(crate) time: Timestamp,
     pub(crate) arrive_by: bool,
-    /// `None`: the day of the search.
-    pub(crate) date: Option<Date>,
-    pub(crate) time: Time,
 }
 
-impl When {
-    /// The moment of this time on its date, else on `today`, in `zone`. A time in the hour that
-    /// the change to the summer time skips moves one hour forward.
-    pub(crate) fn on(self, today: Date, zone: &TimeZone) -> Result<Timestamp, String> {
-        let date = self.date.unwrap_or(today);
-        zone.to_ambiguous_timestamp(date.to_datetime(self.time))
-            .compatible()
-            .map_err(|error| format!("the time {date} {}: {error}", self.time))
-    }
-
-    /// The text of the field for this time, the reverse of `parse`.
-    pub(crate) fn text(self) -> String {
-        let letter = if self.arrive_by { 'a' } else { 'd' };
-        let time = self.time.strftime("%-H:%M");
-        match self.date {
-            Some(date) => format!("{letter} {} {time}", date.strftime("%-d.%-m.%Y")),
-            None => format!("{letter} {time}"),
-        }
-    }
+/// Reads `line` at the clock `now` in `zone`: the destination with the time words, and the
+/// moment of the search.
+pub(crate) fn read(
+    line: &str,
+    now: Timestamp,
+    zone: &TimeZone,
+) -> Result<(Spoken, Moment), String> {
+    let spoken = Spoken::parse(line, today(now, zone))?;
+    let moment = moment(&spoken, now, zone)?;
+    Ok((spoken, moment))
 }
 
-/// Reads `d 7:00`, `a 10:30`, `7:00`, `d 7`, `a10` or `d 18.5.2026 7:00`. The hour runs from 0
-/// to 23.
-pub(crate) fn parse(text: &str) -> Result<When, String> {
-    let text = text.trim();
-    let (arrive_by, rest) = if let Some(rest) = text.strip_prefix(['a', 'A']) {
-        (true, rest)
-    } else if let Some(rest) = text.strip_prefix(['d', 'D']) {
-        (false, rest)
-    } else {
-        (false, text)
+/// The moment of `spoken`, by the rules of the module.
+fn moment(spoken: &Spoken, now: Timestamp, zone: &TimeZone) -> Result<Moment, String> {
+    let Some(time) = spoken.time.or_else(|| spoken.date.and(Some(LEAVE_AT))) else {
+        return Ok(Moment {
+            time: now,
+            arrive_by: false,
+        });
     };
-    let error = || format!("\"{text}\" is no time: type d 7:00, a 10:00 or d 18.5.2026 7:00");
-    let rest = rest.trim();
-    let (date, rest) = match rest.split_once(char::is_whitespace) {
-        Some((first, time)) if first.contains('.') => (Some(day(first).ok_or_else(error)?), time),
-        _ => (None, rest),
-    };
-    let rest = rest.trim();
-    let (hour, minute) = rest.split_once(':').unwrap_or((rest, "0"));
-    let all_digits = |part: &str| {
-        !part.is_empty() && part.len() <= 2 && part.bytes().all(|byte| byte.is_ascii_digit())
-    };
-    if !all_digits(hour) || !all_digits(minute) {
-        return Err(error());
-    }
-    let explain = |cause: &dyn std::fmt::Display| format!("{}: {cause}", error());
-    let hour: i8 = hour.parse().map_err(|cause| explain(&cause))?;
-    let minute: i8 = minute.parse().map_err(|cause| explain(&cause))?;
-    let time = Time::new(hour, minute, 0, 0).map_err(|cause| explain(&cause))?;
-    Ok(When {
-        arrive_by,
-        date,
-        time,
+    let stated = at(day(spoken, now, zone)?, time, zone)?;
+    Ok(match spoken.anchor {
+        Anchor::Around => Moment {
+            time: stated - MARGIN,
+            arrive_by: false,
+        },
+        Anchor::At => Moment {
+            time: stated,
+            arrive_by: false,
+        },
+        Anchor::By => Moment {
+            time: stated,
+            arrive_by: true,
+        },
     })
 }
 
-/// Reads `18.5.2026`. A missing part or a day that the month does not have gives `None`.
-fn day(text: &str) -> Option<Date> {
-    let mut parts = text.split('.').map(str::parse::<i16>);
-    let (Some(Ok(day)), Some(Ok(month)), Some(Ok(year)), None) =
-        (parts.next(), parts.next(), parts.next(), parts.next())
-    else {
-        return None;
+/// The day of `spoken`: its date, else today, or tomorrow for a time that is more than 30
+/// minutes before `now`.
+pub(crate) fn day(spoken: &Spoken, now: Timestamp, zone: &TimeZone) -> Result<Date, String> {
+    let today = today(now, zone);
+    let (None, Some(time)) = (spoken.date, spoken.time) else {
+        return Ok(spoken.date.unwrap_or(today));
     };
-    Date::new(year, i8::try_from(month).ok()?, i8::try_from(day).ok()?).ok()
+    if at(today, time, zone)? >= now - MARGIN {
+        return Ok(today);
+    }
+    today
+        .tomorrow()
+        .map_err(|error| format!("the day after {today}: {error}"))
+}
+
+/// The text of the dim row under the line: the day unless it is today, then the departure or
+/// the arrival, as `Mon 30 Nov, departs from 10:30`.
+pub(crate) fn describe(spoken: &Spoken, moment: Moment, now: Timestamp, zone: &TimeZone) -> String {
+    if spoken.time.is_none() && spoken.date.is_none() {
+        return "departs now".to_owned();
+    }
+    let zoned = moment.time.to_zoned_datetime(zone.clone());
+    let verb = if moment.arrive_by {
+        "arrives by"
+    } else {
+        "departs from"
+    };
+    let clock = zoned.strftime("%-H:%M");
+    let today = today(now, zone);
+    if zoned.date() == today {
+        return format!("{verb} {clock}");
+    }
+    let day = if zoned.year() == today.year() {
+        "%a %-d %b"
+    } else {
+        "%a %-d %b %Y"
+    };
+    format!("{}, {verb} {clock}", zoned.strftime(day))
+}
+
+/// The day of `now` in `zone`.
+fn today(now: Timestamp, zone: &TimeZone) -> Date {
+    now.to_zoned_datetime(zone.clone()).date()
+}
+
+/// The moment of `time` on `date` in `zone`. A time in the hour that the change to the summer
+/// time skips moves one hour forward.
+fn at(date: Date, time: Time, zone: &TimeZone) -> Result<Timestamp, String> {
+    zone.to_ambiguous_timestamp(date.to_datetime(time))
+        .compatible()
+        .map_err(|error| format!("the time {date} {time}: {error}"))
 }
 
 #[cfg(test)]
 mod tests {
-    use jiff::civil::{date, time};
-
     use super::*;
 
+    /// Noon on Sunday 29 November 2026 in UTC.
+    fn noon() -> Timestamp {
+        "2026-11-29T12:00:00Z".parse().unwrap()
+    }
+
+    /// The moment of `line` at noon in UTC, as text.
+    fn moment_of(line: &str) -> (String, bool) {
+        let (_, moment) = read(line, noon(), &TimeZone::UTC).unwrap();
+        (moment.time.to_string(), moment.arrive_by)
+    }
+
+    /// The dim row of `line` at noon in UTC.
+    fn described(line: &str) -> String {
+        let (spoken, moment) = read(line, noon(), &TimeZone::UTC).unwrap();
+        describe(&spoken, moment, noon(), &TimeZone::UTC)
+    }
+
     #[test]
-    fn a_letter_picks_the_departure_or_the_arrival() {
+    fn around_departs_30_minutes_before_at_departs_and_by_arrives() {
+        let around = ("2026-11-30T10:30:00Z".to_owned(), false);
+        assert_eq!(moment_of("Bern tomorrow around 11"), around);
+        let at = ("2026-11-30T11:00:00Z".to_owned(), false);
+        assert_eq!(moment_of("Bern tomorrow at 11"), at);
+        let by = ("2026-11-30T11:00:00Z".to_owned(), true);
+        assert_eq!(moment_of("Bern tomorrow by 11"), by);
+    }
+
+    #[test]
+    fn no_time_departs_now_and_a_date_without_a_time_departs_at_seven() {
         assert_eq!(
-            parse("d 7:00"),
-            Ok(When {
-                arrive_by: false,
-                date: None,
-                time: time(7, 0, 0, 0)
-            })
+            moment_of("Bern"),
+            ("2026-11-29T12:00:00Z".to_owned(), false)
         );
+        let seven = ("2026-11-30T07:00:00Z".to_owned(), false);
+        assert_eq!(moment_of("Bern tomorrow"), seven);
+    }
+
+    #[test]
+    fn a_time_without_a_date_is_today_or_tomorrow_when_it_is_long_past() {
+        assert_eq!(moment_of("Bern at 18").0, "2026-11-29T18:00:00Z");
+        // A bare hour after a place is a word of the place, as the parser reads `Raum 3`.
+        assert_eq!(moment_of("Bern 18").0, "2026-11-29T12:00:00Z");
+        assert_eq!(moment_of("Bern at 11:30").0, "2026-11-29T11:30:00Z");
+        assert_eq!(moment_of("Bern at 11:29").0, "2026-11-30T11:29:00Z");
+    }
+
+    #[test]
+    fn the_skipped_hour_of_the_summer_time_moves_forward() {
+        let zone = TimeZone::get("Europe/Berlin").unwrap();
+        let (_, moment) = read("Bern 29.3.2027 at 2:30", noon(), &zone).unwrap();
+        assert_eq!(moment.time.to_string(), "2027-03-29T00:30:00Z");
+        let (_, moment) = read("Bern 28.3.2027 at 2:30", noon(), &zone).unwrap();
+        assert_eq!(moment.time.to_string(), "2027-03-28T01:30:00Z");
+    }
+
+    #[test]
+    fn the_dim_row_names_the_day_unless_today_and_the_departure_or_the_arrival() {
+        assert_eq!(described("Bern"), "departs now");
+        assert_eq!(described("Bern by 18"), "arrives by 18:00");
         assert_eq!(
-            parse(" a 10:30 "),
-            Ok(When {
-                arrive_by: true,
-                date: None,
-                time: time(10, 30, 0, 0)
-            })
+            described("Bern tomorrow around 11"),
+            "Mon 30 Nov, departs from 10:30"
         );
-        assert_eq!(parse("A10").unwrap().time, time(10, 0, 0, 0));
-        assert!(!parse("D 7").unwrap().arrive_by);
-        assert!(!parse("16:45").unwrap().arrive_by);
+        assert_eq!(described("Bern 4.1."), "Mon 4 Jan 2027, departs from 7:00");
     }
 
     #[test]
-    fn a_date_before_the_time_picks_the_day() {
-        assert_eq!(
-            parse("a 18.5.2026 10:00"),
-            Ok(When {
-                arrive_by: true,
-                date: Some(date(2026, 5, 18)),
-                time: time(10, 0, 0, 0)
-            })
-        );
-        let when = parse("1.12.2026  7").unwrap();
-        assert_eq!(when.date, Some(date(2026, 12, 1)));
-        assert_eq!(when.text(), "d 1.12.2026 7:00");
-    }
-
-    #[test]
-    fn a_bad_time_is_an_error_that_shows_the_format() {
-        for text in [
-            "",
-            "d",
-            "x 7:00",
-            "d 24:00",
-            "a 7:60",
-            "d 7:5:0",
-            "d 123",
-            "d -1",
-            "d 7:",
-            "d 31.2.2026 7:00",
-            "d 18.5 7:00",
-            "d 18.5.2026.1 7:00",
-            "d 18.x.2026 7:00",
-            "d 18.300.2026 7:00",
-            "d 18.5.2026",
-        ] {
-            let error = parse(text).unwrap_err();
-            assert!(error.contains("type d 7:00, a 10:00"), "{text}: {error}");
-        }
-    }
-
-    #[test]
-    fn the_time_lands_on_its_date_or_today_in_the_zone_and_writes_its_text() {
-        let berlin = TimeZone::get("Europe/Berlin").unwrap();
-        let today = date(2026, 5, 18);
-        let when = parse("d 7:05").unwrap();
-        let moment = when.on(today, &berlin).unwrap();
-        assert_eq!(moment, "2026-05-18T05:05:00Z".parse().unwrap());
-        assert_eq!(when.text(), "d 7:05");
-        let skipped = parse("a 29.3.2026 2:30").unwrap();
-        let moment = skipped.on(today, &berlin).unwrap();
-        assert_eq!(moment, "2026-03-29T01:30:00Z".parse().unwrap());
-        assert_eq!(skipped.text(), "a 29.3.2026 2:30");
-    }
-
-    #[test]
-    fn a_time_beyond_the_last_instant_is_an_error_with_the_date() {
-        let when = When {
-            arrive_by: false,
-            date: None,
-            time: time(23, 0, 0, 0),
-        };
-        let error = when.on(date(9999, 12, 31), &TimeZone::UTC).unwrap_err();
-        assert!(error.starts_with("the time 9999-12-31 23:00:00"), "{error}");
+    fn a_bad_date_is_the_error_of_the_parser() {
+        let error = read("Bern 31.2.", noon(), &TimeZone::UTC).unwrap_err();
+        assert!(error.contains("31.2."), "{error}");
     }
 }

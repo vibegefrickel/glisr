@@ -32,10 +32,12 @@ fn gt_with_only_an_outbound_trip_fills_the_search_of_the_return_trip() {
     gt(&mut app, AdventureId(3));
     assert_eq!(app.overlay, Some(Overlay::Search));
     assert!(app.on_search());
-    assert_eq!(app.form.from.text(), "Example Village");
-    assert_eq!(app.form.to.text(), "Ashford");
-    assert_eq!(app.form.when.text(), "a 15.6.2026 18:00");
+    assert_eq!(app.start().unwrap().text, "Example Village");
+    assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
+    assert_eq!(app.reading().as_deref(), Ok("Mon 15 Jun, arrives by 18:00"));
     let search = search_of(app.search_key(&key(KeyCode::Enter)));
+    assert_eq!(search.origin, "Example Village");
+    assert_eq!(search.destination, "Ashford");
     assert_eq!(search.attachment, Some(link(3, Direction::Return)));
     assert_eq!(search.query.from.latitude, 50.09);
     assert_eq!(search.query.to.latitude, 51.34);
@@ -54,8 +56,8 @@ fn gt_with_only_a_return_trip_fills_the_search_of_the_outbound_trip() {
     ));
     app.set_trips(trips);
     app.open_adventure(AdventureId(3));
-    assert_eq!(app.form.attachment(), Some(link(3, Direction::Outbound)));
-    assert_eq!(app.form.to.text(), "Example Village");
+    assert_eq!(app.attachment(), Some(link(3, Direction::Outbound)));
+    assert_eq!(app.form.line.text(), "Example Village 14.6. at 7");
 }
 
 #[test]
@@ -65,10 +67,9 @@ fn gt_without_a_transport_fills_the_search_from_home_to_the_start_of_the_track()
     gt(&mut app, AdventureId(3));
     assert!(app.on_search());
     assert_eq!(app.overlay, Some(Overlay::Search));
-    assert_eq!(app.form.field, Field::When);
-    assert_eq!(app.form.from.text(), "Ashford");
-    assert_eq!(app.form.to.text(), "Example Village");
-    assert_eq!(app.form.when.text(), "d 14.6.2026 7:00");
+    assert_eq!(app.form.start, None);
+    assert_eq!(app.start().unwrap().text, "Ashford");
+    assert_eq!(app.form.line.text(), "Example Village 14.6. at 7");
     let search = search_of(app.search_key(&key(KeyCode::Enter)));
     assert_eq!(search.attachment, Some(link(3, Direction::Outbound)));
     assert_eq!(search.query.from.latitude, 51.34);
@@ -80,24 +81,51 @@ fn gt_without_a_transport_fills_the_search_from_home_to_the_start_of_the_track()
 fn a_changed_track_field_links_nothing_and_a_changed_home_keeps_the_link() {
     let mut app = app();
     app.open_adventure(AdventureId(3));
-    app.form.from.field = TextField::from("Brookmere");
-    assert_eq!(app.form.attachment(), Some(link(3, Direction::Outbound)));
-    app.form.to.field = TextField::from("Fernhill");
-    assert_eq!(app.form.attachment(), None);
+    app.places[0].starred = true;
+    assert_eq!(app.start().unwrap().text, "Brookmere");
+    assert_eq!(app.attachment(), Some(link(3, Direction::Outbound)));
+    app.form.line = TextField::from("Example   Village tomorrow");
+    assert_eq!(app.attachment(), Some(link(3, Direction::Outbound)));
+    app.form.line = TextField::from("Fernhill 14.6. at 7");
+    assert_eq!(app.attachment(), None);
+    app.form.line = TextField::from("Example Village 31.2.");
+    assert_eq!(app.attachment(), None);
     app.form.target = None;
-    assert_eq!(app.form.attachment(), None);
+    assert_eq!(app.attachment(), None);
 }
 
 #[test]
-fn gt_without_home_puts_the_focus_on_the_field_of_home() {
+fn gt_without_home_fills_the_track_and_enter_tells_the_user_to_star_a_place() {
     let mut app = app();
     app.places = vec![brookmere()];
-    app.open_adventure(AdventureId(3));
-    assert_eq!(app.form.from.text(), "");
-    assert_eq!(app.form.field, Field::From);
+    gt(&mut app, AdventureId(3));
+    assert_eq!(app.form.line.text(), "Example Village 14.6. at 7");
+    assert_eq!(app.search_key(&key(KeyCode::Enter)), None);
+    let error = app.status.error.clone().unwrap();
+    assert!(error.contains("star a place in the Weather tab"), "{error}");
     assert!(app.fill_search(AdventureId(3), Direction::Return).is_some());
-    assert_eq!(app.form.field, Field::To);
+    assert_eq!(app.form.line.text(), "15.6. by 18");
     assert!(app.fill_search(AdventureId(9), Direction::Return).is_none());
+}
+
+#[test]
+fn backspace_in_an_empty_line_puts_the_start_of_a_return_trip_back_on_home() {
+    let mut app = app();
+    assert!(app.fill_search(AdventureId(3), Direction::Return).is_some());
+    app.lookup = None;
+    assert_eq!(app.start().unwrap().text, "Example Village");
+    app.search_key(&key(KeyCode::Backspace));
+    assert_eq!(app.start().unwrap().text, "Example Village");
+    assert_eq!(app.form.line.text(), "Ashford 15.6. by 1");
+    type_in(&mut app, "");
+    app.search_key(&key(KeyCode::Backspace));
+    assert_eq!(app.form.start, None);
+    assert_eq!(app.start().unwrap().text, "Ashford");
+    assert_eq!(app.attachment(), None);
+    type_in(&mut app, "Brookmere tomorrow");
+    let search = search_of(app.search_key(&key(KeyCode::Enter)));
+    assert_eq!(search.origin, "Ashford");
+    assert_eq!(search.attachment, None);
 }
 
 #[test]
@@ -186,13 +214,12 @@ fn gt_puts_the_track_end_on_a_stop_and_keeps_the_link() {
     };
     assert_eq!(at.latitude, 50.0);
     assert!(app.lookup.as_ref().unwrap().stops);
-    // One stop fills the field, and the search waits on `when`.
+    // One stop replaces the place in the line and keeps the time, and the search waits.
     let one = vec![hit("Example Village Station", 50.01)];
     assert_eq!(app.places_found(&query, Ok(one)), None);
-    assert_eq!(app.form.to.text(), "Example Village Station");
-    assert_eq!(app.form.field, Field::When);
+    assert_eq!(app.form.line.text(), "Example Village Station 14.6. at 7");
     assert_eq!(app.overlay, Some(Overlay::Search));
-    assert_eq!(app.form.attachment(), Some(link(3, Direction::Outbound)));
+    assert_eq!(app.attachment(), Some(link(3, Direction::Outbound)));
     // Several stops open the picker, and Enter takes one without a search.
     let Some(Command::FindStops { query, .. }) =
         app.fill_search(AdventureId(3), Direction::Outbound)
@@ -207,9 +234,21 @@ fn gt_puts_the_track_end_on_a_stop_and_keeps_the_link() {
     assert!(app.place_picker().unwrap().stops);
     assert_eq!(app.place_picker_key(&key(KeyCode::Down)), None);
     assert_eq!(app.place_picker_key(&key(KeyCode::Enter)), None);
-    assert_eq!(app.form.to.text(), "Example Village Quay");
-    assert_eq!(app.form.attachment(), Some(link(3, Direction::Outbound)));
+    assert_eq!(app.form.line.text(), "Example Village Quay 14.6. at 7");
+    assert_eq!(app.attachment(), Some(link(3, Direction::Outbound)));
     assert_eq!(app.overlay, Some(Overlay::Search));
+    let search = search_of(app.search_key(&key(KeyCode::Enter)));
+    assert_eq!(search.query.to.latitude, 50.02);
+    // The stop of a return trip becomes the start.
+    let Some(Command::FindStops { query, .. }) = app.fill_search(AdventureId(3), Direction::Return)
+    else {
+        panic!("no stop search");
+    };
+    let one = vec![hit("Example Village Station", 50.01)];
+    assert_eq!(app.places_found(&query, Ok(one)), None);
+    assert_eq!(app.start().unwrap().text, "Example Village Station");
+    assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
+    assert_eq!(app.attachment(), Some(link(3, Direction::Return)));
 }
 
 #[test]
@@ -227,8 +266,9 @@ fn esc_cancels_a_stop_search_before_its_answer() {
     assert_eq!(app.overlay, None);
     assert!(app.place_picker().is_none());
     assert!(app.ready.is_none());
-    assert_eq!(app.form.to.text(), "Example Village");
-    assert_eq!(app.place_point(Field::To).unwrap().unwrap().latitude, 50.0);
+    assert_eq!(app.form.line.text(), "Example Village 14.6. at 7");
+    let point = app.destination_point("Example Village").unwrap().unwrap();
+    assert_eq!(point.latitude, 50.0);
 }
 
 #[test]
@@ -239,9 +279,36 @@ fn a_failed_or_empty_stop_search_keeps_the_point_of_the_track() {
     };
     assert_eq!(app.places_found(&query, Err("offline".to_owned())), None);
     assert!(app.status.error.as_ref().unwrap().contains("offline"));
-    assert_eq!(app.form.to.text(), "Example Village");
+    assert_eq!(app.form.line.text(), "Example Village 14.6. at 7");
     assert_eq!(app.lookup, None);
     gt(&mut app, AdventureId(3));
     assert!(app.status.text.contains("No stop near the track"));
-    assert_eq!(app.place_point(Field::To).unwrap().unwrap().latitude, 50.0);
+    let point = app.destination_point("Example Village").unwrap().unwrap();
+    assert_eq!(point.latitude, 50.0);
+}
+
+#[test]
+fn a_track_name_with_a_date_does_not_read_back_and_an_error_says_so() {
+    let mut app = app();
+    let mut adventures = app.adventures.clone();
+    for adventure in &mut adventures {
+        if adventure.id == AdventureId(3) {
+            adventure.region = Some("Harz 18.05.2026".to_owned());
+        }
+    }
+    app.set_adventures(adventures);
+    gt(&mut app, AdventureId(3));
+    assert_eq!(app.form.line.text(), "Harz 18.05.2026 14.6. at 7");
+    let error = app.status.error.clone().unwrap();
+    assert!(
+        error.contains("\"Harz 18.05.2026\" holds a date or a time"),
+        "{error}"
+    );
+    let reading = app.reading().unwrap_err();
+    assert!(reading.contains("is a second date"), "{reading}");
+    assert_eq!(app.attachment(), None);
+    // A name without a date fills the line without the error.
+    app.status.error = None;
+    gt(&mut app, AdventureId(1));
+    assert_eq!(app.status.error, None);
 }

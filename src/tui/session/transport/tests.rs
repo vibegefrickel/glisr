@@ -141,27 +141,18 @@ async fn serve(session: &mut Session, hits: &'static str) -> Server {
 }
 
 /// The answer of the stop search opens the picker, and Enter takes the nearest stop. The search
-/// takes the keys again on `when`.
+/// takes the keys again.
 async fn take_nearest_stop(session: &mut Session, messages: &mut mpsc::UnboundedReceiver<Msg>) {
     assert!(settle(session, messages).await);
     assert_eq!(session.app.mode(), Mode::Pick);
     session.on_event(&key(KeyCode::Enter));
     assert_eq!(session.app.mode(), Mode::Edit);
-    assert_eq!(
-        session.app.form.field,
-        crate::tui::transport::app::Field::When
-    );
 }
 
-/// `s`, the three fields with Tab between them, then Enter.
-fn search(session: &mut Session, from: &str, to: &str, when: &str) {
+/// `s`, the line, then Enter.
+fn search(session: &mut Session, line: &str) {
     press(session, "s");
-    for (index, text) in [from, to, when].into_iter().enumerate() {
-        if index > 0 {
-            session.on_event(&key(KeyCode::Tab));
-        }
-        type_text(session, text);
-    }
+    type_text(session, line);
     session.on_event(&key(KeyCode::Enter));
 }
 
@@ -186,7 +177,7 @@ async fn a_free_search_asks_the_place_search_and_transitous_and_a_saves_a_result
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, _id) = session(&dir);
     let server = serve(&mut session, ONE_HIT).await;
-    search(&mut session, "Ashford", "Fernhill", "d 18.5.2026 7:00");
+    search(&mut session, "Fernhill 18.5.2026 at 7");
     assert!(session.takes_letters() || session.app.lookup.is_some());
     assert!(session.app.lookup.is_some());
     assert!(settle(&mut session, &mut messages).await);
@@ -227,19 +218,19 @@ async fn several_hits_open_the_picker_and_an_unknown_place_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, _id) = session(&dir);
     let _hits = serve(&mut session, TWO_HITS).await;
-    search(&mut session, "Fernhill", "Ashford", "");
+    search(&mut session, "Fernhill");
     assert!(settle(&mut session, &mut messages).await);
     assert_eq!(session.app.mode(), Mode::Pick);
     session.on_event(&key(KeyCode::Down));
     session.on_event(&key(KeyCode::Enter));
     assert!(session.app.searching.is_some());
     assert_eq!(
-        session.app.searching.as_ref().unwrap().query.from.latitude,
+        session.app.searching.as_ref().unwrap().query.to.latitude,
         53.5
     );
     assert!(settle(&mut session, &mut messages).await);
     let server = serve(&mut session, "{}").await;
-    search(&mut session, "Nowhere", "Ashford", "");
+    search(&mut session, "Nowhere");
     assert!(settle(&mut session, &mut messages).await);
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("no place \"Nowhere\""), "{error}");
@@ -252,7 +243,7 @@ async fn gt_fills_the_search_and_the_saves_link_the_outbound_and_the_return_trip
     let (mut session, mut messages, id) = session(&dir);
     let server = serve(&mut session, ONE_HIT).await;
     session.open_adventure(id);
-    assert_eq!(session.app.form.when.text(), "d 18.5.2026 7:00");
+    assert!(session.app.form.line.text().ends_with(" 18.5. at 7"));
     // The stops near the start of the track open the picker, the nearest first.
     take_nearest_stop(&mut session, &mut messages).await;
     assert!(
@@ -260,7 +251,7 @@ async fn gt_fills_the_search_and_the_saves_link_the_outbound_and_the_return_trip
         "{:?}",
         server.requests()
     );
-    assert_eq!(session.app.form.to.text(), "Ridge Foot");
+    assert_eq!(session.app.form.line.text(), "Ridge Foot 18.5. at 7");
     session.on_event(&key(KeyCode::Enter));
     assert!(settle(&mut session, &mut messages).await);
     assert!(server.requests()[1].contains("toPlace=50.901%2C10.301"));
@@ -268,18 +259,17 @@ async fn gt_fills_the_search_and_the_saves_link_the_outbound_and_the_return_trip
     assert_eq!(stored(&session), [(1, Some((id, Direction::Outbound)))]);
     // The return trip starts at the stop near the end and arrives home by 18:00 on the last day.
     take_nearest_stop(&mut session, &mut messages).await;
-    assert_eq!(session.app.form.from.text(), "Ridge Village Station");
-    assert_eq!(session.app.form.to.text(), "Ashford");
-    assert_eq!(session.app.form.when.text(), "a 20.5.2026 18:00");
-    press(&mut session, "+");
-    assert_eq!(session.app.form.when.text(), "a 21.5.2026 18:00");
-    press(&mut session, "-");
+    assert_eq!(session.app.start().unwrap().text, "Ridge Village Station");
+    assert_eq!(session.app.form.line.text(), "Ashford 20.5. by 18");
+    session.on_event(&key(KeyCode::Up));
+    assert_eq!(session.app.form.line.text(), "Ashford 21.5. by 18");
+    session.on_event(&key(KeyCode::Down));
     // Esc and a later gt fill the same search of the return trip.
     session.on_event(&key(KeyCode::Esc));
     session.app.form = crate::tui::transport::app::SearchForm::default();
     session.open_adventure(id);
     take_nearest_stop(&mut session, &mut messages).await;
-    assert_eq!(session.app.form.when.text(), "a 20.5.2026 18:00");
+    assert_eq!(session.app.form.line.text(), "Ashford 20.5. by 18");
     session.on_event(&key(KeyCode::Enter));
     assert!(settle(&mut session, &mut messages).await);
     let requests = server.requests();
@@ -315,9 +305,10 @@ async fn the_outbound_trip_dates_an_adventure_without_dates_as_an_overnighter() 
     let adventures = session.store.adventures().unwrap();
     session.share(&adventures, &[home()], &[]);
     session.open_adventure(id);
-    assert_eq!(session.app.form.when.text(), "d 7:00");
+    assert!(session.app.form.line.text().ends_with(" at 7"));
     take_nearest_stop(&mut session, &mut messages).await;
-    type_text(&mut session, "d 18.5.2026 7:00");
+    let stop = session.app.read_line().unwrap().0.rest;
+    type_text(&mut session, &format!("{stop} 18.5. at 7"));
     session.on_event(&key(KeyCode::Enter));
     assert!(settle(&mut session, &mut messages).await);
     press(&mut session, "a");
@@ -330,7 +321,7 @@ async fn the_outbound_trip_dates_an_adventure_without_dates_as_an_overnighter() 
         )
     );
     take_nearest_stop(&mut session, &mut messages).await;
-    assert_eq!(session.app.form.when.text(), "a 19.5.2026 18:00");
+    assert_eq!(session.app.form.line.text(), "Ashford 19.5. by 18");
 }
 
 #[tokio::test]
@@ -344,9 +335,9 @@ async fn a_failed_stop_search_keeps_the_point_of_the_track() {
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("the stop search failed"), "{error}");
     assert_eq!(session.app.mode(), Mode::Edit);
-    assert_eq!(session.app.form.to.text(), "Fernhill");
+    assert!(session.app.form.line.text().starts_with("Fernhill "));
     assert_eq!(
-        session.app.form.attachment(),
+        session.app.attachment(),
         Some(Attachment {
             adventure: id,
             direction: Direction::Outbound
@@ -359,7 +350,7 @@ async fn a_links_a_saved_transport_and_a_taken_direction_asks_first() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, id) = session(&dir);
     let _server = serve(&mut session, ONE_HIT).await;
-    search(&mut session, "Ashford", "50.25, 11.5", "d 18.5.2026 7:00");
+    search(&mut session, "50.25, 11.5 18.5.2026 at 7");
     assert!(settle(&mut session, &mut messages).await);
     press(&mut session, "ajah");
     assert_eq!(stored(&session), [(1, None), (2, None)]);
@@ -400,7 +391,7 @@ async fn a_failed_search_and_a_failed_write_show_in_the_message_row() {
     let (mut session, mut messages, id) = session(&dir);
     let server = Server::start(vec![("/api/v1/plan", Reply::status(503))]).await;
     session.site = server.base().to_owned();
-    search(&mut session, "Ashford", "50.25, 11.5", "");
+    search(&mut session, "50.25, 11.5");
     assert!(settle(&mut session, &mut messages).await);
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("the search failed"), "{error}");
@@ -452,7 +443,7 @@ async fn the_answer_of_another_search_or_place_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, _id) = session(&dir);
     let _server = serve(&mut session, ONE_HIT).await;
-    search(&mut session, "Ashford", "50.25, 11.5", "");
+    search(&mut session, "50.25, 11.5");
     let mut other = session.app.searching.clone().unwrap();
     other.origin = "Elsewhere".to_owned();
     assert!(!session.on_message(Msg::TripsFound {

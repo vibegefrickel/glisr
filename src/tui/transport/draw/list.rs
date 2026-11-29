@@ -6,20 +6,20 @@ use ratatui::{
     Frame,
     layout::Rect,
     style::Style,
-    text::Span,
+    text::{Line, Span},
     widgets::{Paragraph, Wrap},
 };
 
 use crate::tui::{
     frame::{self, Rows, TextFieldView, lines::rule, spread},
     transport::{
-        app::{App, Field, Overlay, Pane},
+        app::{App, Overlay, Pane},
         format,
     },
 };
 
-/// The rows of the search: `from` and `to`, then `when`, then the line under them.
-pub(super) const SEARCH_ROWS: u16 = 3;
+/// The rows of the search: the start, the line, the dim row, then the rule under them.
+pub(super) const SEARCH_ROWS: u16 = 4;
 
 /// Draws the search and the visible transports, and stores their rows for the mouse. Returns
 /// the row of the line under the search.
@@ -34,19 +34,19 @@ pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Opt
     if area.height < SEARCH_ROWS {
         return None;
     }
-    let line = Rect {
+    let rule_row = Rect {
         y: area.y + SEARCH_ROWS - 1,
         height: 1,
         ..area
     };
-    rule(frame.buffer_mut(), line);
+    rule(frame.buffer_mut(), rule_row);
     let entries = Rect {
         y: area.y + SEARCH_ROWS,
         height: area.height - SEARCH_ROWS,
         ..area
     };
     draw_entries(frame, app, entries);
-    Some(line.y)
+    Some(rule_row.y)
 }
 
 /// The style of a row of the entry `cursor`: the selection, dimmed without the focus.
@@ -58,8 +58,9 @@ fn row_style(app: &App, cursor: usize) -> Style {
     }
 }
 
-/// The two rows of the search. While the search takes the keys, the field with the focus shows
-/// the cursor and the completion. An empty field shows what it takes.
+/// The three rows of the search: the start, the line, and the dim row with the read moment or
+/// the error of the parser. While the search takes the keys, the line shows the cursor and the
+/// completion. An empty line shows what it takes.
 fn draw_search(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let editing = app.overlay == Some(Overlay::Search);
     let style = if editing {
@@ -67,62 +68,49 @@ fn draw_search(frame: &mut Frame<'_>, app: &App, area: Rect) {
     } else {
         row_style(app, 0)
     };
-    let half = area.width / 2;
-    let cells = [
-        (
-            Field::From,
-            Rect::new(area.x, area.y, half.saturating_sub(1), 1),
-        ),
-        (
-            Field::To,
-            Rect::new(area.x + half, area.y, area.width - half, 1),
-        ),
-        (Field::When, Rect::new(area.x, area.y + 1, area.width, 1)),
-    ];
-    for (field, cell) in cells {
-        let cell = cell.intersection(area);
-        if cell.is_empty() {
-            continue;
-        }
-        let focused = editing && app.form.field == field;
-        let label = Span::styled(
-            field.label(),
-            if focused {
-                frame::accent_bold()
-            } else {
-                frame::dim()
-            },
-        );
-        let text = app
-            .form
-            .place(field)
-            .map_or(&app.form.when, |place| &place.field);
-        let suffix = if focused && let Some(rest) = app.completion(field) {
-            Span::styled(rest, frame::dim())
-        } else if text.text().is_empty() {
-            Span::styled(placeholder(field), frame::dim())
-        } else {
-            Span::raw("")
-        };
-        let view = TextFieldView {
-            field: text,
-            prefix: label,
-            suffix,
-            style,
-            cursor: focused,
-            rows: Rows::One,
-        };
-        frame::draw_text_field(frame, cell, &view);
+    let row = |offset: u16| Rect::new(area.x, area.y + offset, area.width, 1).intersection(area);
+    let start = match app.start() {
+        Ok(start) => Span::raw(start.text),
+        Err(error) => Span::styled(error, frame::alert()),
+    };
+    let start = Line::from(vec![Span::styled(START_LABEL, frame::dim()), start]);
+    frame.render_widget(Paragraph::new(start).style(style), row(0));
+    let label = if editing {
+        frame::accent_bold()
+    } else {
+        frame::dim()
+    };
+    let suffix = if editing && let Some(rest) = app.completion() {
+        Span::styled(rest, frame::dim())
+    } else if app.form.line.text().is_empty() {
+        Span::styled("a place, as Bern tomorrow around 11", frame::dim())
+    } else {
+        Span::raw("")
+    };
+    let view = TextFieldView {
+        field: &app.form.line,
+        prefix: Span::styled(LINE_LABEL, label),
+        suffix,
+        style,
+        cursor: editing,
+        rows: Rows::One,
+    };
+    let line = row(1);
+    if !line.is_empty() {
+        frame::draw_text_field(frame, line, &view);
     }
+    let reading = match app.reading() {
+        Ok(reading) => Span::styled(reading, frame::dim()),
+        Err(error) => Span::styled(error, frame::alert()),
+    };
+    let reading = Line::from(vec![Span::raw(" ".repeat(LINE_LABEL.len())), reading]);
+    frame.render_widget(Paragraph::new(reading).style(style), row(2));
 }
 
-/// What an empty field takes.
-const fn placeholder(field: Field) -> &'static str {
-    match field {
-        Field::From | Field::To => "a place",
-        Field::When => "now or d 7:00",
-    }
-}
+/// The label of the start row.
+const START_LABEL: &str = "from ";
+/// The label of the line. The dim row starts under the text of the line.
+const LINE_LABEL: &str = "to ";
 
 /// The visible transports, or a note without one.
 fn draw_entries(frame: &mut Frame<'_>, app: &mut App, area: Rect) {

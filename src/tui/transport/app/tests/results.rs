@@ -172,10 +172,9 @@ fn a_saved_outbound_trip_of_gt_fills_the_search_of_the_return_trip() {
         "{}",
         app.status.text
     );
-    assert_eq!(app.form.from.text(), "Example Village");
-    assert_eq!(app.form.to.text(), "Ashford");
-    assert_eq!(app.form.when.text(), "a 15.6.2026 18:00");
-    assert_eq!(app.form.attachment(), Some(link(3, Direction::Return)));
+    assert_eq!(app.start().unwrap().text, "Example Village");
+    assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
+    assert_eq!(app.attachment(), Some(link(3, Direction::Return)));
     app.saved(Some(link(3, Direction::Return)));
     assert_eq!(
         app.status.text,

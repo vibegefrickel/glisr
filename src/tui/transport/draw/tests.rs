@@ -9,11 +9,11 @@ use ratatui::{Terminal, backend::TestBackend};
 use super::*;
 use crate::{
     geo::search::Hit,
-    model::TripId,
+    model::{Coordinate, TripId},
     transit::SOURCES,
     tui::transport::{
         app::{
-            Field, Results,
+            Field, KnownPlace, Results,
             tests::{app, bare_app, found, list_search, trip},
         },
         keys::Action,
@@ -38,9 +38,12 @@ fn screen(app: &mut App, height: u16) -> String {
 fn the_search_stays_at_the_top_and_the_transports_show_two_rows_each() {
     let mut app = app();
     let text = screen(&mut app, 30);
-    assert!(text.contains("from a place"), "{text}");
-    assert!(text.contains("to a place"), "{text}");
-    assert!(text.contains("when now or d 7:00"), "{text}");
+    assert!(text.contains("from Ashford"), "{text}");
+    assert!(
+        text.contains("to a place, as Bern tomorrow around 11"),
+        "{text}"
+    );
+    assert!(text.contains("   departs now"), "{text}");
     assert!(text.contains("Ashford → Stop 1"), "{text}");
     assert!(
         text.contains("Mon 18 May 06:12 · 1:48 h…   Ridge Trail"),
@@ -52,7 +55,7 @@ fn the_search_stays_at_the_top_and_the_transports_show_two_rows_each() {
         "{text}"
     );
     assert_eq!(app.layout.entries.len(), 5);
-    assert_eq!(app.layout.search.height, 2);
+    assert_eq!(app.layout.search.height, 3);
     assert!(text.contains("Transports"), "{text}");
 }
 
@@ -61,7 +64,7 @@ fn only_the_transports_scroll_and_the_search_stays() {
     let mut app = app();
     app.apply(Action::Last);
     let text = screen(&mut app, 12);
-    assert!(text.contains("from a place"), "{text}");
+    assert!(text.contains("from Ashford"), "{text}");
     assert!(text.contains("Stop 5"), "{text}");
     assert!(!text.contains("Stop 1 "), "{text}");
     assert_eq!(app.scroll % 2, 0);
@@ -156,11 +159,41 @@ fn the_search_shows_its_cursor_and_the_completion_while_it_takes_the_keys() {
     app.apply(Action::EditSearch);
     app.search_key(&KeyEvent::from(KeyCode::Char('A')));
     let text = screen(&mut app, 30);
-    assert!(text.contains("from Ashford"), "{text}");
-    assert!(text.contains("tab next field · → completion"), "{text}");
-    app.form.field = Field::When;
+    assert!(text.contains("to Ashford"), "{text}");
+    assert!(text.contains("→ completion · ↑ ↓ day"), "{text}");
+}
+
+#[test]
+fn the_search_shows_the_start_the_line_and_the_read_moment_under_it() {
+    let mut app = app();
+    app.apply(Action::EditSearch);
+    app.form.line = "Bern tomorrow around 11".into();
     let text = screen(&mut app, 30);
-    assert!(text.contains("when now or d 7:00"), "{text}");
+    // The rows join without a break, so the order of the texts is the order of the rows.
+    let position = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("{text}"));
+    let start = position("from Ashford");
+    let line = position("to Bern tomorrow around 11");
+    let reading = position("   Mon 11 May, departs from 10:30");
+    assert!(start < line && line < reading, "{text}");
+    app.form.start = Some(KnownPlace {
+        text: "Example Village".to_owned(),
+        point: Coordinate {
+            latitude: 50.0,
+            longitude: 10.0,
+        },
+    });
+    app.form.line = "Bern 31.2.".into();
+    let text = screen(&mut app, 30);
+    assert!(text.contains("from Example Village"), "{text}");
+    assert!(text.contains("is not a valid date"), "{text}");
+    assert!(text.contains("backspace on an empty line: home"), "{text}");
+    app.form.start = None;
+    app.places.retain(|place| !place.starred);
+    let text = screen(&mut app, 30);
+    assert!(
+        text.contains("from star a place in the Weather tab"),
+        "{text}"
+    );
 }
 
 #[test]
@@ -245,13 +278,13 @@ fn the_minimal_layout_a_hidden_list_and_an_empty_list() {
     assert!(text.contains("Stop 1"), "{text}");
     app.apply(Action::ToggleList);
     let text = screen(&mut app, 30);
-    assert!(!text.contains("from a place"), "{text}");
+    assert!(!text.contains("from Ashford"), "{text}");
     let mut empty = bare_app();
     let text = screen(&mut empty, 30);
     assert!(text.contains("No saved transport yet."), "{text}");
     assert!(text.contains("a saves a result."), "{text}");
-    let text = screen(&mut empty, 6);
-    assert!(text.contains("when now"), "{text}");
+    let text = screen(&mut empty, 7);
+    assert!(text.contains("departs now"), "{text}");
     assert!(!text.contains("No saved transport"), "{text}");
     let mut results = bare_app();
     results.results = Some(Results {
