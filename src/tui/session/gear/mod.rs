@@ -7,7 +7,10 @@ mod editor;
 pub(crate) mod tests;
 
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
-use tuilibr::text_field::editor::{Edited, edit_text};
+use tuilibr::text_field::{
+    Edit as TextEdit, edit_for_key,
+    editor::{Edited, edit_text},
+};
 
 use crate::{
     config::Config,
@@ -22,6 +25,7 @@ use crate::{
         links::Navigate,
         session::{
             command::{CommandTab, NOTHING_SELECTED, yes},
+            editor::open_url,
             mouse_acts,
         },
         web::{self, OpenUrl},
@@ -100,7 +104,7 @@ impl Session {
         }
         self.app.status.clear();
         // Ctrl-G in a text field opens the editor after this key.
-        if editor::opens_editor(key) && self.app.editor_text().is_some() {
+        if edit_for_key(key) == Some(TextEdit::OpenEditor) && self.app.editor_text().is_some() {
             self.editor_pending = true;
             return false;
         }
@@ -160,10 +164,8 @@ impl Session {
 
     /// Opens the web URL of a link. A failure shows in the message row.
     fn open(&mut self, url: &str) {
-        match web::open(self.open_url, url) {
-            Ok(text) => self.app.status.text = text,
-            Err(error) => self.app.status.error = Some(error),
-        }
+        let status = &mut self.app.status;
+        open_url(self.open_url, url, &mut status.text, &mut status.error);
     }
 }
 

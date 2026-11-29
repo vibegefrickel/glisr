@@ -11,8 +11,8 @@ use crate::{
     tracks::{merge, split},
     tui::{
         routes::app::Edit,
-        session::routes::Session,
-        web::{self, LinkDraft},
+        session::{editor, routes::Session},
+        web::LinkDraft,
     },
 };
 
@@ -73,10 +73,8 @@ impl Session {
 
     /// Opens a web URL. A failure shows in the message row.
     pub(super) fn open(&mut self, url: &str) {
-        match web::open(self.open_url, url) {
-            Ok(text) => self.app.status.text = text,
-            Err(error) => self.app.status.error = Some(error),
-        }
+        let status = &mut self.app.status;
+        editor::open_url(self.open_url, url, &mut status.text, &mut status.error);
     }
 
     /// `gm`: stores the next layer, then loads the adventures again. An error shows in the
@@ -154,7 +152,7 @@ impl Session {
         // The merge moved the trips of `from`, so the rows of the gone id must not stay.
         self.reload_trips();
         // The tracks of both adventures changed, so their map draws again.
-        self.app.map.shown = None;
+        self.app.map.reset();
         self.app.map.failed = None;
         // The store has merged. A reload error must not say that the merge failed.
         match self.store.adventures() {

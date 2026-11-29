@@ -5,6 +5,7 @@
 //! loop for another tab (`links::Navigate`).
 
 mod command;
+mod editor;
 mod event_loop;
 pub(crate) mod gear;
 pub(crate) mod routes;

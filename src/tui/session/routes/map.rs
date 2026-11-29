@@ -103,6 +103,11 @@ impl Session {
         result: Result<MapPicture, String>,
         pictures: &mut PictureCache,
     ) -> bool {
+        // An edit or an import came while the task ran, so its picture shows the old tracks.
+        if std::mem::take(&mut self.app.map.stale) {
+            self.app.map.loading = None;
+            return true;
+        }
         let now = Instant::now();
         let result = result.map(|picture| {
             if picture.overlay_error.is_some() {

@@ -163,8 +163,7 @@ impl App {
         self.adventures = adventures;
         if let Edit::RemoveAdventure(id) | Edit::RemoveTrack(id, _) | Edit::Split(id, _) = *edit {
             self.drop_shapes(id);
-            self.map.shown = None;
-            self.map.failed = None;
+            self.map.reset();
         }
         // SQLite can give the new adventure the id of a removed one, with old shapes.
         let target = match edit {

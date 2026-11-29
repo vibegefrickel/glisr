@@ -36,6 +36,9 @@ pub(crate) struct MapState {
     pub(crate) gaps_at: Option<Instant>,
     /// The spec of the picture that a task draws now. One task runs at a time.
     pub(crate) loading: Option<MapSpec>,
+    /// The task of `loading` started before the tracks changed, so its picture is old. The
+    /// session drops it and starts no second task before it ends.
+    pub(crate) stale: bool,
     /// The last picture that did not come. Without a shown picture, the map shows the braille
     /// dots and the error.
     pub(crate) failed: Option<Failed>,
@@ -47,6 +50,13 @@ pub(crate) struct MapState {
 }
 
 impl MapState {
+    /// The tracks of the adventure changed: the next picture draws again. A task that runs
+    /// keeps its place and its result is dropped, so one task runs at a time.
+    pub(crate) fn reset(&mut self) {
+        self.shown = None;
+        self.stale = self.loading.is_some();
+    }
+
     /// The spec of the next task at `now`: the wanted spec, while no task runs. A whole picture
     /// in the store needs no task. A failed picture and a picture with gaps wait for `RETRY`.
     pub(crate) fn next_load(&self, now: Instant) -> Option<&MapSpec> {

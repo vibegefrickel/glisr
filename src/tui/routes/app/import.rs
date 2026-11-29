@@ -61,7 +61,7 @@ impl App {
     pub(crate) fn imported(&mut self, adventures: Vec<Adventure>, id: AdventureId, text: String) {
         self.reloaded(adventures);
         self.drop_shapes(id);
-        self.map.shown = None;
+        self.map.reset();
         self.map.failed = None;
         self.importing = None;
         self.status.text = text;

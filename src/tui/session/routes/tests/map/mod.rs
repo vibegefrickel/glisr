@@ -257,3 +257,39 @@ async fn after_a_download_the_cache_keeps_its_cap() {
     }
     assert!(!dir.path().join("tiles/opentopomap").exists());
 }
+
+#[tokio::test]
+async fn a_late_picture_of_the_track_before_an_import_does_not_show() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![
+        ("/osm/", Reply::ok(tile())),
+        ("/wms?", Reply::ok(tile())),
+    ])
+    .await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    draw_and_load(&mut session, &mut pictures);
+    let message = tokio::time::timeout(Duration::from_secs(20), messages.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let Msg::MapRendered { spec, result } = message else {
+        panic!("another message: {message:?}");
+    };
+    // The save of `i` lands while the task runs. The shapes load again, and the next draw wants
+    // the same spec, so the session must start no second task before the first one ends.
+    let id = session.app.selected().unwrap().id;
+    let adventures = session.store.adventures().unwrap();
+    session.app.imported(adventures, id, String::new());
+    session.follow_selection();
+    settle(&mut session, &mut messages).await;
+    draw_and_load(&mut session, &mut pictures);
+    assert!(session.map_rendered(spec, result, &mut pictures));
+    assert_eq!(session.app.map.shown, None);
+    assert_eq!(session.app.map.loading, None);
+    // The next draw starts the task for the new tracks, and its picture shows.
+    draw_and_load(&mut session, &mut pictures);
+    let (spec, size) = map_result(&mut session, &mut messages, &mut pictures).await;
+    size.unwrap();
+    assert_eq!(session.app.map.shown.as_ref(), Some(&spec));
+}
