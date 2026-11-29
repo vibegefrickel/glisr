@@ -163,3 +163,18 @@ fn a_small_pane_gets_the_short_closet_header() {
     );
     assert!(row_of(&terminal, top + 1).contains("├────"));
 }
+
+#[test]
+fn the_heading_in_the_pane_without_the_focus_is_readable_and_calmer() {
+    let mut app = app_on(Selection::Closet);
+    app.pane = Pane::Lists;
+    let terminal = drawn(&mut app, 80, 26);
+    let (_, y) = find(&terminal, "3 items  1132 g");
+    let heading = cell(&terminal, app.mouse.layout.content.x + 1, y);
+    assert_eq!((heading.fg, heading.bg), (Color::Gray, Color::DarkGray));
+    assert!(
+        !heading.modifier.contains(Modifier::DIM),
+        "{}",
+        shown(&terminal)
+    );
+}

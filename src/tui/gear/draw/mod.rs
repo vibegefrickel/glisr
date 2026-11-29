@@ -24,6 +24,7 @@ use ratatui::{
 
 use crate::tui::gear::{
     app::{App, ListView, Mode, Overlay, Pane, Selection},
+    colors,
     draw::header::Header,
     frame::{self, lines::rule},
     help,
@@ -95,6 +96,7 @@ pub(crate) fn draw(
         Pane::Content => panes.lists,
     };
     frame::dim_pane(buffer, Some(inactive));
+    soften_headings(buffer, inactive);
     join_rules(buffer, &panes, app.pane, &entry_rules, &content_rules);
     status::draw_bar(frame, app, bar, clock, tabs);
     status::draw_message(frame, app, message);
@@ -173,6 +175,24 @@ fn draw_content(
         Selection::List(_) => list::draw_list(frame, app, below),
     }
     rules
+}
+
+/// The neutral headings of `pane` without the dim, which makes them unreadable on the grey block.
+fn soften_headings(buffer: &mut Buffer, pane: Rect) {
+    let heading = colors::neutral_heading();
+    for y in pane.top()..pane.bottom() {
+        for x in pane.left()..pane.right() {
+            let Some(cell) = buffer.cell_mut((x, y)) else {
+                continue;
+            };
+            if cell.fg == heading.fg.unwrap_or_default()
+                && cell.bg == heading.bg.unwrap_or_default()
+            {
+                cell.modifier.remove(ratatui::style::Modifier::DIM);
+                cell.set_style(colors::unfocused_heading());
+            }
+        }
+    }
 }
 
 /// A dim line across `pane` on each row of `rows`.

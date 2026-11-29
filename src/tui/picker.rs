@@ -5,6 +5,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::{
     Frame,
+    buffer::Buffer,
     layout::Rect,
     style::Style,
     text::{Line, Span},
@@ -113,6 +114,7 @@ pub(crate) fn draw_picker<P>(frame: &mut Frame<'_>, view: &PickerView<'_, P>, ar
         PICKER_WIDTH.min(area.width),
         rows + HEAD_ROWS + DIALOG_FRAME_ROWS,
     );
+    let area = box_area(frame.buffer_mut(), area, size);
     let inner = frame::dialog_box(frame, area, view.title, size, Some(HINT));
     if inner.width < DIALOG_FRAME_COLUMNS || inner.height < HEAD_ROWS {
         return;
@@ -138,6 +140,38 @@ pub(crate) fn draw_picker<P>(frame: &mut Frame<'_>, view: &PickerView<'_, P>, ar
         cursor: true,
     };
     frame::draw_omnibox(frame, Rect { height: 1, ..inner }, &omnibox);
+}
+
+/// The Private Use Areas, where the Nerd Font glyphs live. The `nf-md` set is in the
+/// supplementary area A.
+pub(crate) fn is_glyph(symbol: &str) -> bool {
+    symbol.chars().any(|character| {
+        ('\u{e000}'..='\u{f8ff}').contains(&character)
+            || ('\u{f0000}'..='\u{ffffd}').contains(&character)
+    })
+}
+
+/// The area for the box: one cell narrower at the left when a glyph stands directly left of the
+/// border, so the old border column is the free slot of that glyph.
+fn box_area(buffer: &Buffer, area: Rect, size: (u16, u16)) -> Rect {
+    let inner = frame::dialog_rect(area, size);
+    let Some(x) = inner.x.checked_sub(DIALOG_FRAME_COLUMNS / 2 + 1) else {
+        return area;
+    };
+    let glyph = (inner.y.saturating_sub(2)..inner.bottom() + 2).any(|y| {
+        buffer
+            .cell((x, y))
+            .is_some_and(|cell| is_glyph(cell.symbol()))
+    });
+    if glyph {
+        Rect {
+            x: area.x + 2,
+            width: area.width.saturating_sub(2),
+            ..area
+        }
+    } else {
+        area
+    }
 }
 
 /// One row per choice from the scroll of the picker. The selected one takes the selection
@@ -261,5 +295,40 @@ mod tests {
             ("Stove", "")
         );
         assert_eq!(choice.pick, 7);
+    }
+
+    /// A fresh terminal with the picker drawn after `before` ran on the empty buffer.
+    fn picker_screen(before: impl FnOnce(&mut Buffer)) -> Buffer {
+        let mut terminal = ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 20))
+            .expect("test terminal");
+        let filter = TextField::default();
+        let choices = [PickerChoice::plain("one", 1)];
+        let view = PickerView {
+            title: "Pick",
+            filter: &filter,
+            cursor: 0,
+            choices: &choices,
+        };
+        terminal
+            .draw(|frame| {
+                before(frame.buffer_mut());
+                draw_picker(frame, &view, Rect::new(0, 0, 80, 20));
+            })
+            .expect("draw");
+        terminal.backend().buffer().clone()
+    }
+
+    #[test]
+    fn a_glyph_left_of_the_border_keeps_its_free_slot() {
+        let plain = picker_screen(|_| {});
+        let left = (0..80)
+            .find(|&x| plain[(x, 10)].symbol() != " ")
+            .expect("border");
+        let shifted = picker_screen(|buffer| {
+            buffer[(left - 1, 10)].set_symbol("\u{f024}");
+        });
+        assert_eq!(shifted[(left - 1, 10)].symbol(), "\u{f024}");
+        assert_eq!(shifted[(left, 10)].symbol(), " ");
+        assert_eq!(shifted[(left + 1, 10)].symbol(), plain[(left, 10)].symbol());
     }
 }

@@ -2,15 +2,7 @@
 //! of the entries and of the header, and the flags row of the header.
 
 use super::*;
-
-/// The Private Use Areas, where the Nerd Font glyphs live. The `nf-md` set is in the
-/// supplementary area A.
-fn is_glyph(symbol: &str) -> bool {
-    symbol.chars().any(|character| {
-        ('\u{e000}'..='\u{f8ff}').contains(&character)
-            || ('\u{f0000}'..='\u{ffffd}').contains(&character)
-    })
-}
+use crate::tui::picker::is_glyph;
 
 /// Every glyph on the screen with the cell after it: that cell must be empty.
 fn assert_free_slots(terminal: &Terminal<TestBackend>) -> usize {
@@ -84,6 +76,14 @@ fn the_kind_picker_keeps_the_glyph_slots() {
     let mut app = content_app(Selection::List(ListId(1)));
     // The details have no flag glyph of a row next to the left border of the picker.
     app.list_view = ListView::Details;
+    app.apply(Action::Kind);
+    let terminal = drawn(&mut app, 80, 26);
+    assert!(assert_free_slots(&terminal) >= 10, "{}", shown(&terminal));
+}
+
+#[test]
+fn the_kind_picker_over_the_list_view_keeps_the_glyph_slots() {
+    let mut app = content_app(Selection::List(ListId(1)));
     app.apply(Action::Kind);
     let terminal = drawn(&mut app, 80, 26);
     assert!(assert_free_slots(&terminal) >= 10, "{}", shown(&terminal));
