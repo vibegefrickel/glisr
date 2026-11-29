@@ -140,11 +140,11 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    (trips.rs), the protected areas with one mark per source in `area_fetches` and
                    the POIs of a track (areas.rs, pois.rs), the read of the adventures and their
                    tracks (adventures.rs), the save of an imported track (tracks.rs), the merge of
-                   two adventures (merge.rs), the edits of an adventure: the name, the dates, the
-                   notes, the status, the Outdooractive page, the map layer, the packing list, the
-                   removal of an adventure or a track (adventure_edits.rs), the dense positions
-                   (positions.rs), the import transaction (import.rs), the split of an adventure
-                   (split.rs), tests/
+                   two adventures with the check of the rows that it read (merge.rs), the edits of
+                   an adventure: the name, the dates, the notes, the status, the Outdooractive page,
+                   the map layer, the packing list, the removal of an adventure or a track
+                   (adventure_edits.rs), the dense positions (positions.rs), the import transaction
+                   (import.rs), the split of an adventure (split.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
                    `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
@@ -402,6 +402,16 @@ A milestone that adds a module adds its line here.
 - `corridor::near` and `corridor::unwrapped` keep a line across the antimeridian in one piece.
   `Stats` can have a longitude larger than 180. `Fit::pixel` and `MapFrame::pixel` place a point in
   the copy of the world nearest to the centre of the map.
+- A merge plan carries the rows that it read (`MergeSeen`): the track kinds with their file names,
+  the file hashes, the notes, the dates and the status. `tracks::merge::merge` adds the hashes from
+  the store before it reads the files. `Store::merge_adventures` refuses the merge when a row
+  changed. On that error, the Routes tab loads the adventures again, so the next `M` works. A test
+  that builds an `AdventureMerge` by hand fills `seen_from` and `seen_into` with `MergeSeen::of`
+  and `Store::file_hashes`.
+- `glisr route import` and `i` share `join_stored`: `Seen` comes before the load and the join, and
+  a second `Seen` comes directly before the save.
+- The Outdooractive page follows the planned track in a merge and in a split. Its link follows the
+  page.
 
 ## Workflow for agents
 
