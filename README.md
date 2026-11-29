@@ -21,7 +21,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - The section `Protected areas` lists the parts of each track inside a protected area, from the
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
     "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
-    planning. `g a` shows or hides the overlay.
+    planning. `g a` shows or hides the overlay. `g l` shows or hides a legend of the colours of
+    the POIs and the overlay.
   - The section `Along the track` lists the shops, the water, the stations and the shelters
     within 1 km of the track from OpenStreetMap, with the km and the tag `opening_hours`. `Enter`
     centres the map on one, `og` opens it in Google Maps, and `r` fetches the areas and the POIs

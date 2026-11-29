@@ -248,11 +248,11 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    `i`, places.rs for the place search and the picker of `ob`, fetches.rs for the
                    fetches of the areas and the POIs, pois.rs for the shown POIs, `Enter`, Esc and
                    `og`), draw/pois.rs for `Along the track`, draw/ (list, details with the header,
-                   map/ with the tiles and the attribution (tiles.rs) or the braille map
-                   (braille.rs), below.rs with the profile, its legend and its reserve of rows, the
-                   areas, the notes and the links, status), mouse, keys/, format, help, dates.rs
-                   (the dates of `d`, pure), path.rs (the path of `i` with `~`, quotes and
-                   backslashes, pure)
+                   map/ with the tiles and the attribution (tiles.rs), the braille map (braille.rs)
+                   and the legend of `gl` (legend.rs), below.rs with the profile, its legend and its
+                   reserve of rows, the areas, the notes and the links, status), mouse, keys/,
+                   format, help, dates.rs (the dates of `d`, pure), path.rs (the path of `i` with
+                   `~`, quotes and backslashes, pure)
 src/tui/transport/ app/ (the state: the search at the top: the start (home or the track end of
                    `gt`), the spoken line, its completion and its keys (form.rs), the read of the
                    places, the place search and its picker (places.rs), the results, `a` and the
@@ -403,6 +403,9 @@ A milestone that adds a module adds its line here.
 - The map draws no band along the sections of the areas. `ga` toggles the overlay of the BfN
   only. The profile gets its rows before the map (`details::map_rows`). The map has no frame,
   only a rule under it. A draw test finds that rule with `map_rules`: the row ends with `──│`.
+- The legend of `gl` is one row, never over the picture: right of the attribution on the tile map,
+  in the last map row of the braille map. It draws only when the cells hold it, so the
+  attribution never shrinks. The area entries need the overlay in the picture.
 - The share of `tracks::matching` and the POI distance of `pois::along` use
   `areas::corridor::plane` and `off_segment`. `corridor::encoded_len` measures with
   `http::form_encoded`, the encoder of the form body.
