@@ -89,7 +89,7 @@ impl PromptKind {
         match self {
             Self::NewAdventure => "new adventure: ",
             Self::Rename(_) => "rename: ",
-            Self::Dates(_) => "dates (18.5.2026 or 18.5.2026-20.5.2026): ",
+            Self::Dates(_) => "dates (18.5.2026, next sat or sat to mon): ",
             Self::Notes(_, NoteKind::Before) => "notes: ",
             Self::Notes(_, NoteKind::After) => "post-trip notes: ",
             Self::NewLink(_) | Self::EditLink(..) => "link (label url): ",
@@ -222,7 +222,7 @@ impl App {
         let edit = match kind {
             PromptKind::NewAdventure => Edit::AddAdventure(name()?),
             PromptKind::Rename(id) => Edit::Rename(id, name()?),
-            PromptKind::Dates(id) => Edit::Dates(id, dates::parse(text)?),
+            PromptKind::Dates(id) => Edit::Dates(id, dates::parse(text, self.today())?),
             PromptKind::Notes(id, note) => Edit::Notes(id, note, text.to_owned()),
             PromptKind::NewLink(id) => Edit::AddLink(id, LinkDraft::parse(text)?),
             PromptKind::EditLink(id, link) => Edit::UpdateLink(id, link, LinkDraft::parse(text)?),

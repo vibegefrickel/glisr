@@ -13,7 +13,7 @@ mod pois;
 mod split;
 
 use crossterm::event::KeyCode;
-use jiff::civil::{Date, date};
+use jiff::civil::date;
 
 use super::*;
 use crate::{

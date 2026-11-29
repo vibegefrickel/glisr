@@ -12,8 +12,9 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `g m` changes the
     layer. Without Kitty graphics, the map is in braille.
   - `glisr route import` or `i` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
-    renames it, `d` sets the dates, `e` edits the notes, `D` toggles planned and done, `S` splits
-    the track of the view into a new adventure, and `x` removes it or one track.
+    renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`), `e`
+    edits the notes, `D` toggles planned and done, `S` splits the track of the view into a new
+    adventure, and `x` removes it or one track.
   - The links below the map take the keys of the list links of Gear. `oa` opens the
     Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
     or at a place that you name. `gt` opens the transports of the adventure in Transport, or

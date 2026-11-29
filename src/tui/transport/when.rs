@@ -29,9 +29,23 @@ pub(crate) fn read(
     now: Timestamp,
     zone: &TimeZone,
 ) -> Result<(Spoken, Moment), String> {
-    let spoken = Spoken::parse(line, today(now, zone))?;
+    let spoken = parse(line, today(now, zone))?;
     let moment = moment(&spoken, now, zone)?;
     Ok((spoken, moment))
+}
+
+/// The words that can stand before the destination, as in `tomorrow at 9 to Bern`.
+const LEADS: [&str; 2] = ["to", "nach"];
+
+/// Parses `line` on `today`. A lead word before the destination is no part of its name.
+pub(crate) fn parse(line: &str, today: Date) -> Result<Spoken, String> {
+    let mut spoken = Spoken::parse(line, today)?;
+    if let Some((lead, name)) = spoken.rest.split_once(' ')
+        && LEADS.iter().any(|word| lead.eq_ignore_ascii_case(word))
+    {
+        spoken.rest = name.to_owned();
+    }
+    Ok(spoken)
 }
 
 /// The moment of `spoken`, by the rules of the module.
@@ -119,6 +133,21 @@ mod tests {
     /// Noon on Sunday 29 November 2026 in UTC.
     fn noon() -> Timestamp {
         "2026-11-29T12:00:00Z".parse().unwrap()
+    }
+
+    #[test]
+    fn a_lead_word_before_the_destination_is_no_part_of_its_name() {
+        let utc = &TimeZone::UTC;
+        let (spoken, moment) =
+            read("next tue around 13 oclock to Hopfgarten", noon(), utc).unwrap();
+        assert_eq!(spoken.rest, "Hopfgarten");
+        assert_eq!(moment.time.to_string(), "2026-12-01T12:30:00Z");
+        assert_eq!(
+            read("Nach Bern Hbf", noon(), utc).unwrap().0.rest,
+            "Bern Hbf"
+        );
+        assert_eq!(read("to", noon(), utc).unwrap().0.rest, "to");
+        assert_eq!(read("Tokyo", noon(), utc).unwrap().0.rest, "Tokyo");
     }
 
     /// The moment of `line` at noon in UTC, as text.

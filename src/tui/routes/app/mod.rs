@@ -30,7 +30,7 @@ use std::{
 };
 
 use crossterm::event::KeyEvent;
-use jiff::tz::TimeZone;
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use tuilibr::text_field::TextField;
 
 use crate::{
@@ -196,6 +196,11 @@ pub(crate) struct App {
 }
 
 impl App {
+    /// The day of the clock in the zone of the app, for the spoken dates of `d`.
+    pub(crate) fn today(&self) -> Date {
+        Timestamp::now().to_zoned_datetime(self.zone.clone()).date()
+    }
+
     /// Starts on the first adventure of the list.
     pub(crate) fn new(adventures: Vec<Adventure>, layout: Layout) -> Self {
         let mut app = Self {

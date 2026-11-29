@@ -44,7 +44,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             "Routes",
             &[
                 ("a R", "add / rename"),
-                ("d", "dates 18.5.2026-20.5.2026"),
+                ("d", "dates: sat to mon"),
                 ("e", "notes, tracked: post-trip"),
                 ("D", "toggle planned / done"),
                 ("x", "remove, a view: its track"),

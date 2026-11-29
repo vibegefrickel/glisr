@@ -112,7 +112,7 @@ impl App {
     /// the day that it means. The line gets the text of the parser.
     fn move_day(&mut self, days: i64) {
         let today = self.today();
-        let moved = Spoken::parse(self.form.line.text(), today).and_then(|spoken| {
+        let moved = when::parse(self.form.line.text(), today).and_then(|spoken| {
             let date = when::day(&spoken, (self.clock)(), &self.zone)?
                 .checked_add(days.days())
                 .map_err(|error| format!("{error}"))?;

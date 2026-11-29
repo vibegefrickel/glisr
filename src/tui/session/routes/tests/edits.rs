@@ -163,7 +163,7 @@ async fn d_with_a_bad_text_or_a_reversed_range_shows_the_error_and_writes_nothin
     let (mut session, _messages) = session(&dir);
     let broken = session.app.selected().unwrap().id;
     type_text(&mut session, "d");
-    answer(&mut session, "tomorrow");
+    answer(&mut session, "tomorrow at 9");
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("is no date"), "{error}");
     type_text(&mut session, "d");

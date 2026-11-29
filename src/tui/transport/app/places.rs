@@ -11,7 +11,10 @@ use crate::{
     transit::{Query, Search},
     tui::{
         picker::{PickerChoice, PickerKey, filter_matches, picker_key},
-        transport::app::{App, Command, Field, KnownPlace, Lookup, Overlay, PlacePicker},
+        transport::{
+            app::{App, Command, Field, KnownPlace, Lookup, Overlay, PlacePicker},
+            when,
+        },
     },
 };
 
@@ -199,7 +202,7 @@ impl App {
             return;
         }
         let today = self.today();
-        let spoken = Spoken::parse(self.form.line.text(), today).unwrap_or_default();
+        let spoken = when::parse(self.form.line.text(), today).unwrap_or_default();
         let line = Spoken {
             rest: hit.name.clone(),
             ..spoken

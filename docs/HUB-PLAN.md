@@ -15,7 +15,8 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   of 2026-11-29: the row checks of a merge and an import, the early stops of the POI and BfN
   fetches, the elevation backoff, the antimeridian, the stale map picture and the duplicates.
 - Done (b0f3e56): the Transport search is one spoken line, as `Bern tomorrow around 11`, from
-  home. The parser is `tuilibr::time::Spoken`, which agendr uses too.
+  home. The parser is `tuilibr::time::Spoken`, which agendr uses too. Uncommitted: a leading
+  `to` or `nach` before the destination drops, and `d` takes spoken days (`sat to mon`).
 - Done (c533fe3, fb3e938): H9, the legend of `gl` and two fixes of the Gear tab.
 - Done (28e24b2): the map scrolls row by row with `place_crop` (tuilibr c374ae0), `+` `-` `0`
   and Ctrl+wheel zoom, and a left drag pans. A picture asks for at most twice the tiles of its box.
@@ -754,7 +755,7 @@ other tabs. `o` holds the external websites.
 | `p` | Routes | the list picker for the packing list of the adventure |
 | `a` | Routes | a name prompt for a new adventure |
 | `R` | Routes | renames the adventure |
-| `d` | Routes | a prompt for the dates: `18.5.2026` or `18.5.2026-20.5.2026` |
+| `d` | Routes | a prompt for the dates in spoken words: `18.5.2026`, `next sat`, `sat to mon`, `18.5.-20.5.` |
 | `e` | Routes | the draft of the notes. In the view "tracked", the draft of the post-trip notes |
 | `D` | Routes | toggles `planned` and `done` |
 | `i` | Routes | a path prompt for a GPX file. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
