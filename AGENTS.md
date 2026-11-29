@@ -391,9 +391,12 @@ A milestone that adds a module adds its line here.
   exception: `tui::colors` gives each category of a list one of ten RGB colours with distinct
   hues. The ANSI palette has too many blue tones for a chart. The heading block and the chart bar
   of a category take that colour. The list kinds keep ANSI colours. The closet and lists table
-  headings take `DarkGray` with `White`.
+  headings take `DarkGray` with `White`. In the unfocused pane, `soften_headings` removes the dim
+  of `frame::dim_pane` from these headings and gives them `colors::unfocused_heading()`.
 - Each Nerd Font glyph takes a slot of 2 cells, because `unicode-width` gives 1 for the Private
   Use Area and many terminals draw the glyph wider. No text starts in the cell after a glyph.
+  When a glyph stands directly left of the picker border, the picker box moves one cell right
+  (`tui/picker.rs`, `is_glyph`).
 - The loop gives each key to an open command line first (`session/command.rs`), before `H`, `L`
   and the tab. A tab gives its actions through `CommandTab`, and a command runs the action of
   its key, so a new remove key or fetch key changes its command too. `:delete!` answers the

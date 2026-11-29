@@ -12,8 +12,8 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 - Commit: 3b1ea0d
 - The handoff of the hub is in `HUB-PLAN.md`. Read it first.
 - Open (user): try Ctrl-G with the real editor in Ghostty.
-- Open (user): a flag glyph left of the picker border has no free slot. The user decides if the
-  name stays in header row 1. The grey closet heading in the unfocused pane is hard to see.
+- Done (fb3e938, H9 of the hub): a glyph left of the picker border keeps its slot, because the
+  box moves one cell right. The closet heading stays readable in the unfocused pane.
 - Open (user): item 58 "Sea" needs its real name. Sort `Unsorted`, merge duplicates with `M`.
 
 ## Facts that the plan rests on
