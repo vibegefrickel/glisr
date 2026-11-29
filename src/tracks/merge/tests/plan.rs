@@ -37,6 +37,8 @@ fn adventure(id: i64, kinds: &[TrackKind]) -> Adventure {
         links: Vec::new(),
         outdooractive_url: None,
         map_layer: crate::model::MapLayer::default(),
+        activity: crate::model::Activity::default(),
+        group: false,
         list_id: None,
         tracks: kinds.iter().map(|kind| track(*kind)).collect(),
     }

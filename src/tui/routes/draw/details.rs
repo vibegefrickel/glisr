@@ -1,5 +1,7 @@
-//! The details pane: the header of the selected adventure with a rule under it, the map box,
-//! and the part below the map. The three scroll as one column, so a tall map hides nothing.
+//! The details pane: the header of the selected adventure with its icon and a rule under it, then
+//! a column with the rows of the tracks, a rule, the map box and the part below the map. The
+//! column scrolls, so a tall map hides nothing. The header stays, because Kitty cannot clip its
+//! picture.
 //! The map scrolls row by row as the text does: the picture shows its rows in view with a crop.
 
 use std::ops::Range;
@@ -18,15 +20,23 @@ use crate::{
     model::{Adventure, Direction, TrackKind},
     tui::{
         clock::Clock,
-        frame::{self, lines::rule, spread},
+        frame::{self, HEADER_ROWS, lines::rule, spread},
         pictures::PictureCache,
         routes::{
             app::{App, Pane},
-            draw::{PLANNED_COLOR, TRACKED_COLOR, below, map},
+            draw::{PLANNED_COLOR, TRACKED_COLOR, activity_icon, below, map},
             format,
         },
     },
 };
+
+/// The rows that the column keeps below the header of 4 rows. A lower pane gets the short header.
+const BELOW_MIN_ROWS: u16 = 3;
+/// The lowest pane with the header of 4 rows: the header, its rule and the rows below.
+const FULL_MIN_HEIGHT: u16 = HEADER_ROWS + 1 + BELOW_MIN_ROWS;
+/// The narrowest pane with the header of 4 rows. `frame::draw_header` needs 12 columns for the
+/// picture, 2 columns around it and 10 columns for the text.
+const FULL_MIN_WIDTH: u16 = 24;
 
 /// The map needs three rows of dots, the row of the attribution and the rule under it.
 const MAP_MIN_ROWS: u16 = 5;
@@ -70,35 +80,176 @@ pub(super) fn map_rows(height: u16, rest: u16, (full, least): (u16, u16)) -> u16
     if rows < MAP_MIN_ROWS { 0 } else { rows }
 }
 
-/// Draws the pane and returns the row of the rule under the header, if it shows. The year of
-/// `clock` goes into the attribution of basemap.de.
+/// Draws the pane and returns the rows of the rules under the header and above the map, if they
+/// show. The year of `clock` goes into the attribution of basemap.de.
 pub(super) fn draw_details(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
     clock: &Clock,
     area: Rect,
-) -> Option<u16> {
-    let text_area = Rect {
-        x: area.x.saturating_add(1).min(area.right()),
-        width: area.width.saturating_sub(2),
-        ..area
-    };
+) -> Vec<u16> {
+    app.detail_lines = 0;
     let Some(adventure) = app.selected().cloned() else {
-        app.detail_lines = 0;
         let text = if app.adventures.is_empty() {
             "No adventures yet. a adds one, and `glisr route import <file.gpx> --planned` adds one with a track."
         } else {
             "No adventure matches the filter. Esc clears it."
         };
-        frame.render_widget(Paragraph::new(text).style(frame::note()), text_area);
-        return None;
+        frame.render_widget(Paragraph::new(text).style(frame::note()), text_area(area));
+        return Vec::new();
     };
-    let header = header_lines(app, &adventure, usize::from(text_area.width));
+    let Some((header_rule, below, full)) = draw_header(frame, app, pictures, &adventure, area)
+    else {
+        return Vec::new();
+    };
+    let column_rule = draw_column(frame, app, pictures, clock, &adventure, (below, full));
+    std::iter::once(header_rule).chain(column_rule).collect()
+}
+
+/// The area of the text: one cell of margin on each side.
+fn text_area(area: Rect) -> Rect {
+    Rect {
+        x: area.x.saturating_add(1).min(area.right()),
+        width: area.width.saturating_sub(2),
+        ..area
+    }
+}
+
+/// Draws the header of the adventure as the header of a Gear list: the icon of the activity,
+/// the name with the status, the dates, the facets and the trips. A low or narrow pane gets the
+/// short header of one row. Returns the row of the rule under it, the area below the rule, and
+/// `true` for the full header.
+fn draw_header(
+    frame: &mut Frame<'_>,
+    app: &App,
+    pictures: &mut PictureCache,
+    adventure: &Adventure,
+    area: Rect,
+) -> Option<(u16, Rect, bool)> {
+    if area.width >= FULL_MIN_WIDTH && area.height >= FULL_MIN_HEIGHT {
+        let mut icon = activity_icon(pictures, adventure.activity);
+        let dimmed = app.pane != Pane::Details;
+        let areas = frame::draw_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT, dimmed);
+        if let Some(areas) = areas
+            && !areas.single_row
+        {
+            // The status keeps one cell to the border, as the legend in the column does.
+            let text = Rect {
+                width: areas.text.width.saturating_sub(1),
+                ..areas.text
+            };
+            let lines = title_lines(app, adventure, usize::from(text.width));
+            frame.render_widget(Paragraph::new(lines), text);
+            return Some((areas.below.y.saturating_sub(1), areas.below, true));
+        }
+    }
+    draw_short_header(frame, adventure, area).map(|(rule, below)| (rule, below, false))
+}
+
+/// The header of one row: the name and the facets, the status at the right edge, and the rule
+/// under it. `None` when the pane has no room for the rule.
+fn draw_short_header(
+    frame: &mut Frame<'_>,
+    adventure: &Adventure,
+    area: Rect,
+) -> Option<(u16, Rect)> {
+    if area.height < 2 || area.width == 0 {
+        return None;
+    }
+    let text = text_area(Rect { height: 1, ..area });
+    let left = vec![
+        Span::styled(adventure.name.clone(), bold()),
+        Span::styled(format!(" · {}", format::facets(adventure)), frame::note()),
+    ];
+    let right = vec![Span::raw(adventure.status.key())];
+    let line = spread(left, right, usize::from(text.width));
+    frame.render_widget(Paragraph::new(line), text);
+    let rule_y = area.y + 1;
+    rule(
+        frame.buffer_mut(),
+        Rect {
+            y: rule_y,
+            height: 1,
+            ..area
+        },
+    );
+    Some((
+        rule_y,
+        Rect {
+            y: area.y + 2,
+            height: area.height - 2,
+            ..area
+        },
+    ))
+}
+
+/// The rows of the full header: the name with the status, the dates line, the facets of the
+/// trip, and the departures of the trips, if any.
+fn title_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
+    let mut lines = vec![
+        spread(
+            vec![Span::styled(adventure.name.clone(), bold())],
+            vec![Span::raw(adventure.status.key())],
+            width,
+        ),
+        dates_line(app, adventure),
+        Line::from(Span::styled(format::facets(adventure), frame::note())),
+    ];
+    lines.extend(trips_line(app, adventure));
+    lines
+}
+
+/// The dates, the region and the packing list with its base weight.
+fn dates_line(app: &App, adventure: &Adventure) -> Line<'static> {
+    let region = adventure
+        .region
+        .as_ref()
+        .map_or_else(String::new, |region| format!(" · {region}"));
+    let dates = format::dates(adventure.start_date, adventure.end_date);
+    let gear = app
+        .packing_list(adventure)
+        .map_or_else(String::new, |list| {
+            format!(" · gear: {} {}", list.name, list.base)
+        });
+    Line::from(Span::styled(
+        format!("{dates}{region}{gear}"),
+        frame::note(),
+    ))
+}
+
+/// The departures of the outbound and the return trip, if the adventure has one.
+fn trips_line(app: &App, adventure: &Adventure) -> Option<Line<'static>> {
+    format::trips_row(
+        app.trip(adventure.id, Direction::Outbound),
+        app.trip(adventure.id, Direction::Return),
+        &app.zone,
+    )
+    .map(Line::from)
+}
+
+/// The style of the name.
+const fn bold() -> Style {
+    Style::new().add_modifier(Modifier::BOLD)
+}
+
+/// Draws the column below the header: the rows of the tracks and the legend, a rule, the map and
+/// the lines below the map. Below the short header, the column starts with the dates line and
+/// has the trips row too. Returns the row of the rule above the map, if it shows.
+fn draw_column(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    clock: &Clock,
+    adventure: &Adventure,
+    (area, full_header): (Rect, bool),
+) -> Option<u16> {
+    let text_area = text_area(area);
+    let header = header_lines(app, adventure, usize::from(text_area.width), full_header);
     let header_rows = tuilibr::cells::to_u16(header.len()).min(area.height);
     let rest = area.height.saturating_sub(header_rows + 1);
     let width = usize::from(text_area.width);
-    let (full, least) = below::profile_reserve(app, &adventure, width);
+    let (full, least) = below::profile_reserve(app, adventure, width);
     let map_rows = map_rows(
         area.height,
         rest,
@@ -106,7 +257,7 @@ pub(super) fn draw_details(
     );
     let (below, stops) = below::below_lines(
         app,
-        &adventure,
+        adventure,
         (width, usize::from(rest.saturating_sub(map_rows))),
     );
     let column = Column {
@@ -149,7 +300,7 @@ pub(super) fn draw_details(
             frame,
             app,
             pictures,
-            &adventure,
+            adventure,
             window,
             clock.zone.to_datetime(clock.now).year(),
         );
@@ -215,42 +366,28 @@ fn draw_lines(frame: &mut Frame<'_>, lines: &[Line<'static>], skip: usize, area:
     frame.render_widget(Paragraph::new(visible), area);
 }
 
-/// The header. It shows the name and the status, the dates, the region and the packing list
-/// with its base weight. It shows one row per track, the departures of the trips and the legend
-/// with the view of `Tab`.
-fn header_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
-    let bold = Style::new().add_modifier(Modifier::BOLD);
-    let mut lines = vec![spread(
-        vec![Span::styled(adventure.name.clone(), bold)],
-        vec![Span::raw(adventure.status.key())],
-        width,
-    )];
-    let region = adventure
-        .region
-        .as_ref()
-        .map_or_else(String::new, |region| format!(" · {region}"));
-    let dates = format::dates(adventure.start_date, adventure.end_date);
-    let gear = app
-        .packing_list(adventure)
-        .map_or_else(String::new, |list| {
-            format!(" · gear: {} {}", list.name, list.base)
-        });
-    lines.push(Line::from(Span::styled(
-        format!("{dates}{region}{gear}"),
-        frame::note(),
-    )));
+/// The top of the column: one row per track and the legend with the view of `Tab`. Below the
+/// short header, the dates line comes first and the trips row comes after the tracks, because the
+/// short header has no room for them.
+fn header_lines(
+    app: &App,
+    adventure: &Adventure,
+    width: usize,
+    full_header: bool,
+) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    if !full_header {
+        lines.push(dates_line(app, adventure));
+    }
     lines.extend(
         [TrackKind::Planned, TrackKind::Tracked]
             .into_iter()
             .filter_map(|kind| format::track_row(kind, adventure))
             .map(Line::from),
     );
-    let trips = format::trips_row(
-        app.trip(adventure.id, Direction::Outbound),
-        app.trip(adventure.id, Direction::Return),
-        &app.zone,
-    );
-    lines.extend(trips.map(Line::from));
+    if !full_header {
+        lines.extend(trips_line(app, adventure));
+    }
     lines.push(legend(app, adventure, width));
     lines
 }

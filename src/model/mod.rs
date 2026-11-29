@@ -18,7 +18,7 @@ pub(crate) use gear::{
 };
 pub(crate) use poi::{Poi, PoiCategory};
 pub(crate) use route::{
-    Adventure, AdventureId, AdventureMerge, AdventureSplit, AdventureTarget, Coordinate,
+    Activity, Adventure, AdventureId, AdventureMerge, AdventureSplit, AdventureTarget, Coordinate,
     KeepPlanned, MapLayer, MergeSeen, NoteKind, Stats, Status, Track, TrackDraft, TrackKind,
     TrackSource,
 };

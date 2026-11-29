@@ -1,8 +1,9 @@
 //! The edits of an adventure: `a` adds one, `R` renames it, `d` sets its dates, `e` drafts its
-//! notes, `D` toggles its status, `x` removes it or the track of the view after `y`, and `S`
-//! moves the track of the view into a new adventure after `y`. `oa` and `ob` open the planners,
-//! and `oA` changes the page on Outdooractive. After the store writes an edit, the app takes the
-//! new adventures and puts the cursor on the edited one, or on the new one of a split.
+//! notes, `D` toggles its status, `t` cycles its activity, `T` toggles its group, `x` removes it
+//! or the track of the view after `y`, and `S` moves the track of the view into a new adventure
+//! after `y`. `oa` and `ob` open the planners, and `oA` changes the page on Outdooractive. After
+//! the store writes an edit, the app takes the new adventures and puts the cursor on the edited
+//! one, or on the new one of a split.
 
 use crate::{
     model::{Adventure, AdventureId, NoteKind, Status, TrackKind},
@@ -51,6 +52,10 @@ impl App {
                 };
                 return Some(Command::Edit(Edit::Status(id, status)));
             }
+            Action::NextActivity => {
+                return Some(Command::Edit(Edit::Activity(id, adventure.activity.next())));
+            }
+            Action::ToggleGroup => return Some(Command::Edit(Edit::Group(id, !adventure.group))),
             Action::Remove => self.ask_remove(&adventure),
             Action::Split => self.ask_split(&adventure),
             Action::OpenOutdooractive => return self.open_outdooractive(&adventure),
@@ -235,6 +240,13 @@ impl App {
             Edit::Notes(_, NoteKind::Before, _) => "notes saved".to_owned(),
             Edit::Notes(_, NoteKind::After, _) => "post-trip notes saved".to_owned(),
             Edit::Status(id, status) => format!("\"{}\" is {}", name(*id), status.key()),
+            Edit::Activity(id, activity) => {
+                format!("\"{}\" is a {} trip", name(*id), activity.key())
+            }
+            Edit::Group(id, group) => {
+                let party = if *group { "group" } else { "solo" };
+                format!("\"{}\" is a {party} trip", name(*id))
+            }
             Edit::Outdooractive(..) | Edit::ChangeOutdooractive(_, Some(_)) => {
                 "outdooractive link saved".to_owned()
             }

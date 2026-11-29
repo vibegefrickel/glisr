@@ -1,6 +1,6 @@
 //! The edits of the Routes tab on an adventure: the new adventure, the name, the dates, the
-//! notes, the status, the Outdooractive page, the map layer, the packing list, and the removal of
-//! an adventure or of one track.
+//! notes, the status, the activity, the group, the Outdooractive page, the map layer, the packing
+//! list, and the removal of an adventure or of one track.
 //! Each edit is one transaction and stamps `updated_at`.
 
 use anyhow::Result;
@@ -16,7 +16,7 @@ use super::{
     tracks::{append_link, outdooractive_label},
     trips::detach_all,
 };
-use crate::model::{AdventureId, ListId, MapLayer, NoteKind, Status, TrackKind};
+use crate::model::{Activity, AdventureId, ListId, MapLayer, NoteKind, Status, TrackKind};
 
 impl Store {
     /// `a`: a new adventure with the status `planned`, no dates and no tracks.
@@ -121,6 +121,16 @@ impl Store {
         expect_changed(changed, &format!("the adventure {}", id.0))
     }
 
+    /// `t`: stores the activity of the adventure.
+    pub(crate) fn set_activity(&self, id: AdventureId, activity: Activity) -> Result<()> {
+        set(&self.connect()?, id, "activity = ?2", activity.key())
+    }
+
+    /// `T`: stores whether the adventure is a group trip.
+    pub(crate) fn set_group(&self, id: AdventureId, group: bool) -> Result<()> {
+        set(&self.connect()?, id, "group_trip = ?2", group)
+    }
+
     /// `p`: links the packing list to the adventure, or removes the link with `None`. One
     /// statement, so SQLite runs it as one transaction.
     pub(crate) fn set_packing_list(&self, id: AdventureId, list: Option<ListId>) -> Result<()> {
@@ -134,7 +144,12 @@ impl Store {
 }
 
 /// Sets one text column of the adventure with `assignment`, which uses `?2` for `value`.
-fn set(connection: &Connection, id: AdventureId, assignment: &str, value: &str) -> Result<()> {
+fn set(
+    connection: &Connection,
+    id: AdventureId,
+    assignment: &str,
+    value: impl rusqlite::ToSql,
+) -> Result<()> {
     let changed = connection.execute(
         &format!("UPDATE adventures SET {assignment}, updated_at = ?3 WHERE id = ?1"),
         (id.0, value, now()),

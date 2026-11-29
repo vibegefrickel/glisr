@@ -116,11 +116,14 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     let (column, row) = find(&terminal, '◆').unwrap();
     let text = screen(&terminal);
     assert!(text.contains("◆ km  38.9"), "{text}");
-    // The map spans the right pane between the rule under the header and its own rule: the ◆
-    // sits in its middle.
+    // The map spans the right pane between the rule above it and its own rule: the ◆ sits in its
+    // middle.
     let rows = rows(&terminal);
-    let top = rows.iter().position(|line| line.ends_with("─┤")).unwrap();
     let bottom = rows.iter().position(|line| line.ends_with("──│")).unwrap();
+    let top = rows[..bottom]
+        .iter()
+        .rposition(|line| line.ends_with("─┤"))
+        .unwrap();
     let middle = usize::midpoint(top, bottom);
     assert!(row.abs_diff(middle) <= 1, "row {row}, middle {middle}");
     assert!(column > 60, "{column}");

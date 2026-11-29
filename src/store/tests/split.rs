@@ -8,8 +8,8 @@ use super::{
     adventures::{draft, new},
 };
 use crate::model::{
-    Adventure, AdventureId, AdventureSplit, AreaClass, AreaSection, AreaSource, AreaWrite,
-    Coordinate, Poi, PoiCategory, Status, TrackKind,
+    Activity, Adventure, AdventureId, AdventureSplit, AreaClass, AreaSection, AreaSource,
+    AreaWrite, Coordinate, Poi, PoiCategory, Status, TrackKind,
 };
 
 const PAGE: &str = "https://www.outdooractive.com/en/route/hiking/ridge/123456789/";
@@ -196,4 +196,21 @@ fn an_adventure_with_one_track_or_none_refuses_and_nothing_changes() {
         .store
         .split_adventure(&tracked_split(AdventureId(99), false))
         .unwrap_err();
+}
+
+#[test]
+fn the_new_adventure_takes_the_activity_and_the_group_of_from() {
+    let bench = Bench::new();
+    let id = both_tracks(&bench);
+    bench.store.set_activity(id, Activity::Fastpack).unwrap();
+    bench.store.set_group(id, true).unwrap();
+    let new = bench
+        .store
+        .split_adventure(&tracked_split(id, false))
+        .unwrap();
+    for id in [id, new] {
+        let adventure = adventure(&bench, id);
+        assert_eq!(adventure.activity, Activity::Fastpack);
+        assert!(adventure.group);
+    }
 }

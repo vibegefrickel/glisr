@@ -72,6 +72,7 @@ pub(crate) const fn kind_icon(kind: ListKind) -> Icon {
         ListKind::Clothing => Icon::TShirt,
         ListKind::Bike => Icon::Bicycle,
         ListKind::Hike => Icon::PersonSimpleHike,
+        ListKind::Fastpack => Icon::PersonSimpleRun,
     }
 }
 
@@ -153,6 +154,14 @@ mod tests {
     fn wrap_breaks_a_long_word_at_the_width() {
         assert_eq!(wrap("a Wanderschuhe", 5), ["a", "Wande", "rschu", "he"]);
         assert_eq!(wrap("abc", 0), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn the_trip_kinds_take_the_hike_bike_and_run_icons() {
+        assert_eq!(kind_icon(ListKind::Hike), Icon::PersonSimpleHike);
+        assert_eq!(kind_icon(ListKind::Bike), Icon::Bicycle);
+        assert_eq!(kind_icon(ListKind::Fastpack), Icon::PersonSimpleRun);
+        assert_eq!(kind_glyph(ListKind::Fastpack), '\u{F046E}');
     }
 
     #[test]

@@ -7,7 +7,7 @@ use super::{
     adventures::{draft, new},
 };
 use crate::model::{
-    AdventureId, AdventureMerge, AdventureTarget, MergeSeen, NoteKind, Status, TrackKind,
+    Activity, AdventureId, AdventureMerge, AdventureTarget, MergeSeen, NoteKind, Status, TrackKind,
 };
 
 /// The rows of a new adventure without tracks.
@@ -327,4 +327,22 @@ fn a_date_the_status_or_a_new_file_with_a_known_name_after_the_read_stops_the_me
         .store
         .merge_adventures(&read(&bench, from, into))
         .unwrap();
+}
+
+#[test]
+fn a_merge_keeps_the_activity_and_the_group_of_into() {
+    let bench = Bench::new();
+    let from = bench.store.add_adventure("Gravel loop").unwrap();
+    let into = bench.store.add_adventure("Ridge").unwrap();
+    bench.store.set_activity(from, Activity::Bike).unwrap();
+    bench.store.set_group(from, true).unwrap();
+    bench.store.set_activity(into, Activity::Fastpack).unwrap();
+    bench
+        .store
+        .merge_adventures(&read(&bench, from, into))
+        .unwrap();
+    let adventures = bench.store.adventures().unwrap();
+    assert_eq!(adventures.len(), 1);
+    assert_eq!(adventures[0].activity, Activity::Fastpack);
+    assert!(!adventures[0].group);
 }

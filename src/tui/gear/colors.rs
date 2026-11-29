@@ -46,6 +46,7 @@ pub(crate) const fn kind_color(kind: ListKind) -> Color {
         ListKind::Clothing => Color::LightMagenta,
         ListKind::Bike => Color::LightCyan,
         ListKind::Hike => Color::LightGreen,
+        ListKind::Fastpack => Color::LightBlue,
     }
 }
 

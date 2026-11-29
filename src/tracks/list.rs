@@ -1,5 +1,5 @@
-//! `glisr route list`: the adventures in the order of the Routes tab, with the stats of their
-//! tracks.
+//! `glisr route list`: the adventures in the order of the Routes tab, with their activity and the
+//! stats of their tracks.
 
 use std::{cmp::Reverse, io::Write};
 
@@ -39,7 +39,7 @@ fn ordered(adventures: &[Adventure]) -> Vec<&Adventure> {
     planned.into_iter().chain(done).collect()
 }
 
-/// The head line of the adventure, then one line per track.
+/// The head line of the adventure with its activity, then one line per track.
 fn lines(adventure: &Adventure) -> Vec<String> {
     let dates = match (adventure.start_date, adventure.end_date) {
         (Some(start), Some(end)) if start != end => format!("{start} – {end}"),
@@ -51,9 +51,10 @@ fn lines(adventure: &Adventure) -> Vec<String> {
         .as_ref()
         .map_or_else(String::new, |region| format!(" · {region}"));
     let mut lines = vec![format!(
-        "{:>3}  {:<7}  {dates}  {}{region}",
+        "{:>3}  {:<7}  {:<8}  {dates}  {}{region}",
         adventure.id.0,
         adventure.status.key(),
+        adventure.activity.key(),
         adventure.name
     )];
     lines.extend(

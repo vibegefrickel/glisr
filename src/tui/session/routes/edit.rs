@@ -26,6 +26,8 @@ fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<Adventure
         Edit::Dates(id, days) => store.set_dates(*id, *days)?,
         Edit::Notes(id, kind, text) => store.set_notes(*id, *kind, text)?,
         Edit::Status(id, status) => store.set_status(*id, *status)?,
+        Edit::Activity(id, activity) => store.set_activity(*id, *activity)?,
+        Edit::Group(id, group) => store.set_group(*id, *group)?,
         Edit::Outdooractive(id, url) | Edit::ChangeOutdooractive(id, Some(url)) => {
             store.set_outdooractive_url(*id, url)?;
         }

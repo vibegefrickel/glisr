@@ -175,11 +175,12 @@ pub(crate) enum ListKind {
     Clothing,
     Bike,
     Hike,
+    Fastpack,
 }
 
 impl ListKind {
     /// Every kind in the order of the picker: the seasons first, then the uses.
-    pub(crate) const ALL: [Self; 11] = [
+    pub(crate) const ALL: [Self; 12] = [
         Self::Spring,
         Self::Summer,
         Self::Autumn,
@@ -191,6 +192,7 @@ impl ListKind {
         Self::Clothing,
         Self::Bike,
         Self::Hike,
+        Self::Fastpack,
     ];
 
     /// Gives the stable key of the store. A key never changes, because old files keep it.
@@ -207,6 +209,7 @@ impl ListKind {
             Self::Clothing => "clothing",
             Self::Bike => "bike",
             Self::Hike => "hike",
+            Self::Fastpack => "fastpack",
         }
     }
 

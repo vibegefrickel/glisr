@@ -1,9 +1,10 @@
-//! The migration of the files of older schema versions, and an unknown list kind in a file.
+//! The migration of the files of older schema versions with the guess of the activity, and an
+//! unknown list kind in a file.
 
 use rusqlite::Connection;
 
-use super::Bench;
-use crate::model::{Flags, ListKind};
+use super::{Bench, UNDO_V14};
+use crate::model::{Activity, Flags, ListKind, TrackKind};
 use crate::store::Store;
 use crate::store::schema::SCHEMA_VERSION;
 
@@ -152,7 +153,7 @@ fn a_version_7_file_keeps_its_adventures_tracks_and_links_and_gets_the_new_table
         .store
         .save_track(
             &crate::model::AdventureTarget::New("Ridge".to_owned()),
-            &super::adventures::draft(crate::model::TrackKind::Planned, 9000),
+            &super::adventures::draft(TrackKind::Planned, 9000),
         )
         .unwrap();
     bench
@@ -169,7 +170,7 @@ fn a_version_7_file_keeps_its_adventures_tracks_and_links_and_gets_the_new_table
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=7;",
+            &format!("{UNDO_V14} DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=7;"),
         )
         .unwrap();
     let store = Store::open(&bench.path).unwrap();
@@ -183,7 +184,7 @@ fn a_version_7_file_keeps_its_adventures_tracks_and_links_and_gets_the_new_table
     assert_eq!(after, before);
     assert_eq!(after[0].list_id, Some(list));
     assert_eq!(after[0].links.len(), 1);
-    assert!(after[0].track(crate::model::TrackKind::Planned).is_some());
+    assert!(after[0].track(TrackKind::Planned).is_some());
     for table in ["trips", "areas", "pois"] {
         assert_eq!(bench.count(table), 0, "{table}");
     }
@@ -196,14 +197,14 @@ fn a_version_8_file_keeps_its_adventures_and_gets_empty_areas() {
         .store
         .save_track(
             &crate::model::AdventureTarget::New("Ridge".to_owned()),
-            &super::adventures::draft(crate::model::TrackKind::Planned, 9000),
+            &super::adventures::draft(TrackKind::Planned, 9000),
         )
         .unwrap();
     let before = bench.store.adventures().unwrap();
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=8;",
+            &format!("{UNDO_V14} DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=8;"),
         )
         .unwrap();
     let store = Store::open(&bench.path).unwrap();
@@ -223,4 +224,95 @@ fn an_unknown_kind_in_the_file_loads_as_gear() {
         .execute("UPDATE lists SET kind = 'canoe' WHERE id = ?1", [list.0])
         .unwrap();
     assert_eq!(bench.library().list(list).unwrap().kind, ListKind::Gear);
+}
+
+/// A new adventure with one track of `kind` that has `distance_m` and `moving_s`.
+fn moving(bench: &Bench, name: &str, kind: TrackKind, (distance_m, moving_s): (u32, u32)) {
+    let draft = super::adventures::draft(kind, distance_m);
+    let draft = crate::model::TrackDraft {
+        stats: crate::model::Stats {
+            moving_s: Some(moving_s),
+            ..draft.stats
+        },
+        ..draft
+    };
+    bench
+        .store
+        .save_track(&super::adventures::new(name), &draft)
+        .unwrap();
+}
+
+#[test]
+fn a_version_13_file_guesses_bike_from_the_name_or_a_fast_tracked_track() {
+    let bench = Bench::new();
+    let names = [
+        "Sunday BIKE tour",
+        "Gravel loop",
+        "Radtour Elbe",
+        "Rad am See",
+        "Day at the Radweg",
+        "Konrad ridge",
+        "Paradise trail",
+        "Cycling day",
+        "Cycle path",
+        "Bikepacking Alps",
+        "Ridge walk",
+    ];
+    for name in names {
+        bench.store.add_adventure(name).unwrap();
+    }
+    // 50 km in 3 h is 16.7 km/h, 15 km in 4 h is 3.75 km/h, and exactly 12 km/h is not above.
+    moving(&bench, "Fast day", TrackKind::Tracked, (50_000, 3 * 3600));
+    moving(&bench, "Slow day", TrackKind::Tracked, (15_000, 4 * 3600));
+    moving(&bench, "Even day", TrackKind::Tracked, (12_000, 3600));
+    moving(&bench, "Fast plan", TrackKind::Planned, (50_000, 3 * 3600));
+    moving(&bench, "Still day", TrackKind::Tracked, (5_000, 0));
+    let id = bench.store.add_adventure("Group walk").unwrap();
+    bench.store.set_group(id, true).unwrap();
+    bench.store.set_activity(id, Activity::Fastpack).unwrap();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(&format!("{UNDO_V14} PRAGMA user_version=13;"))
+        .unwrap();
+    let store = Store::open(&bench.path).unwrap();
+    let guessed: Vec<(String, Activity, bool)> = store
+        .adventures()
+        .unwrap()
+        .into_iter()
+        .map(|adventure| (adventure.name, adventure.activity, adventure.group))
+        .collect();
+    let expected = [
+        ("Sunday BIKE tour", Activity::Bike),
+        ("Gravel loop", Activity::Bike),
+        ("Radtour Elbe", Activity::Bike),
+        ("Rad am See", Activity::Bike),
+        ("Day at the Radweg", Activity::Bike),
+        ("Konrad ridge", Activity::Hike),
+        ("Paradise trail", Activity::Hike),
+        ("Cycling day", Activity::Bike),
+        ("Cycle path", Activity::Bike),
+        ("Bikepacking Alps", Activity::Bike),
+        ("Ridge walk", Activity::Hike),
+        ("Fast day", Activity::Bike),
+        ("Slow day", Activity::Hike),
+        ("Even day", Activity::Hike),
+        ("Fast plan", Activity::Hike),
+        ("Still day", Activity::Hike),
+        ("Group walk", Activity::Hike),
+    ]
+    .map(|(name, activity)| (name.to_owned(), activity, false));
+    assert_eq!(guessed, expected);
+}
+
+#[test]
+fn the_store_refuses_an_unknown_activity() {
+    let bench = Bench::new();
+    let id = bench.store.add_adventure("Ridge walk").unwrap();
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute(
+            "UPDATE adventures SET activity = 'canoe' WHERE id = ?1",
+            [id.0],
+        )
+        .unwrap_err();
 }

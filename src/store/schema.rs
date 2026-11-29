@@ -8,7 +8,7 @@ use super::lists::is_template_name;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 13;
+pub(super) const SCHEMA_VERSION: u32 = 14;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -69,6 +69,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 13 {
         migrate_to_v13(connection)?;
+    }
+    if current < 14 {
+        migrate_to_v14(connection)?;
     }
     Ok(())
 }
@@ -417,6 +420,29 @@ fn migrate_to_v13(connection: &mut Connection) -> Result<()> {
         )?;
     }
     transaction.execute_batch("PRAGMA user_version=13;")?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the activity and the group of an adventure. An old adventure gets `bike` one time when
+/// its name names a bike, or when its tracked track has an average moving speed above 12 km/h.
+/// `rad` counts only at the start of a word (`Radtour`), so `Konrad` and `Paradise` stay `hike`.
+/// Each other adventure stays `hike`. Nothing guesses `fastpack` or a group.
+fn migrate_to_v14(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE adventures ADD COLUMN activity TEXT NOT NULL DEFAULT 'hike'
+             CHECK (activity IN ('hike', 'bike', 'fastpack'));
+         ALTER TABLE adventures ADD COLUMN group_trip INTEGER NOT NULL DEFAULT 0;
+         UPDATE adventures SET activity = 'bike'
+             WHERE name LIKE '%bike%' OR name LIKE '%gravel%' OR name LIKE '%cycling%'
+                 OR name LIKE '%cycle%' OR name LIKE '%bikepacking%'
+                 OR (' ' || lower(name)) GLOB '*[^a-z0-9]rad*'
+                 OR id IN (SELECT adventure_id FROM tracks
+                     WHERE kind = 'tracked' AND moving_s > 0
+                         AND distance_m * 3.6 / moving_s > 12);
+         PRAGMA user_version=14;",
+    )?;
     transaction.commit()?;
     Ok(())
 }

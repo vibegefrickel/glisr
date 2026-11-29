@@ -142,7 +142,7 @@ fn a_version_9_file_keeps_its_sections_with_an_empty_area_id() {
         .unwrap();
     rusqlite::Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("DROP TABLE area_fetches; ALTER TABLE areas DROP COLUMN area_id; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=9;")
+        .execute_batch(&format!("{} DROP TABLE area_fetches; ALTER TABLE areas DROP COLUMN area_id; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=9;", super::UNDO_V14))
         .unwrap();
     let store = crate::store::Store::open(&bench.path).unwrap();
     let adventures = store.adventures().unwrap();
@@ -248,7 +248,7 @@ fn a_version_10_file_marks_both_sources_of_each_track_with_sections() {
         .unwrap();
     rusqlite::Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("DROP TABLE area_fetches; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=10;")
+        .execute_batch(&format!("{} DROP TABLE area_fetches; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=10;", super::UNDO_V14))
         .unwrap();
     let store = crate::store::Store::open(&bench.path).unwrap();
     assert_eq!(

@@ -46,7 +46,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("a R", "add / rename"),
                 ("d", "dates: sat to mon"),
                 ("e", "notes, tracked: post-trip"),
-                ("D", "toggle planned / done"),
+                ("D t T", "done / activity / group"),
                 ("x", "remove, a view: its track"),
                 ("i", "import GPX into the view"),
                 ("o b  o a", "brouter / Outdooractive"),
@@ -119,7 +119,8 @@ mod tests {
         assert!(text.contains("add/edit/remove/move link"), "{text}");
         assert!(text.contains("POI in Google / whole map"), "{text}");
         assert!(text.contains("fetch areas, POIs again"), "{text}");
-        assert!(text.contains("toggle planned / done"), "{text}");
+        assert!(text.contains("D t T"), "{text}");
+        assert!(text.contains("done / activity / group"), "{text}");
         assert!(text.contains("import GPX into the view"), "{text}");
         assert!(text.contains("zoom the map in/out/fit"), "{text}");
         assert!(text.contains("select, drag: pan map"), "{text}");

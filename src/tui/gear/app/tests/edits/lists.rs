@@ -233,8 +233,9 @@ fn i_opens_the_kind_picker_on_the_kind_of_the_list_with_a_glyph_per_kind() {
     assert_eq!(open.kind, PickerKind::Kind(id));
     assert_eq!(open.title(), "List kind");
     let choices = fixture.app().picker_choices(&open);
-    assert_eq!(choices.len(), 11);
+    assert_eq!(choices.len(), 12);
     assert_eq!(choices[open.cursor].pick, Pick::Kind(ListKind::Gear));
+    assert_eq!(choices[11].label, "\u{f046e} fastpack");
     assert_eq!(choices[0].label, "\u{f09f1} spring");
     assert_eq!(choices[7].label, "\u{f06ef} first aid");
     assert!(choices.iter().all(|choice| choice.detail.is_empty()));

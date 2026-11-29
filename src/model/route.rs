@@ -3,7 +3,7 @@
 
 use jiff::civil::Date;
 
-use super::{AreaSection, AreaSource, Link, ListId, Poi};
+use super::{AreaSection, AreaSource, Link, ListId, ListKind, Poi};
 
 /// The id of an adventure, as SQLite gives it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -169,6 +169,56 @@ pub(crate) struct Adventure {
     pub(crate) map_layer: MapLayer,
     /// The packing list of the trip. `p` links it. One list can serve several adventures.
     pub(crate) list_id: Option<ListId>,
+    /// How the trip moves. `t` cycles it.
+    pub(crate) activity: Activity,
+    /// `true` for a trip with other people, `false` for a solo trip. `T` toggles it.
+    pub(crate) group: bool,
+}
+
+/// How an adventure moves: on foot, by bike, or fast and light on foot.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Activity {
+    #[default]
+    Hike,
+    Bike,
+    Fastpack,
+}
+
+impl Activity {
+    /// Every activity, in the order of `t`.
+    pub(crate) const ALL: [Self; 3] = [Self::Hike, Self::Bike, Self::Fastpack];
+
+    /// Gives the stable key of the store, which is also the word in the texts.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Hike => "hike",
+            Self::Bike => "bike",
+            Self::Fastpack => "fastpack",
+        }
+    }
+
+    /// Finds the activity of a store key. The `CHECK` of the table allows no other key.
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|activity| activity.key() == key)
+    }
+
+    /// The list kind of the activity, so an adventure and its packing list share one icon.
+    pub(crate) const fn list_kind(self) -> ListKind {
+        match self {
+            Self::Hike => ListKind::Hike,
+            Self::Bike => ListKind::Bike,
+            Self::Fastpack => ListKind::Fastpack,
+        }
+    }
+
+    /// `t`: the next activity, then the first one again.
+    pub(crate) const fn next(self) -> Self {
+        match self {
+            Self::Hike => Self::Bike,
+            Self::Bike => Self::Fastpack,
+            Self::Fastpack => Self::Hike,
+        }
+    }
 }
 
 /// The tile layer of the map: OSM Standard by default, basemap.de grey for Germany, CyclOSM for
@@ -366,6 +416,31 @@ mod tests {
         assert_eq!(cycle, MapLayer::ALL);
         assert_eq!(MapLayer::from_key("satellite"), None);
         assert_eq!(MapLayer::default(), MapLayer::OsmStandard);
+    }
+
+    #[test]
+    fn an_activity_reads_its_own_key_cycles_and_maps_to_its_list_kind() {
+        let cycle: Vec<Activity> =
+            std::iter::successors(Some(Activity::default()), |activity| Some(activity.next()))
+                .take(4)
+                .collect();
+        assert_eq!(
+            cycle,
+            [
+                Activity::Hike,
+                Activity::Bike,
+                Activity::Fastpack,
+                Activity::Hike
+            ]
+        );
+        let keys = Activity::ALL.map(Activity::key);
+        assert_eq!(keys, ["hike", "bike", "fastpack"]);
+        for activity in Activity::ALL {
+            assert_eq!(Activity::from_key(activity.key()), Some(activity));
+            // The list kind of the same name gives the icon, so an adventure and its list match.
+            assert_eq!(activity.list_kind().key(), activity.key());
+        }
+        assert_eq!(Activity::from_key("canoe"), None);
     }
 
     #[test]

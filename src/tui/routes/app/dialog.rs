@@ -7,7 +7,7 @@ use jiff::civil::Date;
 use tuilibr::text_field::{Edit as TextEdit, TextField, edit_for_key, line_edit_for_key};
 
 use crate::{
-    model::{AdventureId, LinkId, NoteKind, Status, TrackKind},
+    model::{Activity, AdventureId, LinkId, NoteKind, Status, TrackKind},
     tracks::file::outdooractive_url,
     tui::{
         frame::{Choice, QuestionView, question_answer},
@@ -28,6 +28,9 @@ pub(crate) enum Edit {
     Dates(AdventureId, Option<(Date, Date)>),
     Notes(AdventureId, NoteKind, String),
     Status(AdventureId, Status),
+    Activity(AdventureId, Activity),
+    /// `true` makes the adventure a group trip, `false` a solo trip.
+    Group(AdventureId, bool),
     /// Stores the page on outdooractive.com, then opens it.
     Outdooractive(AdventureId, String),
     /// `oA`: stores another page on outdooractive.com, or removes the page with `None`. Nothing
@@ -52,6 +55,8 @@ impl Edit {
             | Self::Dates(id, _)
             | Self::Notes(id, ..)
             | Self::Status(id, _)
+            | Self::Activity(id, _)
+            | Self::Group(id, _)
             | Self::Outdooractive(id, _)
             | Self::ChangeOutdooractive(id, _)
             | Self::RemoveAdventure(id)

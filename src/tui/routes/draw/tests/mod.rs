@@ -2,6 +2,7 @@
 
 mod areas;
 mod edits;
+mod icons;
 mod legend;
 mod links;
 mod merge;
@@ -96,51 +97,98 @@ fn the_list_shows_both_groups_with_their_counts_and_a_joined_rule() {
         "{}",
         rows[1]
     );
-    assert!(rows[2].starts_with("│Valley Walk "), "{}", rows[2]);
     assert!(
-        rows[3].starts_with("│14 Jun 2026 · 24.5 km · ↑640 m "),
-        "{}",
-        rows[3]
-    );
-    assert!(rows[5].starts_with("│no date "), "{}", rows[5]);
-    assert!(rows[6].starts_with("├──"), "{}", rows[6]);
-    assert!(rows[7].starts_with("│Done "), "{}", rows[7]);
-    assert!(
-        rows[9].starts_with("│62.1 km · ↑640 m · 3 days "),
-        "{}",
-        rows[9]
-    );
-    assert!(rows[11].starts_with("│1 day "), "{}", rows[11]);
-    assert_eq!(app.mouse.layout.entries.len(), 4);
-}
-
-#[test]
-fn the_header_shows_the_adventure_its_tracks_and_the_legend() {
-    let mut app = on_ridge();
-    let terminal = drawn(&mut app, 100, 34);
-    let rows = rows(&terminal);
-    assert!(rows[1].contains("│ Ridge Trail "), "{}", rows[1]);
-    assert!(rows[1].ends_with(" done │"), "{}", rows[1]);
-    assert!(
-        rows[2].contains("│ 18–20 May 2026 · Example Village "),
+        rows[2].starts_with("│\u{f0d7f}  Valley Walk "),
         "{}",
         rows[2]
     );
     assert!(
-        rows[3].contains("│ planned  60.0 km · ↑640 m ↓610 m "),
+        rows[3].starts_with("│   14 Jun 2026 · 24.5 km · ↑640 m "),
         "{}",
         rows[3]
     );
+    assert!(rows[5].starts_with("│   no date "), "{}", rows[5]);
+    assert!(rows[6].starts_with("├──"), "{}", rows[6]);
+    assert!(rows[7].starts_with("│Done "), "{}", rows[7]);
     assert!(
-        rows[4].contains("│ tracked  62.1 km · ↑640 m ↓610 m · 5:00 h, moving 4:00 h "),
+        rows[9].starts_with("│   62.1 km · ↑640 m · 3 days "),
         "{}",
-        rows[4]
+        rows[9]
     );
-    assert!(rows[5].contains("│ ━ planned  ━ tracked "), "{}", rows[5]);
-    assert!(rows[5].ends_with(" Tab: both ▸ │"), "{}", rows[5]);
-    assert!(rows[6].ends_with("┤"), "{}", rows[6]);
-    assert!(!rows[7].contains('┌'), "{}", rows[7]);
+    assert!(rows[11].starts_with("│   1 day "), "{}", rows[11]);
+    assert_eq!(app.mouse.layout.entries.len(), 4);
+}
+
+#[test]
+fn the_header_shows_the_adventure_its_facets_its_tracks_and_the_legend() {
+    let mut app = on_ridge();
+    let terminal = drawn(&mut app, 100, 34);
+    let rows = rows(&terminal);
+    // Without pictures, the glyph of the activity stands on the second row of the header.
+    assert!(rows[1].contains("│    Ridge Trail "), "{}", rows[1]);
+    assert!(rows[1].ends_with(" done │"), "{}", rows[1]);
+    assert!(
+        rows[2].contains("│ \u{f0d7f}  18–20 May 2026 · Example Village "),
+        "{}",
+        rows[2]
+    );
+    assert!(
+        rows[3].contains("│    hike · multi-day · solo "),
+        "{}",
+        rows[3]
+    );
+    assert!(rows[5].ends_with("┤"), "{}", rows[5]);
+    assert!(
+        rows[6].contains("│ planned  60.0 km · ↑640 m ↓610 m "),
+        "{}",
+        rows[6]
+    );
+    assert!(
+        rows[7].contains("│ tracked  62.1 km · ↑640 m ↓610 m · 5:00 h, moving 4:00 h "),
+        "{}",
+        rows[7]
+    );
+    assert!(rows[8].contains("│ ━ planned  ━ tracked "), "{}", rows[8]);
+    assert!(rows[8].ends_with(" Tab: both ▸ │"), "{}", rows[8]);
+    assert!(rows[9].ends_with("┤"), "{}", rows[9]);
+    assert!(!rows[10].contains('┌'), "{}", rows[10]);
     assert_eq!(map_rules(&rows.join("\n")), 1, "{rows:#?}");
+}
+
+#[test]
+fn the_trips_take_the_fourth_header_row_and_the_column_keeps_its_rows() {
+    let mut app = on_ridge();
+    app.trips = vec![crate::tui::transport::app::tests::ridge_trip(
+        crate::model::Direction::Outbound,
+    )];
+    let rows = rows(&drawn(&mut app, 100, 34));
+    assert!(rows[4].contains("│    out "), "{}", rows[4]);
+    assert!(rows[5].ends_with("┤"), "{}", rows[5]);
+    assert!(rows[6].contains("│ planned  60.0 km"), "{}", rows[6]);
+    assert!(rows[8].contains("│ ━ planned  ━ tracked "), "{}", rows[8]);
+    assert_eq!(rows.iter().filter(|row| row.contains(" out ")).count(), 1);
+}
+
+#[test]
+fn a_low_pane_gets_the_short_header_and_the_dates_and_trips_in_the_column() {
+    let mut app = on_ridge();
+    app.trips = vec![crate::tui::transport::app::tests::ridge_trip(
+        crate::model::Direction::Outbound,
+    )];
+    // The pane has 7 rows, one row fewer than the full header needs.
+    let rows = rows(&drawn(&mut app, 100, 11));
+    assert!(
+        rows[1].contains("│ Ridge Trail · hike · multi-day · solo "),
+        "{rows:#?}"
+    );
+    assert!(rows[1].ends_with(" done │"), "{}", rows[1]);
+    assert!(rows[2].ends_with("┤"), "{}", rows[2]);
+    assert!(
+        rows[3].contains("│ 18–20 May 2026 · Example Village "),
+        "{rows:#?}"
+    );
+    assert!(rows[4].contains("│ planned  60.0 km"), "{rows:#?}");
+    assert!(rows[6].contains("│ out "), "{rows:#?}");
 }
 
 #[test]
@@ -331,12 +379,12 @@ fn the_map_leaves_the_profile_its_rows() {
 fn a_scroll_into_the_map_moves_it_up_one_row() {
     let mut app = on_ridge();
     drawn(&mut app, 100, 34);
-    // The header has five rows, so the map starts at the row 6 of the column.
-    app.detail_scroll = 6;
+    // The column has three rows and a rule above the map, so the map starts at its row 4.
+    app.detail_scroll = 4;
     let whole = screen(&drawn(&mut app, 100, 34));
-    app.detail_scroll = 7;
+    app.detail_scroll = 5;
     let cut = screen(&drawn(&mut app, 100, 34));
-    assert_eq!(app.detail_scroll, 7);
+    assert_eq!(app.detail_scroll, 5);
     assert_eq!(map_rules(&cut), 1, "{cut}");
     // The details pane takes the right part of each row.
     let tail = |row: &str| row.chars().rev().take(60).collect::<String>();
@@ -344,8 +392,8 @@ fn a_scroll_into_the_map_moves_it_up_one_row() {
     let (whole, cut) = (rows(&whole), rows(&cut));
     let rule = whole.iter().position(|row| row.starts_with("│──")).unwrap();
     assert!(rule > 10);
-    // The row 0 is the border of the pane.
-    for row in 2..rule {
+    // The rows 1 to 5 are the header with its rule, which does not scroll.
+    for row in 7..rule {
         assert_eq!(cut[row - 1], whole[row], "row {row}");
     }
 }

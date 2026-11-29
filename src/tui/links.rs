@@ -154,6 +154,8 @@ mod tests {
             outdooractive_url: None,
             tracks: Vec::new(),
             map_layer: MapLayer::default(),
+            activity: crate::model::Activity::default(),
+            group: false,
             list_id: list.map(ListId),
         }
     }

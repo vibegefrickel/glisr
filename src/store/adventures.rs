@@ -16,7 +16,7 @@ use super::{
     pois::read_pois,
 };
 use crate::model::{
-    Adventure, AdventureId, Coordinate, ListId, MapLayer, Stats, Status, Track, TrackKind,
+    Activity, Adventure, AdventureId, Coordinate, ListId, MapLayer, Stats, Status, Track, TrackKind,
 };
 
 impl Store {
@@ -27,7 +27,7 @@ impl Store {
         let mut links = read_links(&connection, Links::Adventures)?;
         let mut statement = connection.prepare(
             "SELECT id, name, status, start_date, end_date, region, notes, post_notes, map_layer,
-                    list_id, outdooractive_url
+                    list_id, outdooractive_url, activity, group_trip
              FROM adventures ORDER BY id",
         )?;
         let mut adventures = Vec::new();
@@ -36,6 +36,7 @@ impl Store {
             let id = AdventureId(row.get(0)?);
             let status: String = row.get(2)?;
             let layer: String = row.get(8)?;
+            let activity: String = row.get(11)?;
             let mut own = tracks.remove(&id).unwrap_or_default();
             own.sort_by_key(|track| track.kind == TrackKind::Tracked);
             adventures.push(Adventure {
@@ -53,6 +54,10 @@ impl Store {
                 tracks: own,
                 map_layer: layer_or_default(id, &layer),
                 list_id: row.get::<_, Option<i64>>(9)?.map(ListId),
+                activity: Activity::from_key(&activity).with_context(|| {
+                    format!("the adventure {} has the activity {activity}", id.0)
+                })?,
+                group: row.get(12)?,
             });
         }
         Ok(adventures)

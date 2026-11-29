@@ -1,5 +1,5 @@
-//! The keys `a`, `R`, `d`, `e`, `D` and `x` through the store, the questions before a removal,
-//! the prompts with a bad text, and Ctrl-G in the draft of the notes.
+//! The keys `a`, `R`, `d`, `e`, `D`, `t`, `T` and `x` through the store, the questions before a
+//! removal, the prompts with a bad text, and Ctrl-G in the draft of the notes.
 
 use std::cell::RefCell;
 
@@ -10,7 +10,7 @@ use tuilibr::text_field::editor::{Edited, EditorError};
 
 use super::{key, session};
 use crate::{
-    model::{Adventure, AdventureId, Status, TrackKind},
+    model::{Activity, Adventure, AdventureId, Status, TrackKind},
     tui::{
         routes::app::{Mode, Overlay, View},
         session::{
@@ -279,6 +279,27 @@ async fn capital_d_toggles_planned_and_done() {
     assert_eq!(session.app.status.text, "\"Ridge\" is planned");
     type_text(&mut session, "D");
     assert_eq!(stored(&session, ridge).unwrap().status, Status::Done);
+}
+
+#[tokio::test]
+async fn t_cycles_the_activity_and_capital_t_toggles_the_group_through_the_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    let activity = |session: &Session| stored(session, ridge).unwrap().activity;
+    assert_eq!(activity(&session), Activity::Hike);
+    type_text(&mut session, "t");
+    assert_eq!(activity(&session), Activity::Bike);
+    assert_eq!(session.app.status.text, "\"Ridge\" is a bike trip");
+    assert_eq!(session.app.selected().unwrap().activity, Activity::Bike);
+    type_text(&mut session, "tt");
+    assert_eq!(activity(&session), Activity::Hike);
+    type_text(&mut session, "T");
+    assert!(stored(&session, ridge).unwrap().group);
+    assert_eq!(session.app.status.text, "\"Ridge\" is a group trip");
+    type_text(&mut session, "T");
+    assert!(!stored(&session, ridge).unwrap().group);
+    assert_eq!(session.app.status.text, "\"Ridge\" is a solo trip");
+    assert_eq!(session.app.selected().unwrap().id, ridge);
 }
 
 #[tokio::test]

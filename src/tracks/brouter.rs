@@ -162,6 +162,8 @@ mod tests {
             outdooractive_url: None,
             tracks,
             map_layer: MapLayer::default(),
+            activity: crate::model::Activity::default(),
+            group: false,
             list_id: None,
         }
     }

@@ -1,5 +1,5 @@
 //! The edits of the Routes tab: a new adventure, the name, the dates, the notes, the status,
-//! the Outdooractive page, the removals and the links of an adventure. Each edit stamps
+//! the activity, the group, the Outdooractive page, the removals and the links of an adventure. Each edit stamps
 //! `updated_at`.
 
 use jiff::civil::date;
@@ -8,7 +8,9 @@ use super::{
     Bench,
     adventures::{draft, stats},
 };
-use crate::model::{Adventure, AdventureId, AdventureTarget, NoteKind, Status, TrackKind};
+use crate::model::{
+    Activity, Adventure, AdventureId, AdventureTarget, NoteKind, Status, TrackKind,
+};
 
 /// An old stamp, so a test sees that an edit moves it on.
 const OLD: &str = "2000-01-01T00:00:00Z";
@@ -284,4 +286,30 @@ fn the_links_of_an_adventure_add_update_move_and_go_away() {
         .update_adventure_link(train, "", "https://a.example")
         .unwrap_err();
     assert_eq!(bench.adventure(ridge).links[0].id, hut);
+}
+
+#[test]
+fn the_activity_and_the_group_change_and_stamp_updated_at() {
+    let bench = Bench::new();
+    let id = bench.store.add_adventure("Coast walk").unwrap();
+    let adventure = bench.adventure(id);
+    assert_eq!(
+        (adventure.activity, adventure.group),
+        (Activity::Hike, false)
+    );
+    bench.age(id);
+    bench.store.set_activity(id, Activity::Fastpack).unwrap();
+    assert!(bench.touched(id));
+    bench.store.set_group(id, true).unwrap();
+    assert!(bench.touched(id));
+    let adventure = bench.adventure(id);
+    assert_eq!(
+        (adventure.activity, adventure.group),
+        (Activity::Fastpack, true)
+    );
+    bench.store.set_group(id, false).unwrap();
+    assert!(!bench.adventure(id).group);
+    let gone = AdventureId(99);
+    bench.store.set_activity(gone, Activity::Bike).unwrap_err();
+    bench.store.set_group(gone, true).unwrap_err();
 }

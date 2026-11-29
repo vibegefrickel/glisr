@@ -1,5 +1,5 @@
-//! The dates of an adventure, the second row of a planned and a done entry, the track rows and
-//! the trips row.
+//! The dates of an adventure, its facets, the second row of a planned and a done entry, the track
+//! rows and the trips row.
 
 use jiff::civil::date;
 
@@ -46,6 +46,8 @@ fn adventure(status: Status, start: Option<Date>, end: Option<Date>) -> Adventur
         links: Vec::new(),
         outdooractive_url: None,
         map_layer: crate::model::MapLayer::default(),
+        activity: crate::model::Activity::default(),
+        group: false,
         list_id: None,
         tracks: vec![
             track(TrackKind::Planned, 60_000),
@@ -162,4 +164,58 @@ fn the_trips_row_shows_each_departure_with_its_start_place() {
         trips_row(Some(&out), None, &zone).as_deref(),
         Some("out Mon 18 May 05:12 Ashford Hbf")
     );
+}
+
+#[test]
+fn the_nights_come_from_the_dates() {
+    let day = date(2026, 5, 18);
+    assert_eq!(nights(None, None), None);
+    assert_eq!(nights(None, Some(day)), None);
+    assert_eq!(nights(Some(day), None), Some("day trip"));
+    assert_eq!(nights(Some(day), Some(day)), Some("day trip"));
+    assert_eq!(nights(Some(day), Some(date(2026, 5, 17))), Some("day trip"));
+    assert_eq!(
+        nights(Some(day), Some(date(2026, 5, 19))),
+        Some("overnighter")
+    );
+    assert_eq!(
+        nights(Some(day), Some(date(2026, 5, 22))),
+        Some("multi-day")
+    );
+    assert_eq!(
+        nights(Some(date(2026, 12, 31)), Some(date(2027, 1, 1))),
+        Some("overnighter")
+    );
+}
+
+#[test]
+fn the_season_comes_from_the_month_of_the_start() {
+    let season_of = |month| season(Some(date(2026, month, 1)));
+    let seasons: Vec<Option<&str>> = (1..=12).map(season_of).collect();
+    let (winter, summer) = (Some("winter"), Some("summer"));
+    assert_eq!(
+        seasons,
+        [
+            winter, winter, None, None, None, summer, summer, summer, None, None, None, winter
+        ]
+    );
+    assert_eq!(season(None), None);
+}
+
+#[test]
+fn the_facets_name_the_activity_the_nights_the_season_and_the_party() {
+    let mut walk = adventure(
+        Status::Planned,
+        Some(date(2026, 1, 10)),
+        Some(date(2026, 1, 11)),
+    );
+    assert_eq!(facets(&walk), "hike · overnighter · winter · solo");
+    walk.activity = crate::model::Activity::Fastpack;
+    walk.group = true;
+    walk.start_date = Some(date(2026, 4, 10));
+    walk.end_date = None;
+    assert_eq!(facets(&walk), "fastpack · day trip · group");
+    walk.start_date = None;
+    walk.activity = crate::model::Activity::Bike;
+    assert_eq!(facets(&walk), "bike · group");
 }

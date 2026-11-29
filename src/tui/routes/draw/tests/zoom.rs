@@ -81,11 +81,11 @@ fn close(actual: f64, expected: f64) {
 fn a_scroll_into_the_map_cuts_the_top_rows_of_the_picture() {
     let (mut app, mut pictures, spec, [x, y, width, height]) = shown();
     let whole = app.map_view.drawn.unwrap();
-    // The map starts at the row 6 of the column, so a scroll of 8 cuts its two top rows.
-    app.detail_scroll = 8;
+    // The map starts at the row 4 of the column, so a scroll of 6 cuts its two top rows.
+    app.detail_scroll = 6;
     drawn_with(&mut app, &mut pictures, 100, 34);
     let cut = app.map_view.drawn.unwrap();
-    assert_eq!(cut.visible.y, whole.visible.y - 6);
+    assert_eq!(cut.visible.y, whole.visible.y - 4);
     assert_eq!(cut.visible.height, whole.visible.height - 2);
     assert_eq!(pictures.placed_map(), Some(cut.visible));
     assert_eq!(crop_of(&mut pictures), [x, y + 32, width, height - 32]);

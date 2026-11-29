@@ -57,11 +57,13 @@ impl Store {
     }
 }
 
-/// The status, the dates, the region of `from` and the page that moves.
+/// The status, the dates, the region, the activity and the group of `from`, and the page that
+/// moves.
 fn fill_adventure(connection: &Connection, id: AdventureId, split: &AdventureSplit) -> Result<()> {
     connection.execute(
         "UPDATE adventures SET status = ?2, start_date = ?3, end_date = ?4,
-             region = (SELECT region FROM adventures WHERE id = ?5),
+             (region, activity, group_trip) =
+                 (SELECT region, activity, group_trip FROM adventures WHERE id = ?5),
              outdooractive_url = CASE WHEN ?6
                  THEN (SELECT outdooractive_url FROM adventures WHERE id = ?5) END
          WHERE id = ?1",

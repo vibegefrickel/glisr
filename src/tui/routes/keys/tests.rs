@@ -30,6 +30,8 @@ fn the_keys_give_their_actions() {
         (KeyCode::Char('d'), Action::Dates),
         (KeyCode::Char('e'), Action::Edit),
         (KeyCode::Char('D'), Action::ToggleStatus),
+        (KeyCode::Char('t'), Action::NextActivity),
+        (KeyCode::Char('T'), Action::ToggleGroup),
         (KeyCode::Char('x'), Action::Remove),
         (KeyCode::Char('S'), Action::Split),
         (KeyCode::Char('M'), Action::Merge),

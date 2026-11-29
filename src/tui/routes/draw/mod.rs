@@ -16,13 +16,16 @@ use ratatui::{
     layout::{Constraint, Layout, Rect},
 };
 
+use tuilibr::icons::{IconPicture, Look};
+
 use crate::{
-    model::TrackKind,
+    model::{Activity, TrackKind},
     tui::{
         clock::Clock,
         command, frame,
+        gear::{colors::kind_color, format::kind_icon},
         picker::{PickerView, draw_picker},
-        pictures::PictureCache,
+        pictures::{PictureCache, PictureKey},
         routes::{
             app::{App, LIST_PICKER_TITLE, Mode, Overlay, PLACE_PICKER_TITLE, Pane},
             help,
@@ -43,6 +46,13 @@ pub(crate) const fn track_color(kind: TrackKind) -> ratatui::style::Color {
         TrackKind::Planned => PLANNED_COLOR,
         TrackKind::Tracked => TRACKED_COLOR,
     }
+}
+
+/// The icon of an activity: the picture of its list kind, so an adventure and its packing list
+/// show the same icon in the same badge colour.
+fn activity_icon(pictures: &mut PictureCache, activity: Activity) -> IconPicture<'_, PictureKey> {
+    let kind = activity.list_kind();
+    pictures.icon(kind_icon(kind), Look::badge(kind_color(kind)))
 }
 
 /// The list pane and the details pane, and what frames them.
@@ -81,15 +91,15 @@ pub(crate) fn draw(
         details: panes.details,
         entries: Vec::new(),
     };
-    let group_rule = list::draw_list(frame, app, panes.list);
-    let header_rule = details::draw_details(frame, app, pictures, clock, panes.details);
+    let group_rule = list::draw_list(frame, app, pictures, panes.list);
+    let header_rules = details::draw_details(frame, app, pictures, clock, panes.details);
     let buffer = frame.buffer_mut();
     let inactive = match app.pane {
         Pane::Adventures => panes.details,
         Pane::Details => panes.list,
     };
     frame::dim_pane(buffer, Some(inactive));
-    join_rules(buffer, &panes, app.pane, group_rule, header_rule);
+    join_rules(buffer, &panes, app.pane, group_rule, header_rules);
     status::draw_bar(frame, app, bar, clock, tabs);
     status::draw_message(frame, app, message);
     if let Some(picker) = app.list_picker() {
@@ -156,7 +166,7 @@ fn join_rules(
     panes: &Panes,
     focus: Pane,
     group_rule: Option<u16>,
-    header_rule: Option<u16>,
+    header_rules: Vec<u16>,
 ) {
     let Some((list_box, details_box)) = panes.boxes else {
         return;
@@ -165,7 +175,7 @@ fn join_rules(
     if let Some(y) = group_rule {
         frame::join_rule(buffer, list_box, y, list_active);
     }
-    if let Some(y) = header_rule {
+    for y in header_rules {
         frame::join_rule(buffer, details_box, y, !list_active);
     }
 }

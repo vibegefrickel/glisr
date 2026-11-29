@@ -302,6 +302,8 @@ impl App {
             | Action::Dates
             | Action::Edit
             | Action::ToggleStatus
+            | Action::NextActivity
+            | Action::ToggleGroup
             | Action::Remove
             | Action::Split
             | Action::MoveDown

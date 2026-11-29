@@ -204,10 +204,11 @@ fn a_version_12_file_packs_no_row_and_guesses_the_templates() {
     bench.store.set_flags(rows[0], flags).unwrap();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch(
-            "ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template;
+        .execute_batch(&format!(
+            "{} ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template;
              PRAGMA user_version=12;",
-        )
+            super::UNDO_V14
+        ))
         .unwrap();
     Store::open(&bench.path).unwrap();
     let library = bench.library();

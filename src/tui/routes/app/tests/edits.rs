@@ -44,6 +44,11 @@ fn every_edit_names_its_adventure_except_a_new_one() {
     assert_eq!(Edit::AddAdventure("Coast".to_owned()).adventure(), None);
     assert_eq!(Edit::RemoveLink(id, LinkId(1)).adventure(), Some(id));
     assert_eq!(Edit::Status(id, Status::Done).adventure(), Some(id));
+    assert_eq!(
+        Edit::Activity(id, crate::model::Activity::Bike).adventure(),
+        Some(id)
+    );
+    assert_eq!(Edit::Group(id, true).adventure(), Some(id));
 }
 
 #[test]

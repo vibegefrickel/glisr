@@ -52,6 +52,8 @@ fn ridge(tracked: &str, page: Option<&str>) -> Adventure {
             track(TrackKind::Tracked, tracked),
         ],
         map_layer: MapLayer::default(),
+        activity: crate::model::Activity::default(),
+        group: false,
         list_id: None,
     }
 }

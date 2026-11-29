@@ -26,6 +26,8 @@ fn planned(id: i64, start: Coordinate, start_date: Option<Date>) -> Adventure {
         links: Vec::new(),
         outdooractive_url: None,
         map_layer: crate::model::MapLayer::default(),
+        activity: crate::model::Activity::default(),
+        group: false,
         list_id: None,
         tracks: vec![Track {
             kind: TrackKind::Planned,

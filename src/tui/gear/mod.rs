@@ -2,9 +2,9 @@
 //! the right.
 
 pub(crate) mod app;
-mod colors;
+pub(crate) mod colors;
 pub(crate) mod draw;
-mod format;
+pub(crate) mod format;
 mod help;
 pub(crate) mod keys;
 pub(crate) mod mouse;

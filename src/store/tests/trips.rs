@@ -269,7 +269,7 @@ fn a_version_7_file_gets_the_table_of_the_trips() {
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=7;",
+            &format!("{} DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=7;", super::UNDO_V14),
         )
         .unwrap();
     let store = crate::store::Store::open(&bench.path).unwrap();
@@ -305,6 +305,7 @@ fn a_version_11_file_keeps_every_trip_with_its_id_and_its_link() {
              ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=11;",
         )
         .unwrap();
+    connection.execute_batch(super::UNDO_V14).unwrap();
     let rows = [
         (4, ridge, "outbound", OUT),
         (7, ridge, "return", BACK),

@@ -82,6 +82,8 @@ fn adventure(
         links: Vec::new(),
         outdooractive_url: None,
         map_layer: MapLayer::default(),
+        activity: crate::model::Activity::default(),
+        group: false,
         list_id: None,
         tracks: Vec::new(),
     }

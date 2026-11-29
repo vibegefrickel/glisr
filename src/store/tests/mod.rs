@@ -32,6 +32,10 @@ use crate::model::{
     ListId, RowId, RowPlace,
 };
 
+/// Takes back step 14, so a test can roll a file with adventures back below version 14.
+pub(super) const UNDO_V14: &str =
+    "ALTER TABLE adventures DROP COLUMN activity; ALTER TABLE adventures DROP COLUMN group_trip;";
+
 /// A store in a temporary directory. The directory goes away when the value drops.
 pub(super) struct Bench {
     _directory: TempDir,

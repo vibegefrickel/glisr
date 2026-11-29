@@ -58,6 +58,10 @@ pub(crate) enum Action {
     Edit,
     /// `D`: toggles `planned` and `done`.
     ToggleStatus,
+    /// `t`: the next activity: hike, bike, fastpack.
+    NextActivity,
+    /// `T`: toggles a solo trip and a group trip.
+    ToggleGroup,
     /// `x`: removes the adventure, its track or the link after `y`.
     Remove,
     /// `J`: moves the link one step down.
@@ -149,6 +153,8 @@ impl KeyMap {
             KeyCode::Char('d') => Action::Dates,
             KeyCode::Char('e') => Action::Edit,
             KeyCode::Char('D') => Action::ToggleStatus,
+            KeyCode::Char('t') => Action::NextActivity,
+            KeyCode::Char('T') => Action::ToggleGroup,
             KeyCode::Char('x') => Action::Remove,
             KeyCode::Char('i') => Action::Import,
             KeyCode::Char('r') => Action::Fetch,

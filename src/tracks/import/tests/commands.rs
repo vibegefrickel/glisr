@@ -73,18 +73,22 @@ async fn the_list_shows_the_planned_adventures_first_then_the_done_ones() {
         .await
         .0
         .unwrap();
+    bench
+        .store
+        .set_activity(AdventureId(1), crate::model::Activity::Bike)
+        .unwrap();
     let mut output = Vec::new();
     list(&bench.store, &mut output).unwrap();
     let text = String::from_utf8(output).unwrap();
     let lines: Vec<&str> = text.lines().collect();
     assert_eq!(
         lines[0],
-        "  2  planned  no date  Example Ridge Trail · Weißenbach am Lech"
+        "  2  planned  hike      no date  Example Ridge Trail · Weißenbach am Lech"
     );
     assert_eq!(lines[1], "     planned  3.6 km · ↑60 m ↓20 m · 300–350 m");
     assert_eq!(
         lines[2],
-        "  1  done     2026-05-18  Day 1 · Weißenbach am Lech"
+        "  1  done     bike      2026-05-18  Day 1 · Weißenbach am Lech"
     );
     assert!(lines[3].contains(", moving 0:50 h"), "{text}");
 }

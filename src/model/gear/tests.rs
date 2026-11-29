@@ -158,6 +158,7 @@ fn every_kind_has_a_stable_key_that_finds_it_again() {
             "clothing",
             "bike",
             "hike",
+            "fastpack",
         ]
     );
     for kind in ListKind::ALL {

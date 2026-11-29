@@ -1,5 +1,5 @@
-//! The texts of the Routes tab: the dates of an adventure, its days, the second row of its
-//! entry and the departures of its trips.
+//! The texts of the Routes tab: the dates of an adventure, its days, its facets, the second row
+//! of its entry and the departures of its trips.
 
 use jiff::{civil::Date, tz::TimeZone};
 
@@ -39,6 +39,41 @@ pub(crate) fn days(adventure: &Adventure) -> Option<String> {
     } else {
         format!("{count} days")
     })
+}
+
+/// The nights from the dates: `day trip` without an end date or with the same day,
+/// `overnighter` for one night, `multi-day` for more. `None` without a start date.
+pub(crate) fn nights(start: Option<Date>, end: Option<Date>) -> Option<&'static str> {
+    let start = start?;
+    let nights = end
+        .and_then(|end| start.until(end).ok())
+        .map_or(0, |span| span.get_days());
+    Some(match nights {
+        ..=0 => "day trip",
+        1 => "overnighter",
+        _ => "multi-day",
+    })
+}
+
+/// The season of the start date: `winter` from December to February, `summer` from June to
+/// August. `None` for the other months and without a start date.
+pub(crate) fn season(start: Option<Date>) -> Option<&'static str> {
+    match start?.month() {
+        12 | 1 | 2 => Some("winter"),
+        6..=8 => Some("summer"),
+        _ => None,
+    }
+}
+
+/// The facets of the trip in one line: `hike · overnighter · winter · solo`.
+pub(crate) fn facets(adventure: &Adventure) -> String {
+    let party = if adventure.group { "group" } else { "solo" };
+    std::iter::once(adventure.activity.key())
+        .chain(nights(adventure.start_date, adventure.end_date))
+        .chain(season(adventure.start_date))
+        .chain([party])
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// The second row of an entry. A done adventure shows the distance, the ascent and the days of
