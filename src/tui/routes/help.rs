@@ -32,7 +32,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
         (
             "Links",
             &[
-                ("p", "pick the packing list"),
+                ("p", "copy a packing list"),
                 ("g p", "packing list in Gear"),
                 ("g w  g t", "weather / trips, search"),
                 ("o A", "change Outdooractive url"),
@@ -112,7 +112,7 @@ mod tests {
         assert!(text.contains("Routes keys"), "{text}");
         assert!(text.contains("view both/planned/tracked"), "{text}");
         assert!(text.contains("map: OSM/basemap/CyclOSM"), "{text}");
-        assert!(text.contains("pick the packing list"), "{text}");
+        assert!(text.contains("copy a packing list"), "{text}");
         assert!(text.contains("weather / trips, search"), "{text}");
         assert!(text.contains("brouter / Outdooractive"), "{text}");
         assert!(text.contains("change Outdooractive url"), "{text}");

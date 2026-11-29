@@ -266,16 +266,26 @@ fn totals_forms(totals: &Totals) -> Vec<Parts> {
 }
 
 /// The counts row: the categories, the rows and the items, which are the sum of the
-/// quantities.
+/// quantities. While a row is packed, the row ends with the packed rows of all rows with a `qty`
+/// above 0, as `packed 12/40`.
 fn count_parts(list: &List) -> Parts {
     let rows = list.categories.iter().flat_map(|category| &category.rows);
     let row_count = rows.clone().count();
-    let items: u64 = rows.map(|row| u64::from(row.qty)).sum();
-    plain_parts([
+    let items: u64 = rows.clone().map(|row| u64::from(row.qty)).sum();
+    let mut parts = plain_parts([
         format::count(list.categories.len(), "category", "categories"),
         format::count(row_count, "row", "rows"),
         format!("{items} {}", if items == 1 { "item" } else { "items" }),
-    ])
+    ]);
+    let (packed, counted) = rows
+        .filter(|row| row.qty > 0)
+        .fold((0, 0), |(packed, counted), row| {
+            (packed + usize::from(row.flags.packed), counted + 1)
+        });
+    if packed > 0 {
+        parts.push(vec![Span::raw(format!("packed {packed}/{counted}"))]);
+    }
+    parts
 }
 
 /// The flags row: the count of the rows with each flag, with the glyph of the flag in its slot

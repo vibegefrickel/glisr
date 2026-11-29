@@ -20,6 +20,9 @@ pub(super) fn run(store: &Store, edit: &Edit) -> Result<Target> {
         Edit::RenameList(id, name) => store.rename_list(*id, name).map(|()| Target::List(*id)),
         Edit::DescribeList(id, text) => store.describe_list(*id, text).map(|()| Target::List(*id)),
         Edit::StarList(id, starred) => store.star_list(*id, *starred).map(|()| Target::List(*id)),
+        Edit::SetTemplate(id, template) => store
+            .set_template(*id, *template)
+            .map(|()| Target::List(*id)),
         Edit::SetListKind(id, kind) => store.set_list_kind(*id, *kind).map(|()| Target::List(*id)),
         Edit::RemoveList(id) => store.remove_list(*id).map(|()| Target::Stay),
         Edit::AddCategory(list, name) => {
@@ -39,6 +42,11 @@ pub(super) fn run(store: &Store, edit: &Edit) -> Result<Target> {
             store.set_flags(*row, *flags)?;
             line(ContentLine::Row(*category, *row))
         }
+        Edit::PackRow(row, flags, next) => {
+            store.set_flags(*row, *flags)?;
+            line(*next)
+        }
+        Edit::UnpackList(list) => store.unpack_list(*list).map(|()| Target::Stay),
         Edit::MoveRow(row, category) => {
             store.move_row_to_category(*row, *category, END)?;
             line(ContentLine::Row(*category, *row))

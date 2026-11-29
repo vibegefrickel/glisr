@@ -76,11 +76,12 @@ pub(crate) struct Item {
     pub(crate) closet_category: ClosetCategoryId,
 }
 
-/// The seven flags of a row. Only `worn`, `consumable` and `partner` change the totals.
+/// The seven flags of a row and the mark `packed`. Only `worn`, `consumable` and `partner`
+/// change the totals.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "the seven flags mirror the seven columns of a row"
+    reason = "the flags mirror the flag columns of a row"
 )]
 pub(crate) struct Flags {
     pub(crate) worn: bool,
@@ -90,9 +91,10 @@ pub(crate) struct Flags {
     pub(crate) reweigh: bool,
     pub(crate) luxury: bool,
     pub(crate) review: bool,
+    pub(crate) packed: bool,
 }
 
-/// One of the seven flags of a row, for the key that toggles it.
+/// One of the flags of a row, for the key that toggles it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Flag {
     Worn,
@@ -102,10 +104,11 @@ pub(crate) enum Flag {
     Reweigh,
     Luxury,
     Review,
+    Packed,
 }
 
 impl Flags {
-    /// Gives the flags with `flag` turned over and the other six as they are.
+    /// Gives the flags with `flag` turned over and the others as they are.
     pub(crate) const fn toggled(self, flag: Flag) -> Self {
         let mut flags = self;
         match flag {
@@ -116,6 +119,7 @@ impl Flags {
             Flag::Reweigh => flags.reweigh = !flags.reweigh,
             Flag::Luxury => flags.luxury = !flags.luxury,
             Flag::Review => flags.review = !flags.review,
+            Flag::Packed => flags.packed = !flags.packed,
         }
         flags
     }
@@ -147,6 +151,8 @@ pub(crate) struct List {
     pub(crate) name: String,
     pub(crate) description: String,
     pub(crate) starred: bool,
+    /// A template is a generic list that `p` of the Routes tab copies for a trip.
+    pub(crate) template: bool,
     pub(crate) kind: ListKind,
     pub(crate) position: u32,
     pub(crate) categories: Vec<Category>,

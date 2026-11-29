@@ -83,6 +83,8 @@ pub(crate) struct Session {
     /// The adventures that a removal or a merge took away since the last change of the tab.
     /// The loop hands them to the Transport tab, so a link to a reused id cannot match.
     pub(crate) removed: Vec<AdventureId>,
+    /// `true` after `p` copied a list. The loop then loads the library of the Gear tab again.
+    pub(crate) copied_list: bool,
 }
 
 impl Session {
@@ -119,6 +121,7 @@ impl Session {
             pois_config: config.pois.clone(),
             place_site: search::BASE_URL.to_owned(),
             removed: Vec::new(),
+            copied_list: false,
         };
         session.app.home = std::env::home_dir();
         session

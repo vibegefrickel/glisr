@@ -183,3 +183,35 @@ async fn a_new_list_with_the_id_of_a_removed_linked_list_shows_as_no_link() {
     assert_eq!(session.bar.current, Tab::Routes);
     assert!(drawn(&mut session).contains("No packing list. p links one."));
 }
+
+#[tokio::test]
+async fn the_copy_of_p_reaches_the_gear_tab_with_the_next_tab_change() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_with(&dir, &linked_adventures());
+    // The invented library of the Gear tab is not in the store, so the template goes there.
+    let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
+    let template = store.add_list("Winter overnighter").unwrap();
+    store.set_template(template, true).unwrap();
+    session.gear.load_library();
+    assert_eq!(session.gear.app.library.lists.len(), 1);
+    session.change_tab(Tab::Routes);
+    press(&mut session, "p");
+    session.on_event(&key(KeyCode::Enter));
+    let copy = session.routes.app.selected().unwrap().list_id.unwrap();
+    assert_ne!(copy, template);
+    assert!(
+        session.gear.app.library.list(copy).is_none(),
+        "not before the change"
+    );
+    session.change_tab(Tab::Gear);
+    assert_eq!(session.gear.app.library.lists.len(), 2);
+    assert!(!session.gear.app.library.list(copy).unwrap().template);
+    assert!(
+        session
+            .gear
+            .app
+            .adventures
+            .iter()
+            .any(|adventure| adventure.list == copy)
+    );
+}

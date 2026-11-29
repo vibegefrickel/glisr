@@ -63,7 +63,7 @@ fn set_qty_accepts_zero() {
 }
 
 #[test]
-fn set_flags_stores_each_of_the_seven_flags() {
+fn set_flags_stores_each_flag_and_the_mark_packed() {
     let bench = Bench::new();
     let (list, _category, rows) = bench.filled_category("Weekend", 1);
     let flags = Flags {
@@ -74,6 +74,7 @@ fn set_flags_stores_each_of_the_seven_flags() {
         reweigh: true,
         luxury: false,
         review: true,
+        packed: false,
     };
     bench.store.set_flags(rows[0], flags).unwrap();
     assert_eq!(
@@ -88,6 +89,7 @@ fn set_flags_stores_each_of_the_seven_flags() {
         reweigh: false,
         luxury: true,
         review: false,
+        packed: true,
     };
     bench.store.set_flags(rows[0], other).unwrap();
     assert_eq!(

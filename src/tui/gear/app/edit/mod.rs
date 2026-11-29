@@ -34,6 +34,7 @@ pub(crate) enum Edit {
     RenameList(ListId, String),
     DescribeList(ListId, String),
     StarList(ListId, bool),
+    SetTemplate(ListId, bool),
     SetListKind(ListId, ListKind),
     RemoveList(ListId),
     AddCategory(ListId, String),
@@ -42,6 +43,10 @@ pub(crate) enum Edit {
     AddRow(RowPlace, ItemId),
     SetQty(CategoryId, RowId, u32),
     SetFlags(CategoryId, RowId, Flags),
+    /// The flags of Space, and the line where the cursor goes: the next row.
+    PackRow(RowId, Flags, ContentLine),
+    /// Every row of the list loses the mark `packed`.
+    UnpackList(ListId),
     /// The row goes to the end of the category.
     MoveRow(RowId, CategoryId),
     RemoveRow(RowId),

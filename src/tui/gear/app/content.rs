@@ -145,13 +145,22 @@ impl App {
         lines
     }
 
-    /// One line per list, in the order of the store.
+    /// One line per list: the templates, a rule, then the trip lists, each group in the order
+    /// of the store.
     fn list_lines(&self) -> Vec<ContentLine> {
-        self.library
+        let (templates, trips): (Vec<&List>, Vec<&List>) = self
+            .library
             .lists
             .iter()
             .filter(|list| self.list_matches(list))
-            .map(|list| ContentLine::List(list.id))
+            .partition(|list| list.template);
+        let rule = (!templates.is_empty() && !trips.is_empty()).then_some(ContentLine::Blank);
+        let line = |list: &List| ContentLine::List(list.id);
+        templates
+            .into_iter()
+            .map(line)
+            .chain(rule)
+            .chain(trips.into_iter().map(line))
             .collect()
     }
 

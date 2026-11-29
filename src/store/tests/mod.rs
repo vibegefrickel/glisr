@@ -13,6 +13,7 @@ mod lists;
 mod merge;
 mod migration;
 mod open;
+mod packing;
 mod places;
 mod pois;
 mod round_trip;

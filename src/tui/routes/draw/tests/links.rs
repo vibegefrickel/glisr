@@ -16,6 +16,7 @@ fn the_header_shows_the_packing_list_with_its_base_weight() {
         id: ListId(1),
         name: "Summer Hike".to_owned(),
         base: Grams::new(5310),
+        template: true,
     }];
     let text = screen(&drawn(&mut app, 140, 40));
     assert!(!text.contains("gear:"), "{text}");
@@ -38,6 +39,7 @@ fn the_picker_of_p_shows_over_the_details_in_the_mode_pick() {
         id: ListId(1),
         name: "Summer Hike".to_owned(),
         base: Grams::new(5310),
+        template: true,
     }];
     app.apply(Action::PackingList);
     let text = screen(&drawn(&mut app, 140, 40));

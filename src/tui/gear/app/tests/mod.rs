@@ -35,6 +35,7 @@ pub(crate) const WORN: Flags = Flags {
     reweigh: false,
     luxury: false,
     review: false,
+    packed: false,
 };
 
 pub(crate) fn library() -> Library {
@@ -89,6 +90,7 @@ pub(crate) fn list(id: i64, name: &str, starred: bool, categories: Vec<Category>
         name: name.to_owned(),
         description: String::new(),
         starred,
+        template: false,
         kind: ListKind::Gear,
         links: Vec::new(),
         position: 0,

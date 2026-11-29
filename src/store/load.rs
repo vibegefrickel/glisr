@@ -66,7 +66,7 @@ fn read_items(connection: &Connection) -> Result<Vec<Item>> {
 fn read_rows(connection: &Connection) -> Result<HashMap<i64, Vec<Row>>> {
     let mut statement = connection.prepare(
         "SELECT category_id, id, item_id, position, qty, worn, consumable, partner, undecided,
-                reweigh, luxury, review
+                reweigh, luxury, review, packed
          FROM rows ORDER BY position, id",
     )?;
     let mut grouped: HashMap<i64, Vec<Row>> = HashMap::new();
@@ -85,6 +85,7 @@ fn read_rows(connection: &Connection) -> Result<HashMap<i64, Vec<Row>>> {
                 reweigh: row.get(9)?,
                 luxury: row.get(10)?,
                 review: row.get(11)?,
+                packed: row.get(12)?,
             },
         });
     }
@@ -147,7 +148,8 @@ fn read_lists(connection: &Connection) -> Result<Vec<List>> {
     let mut categories = read_categories(connection)?;
     let mut links = read_links(connection, Links::Lists)?;
     let mut statement = connection.prepare(
-        "SELECT id, name, description, starred, position, kind FROM lists ORDER BY position, id",
+        "SELECT id, name, description, starred, position, kind, template FROM lists
+         ORDER BY position, id",
     )?;
     let mut lists = Vec::new();
     let mut cursor = statement.query([])?;
@@ -158,6 +160,7 @@ fn read_lists(connection: &Connection) -> Result<Vec<List>> {
             name: row.get(1)?,
             description: row.get(2)?,
             starred: row.get(3)?,
+            template: row.get(6)?,
             kind: kind(id, &row.get::<_, String>(5)?),
             position: row.get(4)?,
             categories: categories.remove(&id).unwrap_or_default(),

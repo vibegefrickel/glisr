@@ -7,13 +7,13 @@ use ratatui::style::{Color, Modifier};
 use super::*;
 use crate::tui::gear::{
     colors::category_color,
-    format::{CONSUMABLE, LUXURY, PARTNER, REWEIGH, UNDECIDED, WORN},
+    format::{CONSUMABLE, LUXURY, PACKED, PARTNER, REWEIGH, UNDECIDED, WORN},
 };
 
-/// The first cell of the flag column: 7 slots of 2 cells left of the weight column, which is as
+/// The first cell of the flag column: 8 slots of 2 cells left of the weight column, which is as
 /// wide as `2000 g`, inside the padding of the right pane.
 fn flags_x(app: &App) -> u16 {
-    app.mouse.layout.content.right() - 1 - 6 - 14
+    app.mouse.layout.content.right() - 1 - 6 - 16
 }
 
 #[test]
@@ -139,7 +139,7 @@ fn a_row_with_qty_zero_or_partner_is_dim() {
 fn a_narrow_pane_cuts_the_description_and_keeps_the_flags_and_the_weight() {
     let mut app = ridge();
     app.panes = frame::Panes::new(FrameLayout::Minimal, true);
-    let terminal = drawn(&mut app, 64, 30);
+    let terminal = drawn(&mut app, 68, 30);
     let (_, y) = find(&terminal, "Rain");
     let line = row_of(&terminal, y);
     assert_eq!(
@@ -219,4 +219,26 @@ fn o_sorts_the_rows_and_shows_the_order_in_the_bar() {
         "{}",
         shown(&terminal)
     );
+}
+
+#[test]
+fn a_packed_row_has_the_check_in_the_last_slot_and_a_dim_name() {
+    let mut app = ridge();
+    app.library.lists[0].categories[0].rows[0].flags.packed = true;
+    let terminal = drawn(&mut app, 80, 26);
+    let check = flags_x(&app) + 14;
+    let (x, y) = find(&terminal, "Tarp");
+    assert_eq!(cell(&terminal, check, y).symbol(), PACKED.to_string());
+    assert_eq!(
+        cell(&terminal, check + 1, y).symbol(),
+        " ",
+        "the glyph keeps its slot"
+    );
+    assert_eq!(cell(&terminal, x, y).fg, frame::dim_color());
+    let line = row_of(&terminal, y);
+    let (weight, _) = find(&terminal, "312 g");
+    assert_ne!(cell(&terminal, weight, y).fg, frame::dim_color(), "{line}");
+    let (x, y) = find(&terminal, "Stakes");
+    assert_eq!(cell(&terminal, check, y).symbol(), " ");
+    assert_ne!(cell(&terminal, x, y).fg, frame::dim_color());
 }

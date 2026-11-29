@@ -10,10 +10,11 @@ use crate::{
     },
 };
 
-/// The session with one packing list in its store and in the view of the app.
+/// The session with one template in its store and in the view of the app.
 fn with_list(dir: &tempfile::TempDir) -> (Session, ListId) {
     let (mut session, _messages) = session(dir);
     let list = session.store.add_list("Summer Hike").unwrap();
+    session.store.set_template(list, true).unwrap();
     session.app.lists = links::packing_lists(&session.store.load().unwrap());
     (session, list)
 }
@@ -25,10 +26,11 @@ fn press(session: &mut Session, keys: &str) {
 }
 
 #[tokio::test]
-async fn p_and_enter_store_the_packing_list_and_the_header_has_it() {
+async fn p_and_enter_link_a_copy_of_the_template_and_the_header_has_it() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut session, list) = with_list(&dir);
+    let (mut session, template) = with_list(&dir);
     let broken = session.app.selected().unwrap().id;
+    let name = session.app.selected().unwrap().name.clone();
     press(&mut session, "p");
     assert!(session.takes_letters(), "the picker keeps H and L");
     // The letters go into the filter of the picker, not to the key map.
@@ -36,10 +38,30 @@ async fn p_and_enter_store_the_packing_list_and_the_header_has_it() {
     session.on_event(&key(KeyCode::Enter));
     assert_eq!(session.app.list_picker(), None);
     let stored = session.store.adventures().unwrap();
-    let adventure = stored.iter().find(|found| found.id == broken).unwrap();
-    assert_eq!(adventure.list_id, Some(list));
-    assert_eq!(session.app.selected().unwrap().list_id, Some(list));
-    assert_eq!(session.app.status.text, "packing list: Summer Hike");
+    let copy = stored
+        .iter()
+        .find(|found| found.id == broken)
+        .unwrap()
+        .list_id
+        .unwrap();
+    assert_ne!(copy, template);
+    assert_eq!(session.app.selected().unwrap().list_id, Some(copy));
+    assert_eq!(
+        session.app.status.text,
+        "packing list: a copy of Summer Hike"
+    );
+    assert!(session.copied_list, "the Gear tab loads the copy");
+    let library = session.store.load().unwrap();
+    let copied = library.list(copy).unwrap();
+    assert_eq!(copied.name, name, "the adventure has no date");
+    assert!(!copied.template);
+    assert!(session.app.lists.iter().any(|list| list.id == copy));
+    // A second `p` links a new copy and keeps the old one.
+    press(&mut session, "p");
+    session.on_event(&key(KeyCode::Enter));
+    let second = session.app.selected().unwrap().list_id.unwrap();
+    assert_ne!(second, copy);
+    assert!(session.store.load().unwrap().list(copy).is_some());
     // `p` again and the last choice remove the link.
     press(&mut session, "p");
     session.on_event(&key(KeyCode::Down));
@@ -76,7 +98,9 @@ async fn g_p_asks_the_loop_for_the_gear_tab_and_without_a_link_gives_a_message()
     press(&mut session, "p");
     session.on_event(&key(KeyCode::Enter));
     press(&mut session, "gp");
-    assert_eq!(session.take_navigation(), Some(Navigate::Gear(list)));
+    let copy = session.app.selected().unwrap().list_id.unwrap();
+    assert_ne!(copy, list);
+    assert_eq!(session.take_navigation(), Some(Navigate::Gear(copy)));
     assert_eq!(session.take_navigation(), None, "one time");
 }
 

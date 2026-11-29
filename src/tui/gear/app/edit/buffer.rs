@@ -32,10 +32,18 @@ impl App {
         Some(Command::Edit(Edit::RemoveRow(id)))
     }
 
-    /// `yy` on a row or on a closet item. An item goes in with quantity 1 and no flag.
+    /// `yy` on a row or on a closet item. A row goes in without the mark `packed`. An item goes
+    /// in with quantity 1 and no flag.
     pub(super) fn copy_entry(&mut self) -> Option<()> {
         let buffer = match self.content_line()? {
-            ContentLine::Row(..) => Buffer::of_row(self.cursor_row()?.1),
+            // A copy starts unpacked, so a template never gets the check of a trip list.
+            ContentLine::Row(..) => Buffer {
+                flags: Flags {
+                    packed: false,
+                    ..self.cursor_row()?.1.flags
+                },
+                ..Buffer::of_row(self.cursor_row()?.1)
+            },
             ContentLine::Item(item) => Buffer {
                 item,
                 qty: 1,

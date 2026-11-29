@@ -31,16 +31,18 @@ impl App {
             return None;
         }
         let list = self.edited_list()?;
-        let (id, name, description, starred) = (
+        let (id, name, description, starred, template) = (
             list.id,
             list.name.clone(),
             list.description.clone(),
             list.starred,
+            list.template,
         );
         match action {
             Action::Rename => self.prompt(PromptKind::RenameList(id), &name),
             Action::Edit => self.prompt(PromptKind::DescribeList(id), &description),
             Action::Star => return Some(Command::Edit(Edit::StarList(id, !starred))),
+            Action::Template => return Some(Command::Edit(Edit::SetTemplate(id, !template))),
             Action::Kind => self.pick_kind(id),
             Action::Remove => self.ask(format!("remove the list {name}"), Edit::RemoveList(id)),
             _ => {}

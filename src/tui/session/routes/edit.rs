@@ -2,7 +2,7 @@
 //! the split of `S`, the tile layer of `gm`, the packing list of `p` and the merge of `M`. The app
 //! then takes the new adventures before the next draw.
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use jiff::tz::TimeZone;
 
 use crate::{
@@ -10,7 +10,8 @@ use crate::{
     store::Store,
     tracks::{merge, split},
     tui::{
-        routes::app::Edit,
+        links,
+        routes::app::{App, Edit},
         session::{editor, routes::Session},
         web::LinkDraft,
     },
@@ -96,18 +97,44 @@ impl Session {
     /// `p`: stores the packing list, then loads the adventures again. An error shows in the
     /// message row and changes nothing.
     pub(super) fn set_list(&mut self, id: AdventureId, list: Option<ListId>) {
-        let stored = self
-            .store
-            .set_packing_list(id, list)
-            .and_then(|()| self.store.adventures());
+        let stored = match list {
+            Some(template) => self.copy_list(id, template),
+            None => self.store.set_packing_list(id, None),
+        }
+        .and_then(|()| self.store.adventures());
         match stored {
-            Ok(adventures) => self.app.list_stored(adventures, id),
+            Ok(adventures) => {
+                self.app.list_stored(adventures, id);
+                if let Some(template) = list.and_then(|list| self.list_name(list)) {
+                    self.app.status.text = format!("packing list: a copy of {template}");
+                }
+            }
             Err(error) => {
                 tracing::warn!(error = %error, "store the packing list");
                 self.app.status.error =
                     Some(format!("The packing list does not change: {error:#}"));
             }
         }
+    }
+
+    /// Copies the template as the packing list of `id`, then gives the app the lists with the
+    /// copy, so the details name it at once. The Gear tab loads it at the next change of the tab.
+    fn copy_list(&mut self, id: AdventureId, template: ListId) -> Result<()> {
+        let name = self
+            .app
+            .adventure_by_id(id)
+            .map(App::copy_name)
+            .with_context(|| format!("the adventure {} does not exist", id.0))?;
+        self.store.copy_list_to_adventure(template, &name, id)?;
+        self.copied_list = true;
+        self.app.lists = links::packing_lists(&self.store.load()?);
+        Ok(())
+    }
+
+    /// The name of the list `id` before the copy, for the message of `p`.
+    fn list_name(&self, id: ListId) -> Option<String> {
+        let list = self.app.lists.iter().find(|list| list.id == id)?;
+        Some(list.name.clone())
     }
 
     /// Reads the trips of the store again, after an edit that moved or removed some. An error

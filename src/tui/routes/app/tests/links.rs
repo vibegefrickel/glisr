@@ -21,11 +21,13 @@ fn lists() -> Vec<PackingList> {
             id: ListId(1),
             name: "Summer Hike".to_owned(),
             base: Grams::new(5310),
+            template: true,
         },
         PackingList {
             id: ListId(2),
             name: "Winter Tour".to_owned(),
             base: Grams::new(7420),
+            template: true,
         },
     ]
 }
@@ -95,15 +97,22 @@ fn the_filter_narrows_the_lists_and_enter_asks_for_the_store() {
 }
 
 #[test]
-fn a_linked_adventure_starts_on_its_list_and_offers_the_unlink_last() {
+fn the_picker_shows_only_the_templates_and_offers_the_unlink_last() {
     let mut app = linked_app();
-    app.adventures[2].list_id = Some(ListId(2));
+    app.lists.push(PackingList {
+        id: ListId(3),
+        name: "Valley Walk, 1.12.2026".to_owned(),
+        base: Grams::new(5310),
+        template: false,
+    });
+    app.adventures[2].list_id = Some(ListId(3));
     app.apply(Action::PackingList);
     assert_eq!(
         labels(&app),
         ["Summer Hike", "Winter Tour", "No packing list"]
     );
-    assert_eq!(app.list_picker().unwrap().cursor, 1);
+    assert_eq!(app.list_picker().unwrap().cursor, 0);
+    key(&mut app, KeyCode::Down);
     key(&mut app, KeyCode::Down);
     assert_eq!(
         key(&mut app, KeyCode::Enter),
@@ -115,11 +124,44 @@ fn a_linked_adventure_starts_on_its_list_and_offers_the_unlink_last() {
 }
 
 #[test]
+fn p_without_a_template_gives_a_message() {
+    let mut app = linked_app();
+    for list in &mut app.lists {
+        list.template = false;
+    }
+    app.apply(Action::PackingList);
+    assert_eq!(app.overlay, None);
+    assert!(app.status.text.contains("No templates yet"));
+    // A linked adventure gets the picker, so the link can go.
+    app.adventures[2].list_id = Some(ListId(1));
+    app.apply(Action::PackingList);
+    assert_eq!(labels(&app), ["No packing list"]);
+    assert_eq!(
+        key(&mut app, KeyCode::Enter),
+        Some(Command::SetList {
+            id: AdventureId(3),
+            list: None,
+        })
+    );
+}
+
+#[test]
+fn the_copy_takes_the_adventure_name_and_its_start_date() {
+    let mut app = linked_app();
+    let adventure = &mut app.adventures[2];
+    adventure.name = "Elbe Valley".to_owned();
+    adventure.start_date = Some(jiff::civil::date(2026, 12, 1));
+    assert_eq!(App::copy_name(adventure), "Elbe Valley, 1.12.2026");
+    adventure.start_date = None;
+    assert_eq!(App::copy_name(adventure), "Elbe Valley");
+}
+
+#[test]
 fn p_without_lists_and_without_a_link_gives_a_message() {
     let mut app = app();
     app.apply(Action::PackingList);
     assert_eq!(app.overlay, None);
-    assert!(app.status.text.contains("No packing lists yet"));
+    assert!(app.status.text.contains("No templates yet"));
     // A key of the picker without the picker does nothing.
     assert_eq!(key(&mut app, KeyCode::Enter), None);
     assert_eq!(app.overlay, None);

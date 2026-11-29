@@ -194,3 +194,23 @@ fn a_narrow_header_drops_the_unit_then_keeps_the_base_and_the_total() {
         shown(&terminal)
     );
 }
+
+#[test]
+fn the_counts_row_shows_the_packed_rows_of_the_rows_with_a_qty() {
+    let mut app = ridge();
+    let terminal = drawn(&mut app, 120, 26);
+    let (_, top) = content_origin(&app);
+    assert!(!row_of(&terminal, top + 2).contains("packed"));
+    // The pot has `qty` 0, so it counts in neither number.
+    for category in &mut app.library.lists[0].categories {
+        for row in &mut category.rows {
+            row.flags.packed = row.qty == 0 || row.flags.consumable || row.flags.partner;
+        }
+    }
+    let terminal = drawn(&mut app, 120, 26);
+    assert!(
+        row_of(&terminal, top + 2).contains("3 categories · 8 rows · 8 items · packed 2/7"),
+        "{}",
+        shown(&terminal)
+    );
+}

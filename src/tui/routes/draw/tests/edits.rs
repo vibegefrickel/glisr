@@ -74,6 +74,7 @@ fn p_and_g_p_join_the_hint_while_the_row_has_room() {
         id: crate::model::ListId(1),
         name: "Summer Hike".to_owned(),
         base: crate::model::Grams::new(4200),
+        template: true,
     }];
     let index = app.order[app.cursor];
     app.adventures[index].list_id = Some(crate::model::ListId(1));

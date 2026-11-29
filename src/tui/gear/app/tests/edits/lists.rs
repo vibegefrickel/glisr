@@ -299,3 +299,41 @@ fn i_on_the_closet_or_the_lists_entry_opens_no_picker() {
     fixture.press(KeyCode::Char('i'));
     assert!(fixture.closed());
 }
+
+#[test]
+fn t_marks_a_trip_list_and_the_lists_table_shows_the_templates_first_under_a_rule() {
+    let mut fixture = Fixture::new();
+    fixture.open(Selection::Lists);
+    let ids =
+        ["Bavarian Forest", "Winter overnighter", "Elbe by bike"].map(|name| fixture.list(name).id);
+    let [forest, winter, elbe] = ids;
+    assert!(
+        fixture.list("Elbe by bike").template,
+        "a name without a year is a template"
+    );
+    assert_eq!(fixture.app().content_lines(), ids.map(ContentLine::List));
+    fixture.cursor_on(ContentLine::List(forest));
+    fixture.press(KeyCode::Char('T'));
+    assert!(!list_named(&fixture.stored(), "Bavarian Forest").template);
+    assert_eq!(
+        fixture.app().content_lines(),
+        [
+            ContentLine::List(winter),
+            ContentLine::List(elbe),
+            ContentLine::Blank,
+            ContentLine::List(forest),
+        ]
+    );
+    assert_eq!(
+        fixture.line(),
+        Some(ContentLine::List(forest)),
+        "the cursor follows"
+    );
+    fixture.press(KeyCode::Char('T'));
+    assert!(fixture.list("Bavarian Forest").template);
+    assert_eq!(fixture.app().content_lines(), ids.map(ContentLine::List));
+    // `T` in the left pane marks the selected list too.
+    let mut fixture = on_entry("Winter overnighter");
+    fixture.press(KeyCode::Char('T'));
+    assert!(!fixture.list("Winter overnighter").template);
+}

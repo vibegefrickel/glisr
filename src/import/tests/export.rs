@@ -35,6 +35,26 @@ fn the_export_of_the_import_is_the_input_in_grams() {
     assert_eq!(exported(&bench, Some(&id)), EXPECTED);
 }
 
+#[test]
+fn the_import_packs_no_row_and_the_export_writes_no_packed() {
+    let bench = Bench::new();
+    bench.import_fixture();
+    let rows: Vec<_> = bench.library().lists[0]
+        .categories
+        .iter()
+        .flat_map(|category| category.rows.clone())
+        .collect();
+    assert!(rows.iter().all(|row| !row.flags.packed));
+    for row in &rows {
+        let flags = crate::model::Flags {
+            packed: true,
+            ..row.flags
+        };
+        bench.store.set_flags(row.id, flags).unwrap();
+    }
+    assert_eq!(exported(&bench, Some("EXAMPLE")), EXPECTED);
+}
+
 /// Gives the fields that the round trip keeps, sorted, because the export orders the rows by
 /// category.
 fn keys(rows: &[ImportRow]) -> Vec<(String, String, u32, u32, bool, bool)> {

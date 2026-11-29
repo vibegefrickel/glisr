@@ -53,6 +53,7 @@ fn the_editor_takes_the_filter_of_the_picker_and_no_field_of_the_help_or_a_quest
         id: ListId(1),
         name: "Summer Hike".to_owned(),
         base: crate::model::Grams::new(4200),
+        template: true,
     }];
     app.apply(Action::PackingList);
     assert_eq!(app.editor_text(), Some((String::new(), false)));

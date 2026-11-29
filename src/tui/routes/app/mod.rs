@@ -87,7 +87,7 @@ pub(crate) enum Command {
         id: AdventureId,
         layer: MapLayer,
     },
-    /// `p`: stores `list` as the packing list of `id`, or removes the link with `None`.
+    /// `p`: links a copy of the template `list` to `id`, or removes the link with `None`.
     SetList {
         id: AdventureId,
         list: Option<ListId>,

@@ -17,15 +17,15 @@ impl Store {
         })
     }
 
-    /// Sets the seven flags of a row at once, because the flag keys toggle one flag and keep the
+    /// Sets the flags of a row at once, because the flag keys toggle one flag and keep the
     /// others.
     pub(crate) fn set_flags(&self, id: RowId, flags: Flags) -> Result<()> {
         self.edit(|connection| {
             let changed = connection.execute(
                 "UPDATE rows
                  SET worn = ?1, consumable = ?2, partner = ?3, undecided = ?4, reweigh = ?5,
-                     luxury = ?6, review = ?7
-                 WHERE id = ?8",
+                     luxury = ?6, review = ?7, packed = ?8
+                 WHERE id = ?9",
                 (
                     flags.worn,
                     flags.consumable,
@@ -34,6 +34,7 @@ impl Store {
                     flags.reweigh,
                     flags.luxury,
                     flags.review,
+                    flags.packed,
                     id.0,
                 ),
             )?;
@@ -110,8 +111,8 @@ pub(super) fn insert_row(
     connection.execute(
         "INSERT INTO rows
              (category_id, item_id, position, qty, worn, consumable, partner, undecided,
-              reweigh, luxury, review)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+              reweigh, luxury, review, packed)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
         (
             category.0,
             item.0,
@@ -124,6 +125,7 @@ pub(super) fn insert_row(
             flags.reweigh,
             flags.luxury,
             flags.review,
+            flags.packed,
         ),
     )?;
     Ok(RowId(connection.last_insert_rowid()))

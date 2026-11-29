@@ -99,6 +99,9 @@ impl Session {
             self.transport.app.forget_adventure(id);
         }
         self.routes.reload_adventures();
+        if std::mem::take(&mut self.routes.copied_list) {
+            self.gear.load_library();
+        }
         self.routes.app.lists = links::packing_lists(&self.gear.app.library);
         self.gear.app.adventures = links::linked_adventures(&self.routes.app.adventures);
         self.transport.share(

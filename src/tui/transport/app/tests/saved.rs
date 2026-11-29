@@ -147,6 +147,7 @@ fn gp_opens_the_packing_list_of_the_adventure_of_a_linked_transport() {
         id: ListId(7),
         name: "Summer".to_owned(),
         base: Grams::new(4200),
+        template: true,
     }];
     assert_eq!(
         app.apply(Action::OpenList),

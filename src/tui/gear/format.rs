@@ -22,14 +22,16 @@ pub(crate) const REWEIGH: char = '\u{f05d1}';
 pub(crate) const LUXURY: char = '\u{f01c8}';
 /// `md-flag_outline`, the flag `review`.
 pub(crate) const REVIEW: char = '\u{f023d}';
+/// `md-check`, the mark `packed`.
+pub(crate) const PACKED: char = '\u{f012c}';
 /// The Phosphor icon of the entry `Closet`. Its glyph is `md-hanger`.
 pub(crate) const CLOSET: Icon = Icon::CoatHanger;
 /// The Phosphor icon of the entry `Lists`. Its glyph is `md-format_list_checks`.
 pub(crate) const LISTS: Icon = Icon::ListChecks;
 /// The star of a starred list, the plain character as the star of a place.
 pub(crate) const STAR: char = '★';
-/// The cells of the flag column: seven slots of 2 cells.
-pub(crate) const FLAG_COLUMNS: usize = 14;
+/// The cells of the flag column: eight slots of 2 cells, the seven flags and `packed`.
+pub(crate) const FLAG_COLUMNS: usize = 16;
 
 /// The flag column of a row: one slot of 2 cells per flag, the glyph and one empty cell. Many
 /// terminals draw a Nerd Font glyph wider than the 1 cell of `unicode-width`, so no text starts
@@ -43,6 +45,7 @@ pub(crate) fn flag_column(flags: Flags) -> String {
         (flags.reweigh, REWEIGH),
         (flags.luxury, LUXURY),
         (flags.review, REVIEW),
+        (flags.packed, PACKED),
     ]
     .into_iter()
     .map(|(set, glyph)| {
@@ -159,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn the_flag_column_has_seven_slots_of_two_cells() {
+    fn the_flag_column_has_eight_slots_of_two_cells() {
         let none = flag_column(Flags::default());
         assert_eq!(none, " ".repeat(FLAG_COLUMNS));
         let all = Flags {
@@ -170,6 +173,7 @@ mod tests {
             reweigh: true,
             luxury: true,
             review: true,
+            packed: true,
         };
         let column = flag_column(all);
         assert_eq!(column.chars().count(), FLAG_COLUMNS);
@@ -178,7 +182,7 @@ mod tests {
         assert_eq!(
             glyphs,
             [
-                WORN, CONSUMABLE, PARTNER, UNDECIDED, REWEIGH, LUXURY, REVIEW
+                WORN, CONSUMABLE, PARTNER, UNDECIDED, REWEIGH, LUXURY, REVIEW, PACKED
             ]
         );
     }
@@ -190,12 +194,17 @@ mod tests {
             luxury: true,
             ..Flags::default()
         });
-        assert_eq!(column, format!("  {CONSUMABLE}       {LUXURY}   "));
+        assert_eq!(column, format!("  {CONSUMABLE}       {LUXURY}     "));
         let review = flag_column(Flags {
             review: true,
             ..Flags::default()
         });
-        assert_eq!(review, format!("{}{REVIEW} ", " ".repeat(12)));
+        assert_eq!(review, format!("{}{REVIEW}   ", " ".repeat(12)));
+        let packed = flag_column(Flags {
+            packed: true,
+            ..Flags::default()
+        });
+        assert_eq!(packed, format!("{}{PACKED} ", " ".repeat(14)));
     }
 
     #[test]

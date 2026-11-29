@@ -12,6 +12,7 @@ const WORN: Flags = Flags {
     reweigh: false,
     luxury: false,
     review: false,
+    packed: false,
 };
 const CONSUMABLE: Flags = Flags {
     worn: false,
@@ -21,6 +22,7 @@ const CONSUMABLE: Flags = Flags {
     reweigh: false,
     luxury: false,
     review: false,
+    packed: false,
 };
 const PARTNER: Flags = Flags {
     worn: false,
@@ -30,6 +32,7 @@ const PARTNER: Flags = Flags {
     reweigh: false,
     luxury: false,
     review: false,
+    packed: false,
 };
 
 fn library(weights: &[u32]) -> Library {
@@ -76,6 +79,7 @@ fn list(categories: Vec<Category>) -> List {
         name: "Weekend".to_owned(),
         description: String::new(),
         starred: false,
+        template: false,
         kind: ListKind::Gear,
         links: Vec::new(),
         position: 0,

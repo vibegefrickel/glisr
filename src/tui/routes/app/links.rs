@@ -1,5 +1,5 @@
-//! The links of the Routes tab to the other tabs: the picker of `p` for the packing list of the
-//! adventure, and the requests of `gp`, `gw` and `gt`. The loop hands in the packing lists of the
+//! The links of the Routes tab to the other tabs: the picker of `p`, which links a copy of a
+//! template as the packing list of the adventure, and the requests of `gp`, `gw` and `gt`. The loop hands in the packing lists of the
 //! Gear tab, and the session hands a request to the loop.
 
 use crossterm::event::KeyEvent;
@@ -50,39 +50,32 @@ impl App {
         }
     }
 
-    /// `p`: opens the picker with the cursor on the linked list. Without a list in the Gear tab,
-    /// a message shows.
+    /// `p`: opens the picker of the templates. Without a template and without a link, a message
+    /// shows. A linked adventure always gets the picker, so `No packing list` stays in reach.
     pub(super) fn open_list_picker(&mut self) {
         let Some(adventure) = self.selected() else {
             return;
         };
-        if self.lists.is_empty() {
-            "No packing lists yet. The Gear tab adds one.".clone_into(&mut self.status.text);
+        let linked = self.packing_list(adventure).is_some();
+        if !linked && !self.lists.iter().any(|list| list.template) {
+            "No templates yet. T in the lists of the Gear tab marks one."
+                .clone_into(&mut self.status.text);
             return;
         }
-        let mut picker = ListPicker {
+        self.overlay = Some(Overlay::ListPicker(ListPicker {
             adventure: adventure.id,
             filter: TextField::default(),
             cursor: 0,
-        };
-        let linked = self
-            .packing_list(adventure)
-            .map(|list| ListPick::List(list.id));
-        picker.cursor = self
-            .list_choices(&picker)
-            .iter()
-            .position(|choice| Some(choice.pick) == linked)
-            .unwrap_or(0);
-        self.overlay = Some(Overlay::ListPicker(picker));
+        }));
     }
 
-    /// The lists whose name contains the filter, each with its base weight. An adventure with a
-    /// packing list gets the choice that removes the link last.
+    /// The templates whose name contains the filter, each with its base weight. An adventure
+    /// with a packing list gets the choice that removes the link last.
     pub(crate) fn list_choices(&self, picker: &ListPicker) -> Vec<PickerChoice<ListPick>> {
         let mut choices: Vec<PickerChoice<ListPick>> = self
             .lists
             .iter()
-            .filter(|list| filter_matches(&picker.filter, &list.name))
+            .filter(|list| list.template && filter_matches(&picker.filter, &list.name))
             .map(|list| PickerChoice {
                 label: list.name.clone(),
                 detail: list.base.to_string(),
@@ -98,7 +91,8 @@ impl App {
         choices
     }
 
-    /// A key of the picker of `p`. Enter asks the session to store the choice, Esc closes.
+    /// A key of the picker of `p`. Enter asks the session to link a copy of the template, or to
+    /// remove the link. Esc closes.
     pub(crate) fn list_picker_key(&mut self, key: &KeyEvent) -> Option<Command> {
         let Some(Overlay::ListPicker(picker)) = &self.overlay else {
             return None;
@@ -156,6 +150,18 @@ impl App {
             self.detail_scroll = detail_scroll;
             self.restore_cursor(place);
         }
+    }
+
+    /// The name of the copy of `p`: the adventure name and its start date, as
+    /// `Elbe Valley, 1.12.2026`, or the adventure name alone without a date.
+    pub(crate) fn copy_name(adventure: &Adventure) -> String {
+        adventure.start_date.map_or_else(
+            || adventure.name.clone(),
+            |date| {
+                let (day, month, year) = (date.day(), date.month(), date.year());
+                format!("{}, {day}.{month}.{year}", adventure.name)
+            },
+        )
     }
 
     /// `gp`: the packing list of the selected adventure opens in the Gear tab. Without a link

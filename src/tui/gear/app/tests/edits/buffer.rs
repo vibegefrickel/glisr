@@ -222,3 +222,29 @@ fn an_edit_of_another_item_keeps_the_buffer() {
     assert!(buffer.is_some());
     assert_eq!(fixture.app().buffer, buffer);
 }
+
+#[test]
+fn yy_drops_the_mark_packed_and_dd_keeps_it() {
+    let mut fixture = Fixture::new();
+    cursor_on_row(&mut fixture, FOREST, "Clothing", "Rain jacket");
+    fixture.press(KeyCode::Char(' '));
+    cursor_on_row(&mut fixture, FOREST, "Clothing", "Rain jacket");
+    let packed = fixture.row(FOREST, "Clothing", "Rain jacket").flags;
+    assert!(packed.packed && packed.worn);
+    fixture.keys("yy");
+    let copied = fixture.app().buffer.unwrap().flags;
+    assert_eq!(
+        copied,
+        Flags {
+            packed: false,
+            ..packed
+        },
+        "the other flags stay"
+    );
+    fixture.keys("dd");
+    assert_eq!(
+        fixture.app().buffer.unwrap().flags,
+        packed,
+        "a cut row moves"
+    );
+}

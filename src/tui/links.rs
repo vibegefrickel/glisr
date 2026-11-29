@@ -29,6 +29,8 @@ pub(crate) struct PackingList {
     pub(crate) id: ListId,
     pub(crate) name: String,
     pub(crate) base: Grams,
+    /// Only a template shows in the picker of `p`, which links a copy of it.
+    pub(crate) template: bool,
 }
 
 /// An adventure with a packing list, as the details of that list in the Gear tab show it.
@@ -50,6 +52,7 @@ pub(crate) fn packing_lists(library: &Library) -> Vec<PackingList> {
             id: list.id,
             name: list.name.clone(),
             base: Totals::of_list(list, library).base,
+            template: list.template,
         })
         .collect()
 }

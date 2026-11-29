@@ -1,5 +1,6 @@
 //! The lists view: one row per list with the star, the name, the rows, the four weights and the
-//! description. A row of column titles stays on top.
+//! description. A row of column titles stays on top. A rule parts the templates from the trip
+//! lists.
 
 use ratatui::{
     Frame,
@@ -43,10 +44,17 @@ pub(super) fn draw_lists(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
         Paragraph::new(columns.titles()).style(colors::neutral_heading()),
         titles,
     );
-    let lines = lists
+    let mut drawn = lists.iter().zip(&rows);
+    let rule = "─".repeat(usize::from(area.width));
+    let lines = app
+        .content_lines()
         .iter()
-        .zip(&rows)
-        .map(|(list, numbers)| columns.list_line(list, numbers))
+        .filter_map(|line| match line {
+            ContentLine::List(_) => drawn
+                .next()
+                .map(|(list, numbers)| columns.list_line(list, numbers)),
+            _ => Some(Line::from(Span::styled(rule.clone(), frame::dim()))),
+        })
         .collect();
     let body = Rect {
         y: area.y.saturating_add(titles.height),

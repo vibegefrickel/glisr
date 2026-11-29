@@ -1,7 +1,7 @@
 //! The edits in a list: the rows and the categories.
 
 use crate::{
-    model::{Category, CategoryId, ListId, Row},
+    model::{Category, CategoryId, Flag, ListId, Row},
     tui::gear::{
         app::{
             App, Command, ContentLine,
@@ -41,6 +41,8 @@ impl App {
             }
             Action::More | Action::Less | Action::Toggle(_) => return self.row_edit(action),
             Action::Remove => return self.remove_in_list(),
+            Action::Pack => return self.pack_row(),
+            Action::Unpack => self.ask_unpack(list),
             Action::MoveDown | Action::MoveUp => {
                 return self.move_in_list(action == Action::MoveDown);
             }
@@ -63,6 +65,43 @@ impl App {
             _ => return None,
         };
         Some(Command::Edit(edit))
+    }
+
+    /// Space packs or unpacks the row and moves to the next row, so a run of Space checks off a
+    /// category and goes on in the next one.
+    fn pack_row(&self) -> Option<Command> {
+        let (category, row) = self.cursor_row()?;
+        let next = self
+            .content_lines()
+            .into_iter()
+            .skip(self.content_cursor + 1)
+            .find(|line| matches!(line, ContentLine::Row(..)))
+            .unwrap_or(ContentLine::Row(category, row.id));
+        let flags = row.flags.toggled(Flag::Packed);
+        Some(Command::Edit(Edit::PackRow(row.id, flags, next)))
+    }
+
+    /// `U` asks before it takes the mark `packed` from every row of the list.
+    fn ask_unpack(&mut self, list: ListId) {
+        let Some(list) = self.library.list(list) else {
+            return;
+        };
+        let packed = list
+            .categories
+            .iter()
+            .flat_map(|category| &category.rows)
+            .filter(|row| row.flags.packed)
+            .count();
+        if packed == 0 {
+            "no row of this list is packed".clone_into(&mut self.status.text);
+            return;
+        }
+        let text = format!(
+            "unpack {} of {}",
+            format::count(packed, "row", "rows"),
+            list.name
+        );
+        self.ask(text, Edit::UnpackList(list.id));
     }
 
     /// `x` removes a row at once. A category with rows asks first, an empty one goes at once.

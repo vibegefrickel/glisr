@@ -90,6 +90,7 @@ fn the_row_rule_matches_the_closet_name_without_regard_to_case() {
         name: "Coast".to_owned(),
         description: String::new(),
         starred: false,
+        template: false,
         kind: ListKind::Gear,
         links: Vec::new(),
         position: 0,
@@ -218,6 +219,7 @@ fn the_flag_keys_toggle_one_flag_each() {
         reweigh: true,
         luxury: true,
         review: true,
+        packed: false,
     };
     assert_eq!(fixture.row(FOREST, "Kitchen", "Stove").flags, all);
     fixture.press(KeyCode::Char('w'));
@@ -312,4 +314,56 @@ fn an_item_edit_in_a_sorted_list_keeps_the_cursor_on_its_row() {
         index - 1,
         "the row is now the heaviest"
     );
+}
+
+#[test]
+fn space_packs_the_row_and_moves_to_the_next_row_across_the_heading() {
+    let mut fixture = on_row("Kitchen", "Water");
+    fixture.press(KeyCode::Char(' '));
+    assert!(fixture.row(FOREST, "Kitchen", "Water").flags.packed);
+    assert_eq!(fixture.line(), Some(row_line(&fixture, "Kitchen", "Pot")));
+    fixture.press(KeyCode::Char(' '));
+    assert_eq!(
+        fixture.line(),
+        Some(row_line(&fixture, "Clothing", "Rain jacket")),
+        "the heading of Clothing takes no Space"
+    );
+    fixture.keys("  ");
+    assert!(fixture.row(FOREST, "Clothing", "Wool socks").flags.packed);
+    assert_eq!(
+        fixture.line(),
+        Some(row_line(&fixture, "Clothing", "Wool socks")),
+        "the last row keeps the cursor"
+    );
+    fixture.press(KeyCode::Char(' '));
+    let socks = fixture.row(FOREST, "Clothing", "Wool socks").flags;
+    assert!(!socks.packed, "a second Space unpacks");
+    assert!(socks.review, "the other flags stay");
+    assert_eq!(fixture.stored(), fixture.app().library);
+}
+
+#[test]
+fn u_asks_and_y_unpacks_every_row_of_the_list() {
+    let mut fixture = on_row("Shelter", "Tarp");
+    fixture.press(KeyCode::Char('U'));
+    assert_eq!(fixture.app().overlay, None);
+    assert_eq!(fixture.app().status.text, "no row of this list is packed");
+    fixture.keys("   ");
+    fixture.press(KeyCode::Char('U'));
+    let Some(Overlay::Question(question)) = &fixture.app().overlay else {
+        panic!("no question");
+    };
+    assert_eq!(question.text, "unpack 3 rows of Bavarian Forest");
+    fixture.press(KeyCode::Char('y'));
+    let packed = fixture
+        .stored()
+        .list(fixture.list(FOREST).id)
+        .unwrap()
+        .categories
+        .iter()
+        .flat_map(|category| &category.rows)
+        .filter(|row| row.flags.packed)
+        .count();
+    assert_eq!(packed, 0);
+    assert_eq!(fixture.stored(), fixture.app().library);
 }

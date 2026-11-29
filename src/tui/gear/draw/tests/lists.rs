@@ -109,3 +109,27 @@ fn the_header_shows_the_lists_icon_and_the_list_count() {
         shown(&terminal)
     );
 }
+
+#[test]
+fn a_rule_parts_the_templates_from_the_trip_lists() {
+    let mut app = content_app(Selection::Lists);
+    app.library.lists[1].template = true;
+    let terminal = drawn(&mut app, 140, 26);
+    let first = first_row(&app);
+    let content = |y: u16| content_row(&terminal, &app, y);
+    assert!(
+        content(first).contains("Winter overnighter"),
+        "{}",
+        shown(&terminal)
+    );
+    assert!(
+        content(first + 1).trim().starts_with("────"),
+        "{}",
+        shown(&terminal)
+    );
+    assert!(
+        content(first + 2).contains("Bavarian Forest"),
+        "{}",
+        shown(&terminal)
+    );
+}

@@ -50,12 +50,18 @@ pub(crate) enum Action {
     Star,
     /// `i`: picks the kind of a list, which gives the list its icon.
     Kind,
+    /// `T`: marks a list as a template for `p` of the Routes tab, or as a trip list.
+    Template,
     /// `+`: one more of the row.
     More,
     /// `-`: one less of the row, down to 0.
     Less,
-    /// `w` `C` `%` `u` `!` `$`: turns over one flag of the row.
+    /// `w` `C` `%` `u` `!` `$` `v`: turns over one flag of the row.
     Toggle(Flag),
+    /// Space: turns over the mark `packed` of the row and moves to the next row.
+    Pack,
+    /// `U`: takes the mark `packed` from every row of the list, after a question.
+    Unpack,
     /// `J`: moves the entry one step down.
     MoveDown,
     /// `K`: moves the entry one step up.
@@ -86,9 +92,12 @@ impl Action {
                 | Self::Remove
                 | Self::Star
                 | Self::Kind
+                | Self::Template
                 | Self::More
                 | Self::Less
                 | Self::Toggle(_)
+                | Self::Pack
+                | Self::Unpack
                 | Self::MoveDown
                 | Self::MoveUp
                 | Self::Cut
@@ -174,6 +183,7 @@ const fn edit_action(character: char) -> Option<Action> {
         'x' => Action::Remove,
         's' => Action::Star,
         'i' => Action::Kind,
+        'T' => Action::Template,
         '+' => Action::More,
         '-' => Action::Less,
         'w' => Action::Toggle(Flag::Worn),
@@ -183,6 +193,8 @@ const fn edit_action(character: char) -> Option<Action> {
         '!' => Action::Toggle(Flag::Reweigh),
         '$' => Action::Toggle(Flag::Luxury),
         'v' => Action::Toggle(Flag::Review),
+        ' ' => Action::Pack,
+        'U' => Action::Unpack,
         'J' => Action::MoveDown,
         'K' => Action::MoveUp,
         'p' => Action::PutAfter,

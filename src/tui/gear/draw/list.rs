@@ -99,7 +99,7 @@ struct Columns {
 }
 
 impl Columns {
-    /// The flag column keeps its 14 cells. The name column takes the longest name, but leaves
+    /// The flag column keeps its 16 cells. The name column takes the longest name, but leaves
     /// the flags, the `qty` and the weight their room.
     fn new(rows: &[(&Row, &Item)], width: usize) -> Self {
         let quantities: Vec<String> = rows.iter().map(|(row, _)| row.qty.to_string()).collect();
@@ -121,7 +121,8 @@ impl Columns {
 
     /// The `qty`, the name and the description at the left, the flags and the weight × `qty`
     /// at the right. The empty cell of the last flag slot separates the flags from the weight.
-    /// The description gives way first, the flags stay. A row that counts 0 g is dim.
+    /// The description gives way first, the flags stay. A row that counts 0 g is dim. A packed
+    /// row has a dim name, so the rows still to pack stand out.
     fn row_line(&self, row: &Row, item: &Item) -> Line<'static> {
         let counts = row.qty > 0 && !row.flags.partner;
         let (text, note) = if counts {
@@ -132,7 +133,10 @@ impl Columns {
         let mut left = vec![
             Span::styled(right(&row.qty.to_string(), self.qty), text),
             Span::raw("  "),
-            Span::styled(fit(&item.name, self.name), text),
+            Span::styled(
+                fit(&item.name, self.name),
+                if row.flags.packed { frame::dim() } else { text },
+            ),
         ];
         if !item.description.is_empty() {
             left.push(Span::raw("  "));

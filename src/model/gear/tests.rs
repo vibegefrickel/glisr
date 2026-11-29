@@ -18,6 +18,7 @@ fn list(id: i64) -> List {
         name: "Weekend".to_owned(),
         description: String::new(),
         starred: false,
+        template: false,
         kind: ListKind::Gear,
         links: Vec::new(),
         position: 0,
@@ -63,6 +64,7 @@ fn toggled_turns_over_one_flag_only() {
         Flag::Reweigh,
         Flag::Luxury,
         Flag::Review,
+        Flag::Packed,
     ] {
         let toggled = flags.toggled(flag);
         assert_ne!(toggled, flags, "{flag:?}");
@@ -134,6 +136,7 @@ fn flags_default_to_all_off() {
             reweigh: false,
             luxury: false,
             review: false,
+            packed: false,
         }
     );
 }

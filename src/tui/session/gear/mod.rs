@@ -19,7 +19,7 @@ use crate::{
     tui::{
         command::CommandLine,
         gear::{
-            app::{App, Command, Edit, Overlay},
+            app::{App, Command, Edit, Overlay, Target},
             keys::{Action, KeyMap},
         },
         links::Navigate,
@@ -160,6 +160,13 @@ impl Session {
             }
             None => false,
         }
+    }
+
+    /// Loads the library again after another tab wrote a list, for example the copy of `p` in
+    /// the Routes tab. The cursor keeps its place.
+    pub(crate) fn load_library(&mut self) {
+        let result = self.store.load().map(|library| (library, Target::Stay));
+        self.app.edited(result);
     }
 
     /// Opens the web URL of a link. A failure shows in the message row.

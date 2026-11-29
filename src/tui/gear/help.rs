@@ -41,11 +41,12 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("e R", "edit or describe / rename"),
                 ("c i", "pick a category / kind"),
                 ("M", "merge into another item"),
-                ("x s", "remove / star a list"),
+                ("x s T", "remove / star / template"),
                 ("+ -", "quantity up / down"),
                 ("w C %", "worn consumable partner"),
                 ("u ! $", "undecided reweigh luxury"),
                 ("v", "review: look at it again"),
+                ("space U", "pack the row / unpack all"),
                 ("dd yy", "cut / copy to the buffer"),
                 ("p P", "put after / before"),
             ],
@@ -117,7 +118,7 @@ mod tests {
 
     #[test]
     fn a_narrow_screen_gets_one_column() {
-        let text = rows(50, 41).join("\n");
+        let text = rows(50, 42).join("\n");
         for line in [
             "left / right pane",
             "next measure / row order",

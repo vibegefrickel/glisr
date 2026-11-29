@@ -4,9 +4,11 @@
 use anyhow::Result;
 use rusqlite::Connection;
 
+use super::lists::is_template_name;
+
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 12;
+pub(super) const SCHEMA_VERSION: u32 = 13;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -64,6 +66,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 12 {
         migrate_to_v12(connection)?;
+    }
+    if current < 13 {
+        migrate_to_v13(connection)?;
     }
     Ok(())
 }
@@ -386,6 +391,32 @@ fn migrate_to_v12(connection: &mut Connection) -> Result<()> {
          CREATE UNIQUE INDEX trips_attachment_idx ON trips(adventure_id, direction);
          PRAGMA user_version=12;",
     )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the mark `packed`, so the user checks off the rows of a list while packing, and the mark
+/// `template` of a list. Every old row starts unpacked. Each list gets the mark of
+/// `is_template_name`, the rule of a new list.
+fn migrate_to_v13(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE rows ADD COLUMN packed INTEGER NOT NULL DEFAULT 0;
+         ALTER TABLE lists ADD COLUMN template INTEGER NOT NULL DEFAULT 0;",
+    )?;
+    let names = transaction
+        .prepare("SELECT id, name FROM lists")?
+        .query_map([], |row| {
+            Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (id, name) in names {
+        transaction.execute(
+            "UPDATE lists SET template = ?1 WHERE id = ?2",
+            (is_template_name(&name), id),
+        )?;
+    }
+    transaction.execute_batch("PRAGMA user_version=13;")?;
     transaction.commit()?;
     Ok(())
 }
