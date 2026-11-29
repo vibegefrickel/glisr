@@ -247,12 +247,13 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    adventure keys and the reload after an edit, editor.rs for Ctrl-G, import.rs for
                    `i`, places.rs for the place search and the picker of `ob`, fetches.rs for the
                    fetches of the areas and the POIs, pois.rs for the shown POIs, `Enter`, Esc and
-                   `og`), draw/pois.rs for `Along the track`, draw/ (list, details with the header,
-                   map/ with the tiles and the attribution (tiles.rs), the braille map (braille.rs)
-                   and the legend of `gl` (legend.rs), below.rs with the profile, its legend and its
-                   reserve of rows, the areas, the notes and the links, status), mouse, keys/,
-                   format, help, dates.rs (the dates of `d`, pure), path.rs (the path of `i` with
-                   `~`, quotes and backslashes, pure)
+                   `og`), zoom.rs for the zoom, the pan and the margin of the tile map (`MapView`,
+                   `Drawn`), draw/pois.rs for `Along the track`, draw/ (list, details with the
+                   header, map/ with the tiles and the attribution (tiles.rs), the braille map
+                   (braille.rs) and the legend of `gl` (legend.rs), below.rs with the profile, its
+                   legend and its reserve of rows, the areas, the notes and the links, status),
+                   mouse, keys/, format, help, dates.rs (the dates of `d`, pure), path.rs (the path
+                   of `i` with `~`, quotes and backslashes, pure)
 src/tui/transport/ app/ (the state: the search at the top: the start (home or the track end of
                    `gt`), the spoken line, its completion and its keys (form.rs), the read of the
                    places, the place search and its picker (places.rs), the results, `a` and the
@@ -320,8 +321,20 @@ A milestone that adds a module adds its line here.
   fully inside Germany asks only the BfN, so a test of Overpass needs a point abroad. The session
   drops an `AreasFetched` of a changed track (`Stamp`). The WMS overlay shows from zoom 8. A half of
   the overlay that loaded stays, and only an overlay without any half pauses for 10 minutes. The
-  tile client has a connect timeout of 3 s, and only a connect error sets `offline`. The map scrolls
-  as one unit, because the picture store of tuilibr places only whole pictures.
+  tile client has a connect timeout of 3 s, and only a connect error sets `offline`.
+- The map scrolls row by row. It draws whole into a buffer of its own (`draw_map`), and the picture
+  shows its rows in view with `place_crop`. Each picture has a margin around the box
+  (`map::capped_margin`) and asks for at most twice the tiles of its box. A drag inside the
+  margin moves only the crop. The release, or the margin on an axis that moved, sets a new centre
+  and a new spec. Until the new picture comes, a picture that differs only in its frame stands in
+  with its crop (`MapSpec::same_scene`). A draw test reads the crop from the flush of
+  `PictureCache` (`tests/zoom.rs`, `crop_of`).
+- `App::map_view` belongs to the adventure in view. `follow_selection`, `0`, `Enter` on a POI, Esc
+  and `Tab` reset it. The draw writes `map_view.drawn`, and it is `None` while the tile map is not
+  in view. `+` and `-` then show an error, and `0` still leaves the POI box.
+- The session passes the left drag and the left release only to the Routes tab
+  (`session::mouse_drags`), and only there `changes_screen` draws for them. Ctrl+wheel keeps the
+  focus, and a drag keeps the list focus during the pick of `M`.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` and `Session::place_site` to the test server and `App::zone` to
   UTC. `gt` asks `/api/v1/reverse-geocode` of `Session::site` for the stops near the track end,
