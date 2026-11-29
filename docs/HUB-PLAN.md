@@ -10,28 +10,26 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-11-29
-- Commit: 7f5236d
+- Commit: 733ef84
 - Done (e403f0f to 9a93ed0): five herdr workers fixed the 16 findings of the review and the audit
   of 2026-11-29: the row checks of a merge and an import, the early stops of the POI and BfN
   fetches, the elevation backoff, the antimeridian, the stale map picture and the duplicates.
 - Done (b0f3e56): the Transport search is one spoken line, as `Bern tomorrow around 11`, from
-  home. The parser is `tuilibr::time::Spoken` (tuilibr fe8453c, the `pm` rule in ce565b5).
-- Done: the live POIs of Leipzig–Bern: 14 queries, 2496 POIs, no remark, 15.5 min.
-- Done (2026-11-29): the maintainer kept the stored POIs on a failed query and the raw
-  `opening_hours`. The three backups of the database are deleted.
+  home. The parser is `tuilibr::time::Spoken`, which agendr uses too.
 - Done (c533fe3, fb3e938): H9, the legend of `gl` and two fixes of the Gear tab.
-- Sent: tuilibr has `EditorError::Kept` (`:cq` keeps a changed text) and
-  `PictureStore::place_crop` (a source crop, untested in a real terminal) since c374ae0.
-  A smooth scroll of the map with `place_crop` is a candidate after H9.
-  agendr uses the shared time rules of tuilibr since b83295f and 1d2d2fd.
-- Open (agent): try the spoken search and `gl` live once in Ghostty. No milestone is open.
-- Open (user): commits c4e9239, ebd5eb1 and earlier have the message ".". Reword them before a
-  push. Commit 13d6eec has the message "." too.
-- Open (user): `od` of bahn.de comes from a forum, `ol` opens the planner of l.de.
+- Done (28e24b2): the map scrolls row by row with `place_crop` (tuilibr c374ae0), `+` `-` `0`
+  and Ctrl+wheel zoom, and a left drag pans. A picture asks for at most twice the tiles of its box.
+- Done: the live POIs of Leipzig–Bern (14 queries, 2496 POIs, 15.5 min). The maintainer kept the
+  stored POIs on a failed query and the raw `opening_hours`. The database backups are deleted.
+- Open (user, blocks the map): test the crop in Ghostty and in herdr with the steps of
+  `/tmp/glisr-reports/map-view.2.md` ("How the maintainer tests the crop"). No real terminal
+  showed a crop before. Try the spoken search and `gl` too. No milestone is open.
+- Open (user): commits c4e9239, ebd5eb1, 13d6eec, 71b1826 and earlier have the message ".".
+  Reword them before a push. `od` of bahn.de comes from a forum, `ol` opens the planner of l.de.
 - Open (user): copy the summary line of `audit` to wettr, youtr, agendr and tuilibr. Set the
   dates of the five done adventures. Check the doubtful merges 24/57, 39 + 90 and 28 (no backup
   is left). Item 58 "Sea", the sort of `Unsorted` and the merges with `M` of `PLAN.md`.
-- Health: `just check` is green with 1794 tests on 7f5236d. No worker is live.
+- Health: `just check` is green with 1813 tests on 733ef84. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -701,8 +699,10 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
   `y` keeps the one of the target and `o` the other one.
 - **Map.** The box below the header. The profile below the map gets its rows first. The map takes
   the rest, two thirds of the pane at most, and 12 rows before the profile shrinks. The header, the
-  map and the sections scroll as one column, and the map scrolls as one unit. A short pane drops the
-  map before it drops the header. `ga` toggles the overlay of the protected areas.
+  map and the sections scroll as one column, and the map scrolls row by row: the picture shows
+  its rows in view with a crop. A short pane drops the map before it drops the header. `ga`
+  toggles the overlay of the protected areas. `+`, `-` and `0` zoom and fit the tile map,
+  Ctrl+wheel zooms at the pointer, and a left drag pans it (2026-11-29).
 - **Below the map.** The attribution, the elevation profile, the protected areas, the POIs, the
   notes, the post-trip notes and the links.
   - The legend of the profile takes the ascent, the descent and the heights from the stats,
@@ -741,6 +741,10 @@ other tabs. `o` holds the external websites.
 | `gm` | Routes | the next tile layer |
 | `ga` | Routes | toggles the overlay of the protected areas |
 | `gl` | Routes | shows or hides the legend of the map colours, off at the start |
+| `+` `-` | Routes, details | the tile map zooms one level, from the fit to zoom 17 |
+| `0` | Routes, details | the tile map fits the tracks again and leaves the POI box |
+| Ctrl+wheel | Routes, the map | zooms at the pointer |
+| left drag | Routes, the map | pans the map. The release loads the picture at the new centre |
 | `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
 | `gt` | Routes | selects the first linked transport. Without one, or without a return trip, it fills the search of the missing direction |
@@ -764,7 +768,7 @@ other tabs. `o` holds the external websites.
 | `oA` | Routes | the prompt with the stored Outdooractive URL. Enter stores a new URL. The empty text removes it |
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
-| `Enter` | Routes, a POI | centres the map on the POI. Esc, `Tab` or another adventure shows the whole track |
+| `Enter` | Routes, a POI | centres the map on the POI. Esc, `0`, `Tab` or another adventure shows the whole track |
 | `od` | Transport | opens bahn.de with the result or the transport under the cursor |
 | `ol` | Transport | opens the trip planner of l.de |
 
@@ -797,5 +801,3 @@ No milestone is open. A new milestone goes here with its tasks.
    the retry after 2 s) passed one live run on 2026-11-27. The bounds of Overpass (250 m for the
    areas, 150 km² for the POIs, 16 queries) passed the live run on 2026-11-28. The POIs of
    Leipzig–Bern passed on 2026-11-29: 14 queries, 2496 POIs, no remark, in 15.5 minutes.
-3. **A smooth scroll of the map.** The picture store of tuilibr places only whole pictures, so
-   the map scrolls as one unit. A picture with a source crop in tuilibr can change this.
