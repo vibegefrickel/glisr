@@ -15,7 +15,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     layer. Without Kitty graphics, the map is in braille.
   - `glisr route import` or `i` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
     renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`), `e`
-    edits the notes, `D` toggles planned and done, `S` splits the track of the view into a new
+    edits the notes, `D` toggles planned and done, `t` changes the activity (hike, bike, fastpack),
+    `T` switches between a solo and a group trip, `S` splits the track of the view into a new
     adventure, and `x` removes it or one track.
   - The links below the map take the keys of the list links of Gear. `oa` opens the
     Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
@@ -119,7 +120,8 @@ install into another prefix. `just uninstall` removes the binary.
     adventure. glisr removes the control characters from the names.
 - `glisr route export <adventure> --planned|--tracked [--out FILE]` writes the GPX file of a
   track.
-- `glisr route list` prints the adventures with the distance, the climb and the times.
+- `glisr route list` prints the adventures with the activity, the distance, the climb and the
+  times.
 - `glisr route merge <from> <into>` merges one adventure into another: the tracks, the links,
   the notes and the dates. It asks `y` first. If both have a planned track, it asks which one
   stays. Two tracked tracks join as segments of several days. In the Routes tab, `M` does the

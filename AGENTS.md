@@ -102,11 +102,12 @@ config, data and state directories below one root.
 - **Read the coverage before and after a change** (`just coverage`). New code needs tests. A pure
   module (`model`, `totals`, `store`, `import`, `chart`, `config`, `tracks/stats`, `map/tiles`,
   `map/layer`, `map/cache`, `map/render`, `tui/links`, `tracks/brouter`, `tui/routes/dates`,
-  `tui/routes/path`, `tracks/import/days`, `transit/itinerary`, `transit/booking`,
-  `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`, `areas/overpass`,
-  `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`, `tracks/matching`,
-  `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`) reaches 90 % line coverage or
-  more. The report of a worker gives the line coverage of each file that it changed.
+  `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
+  `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
+  `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`) reaches 90
+  % line coverage or more. The report of a worker gives the line coverage of each file that it
+  changed.
 
 ## Layout
 
@@ -123,10 +124,10 @@ src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item
                    List, Category, Row, Flags, Measure, Totals, and the edit targets RowPlace,
                    ClosetPlace, ItemDraft. weather.rs: PlaceId, Place, Forecast, Current (each value
                    optional), Hour, Day, and the fetch result Fetched with its Dropped places.
-                   route.rs: AdventureId, Adventure, Status, Track, TrackKind, TrackSource, Stats,
-                   Coordinate, and the import targets AdventureTarget, TrackDraft. trip.rs:
-                   Direction, TransitStop, Leg, Itinerary, Trip, TripDraft. area.rs: AreaSource,
-                   AreaClass, AreaSection. poi.rs: Poi, PoiCategory
+                   route.rs: AdventureId, Adventure, Status, Activity, Track, TrackKind,
+                   TrackSource, Stats, Coordinate, and the import targets AdventureTarget,
+                   TrackDraft. trip.rs: Direction, TransitStop, Leg, Itinerary, Trip, TripDraft.
+                   area.rs: AreaSource, AreaClass, AreaSection. poi.rs: Poi, PoiCategory
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the searches
                    and the names of the Weather tab, `ShapesLoaded`, `MapRendered`, `ImportLoaded`,
                    `ImportDrafted` and `PlacesFound` of the Routes tab, `TripsFound` and
@@ -142,10 +143,10 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    pois.rs), the read of the adventures and their tracks (adventures.rs), the save
                    of an imported track (tracks.rs), the merge of two adventures with the check of
                    the rows that it read (merge.rs), the edits of an adventure: the name, the dates,
-                   the notes, the status, the Outdooractive page, the map layer, the packing list,
-                   the removal of an adventure or a track (adventure_edits.rs), the dense positions
-                   (positions.rs), the import transaction (import.rs), the split of an adventure
-                   (split.rs), tests/
+                   the notes, the status, the activity and the group, the Outdooractive page, the
+                   map layer, the packing list, the removal of an adventure or a track
+                   (adventure_edits.rs), the dense positions (positions.rs), the import transaction
+                   (import.rs), the split of an adventure (split.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
                    `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
@@ -354,6 +355,14 @@ A milestone that adds a module adds its line here.
   first. A test list without a year in its name is a template, from `add_list`, the import and
   a migration. Only template lists show in the picker of `p`. The copy of `p` sets
   `routes::Session::copied_list`, and `share_links` then loads the library of the Gear tab again.
+- A test that rolls the schema back below version 14 with the `adventures` table kept runs
+  `UNDO_V14` of `store/tests/mod.rs` first.
+- An adventure and its packing list share one icon set: `Activity::list_kind` gives the
+  `ListKind`, and `kind_icon` and `kind_color` of the Gear tab give the picture. The nights and
+  the season of a trip are pure functions of `tui/routes/format`, and the store keeps neither.
+- The details header of Routes does not scroll, because Kitty cannot clip its picture. It holds
+  the trips row when the adventure has trips. The short header moves the dates line and the
+  trips row into the column. A cut list entry shows no picture.
 - A transport stands alone. The removal of an adventure keeps its transports without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
   hands it to `transport.app.forget_adventure` before the adventures load again, because SQLite

@@ -554,6 +554,8 @@ CREATE TABLE adventures (                  -- schema v7
     outdooractive_url TEXT,
     map_layer TEXT NOT NULL DEFAULT 'opentopomap',  -- the load reads this key as OSM Standard
     list_id INTEGER REFERENCES lists(id) ON DELETE SET NULL,
+    activity TEXT NOT NULL DEFAULT 'hike',  -- hike, bike, fastpack (schema 14)
+    group_trip INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
@@ -642,6 +644,13 @@ CREATE UNIQUE INDEX trips_attachment_idx ON trips(adventure_id, direction);
 ```
 
 ## The screen of the Routes tab
+
+Each entry of the list and the details header show the Phosphor icon of the activity, in the
+picture and the colour of the matching list kind (2026-11-29). The header holds the name and the
+status, the dates line, the facets (`hike · overnighter · winter · solo`) and the trips row. It
+does not scroll. A low pane gets a short header, and the dates line and the trips row move into
+the column. The migration to schema 14 guessed the activity once from the name (`rad` only at a
+word start) and the speed of the tracked track.
 
 The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks.
 
@@ -758,6 +767,8 @@ other tabs. `o` holds the external websites.
 | `d` | Routes | a prompt for the dates in spoken words: `18.5.2026`, `next sat`, `sat to mon`, `18.5.-20.5.` |
 | `e` | Routes | the draft of the notes. In the view "tracked", the draft of the post-trip notes |
 | `D` | Routes | toggles `planned` and `done` |
+| `t` | Routes | the next activity: hike, bike, fastpack |
+| `T` | Routes | toggles a solo trip and a group trip |
 | `i` | Routes | a path prompt for a GPX file. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
 | `r` | Routes | fetches the areas and the POIs of the track again |
 | `s` | Transport | focuses the search. Enter on the search does the same. Enter in the search runs it, Esc leaves it, `→` takes the completion |
