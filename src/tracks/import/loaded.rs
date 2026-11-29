@@ -2,8 +2,6 @@
 //! adventure, outside the loop, and the stored track that the join saw. Before the save, the
 //! loop compares that track with the store.
 
-use std::hash::{DefaultHasher, Hash, Hasher};
-
 use anyhow::{Context, Result};
 use jiff::tz::TimeZone;
 
@@ -39,16 +37,9 @@ impl Seen {
     pub(crate) fn now(store: &Store, id: AdventureId, kind: TrackKind) -> Result<Option<Self>> {
         Ok(store.track_files(id, kind)?.map(|(file_names, file)| Self {
             file_names,
-            file_hash: hash(&file),
+            file_hash: Store::file_hash(&file),
         }))
     }
-}
-
-/// The hash of a stored GPX file.
-fn hash(file: &[u8]) -> u64 {
-    let mut hasher = DefaultHasher::new();
-    file.hash(&mut hasher);
-    hasher.finish()
 }
 
 /// Takes the stored track of `kind`, loads the adventure `id` one time, then joins the file.

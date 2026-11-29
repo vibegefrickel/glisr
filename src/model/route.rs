@@ -41,6 +41,9 @@ pub(crate) enum TrackKind {
 }
 
 impl TrackKind {
+    /// Both kinds, planned first.
+    pub(crate) const ALL: [Self; 2] = [Self::Planned, Self::Tracked];
+
     /// Gives the stable key of the store, which is also the word in the texts.
     pub(crate) const fn key(self) -> &'static str {
         match self {
@@ -51,9 +54,7 @@ impl TrackKind {
 
     /// Finds the kind of a store key. The `CHECK` of the table allows no other key.
     pub(crate) fn from_key(key: &str) -> Option<Self> {
-        [Self::Planned, Self::Tracked]
-            .into_iter()
-            .find(|kind| kind.key() == key)
+        Self::ALL.into_iter().find(|kind| kind.key() == key)
     }
 }
 
@@ -281,6 +282,51 @@ pub(crate) struct AdventureMerge {
     pub(crate) start_date: Option<Date>,
     pub(crate) end_date: Option<Date>,
     pub(crate) status: Status,
+    /// The rows of `from` that the plan read.
+    pub(crate) seen_from: MergeSeen,
+    /// The rows of `into` that the plan read.
+    pub(crate) seen_into: MergeSeen,
+}
+
+/// The rows of one adventure that a merge plan reads: the kinds of its tracks with their file
+/// names and the hashes of their files, the notes, the dates and the status. The store refuses
+/// the merge when the rows changed after the read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct MergeSeen {
+    /// The kinds of the tracks in the order planned, tracked, each with its file names.
+    pub(crate) tracks: Vec<(TrackKind, Vec<String>)>,
+    /// The hash of the stored GPX file of each kind, in the same order. A new import of a known
+    /// file name keeps the file names, so only the hash shows it.
+    pub(crate) file_hashes: Vec<(TrackKind, u64)>,
+    pub(crate) notes: String,
+    pub(crate) post_notes: String,
+    pub(crate) start_date: Option<Date>,
+    pub(crate) end_date: Option<Date>,
+    pub(crate) status: Status,
+}
+
+impl MergeSeen {
+    /// The rows of `adventure` as the caller has them in memory. The memory has no GPX files, so
+    /// the caller adds `file_hashes` from the store.
+    pub(crate) fn of(adventure: &Adventure) -> Self {
+        Self {
+            tracks: TrackKind::ALL
+                .into_iter()
+                .filter_map(|kind| Some((kind, adventure.track(kind)?.file_names.clone())))
+                .collect(),
+            file_hashes: Vec::new(),
+            notes: adventure.notes.clone(),
+            post_notes: adventure.post_notes.clone(),
+            start_date: adventure.start_date,
+            end_date: adventure.end_date,
+            status: adventure.status,
+        }
+    }
+
+    /// Whether the adventure had a track of `kind` at the read.
+    pub(crate) fn has(&self, kind: TrackKind) -> bool {
+        self.tracks.iter().any(|(seen, _)| *seen == kind)
+    }
 }
 
 /// The split of one track out of the adventure `from` into a new adventure, ready for the store.

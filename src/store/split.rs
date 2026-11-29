@@ -78,11 +78,21 @@ fn fill_adventure(connection: &Connection, id: AdventureId, split: &AdventureSpl
 }
 
 /// The links with the label of the import of the moved kind go to the new adventure in their
-/// order. Both adventures keep dense positions.
+/// order. The link of the page follows the page: it moves with a moved page and stays with a
+/// page that stays, whatever its label. Both adventures keep dense positions.
 fn move_links(connection: &Connection, split: &AdventureSplit, id: AdventureId) -> Result<()> {
     connection.execute(
-        "UPDATE adventure_links SET adventure_id = ?2 WHERE adventure_id = ?1 AND label = ?3",
-        (split.from.0, id.0, outdooractive_label(split.kind)),
+        "UPDATE adventure_links SET adventure_id = ?2
+         WHERE adventure_id = ?1 AND CASE WHEN ?4
+             THEN label = ?3 OR url = (SELECT outdooractive_url FROM adventures WHERE id = ?1)
+             ELSE label = ?3
+                 AND url IS NOT (SELECT outdooractive_url FROM adventures WHERE id = ?1) END",
+        (
+            split.from.0,
+            id.0,
+            outdooractive_label(split.kind),
+            split.moves_page,
+        ),
     )?;
     ADVENTURE_LINKS.compact(connection, Some(split.from.0))?;
     ADVENTURE_LINKS.compact(connection, Some(id.0))

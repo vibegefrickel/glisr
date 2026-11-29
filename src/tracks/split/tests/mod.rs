@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use jiff::tz::TimeZone;
 use tempfile::TempDir;
 
-use super::{file, merge::days};
+use super::{file, import::days};
 use crate::{
     model::{Adventure, AdventureId, AdventureTarget, TrackDraft, TrackKind},
     paths::Paths,

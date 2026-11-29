@@ -6,7 +6,22 @@ use super::{
     Bench,
     adventures::{draft, new},
 };
-use crate::model::{AdventureId, AdventureMerge, AdventureTarget, Status, TrackKind};
+use crate::model::{
+    AdventureId, AdventureMerge, AdventureTarget, MergeSeen, NoteKind, Status, TrackKind,
+};
+
+/// The rows of a new adventure without tracks.
+fn empty() -> MergeSeen {
+    MergeSeen {
+        tracks: Vec::new(),
+        file_hashes: Vec::new(),
+        notes: String::new(),
+        post_notes: String::new(),
+        start_date: None,
+        end_date: None,
+        status: Status::Planned,
+    }
+}
 
 /// A merge that moves nothing and keeps the fields empty.
 pub(super) fn merge(from: AdventureId, into: AdventureId) -> AdventureMerge {
@@ -20,7 +35,33 @@ pub(super) fn merge(from: AdventureId, into: AdventureId) -> AdventureMerge {
         start_date: None,
         end_date: None,
         status: Status::Planned,
+        seen_from: empty(),
+        seen_into: empty(),
     }
+}
+
+/// A merge that moves nothing, with the rows of both adventures as the store has them now.
+fn read(bench: &Bench, from: AdventureId, into: AdventureId) -> AdventureMerge {
+    let adventures = bench.store.adventures().unwrap();
+    let seen = |id: AdventureId| MergeSeen {
+        file_hashes: bench.store.file_hashes(id).unwrap(),
+        ..MergeSeen::of(
+            adventures
+                .iter()
+                .find(|adventure| adventure.id == id)
+                .unwrap(),
+        )
+    };
+    AdventureMerge {
+        seen_from: seen(from),
+        seen_into: seen(into),
+        ..merge(from, into)
+    }
+}
+
+/// The Outdooractive page of an adventure.
+fn page(bench: &Bench, id: AdventureId) -> Option<String> {
+    gaps(bench, id).1
 }
 
 /// The region, the Outdooractive page and the packing list of an adventure.
@@ -65,7 +106,7 @@ fn a_merge_moves_the_tracks_and_the_links_and_fills_the_gaps_of_into() {
             from = from.0,
         ))
         .unwrap();
-    let mut plan = merge(from, into);
+    let mut plan = read(&bench, from, into);
     plan.moves = vec![TrackKind::Tracked];
     plan.notes = "Train at 7:12\n\nWater at the hut".to_owned();
     plan.start_date = Some(date(2026, 5, 18));
@@ -98,13 +139,10 @@ fn a_merge_moves_the_tracks_and_the_links_and_fills_the_gaps_of_into() {
         (merged.start_date, merged.end_date, merged.status),
         (plan.start_date, plan.end_date, Status::Done)
     );
+    // `into` keeps its own planned track, so the page of the dropped plan of `from` stays out.
     assert_eq!(
         gaps(&bench, into),
-        (
-            Some("Example Town".to_owned()),
-            Some("https://www.outdooractive.com/r/1".to_owned()),
-            Some(weekend.0)
-        )
+        (Some("Example Town".to_owned()), None, Some(weekend.0))
     );
 }
 
@@ -122,7 +160,7 @@ fn a_joined_track_replaces_the_tracked_track_and_sets_done() {
     let mut joined = draft(TrackKind::Tracked, 9000);
     joined.file_names = vec!["day2.gpx".to_owned(), "day1.gpx".to_owned()];
     joined.days = Some((date(2026, 5, 17), date(2026, 5, 20)));
-    let mut plan = merge(from, into);
+    let mut plan = read(&bench, from, into);
     plan.start_date = Some(date(2026, 5, 18));
     plan.end_date = Some(date(2026, 5, 19));
     plan.joined = Some(joined.clone());
@@ -162,4 +200,131 @@ fn a_merge_into_itself_or_with_an_unknown_adventure_changes_nothing() {
     moving.moves = vec![TrackKind::Planned];
     bench.store.merge_adventures(&moving).unwrap_err();
     assert_eq!(bench.store.adventures().unwrap(), before);
+}
+
+#[test]
+fn a_track_or_a_note_that_changed_after_the_read_stops_the_merge() {
+    let bench = Bench::new();
+    let into = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    let from = bench
+        .store
+        .save_track(&new("Day 1"), &draft(TrackKind::Tracked, 5100))
+        .unwrap();
+    let mut plan = read(&bench, from, into);
+    plan.moves = vec![TrackKind::Tracked];
+    // A second glisr adds a tracked track to `into` after the read.
+    bench
+        .store
+        .save_track(
+            &AdventureTarget::Existing(into),
+            &draft(TrackKind::Tracked, 5200),
+        )
+        .unwrap();
+    let before = bench.store.adventures().unwrap();
+    let error = bench.store.merge_adventures(&plan).unwrap_err();
+    assert!(
+        error.to_string().contains("changed after the read"),
+        "{error}"
+    );
+    assert_eq!(bench.store.adventures().unwrap(), before);
+
+    let mut plan = read(&bench, from, into);
+    plan.moves = Vec::new();
+    for kind in [NoteKind::Before, NoteKind::After] {
+        bench
+            .store
+            .set_notes(from, kind, "Water at the hut")
+            .unwrap();
+        bench.store.merge_adventures(&plan).unwrap_err();
+        plan = read(&bench, from, into);
+    }
+    bench.store.merge_adventures(&plan).unwrap();
+    assert_eq!(bench.store.adventures().unwrap().len(), 1);
+}
+
+#[test]
+fn the_page_follows_the_planned_track_that_stays() {
+    const INTO: &str = "https://www.outdooractive.com/r/1";
+    const FROM: &str = "https://www.outdooractive.com/r/2";
+    let bench = Bench::new();
+    let planned = |name: &str, url: Option<&str>| {
+        let id = bench
+            .store
+            .save_track(&new(name), &draft(TrackKind::Planned, 5000))
+            .unwrap();
+        if let Some(url) = url {
+            bench.store.set_outdooractive_url(id, url).unwrap();
+        }
+        id
+    };
+    let plain = |name: &str, url: Option<&str>| {
+        let id = bench.store.add_adventure(name).unwrap();
+        if let Some(url) = url {
+            bench.store.set_outdooractive_url(id, url).unwrap();
+        }
+        id
+    };
+    let merged = |from: AdventureId, into: AdventureId, moves: Vec<TrackKind>| {
+        let mut plan = read(&bench, from, into);
+        plan.moves = moves;
+        bench.store.merge_adventures(&plan).unwrap();
+        page(&bench, into)
+    };
+    // The planned track of `from` replaces the one of `into`, so its page replaces the page.
+    let (into, from) = (planned("A", Some(INTO)), planned("B", Some(FROM)));
+    assert_eq!(
+        merged(from, into, vec![TrackKind::Planned]),
+        Some(FROM.to_owned())
+    );
+    let (into, from) = (planned("C", Some(INTO)), planned("D", None));
+    assert_eq!(merged(from, into, vec![TrackKind::Planned]), None);
+    // `into` keeps its planned track and its page, even without a page.
+    let (into, from) = (planned("E", None), planned("F", Some(FROM)));
+    assert_eq!(merged(from, into, Vec::new()), None);
+    // Only `into` has a planned track, so a page of `from` without a track stays out.
+    let (into, from) = (planned("G", None), plain("H", Some(FROM)));
+    assert_eq!(merged(from, into, Vec::new()), None);
+    // Without a planned track, the page of `from` fills a gap of `into`.
+    let (into, from) = (plain("I", None), plain("J", Some(FROM)));
+    assert_eq!(merged(from, into, Vec::new()), Some(FROM.to_owned()));
+    let (into, from) = (plain("K", Some(INTO)), plain("L", Some(FROM)));
+    assert_eq!(merged(from, into, Vec::new()), Some(INTO.to_owned()));
+}
+
+#[test]
+fn a_date_the_status_or_a_new_file_with_a_known_name_after_the_read_stops_the_merge() {
+    let bench = Bench::new();
+    let into = bench
+        .store
+        .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
+        .unwrap();
+    let from = bench
+        .store
+        .save_track(&new("Day 1"), &draft(TrackKind::Tracked, 5100))
+        .unwrap();
+    let connection = rusqlite::Connection::open(&bench.path).unwrap();
+    for change in [
+        "UPDATE adventures SET start_date = '2026-06-01' WHERE id = ?1",
+        "UPDATE adventures SET end_date = '2026-06-02' WHERE id = ?1",
+        "UPDATE adventures SET status = 'done' WHERE id = ?1",
+        // A second import of planned.gpx keeps the file names and changes the file.
+        "UPDATE tracks SET gpx = CAST('<gpx>5300</gpx>' AS BLOB) WHERE adventure_id = ?1",
+    ] {
+        let plan = read(&bench, from, into);
+        connection.execute(change, [into.0]).unwrap();
+        let error = bench.store.merge_adventures(&plan).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "\"Ridge\" changed after the read of the merge, nothing merged",
+            "{change}"
+        );
+        assert_eq!(bench.store.adventures().unwrap().len(), 2, "{change}");
+    }
+    bench
+        .store
+        .merge_adventures(&read(&bench, from, into))
+        .unwrap();
 }

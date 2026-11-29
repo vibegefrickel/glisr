@@ -58,13 +58,7 @@ pub(super) fn planned_match(
 
 /// `true` when the recording follows the plan closely enough to be its trip.
 pub(super) fn same_way(recording: &[Vec<Coordinate>], planned: &[Vec<Coordinate>]) -> bool {
-    share_on_plan(recording, planned) >= LEAST_SHARE
-}
-
-/// The share of the points of the recording near the plan. A detour of the recording lowers it,
-/// and a plan of several days with the recording of one day keeps it high.
-pub(super) fn share_on_plan(recording: &[Vec<Coordinate>], planned: &[Vec<Coordinate>]) -> f64 {
-    share_near(recording, planned)
+    share_near(recording, planned) >= LEAST_SHARE
 }
 
 /// The share in whole percent, for a question.
@@ -73,8 +67,9 @@ pub(super) fn percent(share: f64) -> u32 {
 }
 
 /// The share of the points of `points` within `NEAR_LINE_M` of a segment of `lines`. 0 without
-/// points.
-fn share_near(points: &[Vec<Coordinate>], lines: &[Vec<Coordinate>]) -> f64 {
+/// points. For a recording on a plan, a detour lowers it, and a plan of several days with the
+/// recording of one day keeps it high.
+pub(super) fn share_near(points: &[Vec<Coordinate>], lines: &[Vec<Coordinate>]) -> f64 {
     let Some(first) = points.iter().flatten().next() else {
         return 0.0;
     };

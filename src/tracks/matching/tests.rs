@@ -116,14 +116,14 @@ fn east(latitude: f64, points: u32) -> Vec<Coordinate> {
 #[test]
 fn a_copy_and_a_line_100_m_beside_follow_the_plan_and_300_m_do_not() {
     let line = vec![east(50.9, 50)];
-    assert!((share_on_plan(&line, &line) - 1.0).abs() < f64::EPSILON);
+    assert!((share_near(&line, &line) - 1.0).abs() < f64::EPSILON);
     // 0.0009° of latitude is 100 m.
     let beside = vec![east(50.9009, 50)];
-    assert!((share_on_plan(&beside, &line) - 1.0).abs() < f64::EPSILON);
+    assert!((share_near(&beside, &line) - 1.0).abs() < f64::EPSILON);
     assert!(same_way(&beside, &line));
     // 0.0027° of latitude is 300 m.
     let apart = vec![east(50.9027, 50)];
-    assert!(share_on_plan(&apart, &line) < f64::EPSILON);
+    assert!(share_near(&apart, &line) < f64::EPSILON);
     assert!(!same_way(&apart, &line));
 }
 
@@ -132,7 +132,7 @@ fn a_sparse_plan_counts_its_segments_not_only_its_points() {
     // Two points 3.5 km apart, and a recording with a point every 70 m between them.
     let plan = vec![vec![at(50.9, 10.3), at(50.9, 10.35)]];
     let recording = vec![east(50.9005, 51)];
-    assert!((share_on_plan(&recording, &plan) - 1.0).abs() < f64::EPSILON);
+    assert!((share_near(&recording, &plan) - 1.0).abs() < f64::EPSILON);
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn the_first_day_of_a_plan_of_three_days_follows_the_plan() {
     // The plan runs 150 points to the east, the recording of day 1 the first 50 of them.
     let plan = vec![east(50.9, 150)];
     let day_one = vec![east(50.9002, 50)];
-    assert!((share_on_plan(&day_one, &plan) - 1.0).abs() < f64::EPSILON);
+    assert!((share_near(&day_one, &plan) - 1.0).abs() < f64::EPSILON);
     assert!(same_way(&day_one, &plan));
     // The plan has only a third of its points near the recording, which does not count.
     assert!(share_near(&plan, &day_one) < 0.4);
@@ -152,7 +152,7 @@ fn a_detour_lowers_the_share_of_the_recording() {
     let plan = vec![east(50.9, 40)];
     let mut recording = east(50.9, 20);
     recording.extend((1..=20).map(|step| at(50.9 + f64::from(step) * 0.001, 10.319)));
-    let share = share_on_plan(&[recording.clone()], &plan);
+    let share = share_near(&[recording.clone()], &plan);
     assert!(share > 0.5 && share < 0.6, "{share}");
     recording.extend((21..=40).map(|step| at(50.9 + f64::from(step) * 0.001, 10.319)));
     assert!(!same_way(&[recording], &plan));
@@ -173,7 +173,7 @@ fn the_same_start_and_end_on_another_way_is_not_the_same_way() {
         .map(|step| at(50.9 + f64::from(step) * 0.001, 10.3))
         .collect();
     tour.extend((1..=20).map(|step| at(50.92, 10.3 + f64::from(step) * 0.002)));
-    let share = share_on_plan(&[tour], &plan);
+    let share = share_near(&[tour], &plan);
     assert!(share < 0.3, "{share}");
     assert_eq!(percent(share), cells::round_to_u32(share * 100.0));
 }
@@ -181,8 +181,8 @@ fn the_same_start_and_end_on_another_way_is_not_the_same_way() {
 #[test]
 fn a_track_without_points_and_a_line_of_one_point() {
     let line = vec![east(50.9, 5)];
-    assert!(share_on_plan(&[], &line) < f64::EPSILON);
-    assert!(share_on_plan(&line, &[Vec::new()]) < f64::EPSILON);
+    assert!(share_near(&[], &line) < f64::EPSILON);
+    assert!(share_near(&line, &[Vec::new()]) < f64::EPSILON);
     let lone = vec![vec![at(50.9, 10.3)]];
     assert!((share_near(&lone, &line) - 1.0).abs() < f64::EPSILON);
     assert!((share_near(&line, &lone) - 0.6).abs() < 1e-9);

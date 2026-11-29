@@ -7,10 +7,11 @@ mod plan;
 use std::io::{BufRead, Write};
 
 use anyhow::{Context, Result, ensure};
-use jiff::{civil::Date, tz::TimeZone};
+use jiff::tz::TimeZone;
 
 use super::{
-    Point, file, find_adventure,
+    file, find_adventure,
+    import::{Known, ask, days},
     matching::{self, percent},
     stats, stored_lines, summary,
 };
@@ -91,7 +92,7 @@ fn overlap(
     for id in tracked {
         recorded.extend(stored_lines(store, id, TrackKind::Tracked)?.unwrap_or_default());
     }
-    Ok(Some(percent(matching::share_on_plan(&recorded, &planned))))
+    Ok(Some(percent(matching::share_near(&recorded, &planned))))
 }
 
 /// Merges `from` into `into` in one transaction and returns the id of `into`. `keep` picks the
@@ -104,6 +105,10 @@ pub(crate) fn merge(
     zone: &TimeZone,
 ) -> Result<AdventureId> {
     let mut merge = plan::plan(from, into, keep);
+    // The hashes come before the read of the files in `joined`, so a write in between stops the
+    // merge in the store.
+    merge.seen_from.file_hashes = store.file_hashes(from.id)?;
+    merge.seen_into.file_hashes = store.file_hashes(into.id)?;
     if plan::joins(from, into) {
         merge.joined = Some(joined(store, from, into, zone)?);
     }
@@ -153,8 +158,9 @@ pub(crate) fn run(
     report(store, &from.name, id, output)
 }
 
-/// The tracked track with the segments of both, `into` first. The stats cover all segments, and
-/// the source of `into` stays.
+/// The tracked track with the segments of both, `into` first. A segment of `from` that `into`
+/// has already stays out, as in the import. The stats cover all segments, and the source of
+/// `into` stays.
 fn joined(
     store: &Store,
     from: &Adventure,
@@ -167,16 +173,32 @@ fn joined(
             .with_context(|| format!("the tracked track of \"{}\" is gone", adventure.name))?;
         file::read(&bytes)
     };
+    let names = |adventure: &Adventure| {
+        adventure
+            .track(TrackKind::Tracked)
+            .map_or_else(Vec::new, |track| track.file_names.clone())
+    };
     let kept = stored(into)?;
     let source = file::source(&kept);
-    let gpx = file::append(kept, stored(from)?);
+    let mut file_names = names(into);
+    // `from` can hold several files, so a segment without a time is known only when `into` has
+    // every file of `from`. The import adds one file, so its rule needs one known name.
+    let from_names = names(from);
+    let all_known = from_names.iter().all(|name| file_names.contains(name));
+    let known = Known::new(
+        &kept,
+        &file_names,
+        if all_known { &from_names } else { &[] },
+    );
+    let added = file::retain_lines(stored(from)?, |start| !known.has(start));
+    let gpx = file::append(kept, added);
     let segments = file::segments(&gpx);
     let stats = stats::of_segments(&segments, true).context("the joined track has no points")?;
-    let file_names = [into, from]
-        .iter()
-        .filter_map(|adventure| adventure.track(TrackKind::Tracked))
-        .flat_map(|track| track.file_names.iter().cloned())
-        .collect();
+    for name in from_names {
+        if !file_names.contains(&name) {
+            file_names.push(name);
+        }
+    }
     Ok(TrackDraft {
         kind: TrackKind::Tracked,
         source,
@@ -187,28 +209,6 @@ fn joined(
         region: None,
         link: None,
     })
-}
-
-/// The first and the last day of the points with a time, in `zone`.
-pub(super) fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
-    let times = segments.iter().flatten().filter_map(|point| point.time);
-    let earliest = times.clone().min()?;
-    let latest = times.max()?;
-    let day = |time: jiff::Timestamp| time.to_zoned_datetime(zone.clone()).date();
-    Some((day(earliest), day(latest)))
-}
-
-/// Asks a question that `y` answers. Every other answer is no.
-pub(super) fn ask(
-    question: &str,
-    input: &mut impl BufRead,
-    output: &mut impl Write,
-) -> Result<bool> {
-    write!(output, "{question} [y/N] ")?;
-    output.flush()?;
-    let mut line = String::new();
-    input.read_line(&mut line).context("read the answer")?;
-    Ok(line.trim().eq_ignore_ascii_case("y"))
 }
 
 /// The report on stdout: the merged adventure and the stats of its tracks.

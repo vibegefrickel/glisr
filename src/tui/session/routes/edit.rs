@@ -135,7 +135,8 @@ impl Session {
     }
 
     /// The same merge as `glisr route merge`. The adventures load again from the store and the
-    /// cursor goes to `into`. An error shows in the message row and changes nothing.
+    /// cursor goes to `into`. An error shows in the message row and changes nothing in the
+    /// store. The adventures load again, so a second `M` reads the rows of the store.
     pub(super) fn merge(&mut self, from: AdventureId, into: AdventureId, keep: KeepPlanned) {
         let (Some(source), Some(target)) = (
             self.app.adventure_by_id(from).cloned(),
@@ -145,7 +146,14 @@ impl Session {
         };
         if let Err(error) = merge::merge(&self.store, &source, &target, keep, &self.zone) {
             tracing::warn!(error = %error, "merge adventures");
-            self.app.status.error = Some(format!("The merge failed: {error:#}"));
+            // Another glisr can have changed the rows, so the next `M` must read them fresh.
+            self.reload_adventures();
+            for id in [from, into] {
+                self.app.drop_shapes(id);
+            }
+            self.app.status.error = Some(format!(
+                "The merge failed: {error:#}. glisr loaded the adventures again, M can run again."
+            ));
             return;
         }
         self.adventure_gone(from);

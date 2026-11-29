@@ -7,7 +7,7 @@ use jiff::{Timestamp, tz::TimeZone};
 
 use super::{Prepared, days::Days};
 use crate::{
-    model::{Adventure, Track, TrackKind},
+    model::{Adventure, TrackKind},
     store::Store,
     tracks::file,
 };
@@ -49,7 +49,7 @@ pub(crate) fn join(
         .track_file(adventure.id, kind)?
         .context("the tracked track has no GPX file")?;
     let stored = file::read(&stored)?;
-    let known = Known::new(track, &stored, &prepared);
+    let known = Known::new(&stored, &track.file_names, &prepared.file_names);
     let (skipped, added): (Vec<_>, Vec<_>) = file::starts(&prepared.gpx)
         .into_iter()
         .partition(|start| known.has(*start));
@@ -81,26 +81,24 @@ pub(crate) fn join(
 }
 
 /// What the stored track has already: the first times of its segments, and whether it has the
-/// name of the file.
-struct Known {
+/// name of the added file. The import and the merge share it.
+pub(crate) struct Known {
     starts: Vec<Timestamp>,
     file_name: bool,
 }
 
 impl Known {
-    fn new(track: &Track, stored: &Gpx, prepared: &Prepared) -> Self {
+    /// The stored file with its file names, against the file names of the added file.
+    pub(crate) fn new(stored: &Gpx, stored_names: &[String], added_names: &[String]) -> Self {
         Self {
             starts: file::starts(stored).into_iter().flatten().collect(),
-            file_name: prepared
-                .file_names
-                .iter()
-                .any(|name| track.file_names.contains(name)),
+            file_name: added_names.iter().any(|name| stored_names.contains(name)),
         }
     }
 
     /// Whether the track has a segment of the file: a segment with the same first time. A
     /// segment without a time is known when the track has the name of the file.
-    fn has(&self, start: Option<Timestamp>) -> bool {
+    pub(crate) fn has(&self, start: Option<Timestamp>) -> bool {
         start.map_or(self.file_name, |start| self.starts.contains(&start))
     }
 }

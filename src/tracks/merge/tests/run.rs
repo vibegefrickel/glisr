@@ -272,3 +272,69 @@ fn a_closed_output_fails_after_the_merge_is_stored() {
     let names: Vec<_> = bench.adventures().into_iter().map(|a| a.name).collect();
     assert_eq!(names, ["Ridge"]);
 }
+
+#[test]
+fn a_segment_that_into_has_already_joins_one_time() {
+    let bench = Bench::new();
+    bench.save("Day 2", &draft("tracked_day2.gpx", TRACKED, "day2.gpx"));
+    bench.save("Again", &draft("tracked_day2.gpx", TRACKED, "day2.gpx"));
+    bench.save("Day 1", &draft("tracked_day1.gpx", TRACKED, "day1.gpx"));
+    bench.save("Days", &draft("tracked_days.gpx", TRACKED, "days.gpx"));
+    // planned.gpx has no times, so only the file names tell a known segment.
+    bench.save("Route", &draft("planned.gpx", TRACKED, "route.gpx"));
+    bench.save("Route again", &draft("planned.gpx", TRACKED, "route.gpx"));
+    bench.save(
+        "Day 2 alone",
+        &draft("tracked_day2.gpx", TRACKED, "day2.gpx"),
+    );
+    let mut mixed = draft("planned.gpx", TRACKED, "day1.gpx");
+    mixed.file_names.push("day2.gpx".to_owned());
+    bench.save("Mixed", &mixed);
+    let segments = |id| {
+        let stored = bench.store.track_file(id, TRACKED).unwrap().unwrap();
+        file::segments(&file::read(&stored).unwrap())
+    };
+    for (from, into, names, count) in [
+        ("Again", "Day 2", vec!["day2.gpx"], 1),
+        ("Days", "Day 1", vec!["day1.gpx", "days.gpx"], 2),
+        ("Route again", "Route", vec!["route.gpx"], 1),
+        // `into` lacks day1.gpx, so the segment without a time of "Mixed" stays.
+        ("Mixed", "Day 2 alone", vec!["day2.gpx", "day1.gpx"], 2),
+    ] {
+        let id = bench
+            .adventures()
+            .into_iter()
+            .find(|adventure| adventure.name == into)
+            .unwrap()
+            .id;
+        let (result, _output) = bench.run(from, into, "y\n");
+        result.unwrap();
+        let merged = bench.adventure(id);
+        let joined = merged.track(TRACKED).unwrap();
+        assert_eq!(joined.file_names, names, "{from}");
+        assert_eq!(segments(id).len(), count, "{from}");
+        assert_eq!(
+            joined.stats,
+            stats::of_segments(&segments(id), true).unwrap()
+        );
+    }
+}
+
+#[test]
+fn a_track_that_another_glisr_added_after_the_read_stops_the_merge() {
+    let bench = Bench::new();
+    let ridge = bench.save("Ridge", &draft("planned.gpx", PLANNED, "ridge.gpx"));
+    bench.save("Day 1", &draft("tracked_day1.gpx", TRACKED, "day1.gpx"));
+    let adventures = bench.adventures();
+    let (into, from) = (&adventures[0], &adventures[1]);
+    bench.save("Ridge", &draft("tracked_day2.gpx", TRACKED, "day2.gpx"));
+    let error = super::super::merge(&bench.store, from, into, KeepPlanned::Into, &TimeZone::UTC)
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("changed after the read"),
+        "{error}"
+    );
+    let kept = bench.adventure(ridge);
+    assert_eq!(kept.track(TRACKED).unwrap().file_names, ["day2.gpx"]);
+    assert_eq!(bench.adventures().len(), 2);
+}

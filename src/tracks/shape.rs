@@ -32,10 +32,7 @@ impl Shape {
             }
         }
         Self {
-            lines: segments
-                .iter()
-                .map(|segment| segment.iter().map(|point| point.coordinate).collect())
-                .collect(),
+            lines: super::lines(segments),
             series,
         }
     }

@@ -125,7 +125,14 @@ fn the_tracked_track_moves_with_its_pois_areas_marks_link_and_page() {
             .map(|link| (link.label.clone(), link.position))
             .collect::<Vec<_>>()
     };
-    assert_eq!(labels(&new), [("Outdooractive tracked".to_owned(), 0)]);
+    // The page moves, so its link moves too, whatever its label.
+    assert_eq!(
+        labels(&new),
+        [
+            ("Outdooractive tracked".to_owned(), 0),
+            ("Outdooractive planned".to_owned(), 1)
+        ]
+    );
 
     let old = adventure(&bench, id);
     assert_eq!(old.status, Status::Planned);
@@ -137,8 +144,7 @@ fn the_tracked_track_moves_with_its_pois_areas_marks_link_and_page() {
         labels(&old),
         [
             ("Outdooractive planned".to_owned(), 0),
-            ("Hut".to_owned(), 1),
-            ("Outdooractive planned".to_owned(), 2)
+            ("Hut".to_owned(), 1)
         ]
     );
 }
@@ -164,10 +170,12 @@ fn the_planned_track_moves_and_a_page_of_another_track_stays() {
     assert_eq!(new.outdooractive_url, None);
     assert!(new.track(TrackKind::Planned).is_some());
     let urls: Vec<&str> = new.links.iter().map(|link| link.url.as_str()).collect();
-    assert_eq!(urls, ["https://example.com/planned", PAGE]);
+    // The page stays, so its link stays, though its label names the moved kind.
+    assert_eq!(urls, ["https://example.com/planned"]);
     let old = adventure(&bench, id);
     assert_eq!(old.status, Status::Done);
     assert_eq!(old.outdooractive_url.as_deref(), Some(PAGE));
+    assert!(old.links.iter().any(|link| link.url == PAGE));
     assert_eq!(old.track(TrackKind::Tracked).unwrap().pois.len(), 1);
 }
 

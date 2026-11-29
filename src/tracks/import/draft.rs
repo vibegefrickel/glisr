@@ -41,7 +41,7 @@ pub(crate) async fn draft(
 }
 
 /// The first and the last day of the points with a time, in `zone`.
-pub(super) fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
+pub(crate) fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
     let mut times = segments.iter().flatten().filter_map(|point| point.time);
     let first = times.next()?;
     let (earliest, latest) = times.fold((first, first), |(earliest, latest), time| {

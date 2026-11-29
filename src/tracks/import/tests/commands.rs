@@ -98,7 +98,7 @@ async fn a_closed_output_fails_after_the_save_of_an_import_and_after_the_write_o
             &fixture("tracked_day1.gpx"),
             TrackKind::Tracked,
             None,
-            "",
+            &mut &b""[..],
             &mut FailingWriter("Imported the"),
         )
         .await;

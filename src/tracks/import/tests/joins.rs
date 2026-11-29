@@ -220,3 +220,75 @@ async fn no_to_a_question_imports_nothing() {
         .clone();
     assert_eq!(track.file_names, ["tracked_day1.gpx"]);
 }
+
+/// The answers of the user, and a change of the store by another glisr before the first answer.
+struct Meddling<'a, F: FnMut()> {
+    meddle: Option<F>,
+    typed: &'a [u8],
+}
+
+impl<F: FnMut()> std::io::Read for Meddling<'_, F> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.fill_buf()?;
+        self.typed.read(buf)
+    }
+}
+
+impl<F: FnMut()> BufRead for Meddling<'_, F> {
+    fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+        if let Some(mut meddle) = self.meddle.take() {
+            meddle();
+        }
+        Ok(self.typed)
+    }
+
+    fn consume(&mut self, amount: usize) {
+        self.typed.consume(amount);
+    }
+}
+
+#[tokio::test]
+async fn a_track_that_changed_during_the_question_stops_the_import() {
+    let bench = Bench::plain().await;
+    let (first, _) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await;
+    let id = first.unwrap().unwrap();
+    let database = Paths::below(bench.dir.path()).database_file();
+    // The Routes tab appends another day while the command waits for `y`.
+    let mut input = Meddling {
+        meddle: Some(|| {
+            rusqlite::Connection::open(&database)
+                .unwrap()
+                .execute(
+                    "UPDATE tracks SET file_names = file_names || char(10) || 'day3.gpx',
+                         gpx = CAST(gpx || x'0a' AS BLOB)",
+                    [],
+                )
+                .unwrap();
+        }),
+        typed: b"y\n",
+    };
+    let mut output = Vec::new();
+    let error = bench
+        .import_to(
+            &fixture("tracked_day2.gpx"),
+            TrackKind::Tracked,
+            Some("1"),
+            &mut input,
+            &mut output,
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("changed during the question"),
+        "{error}"
+    );
+    let track = bench.adventures()[0].track(TrackKind::Tracked).cloned();
+    assert_eq!(track.unwrap().file_names, ["tracked_day1.gpx", "day3.gpx"]);
+    let stored = bench.store.track_file(id, TrackKind::Tracked).unwrap();
+    assert_eq!(
+        file::segments(&file::read(&stored.unwrap()).unwrap()).len(),
+        1
+    );
+}

@@ -22,10 +22,10 @@ use anyhow::{Context, Result};
 use gpx::Gpx;
 use jiff::tz::TimeZone;
 
-use self::{draft::days, load::file_name};
+use self::load::file_name;
 pub(crate) use self::{
-    draft::draft,
-    join::{Join, join},
+    draft::{days, draft},
+    join::{Join, Known, join},
     load::load,
     loaded::{Loaded, Seen, join_stored},
 };
@@ -134,16 +134,40 @@ pub(crate) async fn import(
     let prepared = load(services, request.file, output).await?;
     let adventures = store.adventures()?;
     let target = target(store, &adventures, request, &prepared.gpx, input, output)?;
-    let existing = match &target {
-        AdventureTarget::Existing(id) => adventures.iter().find(|adventure| adventure.id == *id),
-        AdventureTarget::New(_) => None,
+    // `join_stored` takes the stored track before it loads the adventure again, as `i` does.
+    let (join, existing, seen) = match &target {
+        AdventureTarget::Existing(id) => {
+            let loaded = join_stored(
+                store,
+                *id,
+                request.kind,
+                request.zone,
+                prepared,
+                String::new(),
+            )?;
+            (loaded.join, Some(loaded.adventure), loaded.seen)
+        }
+        AdventureTarget::New(_) => (
+            join(store, None, request.kind, request.zone, prepared)?,
+            None,
+            None,
+        ),
     };
-    let Some(prepared) = join_track(store, existing, request, prepared, input, output)? else {
+    let existing = existing.as_ref();
+    let Some(prepared) = answer(join, input, output)? else {
         writeln!(output, "Nothing imported.")?;
         return Ok(None);
     };
     let note = prepared.note.clone();
     let draft = draft(services, existing, request.kind, request.zone, prepared).await?;
+    // Another glisr can change the track during the question. Its rows must not get lost.
+    if let AdventureTarget::Existing(id) = target {
+        anyhow::ensure!(
+            Seen::now(store, id, request.kind)? == seen,
+            "the {} track changed during the question, nothing imported, import the file again",
+            request.kind.key()
+        );
+    }
     let id = store.save_track(&target, &draft)?;
     report(&target, id, &draft, note.as_deref(), output)?;
     Ok(Some(id))
@@ -219,15 +243,12 @@ fn suggestion<'a>(
 
 /// A track of the same kind asks first. A second tracked file joins the first as more segments,
 /// and a second planned file replaces the first. `None` when the user answers no.
-fn join_track(
-    store: &Store,
-    existing: Option<&Adventure>,
-    request: &Request<'_>,
-    prepared: Prepared,
+fn answer(
+    join: Join,
     input: &mut impl BufRead,
     output: &mut impl Write,
 ) -> Result<Option<Prepared>> {
-    match join(store, existing, request.kind, request.zone, prepared)? {
+    match join {
         Join::Ready(prepared) => Ok(Some(prepared)),
         Join::Duplicate(text) => {
             // The caller ends the line with "Nothing imported."
@@ -238,8 +259,13 @@ fn join_track(
     }
 }
 
-/// Asks a question that `y` answers. Every other answer is no.
-fn ask(question: &str, input: &mut impl BufRead, output: &mut impl Write) -> Result<bool> {
+/// Asks a question that `y` answers. Every other answer is no. The merge and the split ask
+/// with it too.
+pub(crate) fn ask(
+    question: &str,
+    input: &mut impl BufRead,
+    output: &mut impl Write,
+) -> Result<bool> {
     write!(output, "{question} [y/N] ")?;
     output.flush()?;
     let mut line = String::new();

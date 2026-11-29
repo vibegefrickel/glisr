@@ -171,9 +171,52 @@ async fn a_merge_error_shows_in_red_and_changes_nothing() {
     session.on_event(&key(KeyCode::Char('y')));
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("The merge failed: "), "{error}");
-    assert_eq!(session.app.adventures.len(), 2);
+    // The list loads the store again, which has only the merged adventure.
+    assert_eq!(session.app.adventures.len(), 1);
     assert_eq!(session.app.selected().unwrap().id, ridge);
     assert_eq!(session.app.mode(), Mode::Normal);
+}
+
+/// Another glisr writes a note of "Ridge" after the load of the list. The first `M` fails and
+/// loads the adventures again, so the second `M` merges.
+#[tokio::test]
+async fn a_merge_of_changed_rows_fails_and_the_next_m_merges() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let ridge = session.app.adventures[0].id;
+    session
+        .store
+        .set_notes(ridge, crate::model::NoteKind::Before, "Water at the hut")
+        .unwrap();
+    let merge_keys = |session: &mut Session| {
+        press(session, "Mj");
+        session.on_event(&key(KeyCode::Enter));
+        session.on_event(&key(KeyCode::Char('y')));
+    };
+    merge_keys(&mut session);
+    let error = session.app.status.error.clone().unwrap();
+    assert_eq!(
+        error,
+        "The merge failed: \"Ridge\" changed after the read of the merge, nothing merged. \
+         glisr loaded the adventures again, M can run again."
+    );
+    assert_eq!(session.store.adventures().unwrap().len(), 2);
+    assert_eq!(
+        session.app.adventure_by_id(ridge).unwrap().notes,
+        "Water at the hut"
+    );
+    // The pick of `M` left the cursor on "Ridge".
+    press(&mut session, "k");
+    assert_eq!(session.app.selected().unwrap().name, "Broken");
+    merge_keys(&mut session);
+    assert_eq!(session.app.status.error, None);
+    assert_eq!(session.app.status.text, "merged \"Broken\" into \"Ridge\"");
+    assert_eq!(session.store.adventures().unwrap().len(), 1);
+    assert_eq!(
+        session.store.adventures().unwrap()[0].notes,
+        "Water at the hut"
+    );
 }
 
 #[tokio::test]

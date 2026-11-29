@@ -3,7 +3,9 @@
 
 use jiff::civil::Date;
 
-use crate::model::{Adventure, AdventureId, AdventureMerge, KeepPlanned, Status, TrackKind};
+use crate::model::{
+    Adventure, AdventureId, AdventureMerge, KeepPlanned, MergeSeen, Status, TrackKind,
+};
 
 /// The merge of `from` into `into` without the joined tracked track, which needs the GPX files.
 pub(crate) fn plan(from: &Adventure, into: &Adventure, keep: KeepPlanned) -> AdventureMerge {
@@ -18,6 +20,8 @@ pub(crate) fn plan(from: &Adventure, into: &Adventure, keep: KeepPlanned) -> Adv
         start_date,
         end_date,
         status: status(from, into),
+        seen_from: MergeSeen::of(from),
+        seen_into: MergeSeen::of(into),
     }
 }
 

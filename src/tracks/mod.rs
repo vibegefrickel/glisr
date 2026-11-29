@@ -33,7 +33,7 @@ pub(crate) struct Point {
     pub(crate) time: Option<Timestamp>,
 }
 
-/// The coordinates of each segment, for the overlap of two tracks.
+/// The coordinates of each segment, for the overlap of two tracks and the shapes of the map.
 fn lines(segments: &[Vec<Point>]) -> Vec<Vec<Coordinate>> {
     segments
         .iter()

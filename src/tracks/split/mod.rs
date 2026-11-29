@@ -11,7 +11,7 @@ use jiff::tz::TimeZone;
 
 use self::plan::Moved;
 pub(crate) use self::plan::{name, refusal};
-use super::{file, find_adventure, merge, summary};
+use super::{file, find_adventure, import, summary};
 use crate::{
     model::{Adventure, AdventureId, AdventureSplit, TrackKind},
     store::Store,
@@ -55,7 +55,7 @@ pub(crate) fn run(
     let adventure = find_adventure(&adventures, query)?;
     let split = prepare(store, adventure, kind, zone)?;
     let question = question(&adventure.name, kind, &split.name);
-    if !yes && !merge::ask(&question, input, output)? {
+    if !yes && !import::ask(&question, input, output)? {
         writeln!(output, "Nothing split.")?;
         return Ok(());
     }
@@ -80,7 +80,7 @@ fn prepare(
     let moved = Moved {
         days: match kind {
             TrackKind::Planned => None,
-            TrackKind::Tracked => merge::days(&file::segments(&gpx), zone),
+            TrackKind::Tracked => import::days(&file::segments(&gpx), zone),
         },
         link: file::outdooractive_link(&gpx),
     };

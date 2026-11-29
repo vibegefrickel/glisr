@@ -67,7 +67,9 @@ impl Bench {
         typed: &str,
     ) -> (Result<Option<AdventureId>>, String) {
         let mut output = Vec::new();
-        let result = self.import_to(file, kind, to, typed, &mut output).await;
+        let result = self
+            .import_to(file, kind, to, &mut typed.as_bytes(), &mut output)
+            .await;
         (result, String::from_utf8(output).unwrap())
     }
 
@@ -77,7 +79,7 @@ impl Bench {
         file: &Path,
         kind: TrackKind,
         to: Option<&str>,
-        typed: &str,
+        input: &mut impl BufRead,
         output: &mut impl Write,
     ) -> Result<Option<AdventureId>> {
         let client = http::http_client(Duration::from_secs(5)).unwrap();
@@ -94,14 +96,7 @@ impl Bench {
             name: None,
             zone: &TimeZone::UTC,
         };
-        import(
-            &services,
-            &self.store,
-            &request,
-            &mut typed.as_bytes(),
-            output,
-        )
-        .await
+        import(&services, &self.store, &request, input, output).await
     }
 
     fn adventures(&self) -> Vec<Adventure> {
