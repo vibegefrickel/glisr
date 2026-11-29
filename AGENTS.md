@@ -211,7 +211,8 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    (mod.rs: `H`, `L`, the tab clicks, `navigate`, `share_links` and the dispatch of
                    the events and the messages, command.rs: the run of the command line and the
                    trait `CommandTab`, event_loop.rs: the tokio loop over the events and the `Msg`,
-                   the draw and the editors of Ctrl-G, tests/ with one file per topic. gear/: the
+                   the draw and the editors of Ctrl-G, editor.rs: the shared Ctrl-G run and the web
+                   open of the Gear and Routes sessions, tests/ with one file per topic. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
                    lookups, the commands and the messages. routes/: the reset of the view of `Tab`,
                    shapes.rs: `follow_selection` and the load of the track shapes in
@@ -343,6 +344,9 @@ A milestone that adds a module adds its line here.
 - The view of `Tab` belongs to one adventure. Only `App::follow_selection` resets it. The session
   calls it after each event and each message. A new path that changes the selection outside
   the session must call it too.
+- An import, an edit or a merge marks a running map task as stale (`MapState::stale`) and keeps
+  `loading`, so no second task starts. The session drops the `MapRendered` of a stale task without
+  a picture.
 - `i` runs one import at a time. Its network steps run in tasks, and the store write happens in
   the loop. Before the save, the session makes sure that the stored track still has the files
   and the GPX file that the read saw. A test sets `Session::import_sites` to the test server and
