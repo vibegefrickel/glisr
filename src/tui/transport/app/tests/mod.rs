@@ -173,17 +173,37 @@ pub(crate) fn search_of(command: Option<Command>) -> Search {
     }
 }
 
+/// A hit of the place search or a stop at `latitude`.
+pub(crate) fn hit(name: &str, latitude: f64) -> Hit {
+    Hit {
+        name: name.to_owned(),
+        region: Some("Example Region".to_owned()),
+        country: Some("Germany".to_owned()),
+        country_code: Some("DE".to_owned()),
+        latitude,
+        longitude: 11.0,
+        timezone: None,
+    }
+}
+
+/// `gt` on `id` with no stop near the track end, so the field keeps the point of the track.
+pub(crate) fn gt(app: &mut App, id: AdventureId) {
+    if let Some(Command::FindStops { query, .. }) = app.open_adventure(id) {
+        assert_eq!(app.places_found(&query, Ok(Vec::new())), None);
+    }
+}
+
 /// A search from home to Ridge Trail on 18 May.
 pub(crate) fn list_search() -> Search {
     Search {
         origin: "Ashford".to_owned(),
         destination: "Example Village".to_owned(),
         query: crate::transit::Query {
-            from: crate::model::Coordinate {
+            from: Coordinate {
                 latitude: 51.34,
                 longitude: 12.37,
             },
-            to: crate::model::Coordinate {
+            to: Coordinate {
                 latitude: 50.0,
                 longitude: 10.0,
             },

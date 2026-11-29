@@ -121,11 +121,12 @@ impl App {
     }
 
     /// After a save: the outbound trip of a search that `gt` filled fills the search of the
-    /// return trip, from the end of the track to home.
-    pub(crate) fn saved(&mut self, attachment: Option<Attachment>) {
+    /// return trip, from the end of the track to home. The command asks for the stops near the
+    /// end of the track.
+    pub(crate) fn saved(&mut self, attachment: Option<Attachment>) -> Option<Command> {
         let Some(attachment) = attachment else {
             "saved the transport".clone_into(&mut self.status.text);
-            return;
+            return None;
         };
         let name = self
             .adventure(attachment.adventure)
@@ -146,10 +147,12 @@ impl App {
                     ..attachment
                 })
                 .is_none()
-            && self.fill_search(attachment.adventure, Direction::Return)
+            && let Some(command) = self.fill_search(attachment.adventure, Direction::Return)
         {
             self.status.text =
                 format!("saved the outbound transport of \"{name}\": Enter searches the return");
+            return Some(command);
         }
+        None
     }
 }

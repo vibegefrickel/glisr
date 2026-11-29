@@ -2,7 +2,7 @@
 //! each kind of place text.
 
 use super::*;
-use crate::{model::Coordinate, tui::transport::keys::Action};
+use crate::tui::transport::keys::Action;
 
 #[test]
 fn s_gives_the_search_the_keys_and_tab_changes_the_field() {
@@ -106,4 +106,30 @@ fn an_empty_place_and_bad_coordinates_are_errors() {
     app.form.to.field = TextField::from("91, 12");
     let error = app.place_point(Field::To).unwrap_err();
     assert!(error.contains("latitude"), "{error}");
+}
+
+#[test]
+fn plus_and_minus_in_when_move_the_day_and_keep_the_time() {
+    let mut app = app();
+    app.apply(Action::EditSearch);
+    app.form.field = Field::When;
+    app.form.when = "a 31.5.2026 18:00".into();
+    app.search_key(&key(KeyCode::Char('+')));
+    assert_eq!(app.form.when.text(), "a 1.6.2026 18:00");
+    app.search_key(&key(KeyCode::Char('-')));
+    app.search_key(&key(KeyCode::Char('-')));
+    assert_eq!(app.form.when.text(), "a 30.5.2026 18:00");
+    // A time without a day moves from today, 10 May.
+    app.form.when = "d 7:00".into();
+    app.search_key(&key(KeyCode::Char('+')));
+    assert_eq!(app.form.when.text(), "d 11.5.2026 7:00");
+    app.form.when = "later".into();
+    app.search_key(&key(KeyCode::Char('+')));
+    assert!(app.status.error.as_ref().unwrap().contains("is no time"));
+    assert_eq!(app.form.when.text(), "later");
+    // In a place field, `-` is a character of the name.
+    app.form.field = Field::From;
+    app.form.from.field = "Halle".into();
+    app.search_key(&key(KeyCode::Char('-')));
+    assert_eq!(app.form.from.text(), "Halle-");
 }

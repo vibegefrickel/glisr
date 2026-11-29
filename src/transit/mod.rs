@@ -1,6 +1,6 @@
 //! The trips by public transport: the plan request of Transitous (`api.transitous.org`, the MOTIS
-//! 2 API), the read of its itineraries (`itinerary`) and the URLs of bahn.de and l.de
-//! (`booking`).
+//! 2 API), the read of its itineraries (`itinerary`), the stops near a point (`stops`) and the
+//! URLs of bahn.de and l.de (`booking`).
 //!
 //! Transitous asks for no key. Its conditions ask for light use and a User-Agent with the app,
 //! the version and a contact: `http::USER_AGENT`. The app shows a link to
@@ -8,6 +8,7 @@
 
 pub(crate) mod booking;
 pub(crate) mod itinerary;
+pub(crate) mod stops;
 
 use anyhow::Result;
 use jiff::Timestamp;

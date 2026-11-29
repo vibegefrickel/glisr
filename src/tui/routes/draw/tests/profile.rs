@@ -97,7 +97,7 @@ fn a_short_pane_shrinks_the_profile_and_keeps_the_map() {
         let terminal = drawn(&mut app, 80, height);
         assert_eq!(profile_rows(&terminal).len(), 2 + curve + 2, "{height}");
         let text = screen(&terminal);
-        assert_eq!(text.matches('┌').count(), 1, "{text}");
+        assert_eq!(map_rules(&text), 1, "{text}");
     }
 }
 

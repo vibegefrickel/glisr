@@ -1,5 +1,5 @@
 //! The lines below the map: the elevation profile of the track of the view, the protected areas
-//! along it, the POIs, the notes, the post-trip notes and the links.
+//! along it, the POIs, the notes, the post-trip notes, the links and the credit of the BfN.
 
 use ratatui::{
     style::{Modifier, Style},
@@ -62,7 +62,8 @@ pub(super) fn profile_reserve(app: &App, adventure: &Adventure, width: usize) ->
 /// The lines below the map in `width` columns, with a profile that fits the `below` rows that
 /// show without a scroll, and the line of each stop of the cursor, in the order of
 /// `App::stops`: the heading of the areas, each POI, the heading of the notes, of the post-trip
-/// notes and of the links, then each link.
+/// notes and of the links, then each link. With areas of the BfN, the credit of the BfN ends
+/// the lines.
 pub(super) fn below_lines(
     app: &App,
     adventure: &Adventure,
@@ -121,12 +122,20 @@ pub(super) fn below_lines(
         }
         lines.extend(body);
     }
+    // The GeoNutzV of the BfN data asks for the credit.
+    let bfn_areas = app
+        .shown_areas(adventure)
+        .is_some_and(|(_, areas)| areas.iter().any(|area| area.source == AreaSource::Bfn));
+    if bfn_areas {
+        lines.push(Line::default());
+        lines.push(Line::from(Span::styled(bfn::attribution(), frame::note())));
+    }
     (lines, stops)
 }
 
 /// The sections of the protected areas along the track of the view: the km, the class, the
 /// name and the "no night" mark. The state of the fetch follows: a running fetch, an error or
-/// the note of a part that did not load. With BfN data, the note of the BfN follows one time.
+/// the note of a part that did not load.
 fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let Some((kind, areas)) = app.shown_areas(adventure) else {
         let text = "No track, so no areas.";
@@ -187,17 +196,6 @@ fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'stati
             format!("{stats} inside"),
             frame::note(),
         )));
-    }
-    if areas.iter().any(|area| area.source == AreaSource::Bfn) {
-        let text = format!(
-            "{}: not suitable for planning, the legal borders are in the portals of the states. The mark is no legal advice.",
-            bfn::attribution()
-        );
-        lines.extend(
-            text_lines(&text, width)
-                .into_iter()
-                .map(|line| line.style(frame::note())),
-        );
     }
     lines
 }

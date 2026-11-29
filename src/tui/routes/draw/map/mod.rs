@@ -1,8 +1,10 @@
 //! The map box with the tracks of the adventure.
 //!
-//! In a terminal with the Kitty graphics protocol, the box shows the picture of the tiles with
-//! the tracks, and the row below the box shows the attribution of the layer. Until the picture
-//! comes, and in a terminal without pictures, the box shows the tracks in braille dots. Both
+//! The box has no frame. It takes the full width of the pane, and a rule under it divides it from
+//! the lines below. In a terminal with the Kitty graphics protocol, the box shows the picture of
+//! the tiles with the tracks, and the row above the rule shows the attribution of the layer.
+//! Until the picture comes, and in a terminal without pictures, the box shows the tracks in
+//! braille dots. Both
 //! share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
 //! The map draws the track of the view on top. In the views "planned" and "tracked", the other
@@ -19,9 +21,9 @@ use std::time::Instant;
 
 use ratatui::{
     Frame,
-    layout::Rect,
+    layout::{Margin, Rect},
     style::Color,
-    widgets::{Block, Paragraph},
+    widgets::Paragraph,
 };
 
 use crate::{
@@ -34,7 +36,7 @@ use crate::{
     model::{Adventure, Coordinate, TrackKind},
     tracks::shape::Shapes,
     tui::{
-        frame,
+        frame::{self, lines::rule},
         pictures::PictureCache,
         routes::{
             app::{App, View},
@@ -52,8 +54,8 @@ const FOCUS_M: f64 = 1500.0;
 /// The metres per degree of latitude on the sphere of `geo::Haversine`.
 const METRES_PER_DEGREE: f64 = 111_195.08;
 
-/// Draws the box and the tracks in it. An area of fewer than 3 rows draws nothing. With
-/// pictures, the last row of the area holds the attribution. `year` is the year of the data of
+/// Draws the box, the tracks in it and the rule under it. An area of fewer than 3 rows draws
+/// nothing. With pictures, the row above the rule holds the attribution. `year` is the year of the data of
 /// basemap.de in its attribution.
 pub(super) fn draw_map(
     frame: &mut Frame<'_>,
@@ -67,15 +69,21 @@ pub(super) fn draw_map(
         return;
     }
     let with_tiles = pictures.shows_pictures() && area.height > 3;
-    let box_area = Rect {
-        height: area.height - u16::from(with_tiles),
+    rule(
+        frame.buffer_mut(),
+        Rect {
+            y: area.bottom() - 1,
+            height: 1,
+            ..area
+        },
+    );
+    let inner = Rect {
+        height: area.height - 1 - u16::from(with_tiles),
         ..area
     };
-    let block = Block::bordered().border_style(frame::dim());
-    let inner = block.inner(box_area);
-    frame.render_widget(block, box_area);
+    let text = inner.inner(Margin::new(1, 0));
     let Some(shapes) = app.shapes.get(&adventure.id) else {
-        frame.render_widget(Paragraph::new(LOADING).style(frame::note()), inner);
+        frame.render_widget(Paragraph::new(LOADING).style(frame::note()), text);
         return;
     };
     let Some((south_west, north_east)) = app
@@ -84,7 +92,7 @@ pub(super) fn draw_map(
         .or_else(|| bounds(adventure))
     else {
         let note = "No track yet. `glisr route import <file.gpx>` adds one.";
-        frame.render_widget(Paragraph::new(note).style(frame::note()), inner);
+        frame.render_widget(Paragraph::new(note).style(frame::note()), text);
         return;
     };
     let strokes = strokes(app, adventure, shapes);
@@ -100,7 +108,7 @@ pub(super) fn draw_map(
     };
     if with_tiles {
         let credit = Rect {
-            y: area.bottom() - 1,
+            y: area.bottom() - 2,
             height: 1,
             ..area
         };

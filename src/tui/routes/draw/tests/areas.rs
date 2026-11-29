@@ -80,10 +80,11 @@ fn the_header_counts_the_areas_and_the_section_lists_them_with_the_mark() {
     );
     assert!(!text.contains("Invented Marsh  no night"), "{text}");
     assert!(text.contains("2 areas, 6.1 km inside"), "{text}");
-    assert!(
-        text.contains("© Bundesamt für Naturschutz (BfN) 2025: not suitable for planning"),
-        "{text}"
-    );
+    assert!(!text.contains("not suitable for planning"), "{text}");
+    let adventure = app.selected().unwrap().clone();
+    let (lines, _) = below::below_lines(&app, &adventure, (80, 20));
+    let last = lines.last().unwrap().to_string();
+    assert_eq!(last, "© Bundesamt für Naturschutz (BfN) 2025");
 }
 
 #[test]
@@ -178,7 +179,7 @@ fn a_running_fetch_an_error_and_a_note_show_above_the_stored_areas() {
 }
 
 #[test]
-fn areas_of_osm_alone_show_without_the_note_of_the_bfn() {
+fn areas_of_osm_alone_show_without_the_areas_of_the_bfn() {
     let mut app = with_areas();
     let id = app.selected().unwrap().id;
     for adventure in &mut app.adventures {
@@ -192,7 +193,7 @@ fn areas_of_osm_alone_show_without_the_note_of_the_bfn() {
     assert!(text.contains("Invented Marsh"), "{text}");
     assert!(!text.contains("Invented Moor"), "{text}");
     assert!(text.contains("1 area, 3.3 km inside"), "{text}");
-    assert!(!text.contains("not suitable for planning"), "{text}");
+    assert!(!text.contains("Bundesamt"), "{text}");
 }
 
 #[test]

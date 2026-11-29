@@ -2,19 +2,6 @@
 //! search, one hit, several hits with the picker, no hit and an error.
 
 use super::*;
-use crate::model::Coordinate;
-
-fn hit(name: &str, latitude: f64) -> Hit {
-    Hit {
-        name: name.to_owned(),
-        region: Some("Example Region".to_owned()),
-        country: Some("Germany".to_owned()),
-        country_code: Some("DE".to_owned()),
-        latitude,
-        longitude: 11.0,
-        timezone: None,
-    }
-}
 
 /// Enter in the search.
 fn enter(app: &mut App) -> Option<Command> {
@@ -88,6 +75,7 @@ fn a_running_search_or_lookup_makes_enter_wait() {
     app.lookup = Some(Lookup {
         field: Field::To,
         query: "Fernhill".to_owned(),
+        stops: false,
     });
     assert_eq!(enter(&mut app), None);
 }
@@ -104,7 +92,8 @@ fn a_place_name_asks_the_place_search_and_one_hit_goes_on_with_the_search() {
         app.lookup,
         Some(Lookup {
             field: Field::From,
-            query: "Fernhill".to_owned()
+            query: "Fernhill".to_owned(),
+            stops: false,
         })
     );
     assert_eq!(app.places_found("Elsewhere", Ok(Vec::new())), None);

@@ -21,12 +21,12 @@ use tuilibr::text_field::TextField;
 
 pub(crate) use self::{
     form::{Field, PlaceField, SearchForm, Target},
-    places::PLACE_PICKER_TITLE,
+    places::{PLACE_PICKER_TITLE, STOP_PICKER_TITLE},
     saved::ADVENTURE_PICKER_TITLE,
 };
 use crate::{
     geo::search::Hit,
-    model::{Adventure, AdventureId, Attachment, Place, Trip, TripDraft, TripId},
+    model::{Adventure, AdventureId, Attachment, Coordinate, Place, Trip, TripDraft, TripId},
     transit::{Found, Search},
     tui::{
         command::CommandLine,
@@ -49,6 +49,12 @@ pub(crate) enum Command {
     Quit,
     /// A place name of the search: the place search of Open-Meteo in a task.
     FindPlace(String),
+    /// A track end of `gt`: the stops of Transitous near `at` in a task. The answer comes back
+    /// as the hits of `query`.
+    FindStops {
+        query: String,
+        at: Coordinate,
+    },
     /// Enter in the search: asks Transitous in a task.
     Search(Box<Search>),
     /// `a` on a result: saves it, linked to an adventure or alone.
@@ -103,6 +109,8 @@ pub(crate) struct Question {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PlacePicker {
     pub(crate) field: Field,
+    /// `true`: the stops near a track end, which fill the field and run no search.
+    pub(crate) stops: bool,
     pub(crate) hits: Vec<Hit>,
     pub(crate) filter: TextField,
     pub(crate) cursor: usize,
@@ -121,6 +129,8 @@ pub(crate) struct AdventurePicker {
 pub(crate) struct Lookup {
     pub(crate) field: Field,
     pub(crate) query: String,
+    /// `true`: the stops near a track end of `gt`, not a place name.
+    pub(crate) stops: bool,
 }
 
 /// The itineraries of the last search, in the right pane while the search is selected.

@@ -241,7 +241,7 @@ mod tests {
         assert!(text.contains("Talheim, Example Region, Germany"), "{text}");
         assert!(text.contains("48.7710, 9.8820"), "{text}");
         assert!(text.contains("48.1000, 9.8820"), "{text}");
-        assert!(!text.contains("updated"), "the header gives way: {text}");
+        assert!(!text.contains("111 m"), "the header gives way: {text}");
     }
 
     #[test]

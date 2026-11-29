@@ -53,8 +53,9 @@ impl PictureOutput for ratatui::backend::TestBackend {
 
 impl Session {
     /// Runs until the user quits or the reader thread ends. The loop draws after each event that
-    /// can change the screen, at each full minute, after a message of a task, and while picture
-    /// placements wait for a flush. `lend` gives the terminal to the editor of Ctrl-G.
+    /// can change the screen, at each full minute, after a message of a task, while picture
+    /// placements wait for a flush, and when a held picture can go out again. `lend` gives the
+    /// terminal to the editor of Ctrl-G.
     pub(crate) async fn event_loop<B: PictureOutput>(
         &mut self,
         terminal: &mut Terminal<B>,
@@ -82,6 +83,12 @@ impl Session {
             // draws. The events still get their turn between two draws.
             let waiting = self.pictures.has_waiting();
             let hold = self.answer_keys.wait(Instant::now());
+            // Each wake at the release draws and flushes, so the release ends and the loop does
+            // not spin on a past deadline.
+            let release = self
+                .pictures
+                .next_held_release()
+                .map(|at| at.saturating_duration_since(Instant::now()));
             let flow = tokio::select! {
                 event = events.recv() => match event {
                     Some(Ok(event)) => {
@@ -91,13 +98,14 @@ impl Session {
                     Some(Err(error)) => return Err(error).context("read the terminal"),
                     None => return Ok(()),
                 },
-                () = hold_end(hold) => {
+                () = after(hold) => {
                     let read = self.answer_keys.release_stale(Instant::now());
                     self.on_filtered(read)
                 }
                 Some(message) = messages.recv() => {
                     ControlFlow::Continue(self.drain_messages(message, messages))
                 }
+                () = after(release) => ControlFlow::Continue(true),
                 () = tokio::time::sleep(frame::until_next_minute(SystemTime::now())) => {
                     ControlFlow::Continue(true)
                 }
@@ -185,9 +193,10 @@ impl Session {
     }
 }
 
-/// Ends after `hold`, the time until held keys come back. Without a hold, it never ends.
-async fn hold_end(hold: Option<Duration>) {
-    match hold {
+/// Ends after `wait`: the time until held keys come back, or until a held picture goes out
+/// again. Without a wait, it never ends.
+async fn after(wait: Option<Duration>) {
+    match wait {
         Some(wait) => tokio::time::sleep(wait).await,
         None => std::future::pending().await,
     }

@@ -358,6 +358,7 @@ async fn delete_in_the_transport_tab_removes_the_selected_transport() {
 fn waiting_hits() -> PlacePicker {
     PlacePicker {
         field: Field::To,
+        stops: false,
         hits: vec![Hit {
             name: "Fernhill".to_owned(),
             region: None,

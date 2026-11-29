@@ -20,7 +20,9 @@ use crate::tui::{
     picker::{PickerView, draw_picker},
     tabs::{Tab, TabBar},
     transport::{
-        app::{ADVENTURE_PICKER_TITLE, App, Mode, Overlay, PLACE_PICKER_TITLE, Pane},
+        app::{
+            ADVENTURE_PICKER_TITLE, App, Mode, Overlay, PLACE_PICKER_TITLE, Pane, STOP_PICKER_TITLE,
+        },
         help,
     },
 };
@@ -59,7 +61,11 @@ pub(crate) fn draw(frame: &mut Frame<'_>, app: &mut App, clock: &Clock, tabs: &m
     if let Some(picker) = app.place_picker() {
         let choices = App::place_choices(picker);
         let view = PickerView {
-            title: PLACE_PICKER_TITLE,
+            title: if picker.stops {
+                STOP_PICKER_TITLE
+            } else {
+                PLACE_PICKER_TITLE
+            },
             filter: &picker.filter,
             cursor: picker.cursor,
             choices: &choices,

@@ -29,16 +29,18 @@ fn gt_with_only_an_outbound_trip_fills_the_search_of_the_return_trip() {
         Some(link(3, Direction::Outbound)),
     ));
     app.set_trips(trips);
-    app.open_adventure(AdventureId(3));
+    gt(&mut app, AdventureId(3));
     assert_eq!(app.overlay, Some(Overlay::Search));
     assert!(app.on_search());
     assert_eq!(app.form.from.text(), "Example Village");
     assert_eq!(app.form.to.text(), "Ashford");
-    assert_eq!(app.form.when.text(), "d 14.6.2026 15:00");
+    assert_eq!(app.form.when.text(), "a 15.6.2026 18:00");
     let search = search_of(app.search_key(&key(KeyCode::Enter)));
     assert_eq!(search.attachment, Some(link(3, Direction::Return)));
     assert_eq!(search.query.from.latitude, 50.09);
     assert_eq!(search.query.to.latitude, 51.34);
+    assert!(search.query.arrive_by);
+    assert_eq!(search.query.time, at("2026-06-15T18:00:00Z"));
 }
 
 #[test]
@@ -60,7 +62,7 @@ fn gt_with_only_a_return_trip_fills_the_search_of_the_outbound_trip() {
 fn gt_without_a_transport_fills_the_search_from_home_to_the_start_of_the_track() {
     let mut app = app();
     app.select_trip(TripId(2));
-    app.open_adventure(AdventureId(3));
+    gt(&mut app, AdventureId(3));
     assert!(app.on_search());
     assert_eq!(app.overlay, Some(Overlay::Search));
     assert_eq!(app.form.field, Field::When);
@@ -93,9 +95,9 @@ fn gt_without_home_puts_the_focus_on_the_field_of_home() {
     app.open_adventure(AdventureId(3));
     assert_eq!(app.form.from.text(), "");
     assert_eq!(app.form.field, Field::From);
-    assert!(app.fill_search(AdventureId(3), Direction::Return));
+    assert!(app.fill_search(AdventureId(3), Direction::Return).is_some());
     assert_eq!(app.form.field, Field::To);
-    assert!(!app.fill_search(AdventureId(9), Direction::Return));
+    assert!(app.fill_search(AdventureId(9), Direction::Return).is_none());
 }
 
 #[test]
@@ -124,7 +126,7 @@ fn gt_keeps_an_open_question_and_says_how_to_go_on() {
 /// The app after `gt` on Valley Walk, with results of its search and a second search running.
 fn linked_to_valley() -> App {
     let mut app = app();
-    app.open_adventure(AdventureId(3));
+    gt(&mut app, AdventureId(3));
     let search = search_of(app.search_key(&key(KeyCode::Enter)));
     app.searching = Some(search.clone());
     app.found(
@@ -174,4 +176,53 @@ fn a_removed_adventure_whose_id_comes_back_links_nothing() {
     assert_eq!(app.form.target, None);
     assert_eq!(app.results.as_ref().unwrap().search.attachment, None);
     assert_eq!(app.unlinked, [AdventureId(3)]);
+}
+
+#[test]
+fn gt_puts_the_track_end_on_a_stop_and_keeps_the_link() {
+    let mut app = app();
+    let Some(Command::FindStops { query, at }) = app.open_adventure(AdventureId(3)) else {
+        panic!("no stop search");
+    };
+    assert_eq!(at.latitude, 50.0);
+    assert!(app.lookup.as_ref().unwrap().stops);
+    // One stop fills the field, and the search waits on `when`.
+    let one = vec![hit("Example Village Station", 50.01)];
+    assert_eq!(app.places_found(&query, Ok(one)), None);
+    assert_eq!(app.form.to.text(), "Example Village Station");
+    assert_eq!(app.form.field, Field::When);
+    assert_eq!(app.overlay, Some(Overlay::Search));
+    assert_eq!(app.form.attachment(), Some(link(3, Direction::Outbound)));
+    // Several stops open the picker, and Enter takes one without a search.
+    let Some(Command::FindStops { query, .. }) =
+        app.fill_search(AdventureId(3), Direction::Outbound)
+    else {
+        panic!("no stop search");
+    };
+    let two = vec![
+        hit("Example Village Station", 50.01),
+        hit("Example Village Quay", 50.02),
+    ];
+    assert_eq!(app.places_found(&query, Ok(two)), None);
+    assert!(app.place_picker().unwrap().stops);
+    assert_eq!(app.place_picker_key(&key(KeyCode::Down)), None);
+    assert_eq!(app.place_picker_key(&key(KeyCode::Enter)), None);
+    assert_eq!(app.form.to.text(), "Example Village Quay");
+    assert_eq!(app.form.attachment(), Some(link(3, Direction::Outbound)));
+    assert_eq!(app.overlay, Some(Overlay::Search));
+}
+
+#[test]
+fn a_failed_or_empty_stop_search_keeps_the_point_of_the_track() {
+    let mut app = app();
+    let Some(Command::FindStops { query, .. }) = app.open_adventure(AdventureId(3)) else {
+        panic!("no stop search");
+    };
+    assert_eq!(app.places_found(&query, Err("offline".to_owned())), None);
+    assert!(app.status.error.as_ref().unwrap().contains("offline"));
+    assert_eq!(app.form.to.text(), "Example Village");
+    assert_eq!(app.lookup, None);
+    gt(&mut app, AdventureId(3));
+    assert!(app.status.text.contains("No stop near the track"));
+    assert_eq!(app.place_point(Field::To).unwrap().unwrap().latitude, 50.0);
 }

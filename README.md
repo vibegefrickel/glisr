@@ -31,7 +31,12 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - The search sits at the top of the list: from, to and when. `s` or Enter focuses it, Tab
     changes the field, `→` takes the completion, and Enter searches. A place is a Weather place,
     a place name or `lat, lon`. `when` takes `d 7:00` (departs), `a 10:00` (arrives) and an
-    optional date (`d 18.5.2026 7:00`). Without a date, the search runs today.
+    optional date (`d 18.5.2026 7:00`). Without a date, the search runs today. In `when`, `+`
+    and `-` move the day.
+  - `gt` in Routes fills the search from home to a stop near the start of the track, at 7:00 on
+    the start date. After the save of the outbound trip, it fills the return search from a stop
+    near the end: it arrives home by 18:00 on the last day. That is the end date, else the day
+    after the start. A save sets the dates of an adventure without dates.
   - `a` or Enter saves a result as a transport, and an equal saved transport refuses the save.
     The saved transports sit under the search, the coming ones first.
   - A transport stands alone. `A` links it to an adventure as its outbound or return trip, and

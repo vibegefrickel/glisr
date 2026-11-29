@@ -6,7 +6,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::io;
+use std::{io, time::Instant};
 
 use ratatui::layout::Rect;
 use tuilibr::{
@@ -134,6 +134,12 @@ impl PictureCache {
     /// The terminal lost a picture, so the TUI must draw again.
     pub(crate) const fn has_lost(&self) -> bool {
         self.store.has_lost()
+    }
+
+    /// The terminal lost a picture too often, so the store holds it back until this time. The
+    /// loop wakes then and draws, because the next flush sends the picture again.
+    pub(crate) fn next_held_release(&self) -> Option<Instant> {
+        self.store.next_held_release()
     }
 
     /// Handles an answer from the terminal and logs a refusal only when its text changes.

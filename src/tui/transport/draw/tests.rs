@@ -210,6 +210,7 @@ fn the_question_the_pickers_and_the_help_draw() {
     app.overlay = None;
     app.ready = Some(crate::tui::transport::app::PlacePicker {
         field: Field::To,
+        stops: false,
         hits: vec![Hit {
             name: "Fernhill".to_owned(),
             region: None,

@@ -173,7 +173,8 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    lookup and the stats summary (mod.rs), the days of an append (import/days.rs,
                    pure), fixtures/ with invented GPX files
 src/transit/       the plan request of Transitous (mod.rs), the read of an itinerary of MOTIS 2
-                   (itinerary.rs, pure), the URLs of bahn.de and l.de (booking.rs, pure), fixtures/
+                   (itinerary.rs, pure), the stops near a point for `gt` (stops.rs), the URLs of
+                   bahn.de and l.de (booking.rs, pure), fixtures/
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
                    URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM (layer.rs,
@@ -319,10 +320,11 @@ A milestone that adds a module adds its line here.
   only whole pictures.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` and `Session::place_site` to the test server and `App::zone` to
-  UTC. The bar of the
-  Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or more. The
-  Transport tab reads a packing list only through `App::packing_list`, as the Routes tab does.
-  The Transport tab lists every saved transport. The search at the top is cursor 0. A test of
+  UTC. `gt` asks `/api/v1/reverse-geocode` of `Session::site` for the stops near the track end,
+  so a test of `gt` serves it too. An app test of `gt` without the stops calls `tests::gt`. The
+  bar of the Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or
+  more. The Transport tab reads a packing list only through `App::packing_list`, as the Routes
+  tab does. The Transport tab lists every saved transport. The search at the top is cursor 0. A test of
   the order sets `App::clock`.
 - A transport stands alone. The removal of an adventure keeps its transports without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
@@ -383,8 +385,8 @@ A milestone that adds a module adds its line here.
   `CommandTab::after_command`: a waiting question or waiting results open only there, never in
   `close_command_line`. Else the `y` of `:delete!` can answer another question.
 - The map draws no band along the sections of the areas. `ga` toggles the overlay of the BfN
-  only. The profile gets its rows before the map (`details::map_rows`). The axis corner of the
-  profile is a `└`, so a draw test that finds the map box counts `┘`.
+  only. The profile gets its rows before the map (`details::map_rows`). The map has no frame,
+  only a rule under it. A draw test finds that rule with `map_rules`: the row ends with `──│`.
 - The share of `tracks::matching` uses `areas::corridor::plane` and `off_segment`.
 
 ## Workflow for agents

@@ -164,8 +164,9 @@ fn a_taken_direction_asks_before_the_new_transport_replaces_the_old_one() {
 #[test]
 fn a_saved_outbound_trip_of_gt_fills_the_search_of_the_return_trip() {
     let mut app = bare_app();
-    app.open_adventure(AdventureId(3));
-    app.saved(Some(link(3, Direction::Outbound)));
+    gt(&mut app, AdventureId(3));
+    let command = app.saved(Some(link(3, Direction::Outbound)));
+    assert!(matches!(command, Some(Command::FindStops { .. })));
     assert!(
         app.status.text.contains("Enter searches the return"),
         "{}",
@@ -173,7 +174,7 @@ fn a_saved_outbound_trip_of_gt_fills_the_search_of_the_return_trip() {
     );
     assert_eq!(app.form.from.text(), "Example Village");
     assert_eq!(app.form.to.text(), "Ashford");
-    assert_eq!(app.form.when.text(), "d 14.6.2026 15:00");
+    assert_eq!(app.form.when.text(), "a 15.6.2026 18:00");
     assert_eq!(app.form.attachment(), Some(link(3, Direction::Return)));
     app.saved(Some(link(3, Direction::Return)));
     assert_eq!(

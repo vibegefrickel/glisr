@@ -39,16 +39,11 @@ fn the_second_row_has_the_current_weather_with_the_clouds_and_the_gusts() {
 }
 
 #[test]
-fn the_first_row_has_the_place_and_the_age() {
+fn the_first_row_has_the_place() {
     let rows = full_rows(&leipzig(), &forecast(3), now());
     assert_eq!(
         texts(&rows[0]),
-        [
-            "Leipzig, Saxony · Germany",
-            "51.34°N 12.37°E",
-            "111 m",
-            "updated 4 minutes ago"
-        ]
+        ["Leipzig, Saxony · Germany", "51.34°N 12.37°E", "111 m",]
     );
 }
 
@@ -194,13 +189,7 @@ fn the_short_row_has_the_most_important_values() {
     let row = short_row(&leipzig(), Some(&forecast(3)), now());
     assert_eq!(
         texts(&row),
-        [
-            "Slight rain",
-            "+11°C",
-            "3.6 mm 82%",
-            "↙ 15—40 km/h",
-            "updated 4 minutes ago",
-        ]
+        ["Slight rain", "+11°C", "3.6 mm 82%", "↙ 15—40 km/h",]
     );
     let row = short_row(&leipzig(), None, now());
     assert_eq!(texts(&row), ["51.34°N 12.37°E", "no forecast yet"]);

@@ -145,17 +145,6 @@ fn the_arrow_points_where_the_wind_goes() {
 }
 
 #[test]
-fn the_age_counts_minutes_under_an_hour() {
-    let then: Timestamp = "2026-11-19T14:00:00Z".parse().unwrap();
-    let after = |seconds: i64| then.checked_add(SignedDuration::from_secs(seconds));
-    assert_eq!(age(then, after(30).unwrap()), "just now");
-    assert_eq!(age(then, after(60).unwrap()), "1 minute ago");
-    assert_eq!(age(then, after(4 * 60 + 5).unwrap()), "4 minutes ago");
-    assert_eq!(age(then, after(3 * 3600).unwrap()), "3 hours ago");
-    assert_eq!(age(after(60).unwrap(), then), "just now");
-}
-
-#[test]
 fn a_forecast_is_old_after_three_hours() {
     let then: Timestamp = "2026-11-19T10:00:00Z".parse().unwrap();
     let later = |minutes: i64| {

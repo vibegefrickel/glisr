@@ -35,9 +35,7 @@ fn the_header_has_4_rows_beside_the_glyph_and_the_sun_row_last() {
     let row = |y| row_of(&terminal, y);
     assert_eq!(cell(&terminal, weather.x + 1, 2).symbol(), "\u{e318}");
     assert!(
-        row(1).contains(
-            " ★ Leipzig, Saxony · Germany · 51.34°N 12.37°E · 111 m · updated 4 minutes ago "
-        ),
+        row(1).contains(" ★ Leipzig, Saxony · Germany · 51.34°N 12.37°E · 111 m "),
         "{}",
         shown(&terminal)
     );
@@ -148,7 +146,11 @@ fn a_small_pane_keeps_a_short_header() {
             .unwrap_or_else(|| panic!("{}", shown(&terminal)));
         assert_eq!(short, 1, "{}", shown(&terminal));
         assert!(rows[0].contains(" ★ Leipzig, Saxony · Germany"));
-        assert!(rows[short].contains("updated 4 minutes ago"));
+        assert!(
+            !screen(&terminal).contains("updated"),
+            "{}",
+            shown(&terminal)
+        );
         assert!(rows[short + 1].contains("───"), "{}", shown(&terminal));
         assert!(!screen(&terminal).contains("Dawn"), "{}", shown(&terminal));
     }

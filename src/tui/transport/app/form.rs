@@ -3,12 +3,16 @@
 //! place field.
 
 use crossterm::event::{KeyCode, KeyEvent};
+use jiff::ToSpan;
 use tuilibr::text_field::{TextField, line_edit_for_key};
 
 use crate::{
     geo::coordinates,
     model::{Attachment, Coordinate, Direction, Place},
-    tui::transport::app::{App, Command, Overlay},
+    tui::transport::{
+        app::{App, Command, Overlay},
+        when::{self, When},
+    },
 };
 
 /// The field of the search with the focus.
@@ -145,8 +149,8 @@ impl App {
     }
 
     /// A key while the search takes the keys. `Tab` changes the field, Enter runs the search,
-    /// Esc leaves the search and keeps the texts, and `→` at the end of a place takes the
-    /// completion.
+    /// Esc leaves the search and keeps the texts, `→` at the end of a place takes the
+    /// completion, and `+` and `-` in `when` move the day.
     pub(crate) fn search_key(&mut self, key: &KeyEvent) -> Option<Command> {
         match key.code {
             KeyCode::Esc => self.overlay = None,
@@ -161,6 +165,9 @@ impl App {
                 return command;
             }
             KeyCode::Right if self.take_completion() => {}
+            KeyCode::Char(sign @ ('+' | '-')) if self.form.field == Field::When => {
+                self.move_day(if sign == '+' { 1 } else { -1 });
+            }
             _ => {
                 if let Some(edit) = line_edit_for_key(key) {
                     self.focused_text_mut().edit_text(edit);
@@ -168,6 +175,25 @@ impl App {
             }
         }
         None
+    }
+
+    /// `+` and `-` in `when`: the same time on the day after or before. A time without a day
+    /// moves from today.
+    fn move_day(&mut self, days: i64) {
+        let moved = when::parse(self.form.when.text()).and_then(|when| {
+            let date = when.date.unwrap_or_else(|| self.today());
+            let date = date
+                .checked_add(days.days())
+                .map_err(|error| format!("{error}"))?;
+            Ok(When {
+                date: Some(date),
+                ..when
+            })
+        });
+        match moved {
+            Ok(when) => self.form.when = when.text().as_str().into(),
+            Err(error) => self.status.error = Some(error),
+        }
     }
 
     /// The text field with the focus.

@@ -161,6 +161,27 @@ fn a_lost_picture_needs_a_draw() {
 }
 
 #[test]
+fn a_picture_that_keeps_getting_lost_gives_the_time_of_its_release() {
+    let mut cache = loaded(key());
+    flush(&mut cache, key());
+    let lost = Answer {
+        id: 1,
+        error: "ENOENT: image not found".to_owned(),
+    };
+    assert_eq!(cache.next_held_release(), None);
+    // The screen of tuilibr sends a picture again after at most 3 losses in 10 s.
+    for _ in 0..3 {
+        cache.answer(&lost);
+        assert!(flush(&mut cache, key()).contains("a=T"));
+    }
+    let before = Instant::now();
+    cache.answer(&lost);
+    assert!(!cache.has_lost(), "the store holds the fourth loss");
+    let release = cache.next_held_release().unwrap();
+    assert!(release > before, "the loop wakes later: {release:?}");
+}
+
+#[test]
 fn a_refusal_does_not_mark_a_picture_lost() {
     let mut cache = loaded(key());
     flush(&mut cache, key());

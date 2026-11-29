@@ -18,7 +18,7 @@ pub(super) fn full_rows(place: &Place, forecast: &Forecast, now: Timestamp) -> [
     [
         Row {
             bold_first: true,
-            ..Row::plain(place_parts(place, forecast, now))
+            ..Row::plain(place_parts(place, forecast))
         },
         Row::plain(current_parts(forecast)),
         Row::plain(today_parts(forecast, now)),
@@ -29,8 +29,8 @@ pub(super) fn full_rows(place: &Place, forecast: &Forecast, now: Timestamp) -> [
     ]
 }
 
-/// The one row of a small pane: the condition, the temperature, the rain of today, the wind and
-/// the age of the forecast. Before the first forecast, the coordinates and a note.
+/// The one row of a small pane: the condition, the temperature, the rain of today and the wind.
+/// Before the first forecast, the coordinates and a note.
 pub(super) fn short_row(place: &Place, forecast: Option<&Forecast>, now: Timestamp) -> Row {
     let coordinates = format::hemispheres(place.latitude, place.longitude);
     let Some(forecast) = forecast else {
@@ -40,7 +40,6 @@ pub(super) fn short_row(place: &Place, forecast: Option<&Forecast>, now: Timesta
     let mut parts = condition_and_temperature(current);
     parts.extend(today(forecast, now).map(format::header_rain));
     parts.extend(format::current_wind(current, true));
-    parts.push(updated(forecast, now));
     Row::plain(parts)
 }
 
@@ -73,13 +72,12 @@ fn current_parts(forecast: &Forecast) -> Vec<String> {
     parts
 }
 
-/// `★ Leipzig, Saxony · Germany · 51.34°N 12.37°E · 111 m · updated 4 minutes ago`.
-fn place_parts(place: &Place, forecast: &Forecast, now: Timestamp) -> Vec<String> {
+/// `★ Leipzig, Saxony · Germany · 51.34°N 12.37°E · 111 m`.
+fn place_parts(place: &Place, forecast: &Forecast) -> Vec<String> {
     vec![
         place_title(place),
         format::hemispheres(place.latitude, place.longitude),
         format!("{:.0} m", forecast.elevation),
-        updated(forecast, now),
     ]
 }
 
@@ -113,9 +111,4 @@ fn today_parts(forecast: &Forecast, now: Timestamp) -> Vec<String> {
 /// The day of `now` in the zone of the place, if the forecast has it.
 fn today(forecast: &Forecast, now: Timestamp) -> Option<&Day> {
     forecast.days.get(format::today_index(forecast, now))
-}
-
-/// The age of the forecast: `updated 4 minutes ago`.
-fn updated(forecast: &Forecast, now: Timestamp) -> String {
-    format!("updated {}", format::age(forecast.fetched_at, now))
 }

@@ -53,6 +53,12 @@ fn screen(terminal: &Terminal<TestBackend>) -> String {
     rows(terminal).join("\n")
 }
 
+/// The rows of the rule under the map. The border of the pane ends it with `│`, and the rule
+/// under the header ends with `┤`.
+fn map_rules(text: &str) -> usize {
+    text.lines().filter(|row| row.ends_with("──│")).count()
+}
+
 /// The app with the cursor on the done trip with both tracks.
 fn on_ridge() -> App {
     let mut app = app();
@@ -131,7 +137,8 @@ fn the_header_shows_the_adventure_its_tracks_and_the_legend() {
     assert!(rows[5].contains("│ ━ planned  ━ tracked "), "{}", rows[5]);
     assert!(rows[5].ends_with(" Tab: both ▸ │"), "{}", rows[5]);
     assert!(rows[6].ends_with("┤"), "{}", rows[6]);
-    assert!(rows[7].contains("┌──"), "{}", rows[7]);
+    assert!(!rows[7].contains('┌'), "{}", rows[7]);
+    assert_eq!(map_rules(&rows.join("\n")), 1, "{rows:#?}");
 }
 
 #[test]
@@ -179,9 +186,6 @@ fn the_header_the_map_and_the_lines_below_scroll_as_one_column() {
     let text = screen(&drawn(&mut app, 100, 34));
     assert!(text.contains("Tour  https://example.org/tour"), "{text}");
     assert!(text.contains("Post-trip notes"), "{text}");
-    // The map scrolls as one unit, so its box shows whole or not at all.
-    let corners = text.matches('┌').count() + text.matches('┘').count();
-    assert!(corners == 0 || corners == 2, "{text}");
     app.apply(Action::First);
     let text = screen(&drawn(&mut app, 100, 34));
     assert!(text.contains("Tab: both"), "{text}");
@@ -346,14 +350,14 @@ fn a_scroll_into_the_map_jumps_over_it_or_back_to_its_top() {
     app.detail_scroll = 6;
     let text = screen(&drawn(&mut app, 100, 34));
     assert_eq!(app.detail_scroll, 6);
-    assert_eq!(text.matches('┌').count(), 1, "{text}");
+    assert_eq!(map_rules(&text), 1, "{text}");
     app.detail_scroll = 7;
     let text = screen(&drawn(&mut app, 100, 34));
     assert!(app.detail_scroll > 7);
-    assert!(!text.contains('┌') && !text.contains('┘'), "{text}");
+    assert_eq!(map_rules(&text), 0, "{text}");
     assert!(text.contains("Protected areas"), "{text}");
     app.detail_scroll -= 1;
     let text = screen(&drawn(&mut app, 100, 34));
     assert_eq!(app.detail_scroll, 6);
-    assert_eq!(text.matches('┘').count(), 1, "{text}");
+    assert_eq!(map_rules(&text), 1, "{text}");
 }

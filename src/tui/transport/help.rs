@@ -28,6 +28,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("enter", "search, esc leave"),
                 ("place", "Weather, name, lat, lon"),
                 ("when", "d 7:00, a 18.5.2026 9:00"),
+                ("+ -", "next / previous day"),
             ],
         ),
     ],

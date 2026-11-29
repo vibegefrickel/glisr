@@ -1,15 +1,12 @@
-//! The texts of the screen: temperatures, coordinates, the wind, the age of a forecast, the
-//! times of a place and the glyph slot. Pure functions, so the tests compare plain text.
+//! The texts of the screen: temperatures, coordinates, the wind, the times of a place and the
+//! glyph slot. Pure functions, so the tests compare plain text.
 
 use jiff::{
     SignedDuration, Timestamp,
     civil::Date,
     tz::{Offset, TimeZone},
 };
-use tuilibr::{
-    cells,
-    time::{self, AgeStyle},
-};
+use tuilibr::cells;
 
 use crate::{
     chart::axis::wind_arrow,
@@ -183,17 +180,6 @@ pub(crate) fn snow_depth(centimetres: f64) -> String {
 /// The height of the 0 °C line: `0 °C at 1400 m`.
 pub(crate) fn freezing_level(metres: f64) -> String {
     format!("0 °C at {} m", round(metres))
-}
-
-/// The age of a forecast: minutes under one hour, then the steps of `tuilibr::time::age`.
-pub(crate) fn age(fetched_at: Timestamp, now: Timestamp) -> String {
-    let minutes = now.duration_since(fetched_at).as_secs() / 60;
-    match minutes {
-        ..1 => "just now".to_owned(),
-        1 => "1 minute ago".to_owned(),
-        2..60 => format!("{minutes} minutes ago"),
-        _ => time::age(fetched_at, now, AgeStyle::Plain),
-    }
 }
 
 /// A forecast older than this shows its name in the faint style.

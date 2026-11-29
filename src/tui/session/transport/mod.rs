@@ -15,7 +15,7 @@ use crate::{
     config::Config,
     geo::search as place_search,
     http,
-    model::{Adventure, AdventureId, Attachment, Place, TripDraft, TripId},
+    model::{Adventure, AdventureId, Attachment, Coordinate, Direction, Place, TripDraft, TripId},
     msg::Msg,
     store::Store,
     transit::{self, Search},
@@ -90,7 +90,8 @@ impl Session {
     /// `gt` of the Routes tab: the first linked transport of the adventure, else the search of
     /// its outbound trip.
     pub(crate) fn open_adventure(&mut self, id: AdventureId) {
-        self.app.open_adventure(id);
+        let command = self.app.open_adventure(id);
+        self.run(command);
     }
 
     /// The tab goes away: a pending first key of a pair drops.
@@ -170,6 +171,7 @@ impl Session {
         match command {
             Some(Command::Quit) => return true,
             Some(Command::FindPlace(query)) => self.start_place_search(query),
+            Some(Command::FindStops { query, at }) => self.start_stop_search(query, at),
             Some(Command::Search(search)) => self.start_search(*search),
             Some(Command::Save(draft, attachment)) => self.save(&draft, attachment),
             Some(Command::Remove(id)) => {
@@ -207,6 +209,27 @@ impl Session {
                 .is_err()
             {
                 tracing::debug!("the loop ended before the place search of a transport");
+            }
+        });
+    }
+
+    /// Asks Transitous for the stops near the track end `at` in a task. The answer comes back as
+    /// `Msg::TransportPlacesFound` of `query`.
+    fn start_stop_search(&self, query: String, at: Coordinate) {
+        let site = self.site.clone();
+        let tx = self.tx.clone();
+        tokio::spawn(async move {
+            let result = async {
+                let client = http::http_client(PLACE_TIMEOUT)?;
+                transit::stops::stops(&client, &site, at).await
+            }
+            .await
+            .map_err(|error| format!("{error:#}"));
+            if tx
+                .send(Msg::TransportPlacesFound { query, result })
+                .is_err()
+            {
+                tracing::debug!("the loop ended before the stop search of a transport");
             }
         });
     }
@@ -260,15 +283,60 @@ impl Session {
         true
     }
 
-    /// `a` on a result: saves the transport, then loads the transports again. The outbound
-    /// trip of a search of `gt` fills the search of the return trip.
+    /// `a` on a result: saves the transport, then loads the transports again. A linked
+    /// transport sets the dates of its adventure. The outbound trip of a search of `gt` fills
+    /// the search of the return trip.
     fn save(&mut self, draft: &TripDraft, attachment: Option<Attachment>) {
         match self.store.save_trip(draft, attachment) {
             Ok(_) => {
                 self.reload_trips();
-                self.app.saved(attachment);
+                if let Some(attachment) = attachment {
+                    self.date_adventure(attachment, draft);
+                }
+                let command = self.app.saved(attachment);
+                self.run(command);
             }
             Err(error) => self.app.status.error = Some(format!("{error:#}")),
+        }
+    }
+
+    /// The outbound trip starts an adventure without dates on its day, an overnighter to the
+    /// next day. The return trip ends an adventure with a start on its day. The Routes tab
+    /// reads the dates at the next change of the tab.
+    fn date_adventure(&mut self, attachment: Attachment, draft: &TripDraft) {
+        let Some(adventure) = self.app.adventure(attachment.adventure) else {
+            return;
+        };
+        let day = draft
+            .itinerary
+            .departure
+            .to_zoned_datetime(self.app.zone.clone())
+            .date();
+        let dates = match (attachment.direction, adventure.start_date) {
+            (Direction::Outbound, None) => day.tomorrow().ok().map(|end| (day, end)),
+            (Direction::Return, Some(start)) if day >= start && adventure.end_date != Some(day) => {
+                Some((start, day))
+            }
+            _ => None,
+        };
+        let Some((start, end)) = dates else {
+            return;
+        };
+        if let Err(error) = self
+            .store
+            .set_dates(attachment.adventure, Some((start, end)))
+        {
+            self.app.status.error = Some(format!("{error:#}"));
+            return;
+        }
+        if let Some(adventure) = self
+            .app
+            .adventures
+            .iter_mut()
+            .find(|adventure| adventure.id == attachment.adventure)
+        {
+            adventure.start_date = Some(start);
+            adventure.end_date = Some(end);
         }
     }
 

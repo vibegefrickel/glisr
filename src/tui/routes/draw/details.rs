@@ -30,7 +30,7 @@ use crate::{
     },
 };
 
-/// The map needs its two border rows and three rows of dots.
+/// The map needs three rows of dots, the row of the attribution and the rule under it.
 const MAP_MIN_ROWS: u16 = 5;
 
 /// The rows that the map keeps before the profile below it shrinks.
@@ -174,7 +174,7 @@ pub(super) fn draw_details(
             Rect {
                 y,
                 height: tuilibr::cells::to_u16(column.map_rows),
-                ..text_area
+                ..area
             },
             clock.zone.to_datetime(clock.now).year(),
         );

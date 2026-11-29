@@ -470,7 +470,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **The search fields.** A place takes the name of a Weather place with completion (the starred
   places first), a name of the Open-Meteo search (several hits open the picker of `PLAN.md`)
   or `lat, lon`. `when` takes `d 7:00` (departs) or `a 10:00` (arrives) and an optional date
-  (`d 18.5.2026 7:00`). Without a date, the search runs today.
+  (`d 18.5.2026 7:00`). Without a date, the search runs today. In `when`, `+` and `-` move the
+  day and keep the time. A time without a date moves from today.
 - **Saving and linking.** A search stores nothing. `a` saves a result as a transport and refuses
   a result whose departure, arrival, origin and destination equal a saved transport. `A` links a
   transport to an adventure through the picker and a question for the direction, and asks
@@ -480,6 +481,17 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   start of the track, and a save links the outbound trip. With an outbound trip and no return
   trip, it fills the search from the end of the track to home, and a save links the return
   trip. With both, it selects the first linked transport.
+  - The outbound trip departs at 7:00 on the start date. The return trip arrives home by 18:00
+    on the last day: the end date, else the day after the start date (an overnighter). `+` and
+    `-` in `when` change the day.
+  - The track end goes on a stop. glisr asks the reverse geocode of Transitous
+    (`/api/v1/reverse-geocode?type=STOP`) for the stops near the end. One stop fills the field.
+    Several open the picker "Stops of Transitous", the nearest first, at most 8. A stop
+    fills the field and runs no search, so the day can change before Enter. If the request fails
+    or finds no stop, the field keeps the point of the track.
+  - A save sets the dates of the adventure. An outbound trip of an adventure without dates sets
+    the start to its day and the end to the next day. A return trip of an adventure with a start
+    sets the end to its day.
 - **Home.** Home is the first starred place of the Weather tab. If no place has a star, the
   search of `gt` asks for home: the name of a place of the Weather tab or `lat, lon`. glisr
   does not store the typed home.
