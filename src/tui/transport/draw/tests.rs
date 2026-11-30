@@ -154,6 +154,36 @@ fn the_results_show_one_row_each_and_the_legs_of_the_result_under_the_cursor() {
 }
 
 #[test]
+fn the_selected_search_paints_the_ground_of_each_row_and_no_dim_text() {
+    let mut terminal = Terminal::new(TestBackend::new(140, 30)).unwrap();
+    let clock = Clock {
+        now: Timestamp::UNIX_EPOCH,
+        zone: TimeZone::UTC,
+    };
+    let mut bar = TabBar::new(Tab::Transport);
+    for (pane, ground) in [
+        (Pane::List, frame::selection()),
+        (Pane::Detail, frame::unfocused_selection()),
+    ] {
+        let mut app = app();
+        app.cursor = 0;
+        app.pane = pane;
+        terminal
+            .draw(|frame| draw(frame, &mut app, &clock, &mut bar))
+            .unwrap();
+        let search = app.layout.search;
+        let buffer = terminal.backend().buffer();
+        for y in search.y..search.bottom() {
+            for x in search.x..search.right() {
+                let cell = &buffer[(x, y)];
+                assert_eq!(cell.bg, ground.bg.unwrap(), "{pane:?} {x} {y}");
+                assert_ne!(cell.fg, frame::dim().fg.unwrap(), "{pane:?} {x} {y}");
+            }
+        }
+    }
+}
+
+#[test]
 fn the_search_shows_its_cursor_and_the_completion_while_it_takes_the_keys() {
     let mut app = app();
     app.apply(Action::EditSearch);

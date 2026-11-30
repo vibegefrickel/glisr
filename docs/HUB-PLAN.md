@@ -9,28 +9,27 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-11-29
-- Commit: 733ef84
-- Done (e403f0f to 9a93ed0): five herdr workers fixed the 16 findings of the review and the audit
-  of 2026-11-29: the row checks of a merge and an import, the early stops of the POI and BfN
-  fetches, the elevation backoff, the antimeridian, the stale map picture and the duplicates.
-- Done (b0f3e56): the Transport search is one spoken line, as `Bern tomorrow around 11`, from
-  home. The parser is `tuilibr::time::Spoken`, which agendr uses too. Uncommitted: a leading
-  `to` or `nach` before the destination drops, and `d` takes spoken days (`sat to mon`).
-- Done (c533fe3, fb3e938): H9, the legend of `gl` and two fixes of the Gear tab.
-- Done (28e24b2): the map scrolls row by row with `place_crop` (tuilibr c374ae0), `+` `-` `0`
-  and Ctrl+wheel zoom, and a left drag pans. A picture asks for at most twice the tiles of its box.
-- Done: the live POIs of Leipzig–Bern (14 queries, 2496 POIs, 15.5 min). The maintainer kept the
-  stored POIs on a failed query and the raw `opening_hours`. The database backups are deleted.
+- Date: 2026-11-30
+- Commit: 3f9bd87
+- Done (b0f3e56, 2d64ad2): the Transport search is one spoken line from home, as
+  `next tue around 13 oclock to Hopfgarten`. A lead `to` or `nach` drops. `d` takes spoken days.
+- Done (c533fe3, fb3e938, 28e24b2): H9 (the legend of `gl`, two Gear fixes), and the tile map
+  scrolls row by row, zooms with `+` `-` `0` and Ctrl+wheel, and pans with a left drag.
+- Done (10b249e, 40e3d38, a01e1bc): the master plan. Space marks a row as packed, `U` unpacks.
+  A list without a year is a template, and `p` links a copy. An adventure has an activity (`t`)
+  and a group (`T`), and its trip list shows the same icon.
+- Done (uncommitted): the selected Transport search paints its ground on all three rows, and its
+  faint texts take the `secondary` tone.
+- Open (user, blocks the master plan): back up the database, then `just install`. The first
+  start migrates to schema 14. Then run the plan on adventure 106: `d`, `t`, `gt`, `p`, Space.
 - Open (user, blocks the map): test the crop in Ghostty and in herdr with the steps of
-  `/tmp/glisr-reports/map-view.2.md` ("How the maintainer tests the crop"). No real terminal
-  showed a crop before. Try the spoken search and `gl` too. No milestone is open.
-- Open (user): commits c4e9239, ebd5eb1, 13d6eec, 71b1826 and earlier have the message ".".
-  Reword them before a push. `od` of bahn.de comes from a forum, `ol` opens the planner of l.de.
-- Open (user): copy the summary line of `audit` to wettr, youtr, agendr and tuilibr. Set the
-  dates of the five done adventures. Check the doubtful merges 24/57, 39 + 90 and 28 (no backup
-  is left). Item 58 "Sea", the sort of `Unsorted` and the merges with `M` of `PLAN.md`.
-- Health: `just check` is green with 1813 tests on 733ef84. No worker is live.
+  `/tmp/glisr-reports/map-view.2.md` ("How the maintainer tests the crop").
+- Open (user): look at the colours of the Transport search. Commits 2d64ad2, 21106b1, 71b1826,
+  13d6eec and earlier have the message ".". Reword them before a push.
+- Open (user): check the template guess in the Gear list overview (`T` fixes a miss). Set the
+  dates of the five done adventures. Item 58 "Sea", `Unsorted` and the merges with `M`.
+- Open (agent): no milestone is open. The next work comes from the live run of the master plan.
+- Health: `just check` is green with 1850 tests. No worker is live.
 
 ## The workflow of the maintainer
 

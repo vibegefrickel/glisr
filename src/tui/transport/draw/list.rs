@@ -68,22 +68,20 @@ fn draw_search(frame: &mut Frame<'_>, app: &App, area: Rect) {
     } else {
         row_style(app, 0)
     };
+    // The dim tone is unreadable on both grounds of the selection.
+    let faint = frame::secondary(!editing && app.cursor == 0);
     let row = |offset: u16| Rect::new(area.x, area.y + offset, area.width, 1).intersection(area);
     let start = match app.start() {
         Ok(start) => Span::raw(start.text),
         Err(error) => Span::styled(error, frame::alert()),
     };
-    let start = Line::from(vec![Span::styled(START_LABEL, frame::dim()), start]);
+    let start = Line::from(vec![Span::styled(START_LABEL, faint), start]);
     frame.render_widget(Paragraph::new(start).style(style), row(0));
-    let label = if editing {
-        frame::accent_bold()
-    } else {
-        frame::dim()
-    };
+    let label = if editing { frame::accent_bold() } else { faint };
     let suffix = if editing && let Some(rest) = app.completion() {
         Span::styled(rest, frame::dim())
     } else if app.form.line.text().is_empty() {
-        Span::styled("a place, as Bern tomorrow around 11", frame::dim())
+        Span::styled("a place, as Bern tomorrow around 11", faint)
     } else {
         Span::raw("")
     };
@@ -97,10 +95,12 @@ fn draw_search(frame: &mut Frame<'_>, app: &App, area: Rect) {
     };
     let line = row(1);
     if !line.is_empty() {
+        // The field paints only its text, so the row gets the ground of the selection first.
+        frame.buffer_mut().set_style(line, style);
         frame::draw_text_field(frame, line, &view);
     }
     let reading = match app.reading() {
-        Ok(reading) => Span::styled(reading, frame::dim()),
+        Ok(reading) => Span::styled(reading, faint),
         Err(error) => Span::styled(error, frame::alert()),
     };
     let reading = Line::from(vec![Span::raw(" ".repeat(LINE_LABEL.len())), reading]);
