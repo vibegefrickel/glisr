@@ -51,6 +51,8 @@ skip = [
   { crate = "miniz_oxide@0.8.9", reason = "png and exr use miniz_oxide 0.8, their newer compression dependency uses 0.9" },
   { crate = "moxcms@0.8.1", reason = "image uses moxcms 0.8, tuilibr uses 0.9 for the ICC curves" },
   { crate = "syn@2.0.119", reason = "derive_more, strum_macros and tracing-attributes still derive with syn 2. clap_derive and thiserror use syn 3" },
+  { crate = "thiserror@1.0.69", reason = "gpx 0.10, its newest release, uses thiserror 1. The other crates use thiserror 2" },
+  { crate = "thiserror-impl@1.0.69", reason = "thiserror 1 of gpx 0.10 derives with thiserror-impl 1" },
 ]
 
 [sources]
