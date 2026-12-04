@@ -114,7 +114,10 @@ install into another prefix. `just uninstall` removes the binary.
 - `glisr weather add <name or coordinates>` adds a place, for example
   `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
 - `glisr route import <file.gpx>... --planned|--tracked [--to ADVENTURE] [--name NAME]` imports
-  GPX files as tracks, one after the other. In the Routes tab, `i` does the same.
+  GPX files as tracks, one after the other. In the Routes tab, `i` does the same for one file.
+  - `i` imports a GPX file into the selected adventure. In the view "both", `p` or `t` gives the
+    kind. The file picker (yazi) opens in the folder of the last import, else in the home
+    folder. Pick one file. Without a picker, or after a failed picker, a prompt takes the path.
   - Between two files, glisr waits 1.1 s, because Nominatim allows one request a second. Give all
     files to one command, not to a shell loop.
   - Without `--to`, a planned track makes a new adventure. A tracked track first looks for a
@@ -179,6 +182,9 @@ fade = 0.35             # the blend of the tiles toward white: 0.0 none, 1.0 whi
 
 [routes]
 brouter_profile = "hiking-mountain"   # the profile of `ob`: letters, digits, `-`, `_` and `.`
+file_picker = "auto"    # the picker of `i`: auto (yazi on PATH), none (type the path), or a
+                        # command with {out} (the chooser file) and {dir}, as
+                        # "lf -selection-path={out} {dir}"
 
 [pois]
 categories = ["supermarket", "bakery", "drinking_water", "water_tap", "cemetery",

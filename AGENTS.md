@@ -152,7 +152,8 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
                    `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
-                   `map.cache_mib`, `map.saturation`, `map.fade` and `routes.brouter_profile`,
+                   `map.cache_mib`, `map.saturation`, `map.fade`, `routes.brouter_profile` and
+                   `routes.file_picker`,
                    `pois.categories`, `pois.corridor_m`, the defaults for a missing file, tests.rs
 src/http/          the reqwest client, the form POST with the backoff, and its test server
                    (server.rs) with JSON fixtures
@@ -215,7 +216,8 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    (mod.rs: `H`, `L`, the tab clicks, `navigate`, `share_links` and the dispatch of
                    the events and the messages, command.rs: the run of the command line and the
                    trait `CommandTab`, event_loop.rs: the tokio loop over the events and the `Msg`,
-                   the draw and the editors of Ctrl-G, editor.rs: the shared Ctrl-G run and the web
+                   the draw, and the trait `Lend` of the editors of Ctrl-G and the file picker of
+                   `i`, editor.rs: the shared Ctrl-G run and the web
                    open of the Gear and Routes sessions, tests/ with one file per topic. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
                    lookups, the commands and the messages. routes/: the reset of the view of `Tab`,
@@ -223,7 +225,8 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    `spawn_blocking`, one task at a time, map.rs: the task of the map with the fetch,
                    the render and the trim, edit.rs: the edits, the layer of `gm`, the packing list
                    of `p` and the merge of `M` through the store, editor.rs: Ctrl-G, import.rs: the
-                   two tasks of `i` and the save, places.rs: the place search of `ob`, pois.rs: the
+                   two tasks of `i` and the save, picker.rs: the file picker of `i` through the
+                   lend, places.rs: the place search of `ob`, pois.rs: the
                    task of the POIs and `r`), gear/, weather/ and routes/ (one tab each)
 src/tui/command/   the command line of `:`: the commands of each tab, the parse with `!`, the
                    completion of Tab, the line and its view (mod.rs, pure), the box of `:help`
@@ -406,6 +409,10 @@ A milestone that adds a module adds its line here.
 - An import, an edit or a merge marks a running map task as stale (`MapState::stale`) and keeps
   `loading`, so no second task starts. The session drops the `MapRendered` of a stale task without
   a picture.
+- The loop lends the terminal through `session::Lend`. A loop test uses the fake
+  `gear::tests::InPlace`, and `lent` counts the lends. The session tests build with
+  `file_picker = "none"`. A test of the picker of `i` calls `use_file_picker` and sets
+  `Session::pick_files`. No test starts yazi. The picker comes from `tuilibr::programs::picker`.
 - `i` runs one import at a time. Its network steps run in tasks, and the store write happens in
   the loop. Before the save, the session makes sure that the stored track still has the files
   and the GPX file that the read saw. A test sets `Session::import_sites` to the test server and

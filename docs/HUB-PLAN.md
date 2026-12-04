@@ -10,7 +10,14 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-04
-- Commit: 9950ded
+- Commit: 290221f
+- Done (290221f): `i` opens the file picker of tuilibr (`tuilibr::programs::picker`, tuilibr
+  8b711fd). The typed prompt is the fallback: for `none`, for `auto` without yazi, and after a
+  failed picker. The loop lends the terminal through the trait `session::Lend`. The opus
+  pre-review found one issue (no cache folder on a fresh profile), and the worker fixed it.
+- Done (28185a2): the `from` field of Transport takes a spoken time too. Only one field holds
+  the date, and only one holds the time. The leg boxes take only their rows, and the row
+  `on the track` is gone.
 - Done (9950ded): H10. A transport is one unit: the way there and an optional way back. Schema
   15 adds `transports`. `R` searches the way back, `A` links without a direction, `x` removes
   both ways, and `gt` follows the three states. The opus pre-review found one issue, and the
@@ -28,7 +35,10 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 - Open (user): row 2 of a transport entry cuts in a 40-cell list pane. A shorter form, as
   `18 May 06:12 – 20 May`, is a candidate. The kind compares stop names exactly.
 - Open (user): the BfN WMS answered "no PNG picture" for adventure 106 on 2026-12-04.
-- Health: `just check` is green on 9950ded (the merge check). No worker is live.
+- Open (user): commit tuilibr 8b711fd and 089969b before glisr 290221f. schnattr moves
+  `src/tui/attach.rs` to the same picker in its own worker.
+- Open (user): test `i` with yazi in Ghostty, and the Transport search `Berlin, tomorrow at 9`.
+- Health: `just check` is green on 290221f (the merge check). No worker is live.
 
 ## The workflow of the maintainer
 
@@ -813,7 +823,7 @@ other tabs. `o` holds the external websites.
 | `D` | Routes | toggles `planned` and `done` |
 | `t` | Routes | the next activity: hike, bike, fastpack |
 | `T` | Routes | toggles a solo trip and a group trip |
-| `i` | Routes | a path prompt for a GPX file. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
+| `i` | Routes | the file picker (yazi, `routes.file_picker`) for one GPX file, in the folder of the last import. Without a picker or after a failed picker, a path prompt. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
 | `r` | Routes | fetches the areas and the POIs of the track again |
 | `s` | Transport | focuses the search. Enter on the search does the same. Enter in the search runs it, Esc leaves it, `→` takes the completion |
 | `a` | Transport, a result | saves the result: a new transport, the way there of `gt`, or the way back of `R`. It asks before a replace. Enter does the same. An equal saved way refuses it |
