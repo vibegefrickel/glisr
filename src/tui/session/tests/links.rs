@@ -38,7 +38,6 @@ async fn g_p_changes_to_the_gear_tab_and_selects_the_list() {
     let (mut session, _messages) = session_with(&dir, &linked_adventures());
     session.change_tab(Tab::Routes);
     assert_eq!(session.routes.app.selected().unwrap().id, AdventureId(3));
-    assert!(drawn(&mut session).contains("gear: Bavarian Forest"));
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Gear);
     assert_eq!(session.gear.app.selection(), Selection::List(ListId(1)));

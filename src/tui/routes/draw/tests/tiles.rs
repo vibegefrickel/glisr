@@ -131,8 +131,15 @@ fn g_a_hides_the_overlay_and_its_attribution() {
     rendered(&mut app, &mut pictures, &spec);
     pictures.flush(&mut Vec::new()).unwrap();
     let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
-    assert!(text.contains("© OpenStreetMap contributors"), "{text}");
     assert!(!text.contains("BfN"), "{text}");
+    // The attribution stays in the last row of the pane, above its bottom border.
+    let rows: Vec<&str> = text.lines().collect();
+    let credit = rows
+        .iter()
+        .position(|row| row.contains("© OpenStreetMap contributors"))
+        .unwrap();
+    assert!(rows[credit + 1].ends_with('╯'), "{text}");
+    assert!(rows[credit - 1].contains("km"), "{text}");
     app.apply(Action::ToggleAreas);
     assert_eq!(app.status.text, "protected areas: shown on the map");
 }

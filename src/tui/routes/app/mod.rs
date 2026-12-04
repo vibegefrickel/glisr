@@ -312,6 +312,7 @@ impl App {
             | Action::ChangeOutdooractive
             | Action::OpenBrouter => return self.edit_key(action),
             Action::Import => self.import_key(),
+            Action::ZoomIn | Action::ZoomOut | Action::FitMap => self.zoom_key(action),
             _ => match self.pane {
                 Pane::Adventures => self.apply_adventures(action),
                 Pane::Details => return self.apply_details(action),

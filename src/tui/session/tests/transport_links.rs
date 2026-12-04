@@ -125,7 +125,7 @@ async fn g_p_of_the_transport_tab_opens_the_packing_list_in_the_gear_tab() {
 }
 
 #[tokio::test]
-async fn the_routes_header_shows_the_stored_trips_and_g_t_opens_the_adventure_in_transport() {
+async fn the_routes_tab_gets_the_stored_trips_and_g_t_opens_the_adventure_in_transport() {
     let dir = tempfile::tempdir().unwrap();
     let paths = Paths::below(dir.path());
     let store = Store::open(paths.database_file()).unwrap();
@@ -150,10 +150,8 @@ async fn the_routes_header_shows_the_stored_trips_and_g_t_opens_the_adventure_in
     session.routes.app.zone = jiff::tz::TimeZone::UTC;
     session.change_tab(Tab::Routes);
     assert_eq!(session.routes.app.selected().unwrap().id, first);
-    assert!(!drawn(&mut session).contains("out Mon 18 May"));
     press(&mut session, "j");
     assert_eq!(session.routes.app.selected().unwrap().id, second);
-    assert!(drawn(&mut session).contains("out Mon 18 May 05:12 Ashford"));
     press(&mut session, "gt");
     assert_eq!(session.bar.current, Tab::Transport);
     let selected = session.transport.app.selected_trip().unwrap();

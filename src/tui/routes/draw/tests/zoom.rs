@@ -81,11 +81,11 @@ fn close(actual: f64, expected: f64) {
 fn a_scroll_into_the_map_cuts_the_top_rows_of_the_picture() {
     let (mut app, mut pictures, spec, [x, y, width, height]) = shown();
     let whole = app.map_view.drawn.unwrap();
-    // The map starts at the row 4 of the column, so a scroll of 6 cuts its two top rows.
-    app.detail_scroll = 6;
+    // The map starts at the top of the column, so a scroll of 2 cuts its two top rows.
+    app.detail_scroll = 2;
     drawn_with(&mut app, &mut pictures, 100, 34);
     let cut = app.map_view.drawn.unwrap();
-    assert_eq!(cut.visible.y, whole.visible.y - 4);
+    assert_eq!(cut.visible.y, whole.visible.y);
     assert_eq!(cut.visible.height, whole.visible.height - 2);
     assert_eq!(pictures.placed_map(), Some(cut.visible));
     assert_eq!(crop_of(&mut pictures), [x, y + 32, width, height - 32]);
@@ -149,10 +149,8 @@ fn an_axis_without_a_margin_waits_while_the_other_axis_moves() {
 fn plus_and_minus_zoom_one_level_between_the_fit_and_the_highest_zoom() {
     let (mut app, mut pictures, spec, _) = shown();
     let cells = app.map_view.drawn.unwrap().cells;
-    // The list has the focus, so the keys do nothing.
-    app.apply(Action::ZoomIn);
-    assert_eq!(app.map_view.steps, 0);
-    app.pane = Pane::Details;
+    // The keys zoom while the list has the focus too.
+    assert_eq!(app.pane, Pane::Adventures);
     app.apply(Action::ZoomIn);
     assert_eq!(app.map_view.steps, 1);
     let closer = wanted(&mut app, &mut pictures);

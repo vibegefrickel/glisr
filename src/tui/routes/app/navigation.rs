@@ -52,7 +52,6 @@ impl App {
             Action::HalfPageUp => self.detail_scroll = self.detail_scroll.saturating_sub(half),
             Action::Enter if self.detail_takes(action) => return self.detail_key(action),
             Action::Left | Action::Back => self.focus_adventures(),
-            Action::ZoomIn | Action::ZoomOut | Action::FitMap => self.zoom_key(action),
             _ => {}
         }
         None

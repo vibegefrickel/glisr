@@ -174,6 +174,10 @@ fn a_start_name_asks_the_place_search_and_its_hit_becomes_the_start() {
     // A Weather place as the start needs no place search. The start keeps the keys.
     type_in(&mut app, "Brookmere");
     assert_eq!(search_of(enter(&mut app)).origin, "Brookmere");
+    // `s` gives the keys to the line again.
+    app.search_key(&key(KeyCode::Esc));
+    app.apply(crate::tui::transport::keys::Action::EditSearch);
+    assert_eq!(app.form.focus, Field::To);
 }
 
 #[test]

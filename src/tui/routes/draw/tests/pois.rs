@@ -160,3 +160,31 @@ fn a_poi_beyond_the_box_after_enter_has_no_mark() {
     // box of 1500 m.
     assert_eq!(rows(&terminal).join("").matches('•').count(), 0);
 }
+
+#[test]
+fn a_wide_pane_shows_the_areas_and_the_pois_side_by_side_and_the_cursor_takes_one_column() {
+    let mut app = with_pois();
+    app.pane = Pane::Details;
+    // The stops: the heading of the areas, then the tap.
+    app.detail_cursor = 1;
+    let terminal = drawn(&mut app, 220, 60);
+    let rows = rows(&terminal);
+    let headings = rows
+        .iter()
+        .position(|row| row.contains("Protected areas") && row.contains(" │ Along the track"))
+        .unwrap_or_else(|| panic!("{rows:#?}"));
+    let tap = headings + 1;
+    assert!(rows[tap].contains(" │ km  12.4"), "{}", rows[tap]);
+    // The cell of `text` in `row`: one character per cell, also for a glyph.
+    let column = |row: usize, text: &str| {
+        let before = rows[row].split(text).next().unwrap();
+        u16::try_from(before.chars().count()).unwrap()
+    };
+    let buffer = terminal.backend().buffer();
+    let y = u16::try_from(tap).unwrap();
+    let selected = frame::selection().bg.unwrap();
+    assert_eq!(buffer[(column(tap, "km  12.4"), y)].bg, selected);
+    // The column of the areas in the same row keeps its ground.
+    let left = column(headings, "Protected areas");
+    assert_ne!(buffer[(left, y)].bg, selected);
+}

@@ -1,5 +1,8 @@
 //! The lines below the map: the elevation profile of the track of the view, the protected areas
-//! along it, the POIs, the notes, the post-trip notes, the links and the credit of the BfN.
+//! along it, the POIs, the notes, the post-trip notes, the links and the credit of the BfN. A
+//! wide pane shows the areas and the POIs side by side.
+
+use std::ops::Range;
 
 use ratatui::{
     style::{Modifier, Style},
@@ -36,6 +39,28 @@ const AXIS_ROWS: usize = 2;
 /// The stroke before the name of the track, in the colour of its curve.
 const LEGEND_STROKE: &str = "━━ ";
 
+/// The narrowest column of the areas and of the POIs side by side. A narrower pane shows the
+/// POIs under the areas.
+const SIDE_MIN_WIDTH: usize = 44;
+
+/// The cells between the column of the areas and the column of the POIs.
+const SIDE_GAP: &str = " │ ";
+
+/// A stop of the cursor below the map: its line, and the spans of its column when the areas
+/// and the POIs share the line. `None` takes the whole line.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Stop {
+    pub(super) line: usize,
+    pub(super) spans: Option<Range<usize>>,
+}
+
+impl Stop {
+    /// The stop of a whole line.
+    const fn line(line: usize) -> Self {
+        Self { line, spans: None }
+    }
+}
+
 /// The rows of the elevation curve when `below` rows show below the map without a scroll and
 /// the legend takes `legend` rows: `PROFILE_ROWS`, or fewer, so the profile fits, but
 /// `PROFILE_MIN_ROWS` at least.
@@ -60,34 +85,60 @@ pub(super) fn profile_reserve(app: &App, adventure: &Adventure, width: usize) ->
 }
 
 /// The lines below the map in `width` columns, with a profile that fits the `below` rows that
-/// show without a scroll, and the line of each stop of the cursor, in the order of
-/// `App::stops`: the heading of the areas, each POI, the heading of the notes, of the post-trip
-/// notes and of the links, then each link. With areas of the BfN, the credit of the BfN ends
-/// the lines.
+/// show without a scroll, and each stop of the cursor, in the order of `App::stops`: the heading
+/// of the areas, each POI, the heading of the notes, of the post-trip notes and of the links, then
+/// each link. With areas of the BfN, the credit of the BfN ends the lines.
 pub(super) fn below_lines(
     app: &App,
     adventure: &Adventure,
     (width, below): (usize, usize),
-) -> (Vec<Line<'static>>, Vec<usize>) {
+) -> (Vec<Line<'static>>, Vec<Stop>) {
     let mut lines = profile_lines(app, adventure, width, below);
     let mut stops = Vec::new();
     if !lines.is_empty() {
         lines.push(Line::default());
     }
-    stops.push(lines.len());
-    lines.push(Line::from(Span::styled(
+    let half = width.saturating_sub(display_width(SIDE_GAP)) / 2;
+    let side = half >= SIDE_MIN_WIDTH;
+    let column = if side { half } else { width };
+    let mut areas = vec![Line::from(Span::styled(
         "Protected areas",
         frame::heading(),
-    )));
-    lines.extend(area_lines(app, adventure, width));
-    lines.push(Line::default());
-    lines.push(Line::from(Span::styled(
+    ))];
+    areas.extend(area_lines(app, adventure, column));
+    let mut pois = vec![Line::from(Span::styled(
         "Along the track",
         frame::heading(),
-    )));
-    let (count, pois) = pois::poi_lines(app, adventure, width, text_lines);
-    stops.extend(lines.len()..lines.len() + count);
-    lines.extend(pois);
+    ))];
+    let (count, poi_rows) = pois::poi_lines(app, adventure, column, text_lines);
+    pois.extend(poi_rows);
+    if side {
+        let start = lines.len();
+        let rows = side_by_side(areas, pois, (half, width - half - display_width(SIDE_GAP)));
+        if let Some((_, left)) = rows.first() {
+            stops.push(Stop {
+                line: start,
+                spans: Some(0..*left),
+            });
+        }
+        stops.extend(
+            rows.iter()
+                .enumerate()
+                .skip(1)
+                .take(count)
+                .map(|(row, (line, left))| Stop {
+                    line: start + row,
+                    spans: Some(left + 1..line.spans.len()),
+                }),
+        );
+        lines.extend(rows.into_iter().map(|(line, _)| line));
+    } else {
+        stops.push(Stop::line(lines.len()));
+        lines.extend(areas);
+        lines.push(Line::default());
+        stops.extend((lines.len() + 1..lines.len() + 1 + count).map(Stop::line));
+        lines.extend(pois);
+    }
     let links: Vec<Line<'static>> = adventure
         .links
         .iter()
@@ -111,14 +162,14 @@ pub(super) fn below_lines(
         if !lines.is_empty() {
             lines.push(Line::default());
         }
-        stops.push(lines.len());
+        stops.push(Stop::line(lines.len()));
         lines.push(Line::from(Span::styled(title, frame::heading())));
         if body.is_empty() {
             lines.push(Line::from(Span::styled("none", frame::note())));
             continue;
         }
         if each_line_stops {
-            stops.extend(lines.len()..lines.len() + body.len());
+            stops.extend((lines.len()..lines.len() + body.len()).map(Stop::line));
         }
         lines.extend(body);
     }
@@ -131,6 +182,44 @@ pub(super) fn below_lines(
         lines.push(Line::from(Span::styled(bfn::attribution(), frame::note())));
     }
     (lines, stops)
+}
+
+/// The lines of `left` and `right` side by side in columns of `widths`, and the number of the
+/// spans of the left column in each line, its padding included. A short column gets empty rows.
+fn side_by_side(
+    left: Vec<Line<'static>>,
+    right: Vec<Line<'static>>,
+    (left_width, right_width): (usize, usize),
+) -> Vec<(Line<'static>, usize)> {
+    let rows = left.len().max(right.len());
+    let mut left = left.into_iter();
+    let mut right = right.into_iter();
+    (0..rows)
+        .map(|_| {
+            let mut spans = own_spans(left.next().unwrap_or_default(), left_width);
+            let used: usize = spans.iter().map(|span| display_width(&span.content)).sum();
+            spans.push(Span::raw(" ".repeat(left_width.saturating_sub(used))));
+            let count = spans.len();
+            spans.push(Span::styled(SIDE_GAP, frame::note()));
+            spans.extend(own_spans(right.next().unwrap_or_default(), right_width));
+            (Line::from(spans), count)
+        })
+        .collect()
+}
+
+/// The spans of `line`, cut to `width` cells. Each span takes the style of the line, because
+/// the line of two columns has a style of its own.
+fn own_spans(line: Line<'static>, width: usize) -> Vec<Span<'static>> {
+    let style = line.style;
+    let spans = line
+        .spans
+        .into_iter()
+        .map(|span| {
+            let patched = style.patch(span.style);
+            span.style(patched)
+        })
+        .collect();
+    frame::spread(spans, Vec::new(), width).spans
 }
 
 /// The sections of the protected areas along the track of the view: the km, the class, the

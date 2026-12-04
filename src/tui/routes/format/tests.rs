@@ -125,47 +125,6 @@ fn a_track_row_counts_its_areas_and_the_km_inside() {
     assert_eq!(area_stats(&[]), None);
 }
 
-fn trip(direction: crate::model::Direction, origin: &str, departure: &str) -> Trip {
-    let departure: jiff::Timestamp = departure.parse().unwrap();
-    Trip {
-        id: crate::model::TripId(1),
-        attachment: Some(crate::model::Attachment {
-            adventure: AdventureId(1),
-            direction,
-        }),
-        origin: origin.to_owned(),
-        destination: "Fernhill".to_owned(),
-        itinerary: crate::model::Itinerary {
-            departure,
-            arrival: departure,
-            transfers: 0,
-            legs: Vec::new(),
-        },
-        fetched_at: departure,
-    }
-}
-
-#[test]
-fn the_trips_row_shows_each_departure_with_its_start_place() {
-    use crate::model::Direction::{Outbound, Return};
-    let zone = TimeZone::UTC;
-    let out = trip(Outbound, "Ashford Hbf", "2026-05-18T05:12:00Z");
-    let back = trip(Return, "Fernhill", "2026-05-20T16:48:00Z");
-    assert_eq!(trips_row(None, None, &zone), None);
-    assert_eq!(
-        trips_row(Some(&out), Some(&back), &zone).as_deref(),
-        Some("out Mon 18 May 05:12 Ashford Hbf · back Wed 20 May 16:48 Fernhill")
-    );
-    assert_eq!(
-        trips_row(None, Some(&back), &zone).as_deref(),
-        Some("back Wed 20 May 16:48 Fernhill")
-    );
-    assert_eq!(
-        trips_row(Some(&out), None, &zone).as_deref(),
-        Some("out Mon 18 May 05:12 Ashford Hbf")
-    );
-}
-
 #[test]
 fn the_nights_come_from_the_dates() {
     let day = date(2026, 5, 18);

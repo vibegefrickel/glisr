@@ -9,27 +9,26 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-11-30
-- Commit: 3f9bd87
-- Done (b0f3e56, 2d64ad2): the Transport search is one spoken line from home, as
-  `next tue around 13 oclock to Hopfgarten`. A lead `to` or `nach` drops. `d` takes spoken days.
-- Done (c533fe3, fb3e938, 28e24b2): H9 (the legend of `gl`, two Gear fixes), and the tile map
-  scrolls row by row, zooms with `+` `-` `0` and Ctrl+wheel, and pans with a left drag.
-- Done (10b249e, 40e3d38, a01e1bc): the master plan. Space marks a row as packed, `U` unpacks.
-  A list without a year is a template, and `p` links a copy. An adventure has an activity (`t`)
-  and a group (`T`), and its trip list shows the same icon.
-- Done (uncommitted): the selected Transport search paints its ground on all three rows, and its
-  faint texts take the `secondary` tone.
+- Date: 2026-12-04
+- Commit: 61c193c
+- Done (f4a4466, 61c193c): the Transport search has two fields, `from` and `to`. Tab changes
+  the field. An empty `from` is home, and another start name asks the place search.
+- Done (61c193c): the right pane of Transport has the header of the other tabs. Its icon and the
+  icon of each list entry show the kind of transport that takes most of the minutes.
+- Done (02a190a): `deny.toml` skips thiserror 1, which gpx 0.10 needs.
+- Done (earlier): the spoken search, H9, the row scroll of the map and the master plan (Space,
+  `U`, templates, `p`, `t`, `T`).
 - Open (user, blocks the master plan): back up the database, then `just install`. The first
   start migrates to schema 14. Then run the plan on adventure 106: `d`, `t`, `gt`, `p`, Space.
 - Open (user, blocks the map): test the crop in Ghostty and in herdr with the steps of
   `/tmp/glisr-reports/map-view.2.md` ("How the maintainer tests the crop").
-- Open (user): look at the colours of the Transport search. Commits 2d64ad2, 21106b1, 71b1826,
-  13d6eec and earlier have the message ".". Reword them before a push.
+- Open (user): look at the Transport search and its new header in Ghostty. Commit 61c193c has
+  the message ".". The older "." commits are on `origin/main` now.
 - Open (user): check the template guess in the Gear list overview (`T` fixes a miss). Set the
   dates of the five done adventures. Item 58 "Sea", `Unsorted` and the merges with `M`.
-- Open (agent): no milestone is open. The next work comes from the live run of the master plan.
-- Health: `just check` is green with 1850 tests. No worker is live.
+- Open (agent): H10, one transport per adventure. The maintainer reviews the plan first.
+- Health: `just check` is green with 1854 tests on 61c193c. No worker is live. The review of
+  3f9bd87..61c193c found no Must-fix item.
 
 ## The workflow of the maintainer
 
@@ -381,10 +380,12 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
     parse means "already expired".
 - **The picture.** The picture store holds one map picture, and a new map replaces it.
   - A missing tile leaves a plain gap. A picture with no tile keeps the braille map with the
-    error under the box. A failed picture and a picture with gaps load again after 60 s.
+    error in the attribution row. A failed picture and a picture with gaps load again after 60 s.
   - On a dense screen (a cell height of 28 px or more), the picture takes half the pixels.
   - The map picture does not dim with the inactive pane.
   - On a narrow row, the attribution takes a shorter form, and the names and the licence stay.
+  - The attribution and the legend of `gl` stay in the last row of the right pane, not directly
+    under the map (2026-12-04). The row does not scroll.
 - **The braille map.** It is the fallback for a terminal without Kitty graphics and for a
   missing network.
 
@@ -649,27 +650,24 @@ CREATE UNIQUE INDEX trips_attachment_idx ON trips(adventure_id, direction);
 ## The screen of the Routes tab
 
 Each entry of the list and the details header show the Phosphor icon of the activity, in the
-picture and the colour of the matching list kind (2026-11-29). The header holds the name and the
-status, the dates line, the facets (`hike · overnighter · winter · solo`) and the trips row. It
-does not scroll. A low pane gets a short header, and the dates line and the trips row move into
-the column. The migration to schema 14 guessed the activity once from the name (`rad` only at a
+picture and the colour of the matching list kind (2026-11-29). The header holds the name with the
+facets (`hike · overnighter · winter · solo`) and the status, the dates line and one row per track
+(2026-12-04). It does not scroll. A low pane gets a short header, and the dates line and the rows
+of the tracks move into the column. The migration to schema 14 guessed the activity once from the name (`rad` only at a
 word start) and the speed of the tracked track.
 
 The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks.
 
 ```
- Planned                      2 ⎸ Rennsteig, May 2026                                 done
-   Frankenweg · 14 Jun          ⎸ 18–20 May 2026 · Hörschel · gear: Rennsteig light 5310 g
-   Kelten II · no date          ⎸ planned 169.3 km ↑3420 m ↓3180 m · 2 areas, 6.1 km
-────────────────────────────────⎸ tracked 174.8 km ↑3611 m ↓3390 m · 41:20 h, moving 33:05 h
- Done                        11 ⎸ out Mon 18 May 06:12 Leipzig · back Wed 20 May 16:48 Blankenstein
- ▸ Rennsteig, May 2026          ⎸ ━ planned  ━ tracked  ▒ protected        Tab: both ▸
-   174.8 km · ↑3611 m · 3 days  ⎸┌──────────────────────────────────────────────────────────┐
-   Kelten, April 2026           ⎸│                                                          │
-   62.1 km · ↑980 m · 3 days    ⎸│      the map with both tracks and the BfN overlay        │
-                                ⎸│                                                          │
-                                ⎸└──────────────────────────────────────────────────────────┘
-                                ⎸ © OpenStreetMap contributors · © BfN 2025
+ Planned                      2 ⎸ Rennsteig, May 2026 · hike · multi-day · solo       done
+   Frankenweg · 14 Jun          ⎸ 18–20 May 2026 · Hörschel                     Tab: both ▸
+   Kelten II · no date          ⎸ ━ planned 169.3 km ↑3420 m ↓3180 m · 2 areas, 6.1 km
+────────────────────────────────⎸ ━ tracked 174.8 km ↑3611 m ↓3390 m · 41:20 h, moving 33:05 h
+ Done                        11 ⎸──────────────────────────────────────────────────────────
+ ▸ Rennsteig, May 2026          ⎸
+   174.8 km · ↑3611 m · 3 days  ⎸      the map with both tracks and the BfN overlay
+   Kelten, April 2026           ⎸
+   62.1 km · ↑980 m · 3 days    ⎸──────────────────────────────────────────────────────────
                                 ⎸ ━━ Elevation of the tracked track · ↑ 3611 m ↓ 3390 m · 280–980 m
                                 ⎸ 1000 m ┤⠀⠀⠀⠀⢀⣀⠤⠒⠉⠉⠒⠢⢄⡀⠀⠀⠀⣀⠤⠒⠉⠑⠢⣀
                                 ⎸        │⠀⢀⠤⠊⠀⠀⠀⠀⠀⠀⠀⠀⠀⠈⠒⠒⠊⠀⠀⠀⠀⠀⠀⠈⠢⡀
@@ -677,13 +675,11 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
                                 ⎸  200 m ┤
                                 ⎸        └┬────┬────┬────┬────┬───┬
                                 ⎸         0    50   100  150      174.8 km
-                                ⎸ Protected areas
-                                ⎸   km  41.2– 44.0  NSG  Schwarzatal
-                                ⎸   km 102.7–106.0  NP   Hainich
-                                ⎸ Along the track
-                                ⎸   km  12.4  tap       Friedhof Ruhla                      80 m off
-                                ⎸   km  38.9  bakery    Bakery Ruhla    Mo-Sa 06:00-12:00  400 m off
+                                ⎸ Protected areas              │ Along the track
+                                ⎸ km  41.2– 44.0  NSG  Schwarz │ km  12.4  tap  Friedhof Ruhla
+                                ⎸ km 102.7–106.0  NP   Hainich │ km  38.9  bakery  Bakery Ruhla
                                 ⎸ Notes · Post-trip notes · Links
+                                ⎸ © OpenStreetMap contributors · © BfN 2025
  glisr                           Weather  Routes  Transport  Gear                    20:14
  ob brouter-web · oa outdooractive · gm layer · gw weather · gt transport · ? help
 ```
@@ -694,11 +690,11 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
   the ascent and the days of a done adventure. For a planned adventure, row 2 shows the date
   and the distance of its planned track. The pill shows the number of adventures in a group.
   `/` filters both groups.
-- **Header.** Row 1: the name and the status. Row 2: the dates, the region and the packing
-  list with its base weight. Then one row of stats per track, with the protected sections of
-  the track. Then the departures of the two trips:
-  `out <day> <time> <origin> · back <day> <time> <origin>`. Then the legend and the view of
-  `Tab`.
+- **Header** (2026-12-04). Row 1: the name, the facets and the status. Row 2: the dates, the
+  region and the view of `Tab`. Then one row of stats per track, with the protected sections of
+  the track. The mark `━` in the colour of the track on the map starts each row, so the header
+  needs no legend row. The header shows no packing list and no trips: `gp` and `gt` open them.
+  The map follows the rule of the header directly.
 - **`Tab`.** It works in both panes (the decision of the maintainer on 2026-11-26), because the
   map shows beside the list. It cycles the view: both, planned, tracked, then both again.
   - The view selects the track that the map draws on top. The elevation profile, the areas and
@@ -716,8 +712,11 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
   its rows in view with a crop. A short pane drops the map before it drops the header. `ga`
   toggles the overlay of the protected areas. `+`, `-` and `0` zoom and fit the tile map,
   Ctrl+wheel zooms at the pointer, and a left drag pans it (2026-11-29).
-- **Below the map.** The attribution, the elevation profile, the protected areas, the POIs, the
-  notes, the post-trip notes and the links.
+- **Below the map.** The elevation profile, the protected areas, the POIs, the notes, the
+  post-trip notes and the links.
+  - When each column gets 44 cells or more, the areas and the POIs stand side by side
+    (2026-12-04). A narrower pane shows the POIs under the areas. The cursor on a line of two
+    columns marks only its column.
   - The legend of the profile takes the ascent, the descent and the heights from the stats,
     because the samples of the curve can miss a peak.
   - When the right pane has the focus, `j` and `k` move the cursor in this part. The cursor
@@ -754,8 +753,8 @@ other tabs. `o` holds the external websites.
 | `gm` | Routes | the next tile layer |
 | `ga` | Routes | toggles the overlay of the protected areas |
 | `gl` | Routes | shows or hides the legend of the map colours, off at the start |
-| `+` `-` | Routes, details | the tile map zooms one level, from the fit to zoom 17 |
-| `0` | Routes, details | the tile map fits the tracks again and leaves the POI box |
+| `+` `-` | Routes, both panes | the tile map zooms one level, from the fit to zoom 17 |
+| `0` | Routes, both panes | the tile map fits the tracks again and leaves the POI box |
 | Ctrl+wheel | Routes, the map | zooms at the pointer |
 | left drag | Routes, the map | pans the map. The release loads the picture at the new centre |
 | `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
@@ -805,7 +804,74 @@ The milestones H0 to H9 are done:
 - H8: the Transport tab (2026-11-27).
 - H9: the legend of `gl` and the polish of the Gear tab (2026-11-29).
 
-No milestone is open. A new milestone goes here with its tasks.
+### H10: one transport per adventure (open, 2026-12-04)
+
+The feedback after the trip in the Colditz forest: the way there and the way back are one unit. H10
+replaces the decisions "Independence", "Saving and linking" and "`gt` of the Routes tab" of the
+Transport tab. When H10 closes, these decisions go into the section "The Transport tab".
+
+Decisions (2026-12-04):
+
+- **A transport is one unit.** A transport holds the way there and an optional way back. Each
+  way is one itinerary of Transitous with any number of legs. An adventure has at most one
+  transport, and a transport links to at most one adventure.
+- **glisr stores no kind.** The kind comes from the two ways:
+  - Without a way back, the transport is one-way.
+  - When the way back starts at the stop where the way there ends, it is "there and back".
+  - When the way back starts at another stop, it is "back from another place". The hike or the
+    ride connects the two stops.
+  - The stops are the end of the last ride of the way there and the start of the first ride of
+    the way back. Without a ride, the destination and the origin texts count.
+- **`R` searches the way back.** `R` on a transport fills the search from the destination of the
+  way there to its origin. The user can change both fields, so the way back can start at another
+  place. `a` saves the result as the way back of that transport. If the transport has a way back,
+  `a` asks with `y` before it replaces it.
+  - With an adventure, the time follows the rule of `gt`: home by 18:00 on the last day.
+  - Without an adventure, the search departs on the day of the arrival, at the first full hour
+    after the arrival.
+- **`gt` of the Routes tab.** Without a transport, `gt` fills the search of the way there, and
+  the save makes a linked transport. With a transport without a way back, `gt` does what `R`
+  does. With both ways, `gt` selects the transport.
+- **`a`** outside `R` and `gt` saves the result as a new one-way transport without an adventure.
+- **`A`** links the transport to an adventure through the picker, without a question for the
+  direction. If the adventure has a transport, `A` asks with `y`, and the old transport stays
+  without the link. `A` on a linked transport removes the link.
+- **`x`** removes the whole transport after `y`.
+- **The list.** One entry per transport, two rows. Row 1 shows the places: `A → B` for one-way,
+  `A ⇄ B` for there and back, `A → B · C → A` for back from another place. Row 2 shows the
+  departure of the way there, the day of the way back and the adventure. The icon shows the kind
+  of vehicle that takes most of the minutes of both ways. The order does not change.
+- **The right pane.** The header shows the kind and the facts of both ways. Under it, each way
+  has its box of legs. For "back from another place", one row between the boxes names the gap:
+  `on the track: B → C`. `j` and `k` select a box, and `od` books the selected way.
+- **The dates of the adventure.** The save of the way there sets the start of an adventure
+  without dates. The save of the way back sets the end.
+- **A merge of two adventures** keeps the transport of the adventure that stays. If only the
+  other adventure has a transport, that transport moves. Else the transport of the other
+  adventure stays without the link.
+- **Schema version 15.** A new table `transports` holds the id and the `adventure_id`, which is
+  `UNIQUE` and `ON DELETE SET NULL`. `trips` gets `transport_id` with `ON DELETE CASCADE`, a
+  `direction` that is `NOT NULL`, and `UNIQUE (transport_id, direction)`. `trips` loses
+  `adventure_id`.
+  - The migration makes one transport per linked adventure from its outbound and return rows.
+  - Each unlinked row becomes a one-way transport. The row is its way there.
+  - When an adventure has only a return row, that row becomes the way there of a one-way
+    transport.
+  - The database of the maintainer has one pair today: adventure 106, Leipzig → Hopfgarten
+    (Sachsen) and Großbothen → Leipzig. It becomes one transport "back from another place".
+
+Tasks:
+
+1. The model: `Transport` and `TransportId` in `src/model/trip.rs`, and the pure function of the
+   kind with its tests. `Attachment` goes.
+2. The store: schema 15 with a test of the migration, the read of the transports, the save of
+   a way there and of a way back, the link, the unlink and the removal. The merge and the removal
+   of an adventure follow the new table.
+3. The Transport tab: the list, the right pane with the two boxes, `R`, `a`, `A`, `x`, `od`, the
+   help and the hints.
+4. The Routes tab: `gt` and its hint read the transport. The header shows no trips (2026-12-04).
+5. The docs: the decisions, the keys, the data model, `AGENTS.md` and `README.md`.
+6. `just check` is green. The report gives the line coverage of each changed pure file.
 
 ## Open questions
 

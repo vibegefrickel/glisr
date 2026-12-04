@@ -17,7 +17,7 @@ use ratatui::{
 use tuilibr::frame::scroll_to_show;
 
 use crate::{
-    model::{Adventure, Direction, TrackKind},
+    model::{Adventure, TrackKind},
     tui::{
         clock::Clock,
         frame::{self, HEADER_ROWS, lines::rule, spread},
@@ -38,13 +38,14 @@ const FULL_MIN_HEIGHT: u16 = HEADER_ROWS + 1 + BELOW_MIN_ROWS;
 /// picture, 2 columns around it and 10 columns for the text.
 const FULL_MIN_WIDTH: u16 = 24;
 
-/// The map needs three rows of dots, the row of the attribution and the rule under it.
+/// The map needs four rows of dots and the rule under it.
 const MAP_MIN_ROWS: u16 = 5;
 
 /// The rows that the map keeps before the profile below it shrinks.
 const MAP_KEEP_ROWS: u16 = 12;
 
-/// The rows of the column: the header, the rule, the map and the lines below the map.
+/// The rows of the column: the lines above the map with their rule, the map and the lines below
+/// the map. Below the full header, the column has no lines above the map and no rule.
 struct Column {
     header: Vec<Line<'static>>,
     map_rows: usize,
@@ -52,19 +53,24 @@ struct Column {
 }
 
 impl Column {
+    /// The row of the rule above the map, if the column has lines above it.
+    fn rule(&self) -> Option<usize> {
+        (!self.header.is_empty()).then_some(self.header.len())
+    }
+
     /// The rows of the map in the column.
-    const fn map(&self) -> Range<usize> {
-        let start = self.header.len() + 1;
+    fn map(&self) -> Range<usize> {
+        let start = self.rule().map_or(0, |rule| rule + 1);
         start..start + self.map_rows
     }
 
     /// The row of the first line below the map.
-    const fn below_start(&self) -> usize {
+    fn below_start(&self) -> usize {
         self.map().end
     }
 
     /// The rows of the whole column.
-    const fn len(&self) -> usize {
+    fn len(&self) -> usize {
         self.below_start() + self.below.len()
     }
 }
@@ -184,48 +190,40 @@ fn draw_short_header(
     ))
 }
 
-/// The rows of the full header: the name with the status, the dates line, the facets of the
-/// trip, and the departures of the trips, if any.
+/// The rows of the full header: the name with the facets and the status, the dates line, and
+/// one row per track. The 4 rows of the header hold them, so the map follows the header directly.
 fn title_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let mut lines = vec![
         spread(
-            vec![Span::styled(adventure.name.clone(), bold())],
+            vec![
+                Span::styled(adventure.name.clone(), bold()),
+                Span::styled(format!(" · {}", format::facets(adventure)), frame::note()),
+            ],
             vec![Span::raw(adventure.status.key())],
             width,
         ),
-        dates_line(app, adventure),
-        Line::from(Span::styled(format::facets(adventure), frame::note())),
+        dates_line(app, adventure, width),
     ];
-    lines.extend(trips_line(app, adventure));
+    lines.extend(track_lines(adventure, width));
     lines
 }
 
-/// The dates, the region and the packing list with its base weight.
-fn dates_line(app: &App, adventure: &Adventure) -> Line<'static> {
+/// The dates and the region, and the view of `Tab` at the right edge. The row is short, so the
+/// rows of the tracks keep their whole width.
+fn dates_line(app: &App, adventure: &Adventure, width: usize) -> Line<'static> {
     let region = adventure
         .region
         .as_ref()
         .map_or_else(String::new, |region| format!(" · {region}"));
     let dates = format::dates(adventure.start_date, adventure.end_date);
-    let gear = app
-        .packing_list(adventure)
-        .map_or_else(String::new, |list| {
-            format!(" · gear: {} {}", list.name, list.base)
-        });
-    Line::from(Span::styled(
-        format!("{dates}{region}{gear}"),
-        frame::note(),
-    ))
-}
-
-/// The departures of the outbound and the return trip, if the adventure has one.
-fn trips_line(app: &App, adventure: &Adventure) -> Option<Line<'static>> {
-    format::trips_row(
-        app.trip(adventure.id, Direction::Outbound),
-        app.trip(adventure.id, Direction::Return),
-        &app.zone,
+    spread(
+        vec![Span::styled(format!("{dates}{region}"), frame::note())],
+        vec![Span::styled(
+            format!("Tab: {} ▸", app.view.name()),
+            frame::note(),
+        )],
+        width,
     )
-    .map(Line::from)
 }
 
 /// The style of the name.
@@ -235,7 +233,9 @@ const fn bold() -> Style {
 
 /// Draws the column below the header: the rows of the tracks and the legend, a rule, the map and
 /// the lines below the map. Below the short header, the column starts with the dates line and
-/// has the trips row too. Returns the row of the rule above the map, if it shows.
+/// has the trips row too. With pictures, the last row of the pane holds the attribution of the
+/// map, so it stays in place while the column scrolls. Returns the row of the rule above the map,
+/// if it shows.
 fn draw_column(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -244,10 +244,21 @@ fn draw_column(
     adventure: &Adventure,
     (area, full_header): (Rect, bool),
 ) -> Option<u16> {
+    let credit_row = (pictures.shows_pictures() && area.height > 0).then(|| Rect {
+        y: area.bottom() - 1,
+        height: 1,
+        ..area
+    });
+    let area = Rect {
+        height: area.height - u16::from(credit_row.is_some()),
+        ..area
+    };
     let text_area = text_area(area);
     let header = header_lines(app, adventure, usize::from(text_area.width), full_header);
     let header_rows = tuilibr::cells::to_u16(header.len()).min(area.height);
-    let rest = area.height.saturating_sub(header_rows + 1);
+    let rest = area
+        .height
+        .saturating_sub(header_rows + u16::from(header_rows > 0));
     let width = usize::from(text_area.width);
     let (full, least) = below::profile_reserve(app, adventure, width);
     let map_rows = map_rows(
@@ -272,7 +283,7 @@ fn draw_column(
             .map(|row| area.y + tuilibr::cells::to_u16(row))
     };
     draw_lines(frame, &column.header, scroll, text_area);
-    let rule_y = row_of(column.header.len());
+    let rule_y = column.rule().and_then(row_of);
     if let Some(y) = rule_y {
         rule(
             frame.buffer_mut(),
@@ -296,7 +307,7 @@ fn draw_column(
                 ..area
             },
         };
-        map::draw_map(
+        let credit = map::draw_map(
             frame,
             app,
             pictures,
@@ -304,14 +315,23 @@ fn draw_column(
             window,
             clock.zone.to_datetime(clock.now).year(),
         );
+        if let (Some(credit), Some(row)) = (credit, credit_row) {
+            credit.draw(frame, row);
+        }
     }
     let mut below = column.below;
     if app.pane == Pane::Details
-        && let Some(line) = stops
-            .get(app.detail_cursor)
-            .and_then(|&line| below.get_mut(line))
+        && let Some(stop) = stops.get(app.detail_cursor)
+        && let Some(line) = below.get_mut(stop.line)
     {
-        line.style = frame::selection();
+        match stop.spans.clone() {
+            None => line.style = frame::selection(),
+            Some(spans) => {
+                for span in line.spans.get_mut(spans).into_iter().flatten() {
+                    span.style = span.style.patch(frame::selection());
+                }
+            }
+        }
     }
     draw_lines(
         frame,
@@ -330,7 +350,7 @@ fn draw_column(
 
 /// Keeps the scroll of the column in its range and follows the cursor after a move. The result
 /// is the scroll of this draw.
-fn scroll_column(app: &mut App, column: &Column, stops: &[usize], rows: usize) -> usize {
+fn scroll_column(app: &mut App, column: &Column, stops: &[below::Stop], rows: usize) -> usize {
     let rows = rows.max(1);
     let last = column.len().saturating_sub(rows);
     app.detail_rows = rows;
@@ -338,7 +358,7 @@ fn scroll_column(app: &mut App, column: &Column, stops: &[usize], rows: usize) -
     app.detail_cursor = app.detail_cursor.min(stops.len().saturating_sub(1));
     let cursor_line = stops
         .get(app.detail_cursor)
-        .map(|&line| column.below_start() + line);
+        .map(|stop| column.below_start() + stop.line);
     let mut scroll = app.detail_scroll;
     if std::mem::take(&mut app.detail_follow)
         && let Some(line) = cursor_line
@@ -366,47 +386,33 @@ fn draw_lines(frame: &mut Frame<'_>, lines: &[Line<'static>], skip: usize, area:
     frame.render_widget(Paragraph::new(visible), area);
 }
 
-/// The top of the column: one row per track and the legend with the view of `Tab`. Below the
-/// short header, the dates line comes first and the trips row comes after the tracks, because the
-/// short header has no room for them.
+/// The top of the column. The full header holds these rows, so the column starts with the map.
+/// Below the short header, the dates line and the rows of the tracks come first.
 fn header_lines(
     app: &App,
     adventure: &Adventure,
     width: usize,
     full_header: bool,
 ) -> Vec<Line<'static>> {
-    let mut lines = Vec::new();
-    if !full_header {
-        lines.push(dates_line(app, adventure));
+    if full_header {
+        return Vec::new();
     }
-    lines.extend(
-        [TrackKind::Planned, TrackKind::Tracked]
-            .into_iter()
-            .filter_map(|kind| format::track_row(kind, adventure))
-            .map(Line::from),
-    );
-    if !full_header {
-        lines.extend(trips_line(app, adventure));
-    }
-    lines.push(legend(app, adventure, width));
-    lines
+    std::iter::once(dates_line(app, adventure, width))
+        .chain(track_lines(adventure, width))
+        .collect()
 }
 
-/// `━ planned  ━ tracked` for the tracks that exist, and the view of `Tab` at the right edge.
-fn legend(app: &App, adventure: &Adventure, width: usize) -> Line<'static> {
-    let mut left = Vec::new();
-    for (kind, color) in [
+/// One row per track, with the mark of its colour on the map.
+fn track_lines(adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
+    [
         (TrackKind::Planned, PLANNED_COLOR),
         (TrackKind::Tracked, TRACKED_COLOR),
-    ] {
-        if adventure.track(kind).is_some() {
-            left.push(Span::styled("━ ", Style::new().fg(color)));
-            left.push(Span::raw(format!("{}  ", kind.key())));
-        }
-    }
-    let right = vec![Span::styled(
-        format!("Tab: {} ▸", app.view.name()),
-        frame::note(),
-    )];
-    spread(left, right, width)
+    ]
+    .into_iter()
+    .filter_map(|(kind, color)| {
+        let row = format::track_row(kind, adventure)?;
+        let mark = Span::styled("━ ", Style::new().fg(color));
+        Some(spread(vec![mark, Span::raw(row)], Vec::new(), width))
+    })
+    .collect()
 }

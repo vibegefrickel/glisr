@@ -1,6 +1,7 @@
 //! The legend of the map colours: `gl` shows it in one row at the right end of a row of the map.
 //!
-//! The row is the attribution row below the picture, or the last row of the braille map. The
+//! The row is the attribution row at the bottom of the details pane, or the last row of the
+//! braille map. The
 //! picture store places whole pictures, so the legend never sits over the picture itself.
 
 use ratatui::{

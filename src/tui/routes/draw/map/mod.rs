@@ -2,7 +2,8 @@
 //!
 //! The box has no frame. It takes the full width of the pane, and a rule under it divides it from
 //! the lines below. In a terminal with the Kitty graphics protocol, the box shows the picture of
-//! the tiles with the tracks, and the row above the rule shows the attribution of the layer.
+//! the tiles with the tracks, and the last row of the details pane shows the attribution of the
+//! layer.
 //! Until the picture comes, and in a terminal without pictures, the box shows the tracks in
 //! braille dots. Both share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
@@ -50,7 +51,7 @@ use crate::{
             draw::map::{
                 braille::{draw_braille, draw_braille_pins},
                 legend::Legend,
-                tiles::{Sources, draw_tiles},
+                tiles::{Credit, Sources, draw_tiles},
             },
         },
     },
@@ -72,6 +73,7 @@ pub(super) struct Window {
 
 /// Draws the rows of the map that `window` shows. The map draws whole into a buffer of its own,
 /// and the rows in view go to the screen, so the braille dots and the texts scroll row by row.
+/// Returns the attribution row of the tile map.
 pub(super) fn draw_map(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -79,14 +81,14 @@ pub(super) fn draw_map(
     adventure: &Adventure,
     window: Window,
     year: i16,
-) {
+) -> Option<Credit> {
     let whole = Rect {
         y: 0,
         height: window.rows,
         ..window.area
     };
     let screen = std::mem::replace(frame.buffer_mut(), Buffer::empty(whole));
-    draw_whole(frame, app, pictures, adventure, (whole, window), year);
+    let credit = draw_whole(frame, app, pictures, adventure, (whole, window), year);
     let drawn = std::mem::replace(frame.buffer_mut(), screen);
     let buffer = frame.buffer_mut();
     for (row, y) in (window.cut..).zip(window.area.top()..window.area.bottom()) {
@@ -96,11 +98,12 @@ pub(super) fn draw_map(
             }
         }
     }
+    credit
 }
 
 /// Draws the box, the tracks in it and the rule under it into `area`, the whole map. An area of
-/// fewer than 3 rows draws nothing. With pictures, the row above the rule holds the attribution.
-/// `year` is the year of the data of basemap.de in its attribution.
+/// fewer than 3 rows draws nothing. With pictures, it returns the attribution row. `year` is the
+/// year of the data of basemap.de in its attribution.
 fn draw_whole(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -108,11 +111,10 @@ fn draw_whole(
     adventure: &Adventure,
     (area, window): (Rect, Window),
     year: i16,
-) {
+) -> Option<Credit> {
     if area.height < 3 || area.width < 3 {
-        return;
+        return None;
     }
-    let with_tiles = pictures.shows_pictures() && area.height > 3;
     rule(
         frame.buffer_mut(),
         Rect {
@@ -122,13 +124,13 @@ fn draw_whole(
         },
     );
     let inner = Rect {
-        height: area.height - 1 - u16::from(with_tiles),
+        height: area.height - 1,
         ..area
     };
     let text = inner.inner(Margin::new(1, 0));
     let Some(shapes) = app.shapes.get(&adventure.id) else {
         frame.render_widget(Paragraph::new(LOADING).style(frame::note()), text);
-        return;
+        return None;
     };
     let Some((south_west, north_east)) = app
         .focus_of(adventure.id)
@@ -137,27 +139,21 @@ fn draw_whole(
     else {
         let note = "No track yet. `glisr route import <file.gpx>` adds one.";
         frame.render_widget(Paragraph::new(note).style(frame::note()), text);
-        return;
+        return None;
     };
     let strokes = strokes(app, adventure, shapes);
     let pins = pins(app, adventure);
     let cell = pictures.cell_size();
-    let Some(fit) = Fit::new(
+    let fit = Fit::new(
         south_west,
         north_east,
         (inner.width, inner.height),
         (cell.width, cell.height),
-    ) else {
-        return;
-    };
+    )?;
     let wanted = app.area_overlay && bfn::touches_germany((south_west, north_east));
     let pois = !pins.is_empty();
-    if with_tiles {
-        let credit = Rect {
-            y: area.bottom() - 2,
-            height: 1,
-            ..area
-        };
+    let mut credit = None;
+    if pictures.shows_pictures() {
         let size = map::picture_size((inner.width, inner.height), (cell.width, cell.height));
         let anchor = Coordinate {
             latitude: f64::midpoint(south_west.latitude, north_east.latitude),
@@ -178,14 +174,16 @@ fn draw_whole(
         let sources = Sources::of(app, adventure, overlay, wanted && low);
         // The legend names only the overlay that the picture shows.
         let legend = Legend::new(app.legend, pois, overlay);
-        if let Some(spec) = spec
-            && draw_tiles(frame, app, pictures, spec, (credit, year, sources, &legend))
-        {
-            return;
+        if let Some(spec) = spec {
+            let (shown, row) = draw_tiles(app, pictures, spec, (area.width, year, sources, legend));
+            credit = Some(row);
+            if shown {
+                return credit;
+            }
         }
     }
     let Some(shapes) = app.shapes.get(&adventure.id) else {
-        return;
+        return credit;
     };
     let Some(viewport) = Viewport::fit(
         south_west,
@@ -193,7 +191,7 @@ fn draw_whole(
         (inner.width, inner.height),
         (cell.width, cell.height),
     ) else {
-        return;
+        return credit;
     };
     draw_braille(frame, shapes, &strokes, viewport, inner);
     draw_braille_pins(frame, &pins, viewport, inner);
@@ -203,6 +201,7 @@ fn draw_whole(
         ..inner
     };
     Legend::new(app.legend, pois, false).draw(frame, last);
+    credit
 }
 
 /// The frame of the picture: the fit of the tracks with the zoom and the centre of the view,

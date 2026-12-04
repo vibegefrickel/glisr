@@ -317,10 +317,11 @@ A milestone that adds a module adds its line here.
   BfN counts as down. A 400 or an answer that does not parse fails only its layer. Overpass gets
   only the parts abroad, with `around` and at most 8 `is_in` statements per query. A track splits
   into several queries (`corridor::split`) when its simplified line is more than 250 m from the
-  track for the areas, or more than the corridor or 150 km² for the POIs. A query over `QUERY_LIMIT`
-  or more than `overpass::MOST_QUERIES` queries send no request. The simplification of a BfN filter
-  is `corridor::within`, not the Douglas-Peucker of `geo`, because it measures in metres. A track
-  fully inside Germany asks only the BfN, so a test of Overpass needs a point abroad. The session
+  track for the areas, or more than the corridor or 150 km² for the POIs. A query over
+  `QUERY_LIMIT` or more than `overpass::MOST_QUERIES` queries send no request. The simplification
+  of a BfN filter is `corridor::within`, not the Douglas-Peucker of `geo`, because it measures in
+  metres. A track fully inside Germany asks only the BfN, so a test of Overpass needs a point
+  abroad. The session
   drops an `AreasFetched` of a changed track (`Stamp`). The WMS overlay shows from zoom 8. A half of
   the overlay that loaded stays, and only an overlay without any half pauses for 10 minutes. The
   tile client has a connect timeout of 3 s, and only a connect error sets `offline`.
@@ -347,11 +348,12 @@ A milestone that adds a module adds its line here.
   test of the order sets `App::clock`.
 - The search of the Transport tab has two fields. `SearchForm::from` is the start, and an empty
   start is home (`App::home`). `SearchForm::line` is the destination with a spoken time that
-  `tuilibr::time::Spoken` parses. `gt` fills both, and Tab changes the field. A start name that
-  is no Weather place asks the place search, as the destination does. A bare hour after a place is a word of the place: `Bern 18`
-  searches the place `Bern 18`, and `Bern at 18` departs at 18:00. When the name of a `gt` search
-  holds a date or a time, `fill_search` shows an error, and the save links no adventure
-  (`App::attachment`). A test of the search keeps home starred.
+  `tuilibr::time::Spoken` parses. `gt` fills both, and Tab changes the field. `s` gives the keys
+  to the line. A start name that is no Weather place asks the place search, as the destination
+  does. A bare hour after a place is a word of the place: `Bern 18` searches the place
+  `Bern 18`, and `Bern at 18` departs at 18:00. When the name of a `gt` search holds a date or a
+  time, `fill_search` shows an error, and the save links no adventure (`App::attachment`). A
+  test of the search keeps home starred.
 - A test that rolls the schema back below version 13 drops `rows.packed` and `lists.template`
   first. A test list without a year in its name is a template, from `add_list`, the import and
   a migration. Only template lists show in the picker of `p`. The copy of `p` takes the list
@@ -363,16 +365,20 @@ A milestone that adds a module adds its line here.
 - An adventure and its packing list share one icon set: `Activity::list_kind` gives the
   `ListKind`, and `kind_icon` and `kind_color` of the Gear tab give the picture. The nights and
   the season of a trip are pure functions of `tui/routes/format`, and the store keeps neither.
-- The details header of Routes does not scroll, because Kitty cannot clip its picture. It holds
-  the trips row when the adventure has trips. The short header moves the dates line and the
-  trips row into the column. A cut list entry shows no picture.
+- The details header of Routes does not scroll, because Kitty cannot clip its picture. Its 4
+  rows hold the name with the facets, the dates with the view of `Tab`, and one row per track.
+  The map follows the header without a second rule. The short header moves the dates line and
+  the rows of the tracks into the column, with a rule above the map. A cut list entry shows no
+  picture.
+- The areas and the POIs below the map stand side by side when each column gets
+  `SIDE_MIN_WIDTH` cells. A `below::Stop` then holds the spans of its column, and the cursor
+  marks only those spans.
 - A transport stands alone. The removal of an adventure keeps its transports without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
   hands it to `transport.app.forget_adventure` before the adventures load again, because SQLite
   can reuse the id.
 - A test of the place search of `ob` sets `Session::place_site` to the test server. The Routes
-  tab gets the trips from the Transport tab in `share_links`, and a test of the trips row sets
-  `App::zone` to UTC. `Navigate` has a variant for each tab. `gt` closes the search of the
+  tab gets the trips from the Transport tab in `share_links` for `gt` and its hint. `Navigate` has a variant for each tab. `gt` closes the search of the
   Transport tab and keeps an open question or picker.
 - SQLite reuses the id of the newest removed row (no `AUTOINCREMENT`). The tab change loads the
   adventures of the Routes tab again from the store (`share_links`), so a session test that
@@ -438,7 +444,9 @@ A milestone that adds a module adds its line here.
   only a rule under it. A draw test finds that rule with `map_rules`: the row ends with `──│`.
 - The legend of `gl` is one row, never over the picture: right of the attribution on the tile map,
   in the last map row of the braille map. It draws only when the cells hold it, so the
-  attribution never shrinks. The area entries need the overlay in the picture.
+  attribution never shrinks. The area entries need the overlay in the picture. The attribution
+  row is the last row of the details pane, not a row of the map: `draw_map` returns its
+  `Credit`, and `draw_column` draws it there.
 - The share of `tracks::matching` and the POI distance of `pois::along` use
   `areas::corridor::plane` and `off_segment`. `corridor::encoded_len` measures with
   `http::form_encoded`, the encoder of the form body.

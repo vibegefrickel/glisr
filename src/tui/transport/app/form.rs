@@ -72,6 +72,7 @@ pub(crate) struct SearchForm {
 impl App {
     /// `s` and Enter on the search: the line takes the keys.
     pub(super) fn focus_search(&mut self) {
+        self.form.focus = Field::To;
         self.edit_search();
     }
 

@@ -120,61 +120,47 @@ fn the_list_shows_both_groups_with_their_counts_and_a_joined_rule() {
 }
 
 #[test]
-fn the_header_shows_the_adventure_its_facets_its_tracks_and_the_legend() {
+fn the_header_holds_the_adventure_its_facets_and_its_tracks_and_the_map_follows() {
     let mut app = on_ridge();
+    app.trips = vec![crate::tui::transport::app::tests::ridge_trip(
+        crate::model::Direction::Outbound,
+    )];
     let terminal = drawn(&mut app, 100, 34);
     let rows = rows(&terminal);
-    // Without pictures, the glyph of the activity stands on the second row of the header.
-    assert!(rows[1].contains("│    Ridge Trail "), "{}", rows[1]);
+    assert!(
+        rows[1].contains("│    Ridge Trail · hike · multi-day · solo "),
+        "{}",
+        rows[1]
+    );
     assert!(rows[1].ends_with(" done │"), "{}", rows[1]);
+    // Without pictures, the glyph of the activity stands on the second row of the header.
     assert!(
         rows[2].contains("│ \u{f0d7f}  18–20 May 2026 · Example Village "),
         "{}",
         rows[2]
     );
     assert!(
-        rows[3].contains("│    hike · multi-day · solo "),
+        rows[3].contains("│    ━ planned  60.0 km · ↑640 m ↓610 m "),
         "{}",
         rows[3]
     );
+    assert!(
+        rows[4].contains("│    ━ tracked  62.1 km · ↑640 m ↓610 m · 5:00 h, moving"),
+        "{}",
+        rows[4]
+    );
+    assert!(rows[2].ends_with(" Tab: both ▸ │"), "{}", rows[2]);
     assert!(rows[5].ends_with("┤"), "{}", rows[5]);
-    assert!(
-        rows[6].contains("│ planned  60.0 km · ↑640 m ↓610 m "),
-        "{}",
-        rows[6]
-    );
-    assert!(
-        rows[7].contains("│ tracked  62.1 km · ↑640 m ↓610 m · 5:00 h, moving 4:00 h "),
-        "{}",
-        rows[7]
-    );
-    assert!(rows[8].contains("│ ━ planned  ━ tracked "), "{}", rows[8]);
-    assert!(rows[8].ends_with(" Tab: both ▸ │"), "{}", rows[8]);
-    assert!(rows[9].ends_with("┤"), "{}", rows[9]);
-    assert!(!rows[10].contains('┌'), "{}", rows[10]);
+    // The map follows the rule of the header, without a second rule.
+    assert!(!rows[6].ends_with("┤"), "{}", rows[6]);
     assert_eq!(map_rules(&rows.join("\n")), 1, "{rows:#?}");
+    // The header shows no trips: `gt` opens them.
+    assert!(!rows.iter().any(|row| row.contains(" out ")), "{rows:#?}");
 }
 
 #[test]
-fn the_trips_take_the_fourth_header_row_and_the_column_keeps_its_rows() {
+fn a_low_pane_gets_the_short_header_and_the_dates_and_tracks_in_the_column() {
     let mut app = on_ridge();
-    app.trips = vec![crate::tui::transport::app::tests::ridge_trip(
-        crate::model::Direction::Outbound,
-    )];
-    let rows = rows(&drawn(&mut app, 100, 34));
-    assert!(rows[4].contains("│    out "), "{}", rows[4]);
-    assert!(rows[5].ends_with("┤"), "{}", rows[5]);
-    assert!(rows[6].contains("│ planned  60.0 km"), "{}", rows[6]);
-    assert!(rows[8].contains("│ ━ planned  ━ tracked "), "{}", rows[8]);
-    assert_eq!(rows.iter().filter(|row| row.contains(" out ")).count(), 1);
-}
-
-#[test]
-fn a_low_pane_gets_the_short_header_and_the_dates_and_trips_in_the_column() {
-    let mut app = on_ridge();
-    app.trips = vec![crate::tui::transport::app::tests::ridge_trip(
-        crate::model::Direction::Outbound,
-    )];
     // The pane has 7 rows, one row fewer than the full header needs.
     let rows = rows(&drawn(&mut app, 100, 11));
     assert!(
@@ -187,26 +173,28 @@ fn a_low_pane_gets_the_short_header_and_the_dates_and_trips_in_the_column() {
         rows[3].contains("│ 18–20 May 2026 · Example Village "),
         "{rows:#?}"
     );
-    assert!(rows[4].contains("│ planned  60.0 km"), "{rows:#?}");
-    assert!(rows[6].contains("│ out "), "{rows:#?}");
+    assert!(rows[4].contains("│ ━ planned  60.0 km"), "{rows:#?}");
+    assert!(rows[5].contains("│ ━ tracked  62.1 km"), "{rows:#?}");
+    assert!(rows[3].ends_with(" Tab: both ▸ │"), "{rows:#?}");
 }
 
 #[test]
 fn the_map_draws_the_track_of_the_view_on_top() {
     let mut app = on_ridge();
-    let terminal = drawn(&mut app, 100, 34);
+    // At this size, the end of the planned track falls into a cell without the tracked track.
+    let terminal = drawn(&mut app, 100, 38);
     let colors = dot_colors(&terminal);
     assert!(colors.contains(&TRACKED_COLOR), "{colors:?}");
     // The planned track has one more point than the tracked track, so one end shows blue.
     assert!(colors.contains(&PLANNED_COLOR), "{colors:?}");
     app.apply(Action::NextView);
-    let terminal = drawn(&mut app, 100, 34);
+    let terminal = drawn(&mut app, 100, 38);
     let colors = dot_colors(&terminal);
     assert!(colors.contains(&PLANNED_COLOR), "{colors:?}");
     assert!(!colors.contains(&TRACKED_COLOR), "{colors:?}");
     assert!(screen(&terminal).contains("━━ Elevation of the planned track"));
     app.apply(Action::NextView);
-    let terminal = drawn(&mut app, 100, 34);
+    let terminal = drawn(&mut app, 100, 38);
     let dim = frame::dim().fg.unwrap();
     let colors = dot_colors(&terminal);
     assert!(colors.contains(&dim), "{colors:?}");

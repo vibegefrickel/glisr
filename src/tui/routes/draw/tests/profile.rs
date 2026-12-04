@@ -94,7 +94,7 @@ fn a_short_pane_shrinks_the_profile_and_keeps_the_map() {
     let mut app = with_series(climb(23_400.0, 640.0));
     // The legend takes two lines and the distance axis two, the rest is the curve.
     // The header of 4 rows and its rule take 3 rows more than a header of text.
-    for (height, curve) in [(29, 4), (33, 4), (37, 8), (43, 10)] {
+    for (height, curve) in [(25, 4), (29, 4), (33, 8), (39, 10)] {
         let terminal = drawn(&mut app, 80, height);
         assert_eq!(profile_rows(&terminal).len(), 2 + curve + 2, "{height}");
         let text = screen(&terminal);

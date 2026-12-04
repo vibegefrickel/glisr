@@ -1,13 +1,12 @@
-//! The texts of the Routes tab: the dates of an adventure, its days, its facets, the second row
-//! of its entry and the departures of its trips.
+//! The texts of the Routes tab: the dates of an adventure, its days, its facets and the second
+//! row of its entry.
 
-use jiff::{civil::Date, tz::TimeZone};
+use jiff::civil::Date;
 
 use crate::{
     areas::sections,
-    model::{Adventure, AreaSection, Stats, Status, TrackKind, Trip},
+    model::{Adventure, AreaSection, Stats, Status, TrackKind},
     tracks::summary,
-    tui::transport::format::{clock, day},
 };
 
 /// The dates as short as they stay clear: `18 May 2026`, `18–20 May 2026`,
@@ -120,33 +119,6 @@ pub(crate) fn track_row(kind: TrackKind, adventure: &Adventure) -> Option<String
     };
     let areas = area_stats(&track.areas).map_or_else(String::new, |text| format!(" · {text}"));
     Some(format!("{:<7}  {}{areas}", kind.key(), summary(&stats)))
-}
-
-/// The row of the trips in the header: `out Mon 18 May 06:12 Leipzig Hbf · back Wed 20 May
-/// 16:48 Blankenstein`, with the departure and the start place of each stored trip. `None`
-/// without a trip.
-pub(crate) fn trips_row(
-    outbound: Option<&Trip>,
-    back: Option<&Trip>,
-    zone: &TimeZone,
-) -> Option<String> {
-    let departure = |word: &str, trip: &Trip| {
-        let at = trip.itinerary.departure;
-        format!(
-            "{word} {} {} {}",
-            day(at, zone),
-            clock(at, zone),
-            trip.origin
-        )
-    };
-    let parts: Vec<String> = [
-        outbound.map(|trip| departure("out", trip)),
-        back.map(|trip| departure("back", trip)),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 /// `2 areas, 6.1 km`: the number of the areas and the km of the track inside them. `None`

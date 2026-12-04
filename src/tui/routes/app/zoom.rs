@@ -149,7 +149,7 @@ impl MapView {
 }
 
 impl App {
-    /// `+`, `-` and `0` in the details pane. `0` also works without the tile map, so it always
+    /// `+`, `-` and `0` in both panes. `0` also works without the tile map, so it always
     /// leaves the box of a POI.
     pub(super) fn zoom_key(&mut self, action: Action) {
         if action == Action::FitMap {

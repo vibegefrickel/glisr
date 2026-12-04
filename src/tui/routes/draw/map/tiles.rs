@@ -1,5 +1,5 @@
-//! The picture of the tiles in the map box, and the attribution of the layer and of the areas
-//! in the row below it.
+//! The picture of the tiles in the map box, and the attribution of the layer and of the areas,
+//! which the last row of the details pane shows.
 
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 use tuilibr::pictures::kitty::protocol::Crop;
@@ -82,50 +82,63 @@ fn credit(layer: MapLayer, sources: Sources, width: usize, year: i16) -> String 
     text
 }
 
-/// Places the picture of `spec` on the box, with the attribution in the row below. Without the
-/// picture, the row says why. The app keeps `spec` as the wanted picture. `true` when the
-/// picture shows.
+/// The text of the attribution row, or why the picture does not show, and the legend.
+pub(in crate::tui::routes::draw) struct Credit {
+    text: String,
+    /// The legend shows only beside the attribution of a picture in view.
+    legend: Option<Legend>,
+}
+
+impl Credit {
+    /// Draws the text into `row` with one cell of margin, and the legend right of it.
+    pub(in crate::tui::routes::draw) fn draw(&self, frame: &mut Frame<'_>, row: Rect) {
+        let used = u16::try_from(display_width(&self.text)).unwrap_or(u16::MAX);
+        frame.render_widget(
+            Paragraph::new(self.text.as_str()).style(frame::note()),
+            Rect {
+                x: row.x + 1,
+                width: row.width.saturating_sub(1),
+                ..row
+            },
+        );
+        if let Some(legend) = &self.legend {
+            // The legend takes only the cells right of the attribution, with one cell between.
+            let gap = used.saturating_add(2);
+            legend.draw(
+                frame,
+                Rect {
+                    x: row.x.saturating_add(gap),
+                    width: row.width.saturating_sub(gap),
+                    ..row
+                },
+            );
+        }
+    }
+}
+
+/// Places the picture of `spec` on the box and gives the attribution row of `width` cells.
+/// Without the picture, the row says why. The app keeps `spec` as the wanted picture. `true`
+/// when the picture shows.
 pub(super) fn draw_tiles(
-    frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
     spec: MapSpec,
-    (credit, year, sources, legend): (Rect, i16, Sources, &Legend),
-) -> bool {
+    (width, year, sources, legend): (u16, i16, Sources, Legend),
+) -> (bool, Credit) {
     let layer = spec.layer;
-    let width = usize::from(credit.width.saturating_sub(1));
     let shown = place(app, pictures, &spec);
-    let text = if let Some(error) = app.map.error_of(&spec) {
+    let error = app.map.error_of(&spec).map(str::to_owned);
+    let text = if let Some(error) = &error {
         format!("The {} tiles do not load: {error}", layer.name())
     } else if shown {
-        self::credit(layer, sources, width, year)
+        credit(layer, sources, usize::from(width.saturating_sub(1)), year)
     } else {
         format!("Loading the {} tiles…", layer.name())
     };
-    let used = u16::try_from(display_width(&text)).unwrap_or(u16::MAX);
-    frame.render_widget(
-        Paragraph::new(text).style(frame::note()),
-        Rect {
-            x: credit.x + 1,
-            width: credit.width.saturating_sub(1),
-            ..credit
-        },
-    );
-    if shown && app.map.error_of(&spec).is_none() {
-        // The legend takes only the cells right of the attribution, with one cell between.
-        let gap = used.saturating_add(2);
-        legend.draw(
-            frame,
-            Rect {
-                x: credit.x.saturating_add(gap),
-                width: credit.width.saturating_sub(gap),
-                ..credit
-            },
-        );
-    }
+    let legend = (shown && error.is_none()).then_some(legend);
     // The session decides if the picture needs a task: a picture with gaps loads again later.
     app.map.wanted = Some(spec);
-    shown
+    (shown, Credit { text, legend })
 }
 
 /// Places the rows of the box in view with a crop of the picture in the store. Until the
