@@ -109,13 +109,6 @@ pub(crate) const fn kind(kind: TransportKind) -> &'static str {
     }
 }
 
-/// The row between the two boxes of a transport back from another place: `on the track:
-/// Fernhill → Glenwood`. `None` for the other kinds.
-pub(crate) fn gap(transport: &Transport) -> Option<String> {
-    let (end, start) = transport.gap()?;
-    Some(format!("on the track: {end} → {start}"))
-}
-
 /// The facts of one way in the header: `back Wed 20 May 16:00 · 2:30 h · 1 transfer`.
 pub(crate) fn way_facts(word: &str, trip: &Trip, zone: &TimeZone) -> String {
     let itinerary = &trip.itinerary;
@@ -406,7 +399,6 @@ mod tests {
             second_row(&one_way, &zone),
             "Mon 18 May 06:12 · 2:30 h · 1 transfer"
         );
-        assert_eq!(gap(&one_way), None);
         assert_eq!(
             way_facts("there", &one_way.there, &zone),
             "there Mon 18 May 06:12 · 2:30 h · 1 transfer"
@@ -435,10 +427,6 @@ mod tests {
         )));
         assert_eq!(places(&traverse), "Ashford → Fernhill · Glenwood → Ashford");
         assert_eq!(kind(traverse.kind()), "back from another place");
-        assert_eq!(
-            gap(&traverse).as_deref(),
-            Some("on the track: Fernhill Bf → Glenwood Bf")
-        );
     }
 
     #[test]

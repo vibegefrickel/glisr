@@ -258,8 +258,8 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    legend and its reserve of rows, the areas, the notes and the links, status),
                    mouse, keys/, format, help, dates.rs (the dates of `d`, pure), path.rs (the path
                    of `i` with `~`, quotes and backslashes, pure)
-src/tui/transport/ app/ (the state: the search at the top: the field of the start (empty: home)
-                   and the spoken line, Tab, the completion and the keys (form.rs), the read of the
+src/tui/transport/ app/ (the state: the search at the top: the field of the start (no place:
+                   home) and the line, both with spoken times, Tab, the completion and the keys (form.rs), the read of the
                    places, the place search and its picker (places.rs), the results, `a` with the
                    replace question and the refusal of a duplicate (results.rs), `x`, `A`, `od`,
                    `gr`, `gp`, the questions and the box of `j` `k` (saved.rs), `gt` and `R`
@@ -267,7 +267,7 @@ src/tui/transport/ app/ (the state: the search at the top: the field of the star
                    the keys, the cursor, the scroll and the mouse (actions.rs), tests/ with one file
                    per topic), draw/ (list.rs: the pinned search and the transports, detail.rs: the
                    results or the boxes of the two ways, status.rs), format, help, keys, when.rs
-                   (the moment of the spoken time of the line: the anchors, the roll-over to
+                   (the moment of the spoken times of both fields: the merge, the anchors, the roll-over to
                    tomorrow, the DST gap and the first full hour after an arrival, pure). The
                    session is src/tui/session/transport/
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H10 and the decisions
@@ -350,9 +350,10 @@ A milestone that adds a module adds its line here.
   more. The Transport tab reads a packing list only through `App::packing_list`, as the Routes
   tab does. The Transport tab lists every saved transport. The search at the top is cursor 0. A
   test of the order sets `App::clock`.
-- The search of the Transport tab has two fields. `SearchForm::from` is the start, and an empty
-  start is home (`App::home`). `SearchForm::line` is the destination with a spoken time that
-  `tuilibr::time::Spoken` parses. `gt` fills both, and Tab changes the field. `s` gives the keys
+- The search of the Transport tab has two fields. `SearchForm::from` is the start, and a start
+  without a place is home (`App::home`). `SearchForm::line` is the destination. Both fields go
+  through `when::parse` and can hold a spoken time. `when::read` merges the date and the time of
+  both fields and refuses a date or a time in both. `App::start_name` reads only the start. `gt` fills both, and Tab changes the field. `s` gives the keys
   to the line. A start name that is no Weather place asks the place search, as the destination
   does. A bare hour after a place is a word of the place: `Bern 18` searches the place
   `Bern 18`, and `Bern at 18` departs at 18:00. When the name of a `gt` search holds a date or a

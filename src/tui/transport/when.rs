@@ -22,24 +22,52 @@ pub(crate) struct Moment {
     pub(crate) arrive_by: bool,
 }
 
-/// Reads `line` at the clock `now` in `zone`: the destination with the time words, and the
-/// moment of the search.
+/// Reads the field of the start and the line at the clock `now` in `zone`. Both fields can
+/// hold the date and the time, as `Berlin, tomorrow around 11`. Gives the start, the line with
+/// the date and the time of both fields, and the moment of the search.
 pub(crate) fn read(
+    start: &str,
     line: &str,
     now: Timestamp,
     zone: &TimeZone,
-) -> Result<(Spoken, Moment), String> {
-    let spoken = parse(line, today(now, zone))?;
-    let moment = moment(&spoken, now, zone)?;
-    Ok((spoken, moment))
+) -> Result<(Spoken, Spoken, Moment), String> {
+    let today = today(now, zone);
+    let start = parse(start, today)?;
+    let line = merge(&start, parse(line, today)?)?;
+    let moment = moment(&line, now, zone)?;
+    Ok((start, line, moment))
+}
+
+/// The line with the date and the time of the start. A date or a time in both fields is an
+/// error, because the search has one moment.
+fn merge(start: &Spoken, line: Spoken) -> Result<Spoken, String> {
+    if start.date.is_some() && line.date.is_some() {
+        return Err("the start and the destination both hold a date: remove one".to_owned());
+    }
+    if start.time.is_some() && line.time.is_some() {
+        return Err("the start and the destination both hold a time: remove one".to_owned());
+    }
+    let (time, anchor) = if start.time.is_some() {
+        (start.time, start.anchor)
+    } else {
+        (line.time, line.anchor)
+    };
+    Ok(Spoken {
+        date: start.date.or(line.date),
+        time,
+        anchor,
+        rest: line.rest,
+    })
 }
 
 /// The words that can stand before the destination, as in `tomorrow at 9 to Bern`.
 const LEADS: [&str; 2] = ["to", "nach"];
 
-/// Parses `line` on `today`. A lead word before the destination is no part of its name.
+/// Parses `line` on `today`. A lead word before the destination and a comma after the name, as
+/// in `Berlin, tomorrow`, are no part of the name.
 pub(crate) fn parse(line: &str, today: Date) -> Result<Spoken, String> {
     let mut spoken = Spoken::parse(line, today)?;
+    spoken.rest = spoken.rest.trim_end_matches([',', ' ']).to_owned();
     if let Some((lead, name)) = spoken.rest.split_once(' ')
         && LEADS.iter().any(|word| lead.eq_ignore_ascii_case(word))
     {
@@ -150,19 +178,41 @@ mod tests {
         "2026-11-29T12:00:00Z".parse().unwrap()
     }
 
+    /// The line with its moment, with an empty start.
+    fn read_line(line: &str, now: Timestamp, zone: &TimeZone) -> Result<(Spoken, Moment), String> {
+        read("", line, now, zone).map(|(_, line, moment)| (line, moment))
+    }
+
+    #[test]
+    fn the_start_can_hold_the_date_and_the_time_but_not_both_fields() {
+        let utc = &TimeZone::UTC;
+        let (start, line, moment) =
+            read("Berlin, tomorrow around 11", "Bern", noon(), utc).unwrap();
+        assert_eq!(start.rest, "Berlin");
+        assert_eq!(line.rest, "Bern");
+        assert_eq!(moment.time.to_string(), "2026-11-30T10:30:00Z");
+        let (_, _, moment) = read("Berlin tomorrow", "Bern, by 18", noon(), utc).unwrap();
+        assert_eq!(moment.time.to_string(), "2026-11-30T18:00:00Z");
+        assert!(moment.arrive_by);
+        let error = read("Berlin at 9", "Bern at 11", noon(), utc).unwrap_err();
+        assert!(error.contains("both hold a time"), "{error}");
+        let error = read("Berlin tomorrow", "Bern 4.1.", noon(), utc).unwrap_err();
+        assert!(error.contains("both hold a date"), "{error}");
+    }
+
     #[test]
     fn a_lead_word_before_the_destination_is_no_part_of_its_name() {
         let utc = &TimeZone::UTC;
         let (spoken, moment) =
-            read("next tue around 13 oclock to Hopfgarten", noon(), utc).unwrap();
+            read_line("next tue around 13 oclock to Hopfgarten", noon(), utc).unwrap();
         assert_eq!(spoken.rest, "Hopfgarten");
         assert_eq!(moment.time.to_string(), "2026-12-01T12:30:00Z");
         assert_eq!(
-            read("Nach Bern Hbf", noon(), utc).unwrap().0.rest,
+            read_line("Nach Bern Hbf", noon(), utc).unwrap().0.rest,
             "Bern Hbf"
         );
-        assert_eq!(read("to", noon(), utc).unwrap().0.rest, "to");
-        assert_eq!(read("Tokyo", noon(), utc).unwrap().0.rest, "Tokyo");
+        assert_eq!(read_line("to", noon(), utc).unwrap().0.rest, "to");
+        assert_eq!(read_line("Tokyo", noon(), utc).unwrap().0.rest, "Tokyo");
     }
 
     #[test]
@@ -178,13 +228,13 @@ mod tests {
 
     /// The moment of `line` at noon in UTC, as text.
     fn moment_of(line: &str) -> (String, bool) {
-        let (_, moment) = read(line, noon(), &TimeZone::UTC).unwrap();
+        let (_, moment) = read_line(line, noon(), &TimeZone::UTC).unwrap();
         (moment.time.to_string(), moment.arrive_by)
     }
 
     /// The dim row of `line` at noon in UTC.
     fn described(line: &str) -> String {
-        let (spoken, moment) = read(line, noon(), &TimeZone::UTC).unwrap();
+        let (spoken, moment) = read_line(line, noon(), &TimeZone::UTC).unwrap();
         describe(&spoken, moment, noon(), &TimeZone::UTC)
     }
 
@@ -220,9 +270,9 @@ mod tests {
     #[test]
     fn the_skipped_hour_of_the_summer_time_moves_forward() {
         let zone = TimeZone::get("Europe/Berlin").unwrap();
-        let (_, moment) = read("Bern 29.3.2027 at 2:30", noon(), &zone).unwrap();
+        let (_, moment) = read_line("Bern 29.3.2027 at 2:30", noon(), &zone).unwrap();
         assert_eq!(moment.time.to_string(), "2027-03-29T00:30:00Z");
-        let (_, moment) = read("Bern 28.3.2027 at 2:30", noon(), &zone).unwrap();
+        let (_, moment) = read_line("Bern 28.3.2027 at 2:30", noon(), &zone).unwrap();
         assert_eq!(moment.time.to_string(), "2027-03-28T01:30:00Z");
     }
 
@@ -239,7 +289,7 @@ mod tests {
 
     #[test]
     fn a_bad_date_is_the_error_of_the_parser() {
-        let error = read("Bern 31.2.", noon(), &TimeZone::UTC).unwrap_err();
+        let error = read_line("Bern 31.2.", noon(), &TimeZone::UTC).unwrap_err();
         assert!(error.contains("31.2."), "{error}");
     }
 }

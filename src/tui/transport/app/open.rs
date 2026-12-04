@@ -16,7 +16,7 @@ use crate::{
     model::{Adventure, AdventureId, Coordinate, TrackKind, TransportId, Way},
     tui::transport::{
         app::{App, Command, Field, KnownPlace, Overlay, Pane, Target, form::same_words},
-        when::{LEAVE_AT, hour_after},
+        when::{self, LEAVE_AT, hour_after},
     },
 };
 
@@ -146,7 +146,7 @@ impl App {
             rest: track.clone(),
         };
         self.form.line = spoken.text(self.today()).as_str().into();
-        let read = self.read_line().map(|(read, _)| read.rest);
+        let read = when::parse(self.form.line.text(), self.today()).map(|read| read.rest);
         if !read.is_ok_and(|rest| same_words(&rest, &spoken.rest)) {
             self.status.error = Some(format!(
                 "the name \"{}\" holds a date or a time: edit the line, then press Enter. The \

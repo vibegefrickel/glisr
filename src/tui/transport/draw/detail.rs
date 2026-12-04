@@ -1,9 +1,8 @@
 //! The right pane. On the search, it shows the results: a header with the two places and the
 //! day, one row per itinerary, and a box with the legs of the result under the cursor. On a
 //! saved transport, it shows its places, its kind, the facts of both ways and its adventure,
-//! then one box of legs per way. Between the boxes of a transport back from another place, one
-//! row names the part of the track. The header is
-//! the header of the other tabs: the icon box of the kind of transport that takes the most time,
+//! then one box of legs per way, with a free row between the boxes. Each box takes only the
+//! rows of its legs. The header is the header of the other tabs: the icon box of the kind of transport that takes the most time,
 //! the rows of text beside it, and the rule under it.
 
 use ratatui::{
@@ -31,7 +30,7 @@ use crate::{
 /// The lowest pane with the header of 4 rows: the header, its rule and 4 rows below. A lower
 /// pane gets the header of one row.
 const FULL_MIN_HEIGHT: u16 = HEADER_ROWS + 1 + 4;
-/// The free row above the box of the legs.
+/// The free row above each box of legs.
 const GAP_ROWS: u16 = 1;
 /// The widest line name. A longer name loses its end.
 const LINE_CELLS: usize = 14;
@@ -156,27 +155,24 @@ fn draw_transport(
         })
     };
     let there = view(Direction::Outbound)?;
-    let Some(back) = view(Direction::Return) else {
-        let [_, legs] =
-            Layout::vertical([Constraint::Length(GAP_ROWS), Constraint::Fill(1)]).areas(below);
-        draw_legs(frame, app, &there, legs);
-        return below.y.checked_sub(1);
-    };
-    // The box of the way there keeps the rows of its legs, its summary and its border.
-    let there_rows = tuilibr::cells::to_u16(there.itinerary.legs.len().max(1) + 3);
-    let [_, first, between, second] = Layout::vertical([
-        Constraint::Length(GAP_ROWS),
-        Constraint::Length(there_rows),
-        Constraint::Length(GAP_ROWS),
-        Constraint::Fill(1),
-    ])
-    .areas(below);
-    draw_legs(frame, app, &there, first);
-    if let Some(gap) = format::gap(transport) {
-        frame.render_widget(Paragraph::new(Span::styled(gap, frame::note())), between);
+    let back = view(Direction::Return);
+    let mut rest = below;
+    for legs in std::iter::once(there).chain(back) {
+        let [_, area, after] = Layout::vertical([
+            Constraint::Length(GAP_ROWS),
+            Constraint::Length(legs_rows(legs.itinerary)),
+            Constraint::Fill(1),
+        ])
+        .areas(rest);
+        draw_legs(frame, app, &legs, area);
+        rest = after;
     }
-    draw_legs(frame, app, &back, second);
     below.y.checked_sub(1)
+}
+
+/// The rows of a box of legs: one per leg, the summary and the border.
+fn legs_rows(itinerary: &Itinerary) -> u16 {
+    tuilibr::cells::to_u16(itinerary.legs.len().max(1) + 3)
 }
 
 /// The results of the search: the header, one row per itinerary and the box of the legs of the
@@ -220,10 +216,14 @@ fn draw_results(
     };
     let below = draw_head(frame, app, pictures, head, area)?;
     let rows = results.found.len().min(PICKER_ROWS);
+    let legs_height = results
+        .found
+        .get(results.cursor)
+        .map_or(0, |found| legs_rows(&found.itinerary));
     let [list, _, legs] = Layout::vertical([
         Constraint::Length(tuilibr::cells::to_u16(rows)),
         Constraint::Length(GAP_ROWS),
-        Constraint::Fill(1),
+        Constraint::Length(legs_height),
     ])
     .areas(below);
     let date = format::date(search.query.time, &app.zone);

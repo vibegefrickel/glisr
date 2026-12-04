@@ -110,7 +110,6 @@ fn the_right_pane_shows_the_kind_the_facts_and_one_box_per_way() {
         text.contains("15:00  RE 9  Fernhill → Ashford Hbf"),
         "{text}"
     );
-    assert!(!text.contains("on the track"), "{text}");
     assert!(text.contains("x remove · A unlink · g r routes"), "{text}");
     app.apply(Action::Right);
     let text = screen(&mut app, 30);
@@ -128,7 +127,7 @@ fn the_right_pane_shows_the_kind_the_facts_and_one_box_per_way() {
 }
 
 #[test]
-fn a_transport_back_from_another_place_names_the_part_of_the_track() {
+fn a_transport_back_from_another_place_shows_both_boxes_with_one_free_row_between() {
     let mut app = bare_app();
     let mut traverse = ridge_transport(true);
     let back = traverse.back.as_mut().unwrap();
@@ -142,10 +141,17 @@ fn a_transport_back_from_another_place_names_the_part_of_the_track() {
         "{text}"
     );
     assert!(text.contains("back from another place"), "{text}");
-    assert!(
-        text.contains("on the track: Fernhill → Glenwood Bf"),
-        "{text}"
-    );
+    assert!(!text.contains("on the track"), "{text}");
+    // Each box takes the rows of its one leg: the border, the summary and the leg.
+    let mut pictures = PictureCache::new(Start::without_kitty(), true);
+    let rows = frame::buffer::rows(drawn(&mut app, &mut pictures, 140, 30).backend().buffer());
+    let there = rows
+        .iter()
+        .position(|row| row.contains(" Way there "))
+        .unwrap();
+    assert!(rows[there + 3].contains('└'), "{text}");
+    assert!(!rows[there + 4].contains(['┌', '└']), "{text}");
+    assert!(rows[there + 5].contains(" Way back "), "{text}");
     app.apply(Action::Right);
     let text = screen(&mut app, 30);
     assert!(text.contains("j k way · o d bahn.de"), "{text}");

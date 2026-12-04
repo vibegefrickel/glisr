@@ -35,7 +35,7 @@ impl App {
         let ((spoken, moment), start) = match read {
             Ok((read, Some(start))) => (read, start),
             Ok((_, None)) => {
-                let query = self.form.from.text().trim().to_owned();
+                let query = self.start_name().unwrap_or_default();
                 self.lookup = Some(Lookup {
                     field: Field::From,
                     query: query.clone(),
@@ -195,30 +195,29 @@ impl App {
         self.run_search()
     }
 
-    /// The hit with its point becomes the start, or the destination in the line before the
-    /// time. The line gets the text of the parser. A line that does not parse keeps only the
-    /// name.
+    /// The hit with its point becomes the start or the destination, before the time words of
+    /// its field. The field gets the text of the parser. A field that does not parse keeps only
+    /// the name.
     fn take_place(&mut self, field: Field, hit: &Hit) {
-        let known = KnownPlace {
+        let known = Some(KnownPlace {
             text: hit.name.clone(),
             point: Coordinate {
                 latitude: hit.latitude,
                 longitude: hit.longitude,
             },
-        };
-        if field == Field::From {
-            self.form.from = hit.name.as_str().into();
-            self.form.start = Some(known);
-            return;
-        }
+        });
         let today = self.today();
-        let spoken = when::parse(self.form.line.text(), today).unwrap_or_default();
-        let line = Spoken {
+        let spoken = when::parse(self.field_mut(field).text(), today).unwrap_or_default();
+        let text = Spoken {
             rest: hit.name.clone(),
             ..spoken
-        };
-        self.form.line = line.text(today).as_str().into();
-        self.form.known = Some(known);
+        }
+        .text(today);
+        *self.field_mut(field) = text.as_str().into();
+        match field {
+            Field::From => self.form.start = known,
+            Field::To => self.form.known = known,
+        }
     }
 
     /// The open picker of the hits.

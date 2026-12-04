@@ -272,3 +272,37 @@ fn the_hits_wait_while_a_question_is_open() {
     assert_eq!(app.mode(), Mode::Pick);
     assert_eq!(app.ready, None);
 }
+
+#[test]
+fn the_start_can_hold_the_time_and_a_comma_ends_the_name() {
+    let mut app = bern_app();
+    fill(&mut app, "Bern");
+    app.search_key(&key(KeyCode::Tab));
+    type_in(&mut app, "Brookmere, tomorrow around 11");
+    let search = search_of(enter(&mut app));
+    assert_eq!(search.origin, "Brookmere");
+    assert_eq!(search.destination, "Bern");
+    assert_eq!(search.query.time, at("2026-05-11T10:30:00Z"));
+    // `↑` moves the day of the field with the time.
+    app.overlay = Some(Overlay::Search);
+    app.search_key(&key(KeyCode::Up));
+    assert_eq!(app.form.line.text(), "Bern");
+    assert!(
+        app.form.from.text().ends_with("around 11"),
+        "{}",
+        app.form.from.text()
+    );
+    assert_eq!(
+        search_of(enter(&mut app)).query.time,
+        at("2026-05-12T10:30:00Z")
+    );
+    // A hit of the place search keeps the time words of the start.
+    app.overlay = Some(Overlay::Search);
+    type_in(&mut app, "fernhill at 9");
+    assert_eq!(
+        enter(&mut app),
+        Some(Command::FindPlace("fernhill".to_owned()))
+    );
+    app.places_found("fernhill", Ok(vec![hit("Fernhill", 50.2)]));
+    assert_eq!(app.form.from.text(), "Fernhill at 9");
+}

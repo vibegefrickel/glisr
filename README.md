@@ -35,15 +35,16 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     again.
 - **Transport** searches trips with [Transitous](https://transitous.org/sources/) and keeps the
   ones that you save. Transitous asks for light use.
-  - The search sits at the top of the list. It has two fields: `from` and `to`. `to` holds the
-    destination and a spoken time, as `Bern tomorrow around 11`. An empty `from` is home, the
-    first starred Weather place. `s` or Enter focuses the search, Tab changes the field, `→`
+  - The search sits at the top of the list. It has two fields: `from` and `to`. Each field holds
+    a place and can hold a spoken time, as `Bern tomorrow around 11` or `Berlin, tomorrow at 9`.
+    Only one field can hold the date, and only one field can hold the time. A `from` without a
+    place is home, the first starred Weather place. `s` or Enter focuses the search, Tab changes the field, `→`
     takes the completion, and Enter searches. A place is a Weather place, a place name or
     `lat, lon`.
   - `at 11` departs at 11:00, `around 11` departs from 10:30, and `by 18` arrives by 18:00. A
     bare hour after a place is part of the name, so write `Bern at 18`. A line without a time
     departs now. A date without a time departs at 7:00. A dim row under the line shows the time
-    that the search uses. `↑` and `↓` move the day.
+    that the search uses. `↑` and `↓` move the day of the field with the time.
   - A transport is one unit: the way there and an optional way back, each with any number of
     legs. The list shows `A → B` for one way, `A ⇄ B` for there and back, and `A → B · C → A`
     when you come back from another place, for example after a hike from one station to the

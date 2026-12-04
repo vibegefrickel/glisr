@@ -485,9 +485,11 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   `Mon 18 May 06:12 · back Wed 20 May` with a way back. The adventure stands at the right edge.
   The coming transports come first by the departure of the way there, then the past ones, the
   latest first.
-- **The search fields.** The search has two fields. `from` is the start, and an empty `from`
-  is home, the first starred Weather place. `to` is the destination with a spoken time, as
-  `Bern tomorrow around 11`, and `tuilibr::time::Spoken` parses it. Tab changes the field. `gt`
+- **The search fields.** The search has two fields. `from` is the start, and a `from` without a
+  place is home, the first starred Weather place. `to` is the destination. Each field can hold a
+  spoken time, as `Bern tomorrow around 11` or `Berlin, tomorrow at 9`, and
+  `tuilibr::time::Spoken` parses it. A comma after the place is no part of its name. Only one
+  field can hold the date, and only one field can hold the time. Tab changes the field. `gt`
   fills both fields, and the user can change both. Both fields take the name of a Weather place
   with completion (the starred places first), a name of the Open-Meteo search (several hits open
   the picker of `PLAN.md`) or `lat, lon`.
@@ -497,14 +499,14 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   else a path. Each saved transport in the list shows the same icon.
   - The header of a transport shows `<kind> · "<adventure>"` (or `no adventure`), then the
     facts of the way there, then the facts of the way back or `R searches the way back`.
-  - Under the header, each way has its box of legs: "Way there" and "Way back". For "back from
-    another place", the row `on the track: B → C` stands between the boxes.
+  - Under the header, each way has its box of legs: "Way there" and "Way back". Each box takes
+    only the rows of its legs, and one free row stands between the boxes.
   - `j` and `k` select a box, and the selected box has the accent. `od` books the selected way.
 - **The time words.** `around` departs 30 minutes before the time, `at` departs at the time, and
   `by` arrives by the time. A line without a time departs now. A date without a time departs at
   7:00. A time without a date that is more than 30 minutes before the clock is tomorrow. A dim
-  row shows the read moment or the parse error before Enter. `↑` and `↓` move the day, because
-  `+` and `-` are characters of place names.
+  row shows the read moment or the parse error before Enter. `↑` and `↓` move the day of the
+  field with the time, else of `to`, because `+` and `-` are characters of place names.
 - **Saving and linking** (H10). A search stores nothing.
   - Outside `R` and `gt`, `a` saves the result as a new one-way transport without an adventure.
   - `a` of a `gt` search saves the way there of a new linked transport. If the adventure got a

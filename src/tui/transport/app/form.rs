@@ -122,11 +122,16 @@ impl App {
         None
     }
 
-    /// `↑` and `↓`: the same time on the day after or before. A line without a date moves from
-    /// the day that it means. The line gets the text of the parser.
+    /// `↑` and `↓`: the same time on the day after or before, in the field with the date or the
+    /// time, else in the line. A field without a date moves from the day that it means. The
+    /// field gets the text of the parser.
     fn move_day(&mut self, days: i64) {
         let today = self.today();
-        let moved = when::parse(self.form.line.text(), today).and_then(|spoken| {
+        let field = match when::parse(self.form.from.text(), today) {
+            Ok(start) if start.date.is_some() || start.time.is_some() => Field::From,
+            _ => Field::To,
+        };
+        let moved = when::parse(self.field_mut(field).text(), today).and_then(|spoken| {
             let date = when::day(&spoken, (self.clock)(), &self.zone)?
                 .checked_add(days.days())
                 .map_err(|error| format!("{error}"))?;
@@ -136,14 +141,22 @@ impl App {
             })
         });
         match moved {
-            Ok(spoken) => self.form.line = spoken.text(today).as_str().into(),
+            Ok(spoken) => *self.field_mut(field) = spoken.text(today).as_str().into(),
             Err(error) => self.status.error = Some(error),
         }
     }
 
-    /// The read of the line: the destination with the time words, and the moment of the search.
+    /// The read of both fields: the destination with the time words of both fields, and the
+    /// moment of the search.
     pub(crate) fn read_line(&self) -> Result<(Spoken, Moment), String> {
-        when::read(self.form.line.text(), (self.clock)(), &self.zone)
+        let (start, line) = (self.form.from.text(), self.form.line.text());
+        let (_, line, moment) = when::read(start, line, (self.clock)(), &self.zone)?;
+        Ok((line, moment))
+    }
+
+    /// The name of the start without its time words. Empty, the start is home.
+    pub(crate) fn start_name(&self) -> Result<String, String> {
+        when::parse(self.form.from.text(), self.today()).map(|start| start.rest)
     }
 
     /// The text of the dim row under the line: the read moment, or the error of the parser.
@@ -154,16 +167,22 @@ impl App {
 
     /// The field with the keys.
     const fn focused_field(&mut self) -> &mut TextField {
-        match self.form.focus {
+        self.field_mut(self.form.focus)
+    }
+
+    /// The text field of `field`.
+    pub(super) const fn field_mut(&mut self, field: Field) -> &mut TextField {
+        match field {
             Field::From => &mut self.form.from,
             Field::To => &mut self.form.line,
         }
     }
 
-    /// The start of the search: home for an empty field, else the place of its name. `Ok(None)`
+    /// The start of the search: home for a field without a name, else the place of its name. `Ok(None)`
     /// asks the place search of Open-Meteo.
     pub(crate) fn start(&self) -> Result<Option<KnownPlace>, String> {
-        let text = self.form.from.text().trim();
+        let name = self.start_name()?;
+        let text = name.as_str();
         if text.is_empty() {
             return self
                 .home_place()
