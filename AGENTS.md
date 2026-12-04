@@ -126,7 +126,8 @@ src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item
                    optional), Hour, Day, and the fetch result Fetched with its Dropped places.
                    route.rs: AdventureId, Adventure, Status, Activity, Track, TrackKind,
                    TrackSource, Stats, Coordinate, and the import targets AdventureTarget,
-                   TrackDraft. trip.rs: Direction, TransitStop, Leg, Itinerary, Trip, TripDraft.
+                   TrackDraft. trip.rs: Direction, TransitStop (with its point), Leg, Itinerary,
+                   Trip, TripDraft, Transport, TransportId, TransportKind, Way.
                    area.rs: AreaSource, AreaClass, AreaSection. poi.rs: Poi, PoiCategory
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the searches
                    and the names of the Weather tab, `ShapesLoaded`, `MapRendered`, `ImportLoaded`,
@@ -138,7 +139,8 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    unpack and the copy of `p`), the links of a list and of an adventure (links.rs),
                    the edits with a new category or closet category in one transaction (drafts.rs),
                    the places of the Weather tab (places.rs), the saved transports of the Transport
-                   tab, with an optional link to an adventure (trips.rs), the protected areas with
+                   tab, the way there and the way back of each, with an optional link to an
+                   adventure (trips.rs), the protected areas with
                    one mark per source in `area_fetches` and the POIs of a track (areas.rs,
                    pois.rs), the read of the adventures and their tracks (adventures.rs), the save
                    of an imported track (tracks.rs), the merge of two adventures with the check of
@@ -258,15 +260,17 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    of `i` with `~`, quotes and backslashes, pure)
 src/tui/transport/ app/ (the state: the search at the top: the field of the start (empty: home)
                    and the spoken line, Tab, the completion and the keys (form.rs), the read of the
-                   places, the place search and its picker (places.rs), the results, `a` and the
-                   refusal of a duplicate (results.rs), `x`, `A`, `od`, `gr`, `gp` and the
-                   questions (saved.rs), `gt` with the search of the missing direction (open.rs),
+                   places, the place search and its picker (places.rs), the results, `a` with the
+                   replace question and the refusal of a duplicate (results.rs), `x`, `A`, `od`,
+                   `gr`, `gp`, the questions and the box of `j` `k` (saved.rs), `gt` and `R`
+                   (open.rs),
                    the keys, the cursor, the scroll and the mouse (actions.rs), tests/ with one file
                    per topic), draw/ (list.rs: the pinned search and the transports, detail.rs: the
-                   results or the legs, status.rs), format, help, keys, when.rs (the moment of the
-                   spoken time of the line: the anchors, the roll-over to tomorrow and the DST gap,
-                   pure). The session is src/tui/session/transport/
-docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H8 and the decisions
+                   results or the boxes of the two ways, status.rs), format, help, keys, when.rs
+                   (the moment of the spoken time of the line: the anchors, the roll-over to
+                   tomorrow, the DST gap and the first full hour after an arrival, pure). The
+                   session is src/tui/session/transport/
+docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H10 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)
@@ -360,8 +364,9 @@ A milestone that adds a module adds its line here.
   kind of the adventure activity. `t` changes the kind of a linked trip list, never of a linked
   template. Both set `routes::Session::gear_stale`, and `share_links` then loads the library of
   the Gear tab again.
-- A test that rolls the schema back below version 14 with the `adventures` table kept runs
-  `UNDO_V14` of `store/tests/mod.rs` first.
+- A test that rolls the schema back below version 15 runs `UNDO_V15` of `store/tests/mod.rs`
+  first. `UNDO_V14` includes it. A test that drops `trips` without `UNDO_V14` also drops
+  `transports`.
 - An adventure and its packing list share one icon set: `Activity::list_kind` gives the
   `ListKind`, and `kind_icon` and `kind_color` of the Gear tab give the picture. The nights and
   the season of a trip are pure functions of `tui/routes/format`, and the store keeps neither.
@@ -373,13 +378,21 @@ A milestone that adds a module adds its line here.
 - The areas and the POIs below the map stand side by side when each column gets
   `SIDE_MIN_WIDTH` cells. A `below::Stop` then holds the spans of its column, and the cursor
   marks only those spans.
-- A transport stands alone. The removal of an adventure keeps its transports without the link.
+- A transport stands alone: the way there and an optional way back. The removal of an adventure
+  keeps its transport without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
   hands it to `transport.app.forget_adventure` before the adventures load again, because SQLite
   can reuse the id.
 - A test of the place search of `ob` sets `Session::place_site` to the test server. The Routes
-  tab gets the trips from the Transport tab in `share_links` for `gt` and its hint. `Navigate` has a variant for each tab. `gt` closes the search of the
-  Transport tab and keeps an open question or picker.
+  tab gets the transports from the Transport tab in `share_links` for `gt` and its hint, and
+  reads the transport of an adventure only through `App::transport`. `Navigate` has a variant
+  for each tab. `gt` closes the search of the Transport tab and keeps an open question or picker.
+- A test of the Transport tab builds transports with `app::tests::{transport, ridge_transport}`.
+  `ridge_transport(true)` is there and back. The kind compares the stop names of the rides, so a
+  test of "back from another place" changes the `from` name of the first ride of the way back.
+- The target of `R` (`Way::Back`) ends with the save of the way back and with the removal of its
+  transport (`App::set_transports`), also for the shown results. Else a later `a` asks to
+  replace a way back that the search does not belong to.
 - SQLite reuses the id of the newest removed row (no `AUTOINCREMENT`). The tab change loads the
   adventures of the Routes tab again from the store (`share_links`), so a session test that
   builds invented adventures writes them into the tempdir store. A list removal in the Gear tab

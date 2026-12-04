@@ -44,17 +44,24 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     bare hour after a place is part of the name, so write `Bern at 18`. A line without a time
     departs now. A date without a time departs at 7:00. A dim row under the line shows the time
     that the search uses. `↑` and `↓` move the day.
-  - `gt` in Routes fills both fields from home to a stop near the start of the track, at 7:00 on
-    the start date. After the save of the outbound trip, it fills the return search from a stop
-    near the end: it arrives home by 18:00 on the last day. That is the end date, else the day
-    after the start. A save sets the dates of an adventure without dates.
-  - `a` or Enter saves a result as a transport, and an equal saved transport refuses the save.
+  - A transport is one unit: the way there and an optional way back, each with any number of
+    legs. The list shows `A → B` for one way, `A ⇄ B` for there and back, and `A → B · C → A`
+    when you come back from another place, for example after a hike from one station to the
+    next. An adventure has at most one transport.
+  - `a` or Enter saves a result as a new transport, and an equal saved way refuses the save.
     The saved transports sit under the search, the coming ones first.
-  - A transport stands alone. `A` links it to an adventure as its outbound or return trip, and
-    `A` on a linked transport removes the link. The removal of an adventure keeps its
-    transports. `x` removes a transport after `y`.
-  - `o d` opens bahn.de, `o l` opens l.de, `g r` opens the linked adventure in Routes and `g p`
-    its packing list.
+  - `R` on a transport searches the way back from the end of the way there. Change the start to
+    come back from another place. `a` saves the result as the way back, and it asks before it
+    replaces one.
+  - `gt` in Routes fills both fields from home to a stop near the start of the track, at 7:00 on
+    the start date. After the save, it fills the search of the way back: it arrives home by
+    18:00 on the last day. That is the end date, else the day after the start. A save sets the
+    dates of an adventure without dates.
+  - `A` links a transport to an adventure, and `A` on a linked transport removes the link. The
+    removal of an adventure keeps its transport. `x` removes a transport with both ways after
+    `y`. In the right pane, `j` and `k` select a way.
+  - `o d` opens bahn.de for the selected way, `o l` opens l.de, `g r` opens the linked
+    adventure in Routes and `g p` its packing list.
 
 The tabs link to each other. In Routes, `p` links a copy of a template as the packing list of the
 adventure, `g p` opens that list in Gear, and `g w` opens the weather at the start point. If no
