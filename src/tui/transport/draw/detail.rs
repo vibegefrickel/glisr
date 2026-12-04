@@ -1,41 +1,54 @@
 //! The right pane. On the search, it shows the results: a header with the two places and the
 //! day, one row per itinerary, and a box with the legs of the result under the cursor. On a
-//! saved transport, it shows its places, its adventure and a box with its legs.
+//! saved transport, it shows its places, its adventure and a box with its legs. The header is
+//! the header of the other tabs: the icon box of the kind of transport that takes the most time,
+//! the rows of text beside it, and the rule under it.
 
 use ratatui::{
     Frame,
     layout::{Constraint, Layout, Rect},
     style::{Modifier, Style},
     text::{Line, Span},
-    widgets::{Block, Borders, Paragraph, Wrap},
+    widgets::{Block, Borders, Padding, Paragraph, Wrap},
 };
 
 use crate::{
     model::{Itinerary, Trip},
     tui::{
-        frame::{self, display_width, spread, truncate_width},
+        frame::{self, HEADER_ROWS, display_width, spread, truncate_width},
         picker::{PICKER_ROWS, picker_scroll},
+        pictures::PictureCache,
         transport::{
             app::{App, Pane, Results},
-            format::{self, LegRow},
+            draw::mainly_icon,
+            format::{self, LegRow, Mainly},
         },
     },
 };
 
-/// The rows of the header: the places, then the day or the adventure.
-const HEADER_ROWS: u16 = 2;
+/// The lowest pane with the header of 4 rows: the header, its rule and 4 rows below. A lower
+/// pane gets the header of one row.
+const FULL_MIN_HEIGHT: u16 = HEADER_ROWS + 1 + 4;
+/// The free row above the box of the legs.
+const GAP_ROWS: u16 = 1;
 /// The widest line name. A longer name loses its end.
 const LINE_CELLS: usize = 14;
 
 /// Draws the results, the selected transport or a note, and stores the result rows for the
-/// mouse.
-pub(super) fn draw_detail(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
+/// mouse. Returns the row of the rule under the header.
+pub(super) fn draw_detail(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    area: Rect,
+) -> Option<u16> {
     app.layout.results.clear();
     if let Some(trip) = app.selected_trip().cloned() {
-        draw_trip(frame, app, &trip, area);
+        draw_trip(frame, app, pictures, &trip, area)
     } else if let Some(results) = app.results.clone() {
-        draw_results(frame, app, &results, area);
+        draw_results(frame, app, pictures, &results, area)
     } else {
+        let area = padded(area);
         let note = if app.searching.is_some() || app.lookup.is_some() {
             "Transitous searches the trips…"
         } else {
@@ -47,33 +60,86 @@ pub(super) fn draw_detail(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
             .style(frame::note())
             .wrap(Wrap { trim: true });
         frame.render_widget(paragraph, area);
+        None
     }
 }
 
-/// The places in bold, then the second row.
-fn draw_header(frame: &mut Frame<'_>, area: Rect, places: String, second: String) {
-    let width = usize::from(area.width);
-    let bold = Style::new().add_modifier(Modifier::BOLD);
-    let lines = vec![
-        spread(vec![Span::styled(places, bold)], Vec::new(), width),
-        spread(vec![Span::styled(second, frame::note())], Vec::new(), width),
-    ];
-    frame.render_widget(Paragraph::new(lines), area);
+/// `area` without its last column: one free cell keeps the text off the right border.
+const fn padded(area: Rect) -> Rect {
+    Rect {
+        width: area.width.saturating_sub(1),
+        ..area
+    }
 }
 
-/// A saved transport: its places, its adventure, and the box of its legs.
-fn draw_trip(frame: &mut Frame<'_>, app: &App, trip: &Trip, area: Rect) {
-    let [header, legs] =
-        Layout::vertical([Constraint::Length(HEADER_ROWS), Constraint::Fill(1)]).areas(area);
-    let link = match (trip.attachment, app.trip_adventure(trip)) {
-        (Some(attachment), Some(adventure)) => format!(
-            "the {} trip of \"{}\" · A drops the link · g r opens it",
-            attachment.direction.key(),
-            adventure.name
-        ),
-        _ => "no adventure · A links one".to_owned(),
+/// What the header shows: the icon, the title in bold and the rows of facts under it.
+struct Head {
+    mainly: Mainly,
+    title: String,
+    rows: Vec<String>,
+}
+
+/// Draws the header and its rule. A low pane gets one row with the title and the facts. Returns
+/// the area below the rule, with the free cell at the right.
+fn draw_head(
+    frame: &mut Frame<'_>,
+    app: &App,
+    pictures: &mut PictureCache,
+    head: Head,
+    area: Rect,
+) -> Option<Rect> {
+    let mut icon = mainly_icon(pictures, head.mainly);
+    let dimmed = app.pane != Pane::Detail;
+    let areas = frame::draw_header(frame, Some(&mut icon), area, FULL_MIN_HEIGHT, dimmed)?;
+    let width = usize::from(areas.text.width.saturating_sub(1));
+    let title = Span::styled(head.title, Style::new().add_modifier(Modifier::BOLD));
+    let lines = if areas.single_row {
+        let facts: String = head.rows.iter().flat_map(|row| [" · ", row]).collect();
+        vec![spread(
+            vec![title, Span::styled(facts, frame::note())],
+            Vec::new(),
+            width,
+        )]
+    } else {
+        let facts = head
+            .rows
+            .into_iter()
+            .map(|row| spread(vec![Span::styled(row, frame::note())], Vec::new(), width));
+        std::iter::once(spread(vec![title], Vec::new(), width))
+            .chain(facts)
+            .collect()
     };
-    draw_header(frame, header, format::places(trip), link);
+    frame.render_widget(Paragraph::new(lines), areas.text);
+    Some(padded(areas.below))
+}
+
+/// A saved transport: its places, its times, its adventure, and the box of its legs.
+fn draw_trip(
+    frame: &mut Frame<'_>,
+    app: &App,
+    pictures: &mut PictureCache,
+    trip: &Trip,
+    area: Rect,
+) -> Option<u16> {
+    let (link, keys) = match (trip.attachment, app.trip_adventure(trip)) {
+        (Some(attachment), Some(adventure)) => (
+            format!(
+                "the {} trip of \"{}\"",
+                attachment.direction.key(),
+                adventure.name
+            ),
+            "A drops the link · g r opens it",
+        ),
+        _ => ("no adventure".to_owned(), "A links one"),
+    };
+    let head = Head {
+        mainly: format::mainly(&trip.itinerary),
+        title: format::places(trip),
+        rows: vec![format::second_row(trip, &app.zone), link, keys.to_owned()],
+    };
+    let below = draw_head(frame, app, pictures, head, area)?;
+    let [_, legs] =
+        Layout::vertical([Constraint::Length(GAP_ROWS), Constraint::Fill(1)]).areas(below);
     draw_legs(
         frame,
         app,
@@ -85,40 +151,56 @@ fn draw_trip(frame: &mut Frame<'_>, app: &App, trip: &Trip, area: Rect) {
         },
         legs,
     );
+    below.y.checked_sub(1)
 }
 
 /// The results of the search: the header, one row per itinerary and the box of the legs of the
 /// result under the cursor.
-fn draw_results(frame: &mut Frame<'_>, app: &mut App, results: &Results, area: Rect) {
-    let rows = results.found.len().min(PICKER_ROWS);
-    let [header, list, legs] = Layout::vertical([
-        Constraint::Length(HEADER_ROWS),
-        Constraint::Length(tuilibr::cells::to_u16(rows)),
-        Constraint::Fill(1),
-    ])
-    .areas(area);
+fn draw_results(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    results: &Results,
+    area: Rect,
+) -> Option<u16> {
     let search = &results.search;
     let day = format::day(search.query.time, &app.zone);
     let link = search.attachment.and_then(|attachment| {
         app.adventure(attachment.adventure).map(|adventure| {
             format!(
-                " · the {} trip of \"{}\"",
+                "the {} trip of \"{}\"",
                 attachment.direction.key(),
                 adventure.name
             )
         })
     });
-    let count = format!(
-        "{day} · {} results{} · a saves one",
-        results.found.len(),
-        link.unwrap_or_default()
-    );
-    draw_header(
-        frame,
-        header,
-        format!("{} → {}", search.origin, search.destination),
-        count,
-    );
+    let mainly = results
+        .found
+        .get(results.cursor)
+        .map_or(Mainly::Mixed, |found| format::mainly(&found.itinerary));
+    let head = Head {
+        mainly,
+        title: format!("{} → {}", search.origin, search.destination),
+        rows: [
+            Some(match results.found.len() {
+                1 => format!("{day} · 1 result"),
+                count => format!("{day} · {count} results"),
+            }),
+            link,
+            Some("a saves the result under the cursor".to_owned()),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
+    };
+    let below = draw_head(frame, app, pictures, head, area)?;
+    let rows = results.found.len().min(PICKER_ROWS);
+    let [list, _, legs] = Layout::vertical([
+        Constraint::Length(tuilibr::cells::to_u16(rows)),
+        Constraint::Length(GAP_ROWS),
+        Constraint::Fill(1),
+    ])
+    .areas(below);
     let date = format::date(search.query.time, &app.zone);
     let focused = app.pane == Pane::Detail;
     let scroll = picker_scroll(results.cursor, rows);
@@ -154,7 +236,12 @@ fn draw_results(frame: &mut Frame<'_>, app: &mut App, results: &Results, area: R
             )],
             width,
         );
-        frame.render_widget(Paragraph::new(line).style(style), row);
+        // The ground of the selection also covers the free cell at the border.
+        let ground = Rect {
+            width: row.width + 1,
+            ..row
+        };
+        frame.render_widget(Paragraph::new(line).style(style), ground);
         app.layout.results.push((index, row));
     }
     if let Some(found) = results.found.get(results.cursor) {
@@ -170,6 +257,7 @@ fn draw_results(frame: &mut Frame<'_>, app: &mut App, results: &Results, area: R
             legs,
         );
     }
+    below.y.checked_sub(1)
 }
 
 /// An itinerary with the names of its two places.
@@ -190,6 +278,7 @@ fn draw_legs(frame: &mut Frame<'_>, app: &App, view: &LegsView<'_>, area: Rect) 
     };
     let block = Block::new()
         .borders(Borders::ALL)
+        .padding(Padding::horizontal(1))
         .border_style(Style::new().fg(color))
         .title(truncate_width(
             &format!(" {} ", view.title),

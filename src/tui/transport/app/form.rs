@@ -1,7 +1,7 @@
-//! The search at the top of the list: the start, which is home or the track end of `gt`, and one
-//! line with the destination and a spoken time, as `Bern tomorrow around 11`. The keys of the
-//! line while `s` gives it the focus, the completion of the places of the Weather tab, and the
-//! read of the start and of the destination.
+//! The search at the top of the list: two fields, the start and one line with the destination
+//! and a spoken time, as `Bern tomorrow around 11`. An empty start is home. `gt` fills both. The
+//! keys of the fields while `s` gives the search the focus, the completion of the places of the
+//! Weather tab, and the read of the start and of the destination.
 
 use crossterm::event::{KeyCode, KeyEvent};
 use jiff::ToSpan;
@@ -22,12 +22,14 @@ use crate::{
 /// The error of a search without home.
 const NO_HOME: &str = "star a place in the Weather tab: home is the start of a search";
 
-/// The place of the search that a place search or a stop search fills.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A field of the search: the field with the keys, or the place that a place search or a stop
+/// search fills.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum Field {
-    /// The start: the track end of a return trip.
+    /// The start. Empty, it is home.
     From,
     /// The destination: the words of the line without the time.
+    #[default]
     To,
 }
 
@@ -54,13 +56,17 @@ pub(crate) struct Target {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct SearchForm {
-    /// The start of a return trip of `gt`: the track end. `None`: home.
+    /// The name of the start. Empty, the start is home.
+    pub(crate) from: TextField,
+    /// The point of the start, while the field keeps its name.
     pub(crate) start: Option<KnownPlace>,
     /// The destination and an optional spoken time.
     pub(crate) line: TextField,
     /// The point of the destination, while the words of the line keep its name.
     pub(crate) known: Option<KnownPlace>,
     pub(crate) target: Option<Target>,
+    /// The field that takes the keys while the search has the focus.
+    pub(crate) focus: Field,
 }
 
 impl App {
@@ -79,8 +85,8 @@ impl App {
     }
 
     /// A key while the search takes the keys. Enter runs the search, Esc leaves the search,
-    /// drops a stop lookup and keeps the line, `→` at the end of the line takes the completion,
-    /// `↑` and `↓` move the day, and Backspace in an empty line puts the start back on home.
+    /// drops a stop lookup and keeps the fields, Tab and Shift+Tab change the field, `→` at the
+    /// end of a field takes the completion, and `↑` and `↓` move the day.
     pub(crate) fn search_key(&mut self, key: &KeyEvent) -> Option<Command> {
         match key.code {
             KeyCode::Esc => {
@@ -95,13 +101,18 @@ impl App {
                 }
                 return command;
             }
+            KeyCode::Tab | KeyCode::BackTab => {
+                self.form.focus = match self.form.focus {
+                    Field::From => Field::To,
+                    Field::To => Field::From,
+                };
+            }
             KeyCode::Right if self.take_completion() => {}
             KeyCode::Up => self.move_day(1),
             KeyCode::Down => self.move_day(-1),
-            KeyCode::Backspace if self.form.line.text().is_empty() => self.form.start = None,
             _ => {
                 if let Some(edit) = line_edit_for_key(key) {
-                    self.form.line.edit_text(edit);
+                    self.focused_field().edit_text(edit);
                 }
             }
         }
@@ -138,13 +149,29 @@ impl App {
         Ok(when::describe(&spoken, moment, (self.clock)(), &self.zone))
     }
 
-    /// The start of the search: the track end of a return trip, else home.
-    pub(crate) fn start(&self) -> Result<KnownPlace, String> {
-        self.form
-            .start
-            .clone()
-            .or_else(|| self.home_place())
-            .ok_or_else(|| NO_HOME.to_owned())
+    /// The field with the keys.
+    const fn focused_field(&mut self) -> &mut TextField {
+        match self.form.focus {
+            Field::From => &mut self.form.from,
+            Field::To => &mut self.form.line,
+        }
+    }
+
+    /// The start of the search: home for an empty field, else the place of its name. `Ok(None)`
+    /// asks the place search of Open-Meteo.
+    pub(crate) fn start(&self) -> Result<Option<KnownPlace>, String> {
+        let text = self.form.from.text().trim();
+        if text.is_empty() {
+            return self
+                .home_place()
+                .map(Some)
+                .ok_or_else(|| NO_HOME.to_owned());
+        }
+        let point = self.point_of(text, self.form.start.as_ref())?;
+        Ok(point.map(|point| KnownPlace {
+            text: text.to_owned(),
+            point,
+        }))
     }
 
     /// Home with its point, the first starred place of the Weather tab.
@@ -163,15 +190,19 @@ impl App {
         let target = self.form.target.as_ref()?;
         let track = match target.attachment.direction {
             Direction::Outbound => self.read_line().ok()?.0.rest,
-            Direction::Return => self.form.start.as_ref()?.text.clone(),
+            Direction::Return => self.form.from.text().to_owned(),
         };
         same_words(&track, &target.track).then_some(target.attachment)
     }
 
-    /// The rest of the name of the first place of the Weather tab that starts with the line, the
-    /// starred places first. An empty line, a full name and a line with a time complete nothing.
+    /// The rest of the name of the first place of the Weather tab that starts with the field
+    /// with the keys, the starred places first. An empty field, a full name and a line with a
+    /// time complete nothing.
     pub(crate) fn completion(&self) -> Option<String> {
-        let typed = self.form.line.text();
+        let typed = match self.form.focus {
+            Field::From => self.form.from.text(),
+            Field::To => self.form.line.text(),
+        };
         let spoken = Spoken::parse(typed, self.today()).ok()?;
         if typed.is_empty() || spoken.date.is_some() || spoken.time.is_some() {
             return None;
@@ -183,12 +214,12 @@ impl App {
             .and_then(|name| name.get(typed.len()..).map(str::to_owned))
     }
 
-    /// `→` at the end of the line with a completion takes the whole name.
+    /// `→` at the end of the field with a completion takes the whole name.
     fn take_completion(&mut self) -> bool {
         let Some(rest) = self.completion() else {
             return false;
         };
-        let line = &mut self.form.line;
+        let line = self.focused_field();
         if line.text_before_cursor().len() != line.text().len() {
             return false;
         }
@@ -201,9 +232,8 @@ impl App {
         starred.chain(self.places.iter().filter(|place| !place.starred))
     }
 
-    /// The point of the destination `rest`: the known point, `lat, lon`, or a place of the
-    /// Weather tab with this name, the starred places first. `Ok(None)` asks the place search of
-    /// Open-Meteo. An empty destination is an error.
+    /// The point of the destination `rest`. `Ok(None)` asks the place search of Open-Meteo. An
+    /// empty destination is an error.
     pub(crate) fn destination_point(&self, rest: &str) -> Result<Option<Coordinate>, String> {
         if rest.is_empty() {
             return Err(
@@ -212,12 +242,18 @@ impl App {
                     .to_owned(),
             );
         }
-        if let Some(known) = self
-            .form
-            .known
-            .as_ref()
-            .filter(|known| same_words(&known.text, rest))
-        {
+        self.point_of(rest, self.form.known.as_ref())
+    }
+
+    /// The point of the place `rest`: the point of `known` with the same name, `lat, lon`, or a
+    /// place of the Weather tab with this name, the starred places first. `Ok(None)` asks the
+    /// place search of Open-Meteo.
+    fn point_of(
+        &self,
+        rest: &str,
+        known: Option<&KnownPlace>,
+    ) -> Result<Option<Coordinate>, String> {
+        if let Some(known) = known.filter(|known| same_words(&known.text, rest)) {
             return Ok(Some(known.point));
         }
         if let Some(read) = coordinates::of_text(rest) {

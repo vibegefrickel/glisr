@@ -5,7 +5,10 @@
 //! last day: the end date of the adventure, else the day after the start.
 
 use jiff::civil::{Date, Time};
-use tuilibr::time::{Anchor, Spoken};
+use tuilibr::{
+    text_field::TextField,
+    time::{Anchor, Spoken},
+};
 
 use crate::{
     model::{Adventure, AdventureId, Attachment, Coordinate, Direction, TrackKind},
@@ -61,9 +64,10 @@ impl App {
         None
     }
 
-    /// Fills the search of the trip of `direction` of the adventure `id` between home and its
-    /// track, and gives the search the focus. The outbound trip starts at home and goes to the
-    /// track. The return trip starts at the track end, and the line holds home and the time. A
+    /// Fills both fields of the search of the trip of `direction` of the adventure `id` between
+    /// home and its track, and gives the line the focus. The outbound trip starts at home and
+    /// goes to the track. The return trip starts at the track end, and the line holds home and
+    /// the time. Both fields stay editable. A
     /// save of its result links the transport to the adventure. The command asks for the stops
     /// near the track end. Without a track, an error shows, the search stays as it is, and no
     /// command comes. A name with a date or a time does not read back, and an error says so.
@@ -88,7 +92,7 @@ impl App {
             point,
         };
         let (start, destination) = match direction {
-            Direction::Outbound => (None, Some(track_place)),
+            Direction::Outbound => (self.home_place(), Some(track_place)),
             Direction::Return => (Some(track_place), self.home_place()),
         };
         let spoken = Spoken {
@@ -108,8 +112,12 @@ impl App {
                 spoken.rest
             ));
         }
+        self.form.from = start
+            .as_ref()
+            .map_or_else(TextField::default, |start| start.text.as_str().into());
         self.form.start = start;
         self.form.known = destination;
+        self.form.focus = Field::To;
         self.form.target = Some(Target {
             attachment: Attachment {
                 adventure: id,

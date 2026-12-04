@@ -32,7 +32,7 @@ fn gt_with_only_an_outbound_trip_fills_the_search_of_the_return_trip() {
     gt(&mut app, AdventureId(3));
     assert_eq!(app.overlay, Some(Overlay::Search));
     assert!(app.on_search());
-    assert_eq!(app.start().unwrap().text, "Example Village");
+    assert_eq!(app.start().unwrap().unwrap().text, "Example Village");
     assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
     assert_eq!(app.reading().as_deref(), Ok("Mon 15 Jun, arrives by 18:00"));
     let search = search_of(app.search_key(&key(KeyCode::Enter)));
@@ -67,8 +67,9 @@ fn gt_without_a_transport_fills_the_search_from_home_to_the_start_of_the_track()
     gt(&mut app, AdventureId(3));
     assert!(app.on_search());
     assert_eq!(app.overlay, Some(Overlay::Search));
-    assert_eq!(app.form.start, None);
-    assert_eq!(app.start().unwrap().text, "Ashford");
+    assert_eq!(app.form.from.text(), "Ashford");
+    assert_eq!(app.form.focus, Field::To);
+    assert_eq!(app.start().unwrap().unwrap().text, "Ashford");
     assert_eq!(app.form.line.text(), "Example Village 14.6. at 7");
     let search = search_of(app.search_key(&key(KeyCode::Enter)));
     assert_eq!(search.attachment, Some(link(3, Direction::Outbound)));
@@ -82,7 +83,10 @@ fn a_changed_track_field_links_nothing_and_a_changed_home_keeps_the_link() {
     let mut app = app();
     app.open_adventure(AdventureId(3));
     app.places[0].starred = true;
-    assert_eq!(app.start().unwrap().text, "Brookmere");
+    // The filled start keeps its name. An empty start is the new home.
+    assert_eq!(app.start().unwrap().unwrap().text, "Ashford");
+    app.form.from = TextField::default();
+    assert_eq!(app.start().unwrap().unwrap().text, "Brookmere");
     assert_eq!(app.attachment(), Some(link(3, Direction::Outbound)));
     app.form.line = TextField::from("Example   Village tomorrow");
     assert_eq!(app.attachment(), Some(link(3, Direction::Outbound)));
@@ -109,19 +113,21 @@ fn gt_without_home_fills_the_track_and_enter_tells_the_user_to_star_a_place() {
 }
 
 #[test]
-fn backspace_in_an_empty_line_puts_the_start_of_a_return_trip_back_on_home() {
+fn tab_reaches_the_start_of_a_return_trip_and_an_empty_start_is_home() {
     let mut app = app();
     assert!(app.fill_search(AdventureId(3), Direction::Return).is_some());
     app.lookup = None;
-    assert_eq!(app.start().unwrap().text, "Example Village");
-    app.search_key(&key(KeyCode::Backspace));
-    assert_eq!(app.start().unwrap().text, "Example Village");
-    assert_eq!(app.form.line.text(), "Ashford 15.6. by 1");
+    assert_eq!(app.form.from.text(), "Example Village");
+    assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
+    assert_eq!(app.attachment(), Some(link(3, Direction::Return)));
+    app.search_key(&key(KeyCode::Tab));
+    assert_eq!(app.form.focus, Field::From);
     type_in(&mut app, "");
-    app.search_key(&key(KeyCode::Backspace));
-    assert_eq!(app.form.start, None);
-    assert_eq!(app.start().unwrap().text, "Ashford");
+    assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
+    assert_eq!(app.start().unwrap().unwrap().text, "Ashford");
     assert_eq!(app.attachment(), None);
+    app.search_key(&key(KeyCode::BackTab));
+    assert_eq!(app.form.focus, Field::To);
     type_in(&mut app, "Brookmere tomorrow");
     let search = search_of(app.search_key(&key(KeyCode::Enter)));
     assert_eq!(search.origin, "Ashford");
@@ -246,7 +252,10 @@ fn gt_puts_the_track_end_on_a_stop_and_keeps_the_link() {
     };
     let one = vec![hit("Example Village Station", 50.01)];
     assert_eq!(app.places_found(&query, Ok(one)), None);
-    assert_eq!(app.start().unwrap().text, "Example Village Station");
+    assert_eq!(
+        app.start().unwrap().unwrap().text,
+        "Example Village Station"
+    );
     assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
     assert_eq!(app.attachment(), Some(link(3, Direction::Return)));
 }

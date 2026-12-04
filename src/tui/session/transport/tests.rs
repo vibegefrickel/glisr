@@ -259,7 +259,10 @@ async fn gt_fills_the_search_and_the_saves_link_the_outbound_and_the_return_trip
     assert_eq!(stored(&session), [(1, Some((id, Direction::Outbound)))]);
     // The return trip starts at the stop near the end and arrives home by 18:00 on the last day.
     take_nearest_stop(&mut session, &mut messages).await;
-    assert_eq!(session.app.start().unwrap().text, "Ridge Village Station");
+    assert_eq!(
+        session.app.start().unwrap().unwrap().text,
+        "Ridge Village Station"
+    );
     assert_eq!(session.app.form.line.text(), "Ashford 20.5. by 18");
     session.on_event(&key(KeyCode::Up));
     assert_eq!(session.app.form.line.text(), "Ashford 21.5. by 18");

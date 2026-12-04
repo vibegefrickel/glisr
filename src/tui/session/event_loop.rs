@@ -177,7 +177,13 @@ impl Session {
                         bar,
                     ),
                     Tab::Transport => {
-                        transport_draw::draw(frame, &mut self.transport.app, &clock, bar);
+                        transport_draw::draw(
+                            frame,
+                            &mut self.transport.app,
+                            &mut self.pictures,
+                            &clock,
+                            bar,
+                        );
                     }
                 }
             })

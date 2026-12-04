@@ -127,7 +127,7 @@ fn up_and_down_move_the_day_and_keep_the_time() {
 #[test]
 fn the_start_is_home_and_without_home_an_error_names_the_weather_tab() {
     let mut app = app();
-    assert_eq!(app.start().unwrap().text, "Ashford");
+    assert_eq!(app.start().unwrap().unwrap().text, "Ashford");
     app.places = vec![brookmere()];
     let error = app.start().unwrap_err();
     assert!(error.contains("star a place in the Weather tab"), "{error}");

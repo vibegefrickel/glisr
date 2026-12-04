@@ -156,6 +156,27 @@ fn a_destination_name_asks_the_place_search_and_one_hit_goes_on_with_the_search(
 }
 
 #[test]
+fn a_start_name_asks_the_place_search_and_its_hit_becomes_the_start() {
+    let mut app = app();
+    fill(&mut app, "Brookmere tomorrow at 9");
+    app.search_key(&key(KeyCode::Tab));
+    type_in(&mut app, "fernhill");
+    assert_eq!(
+        enter(&mut app),
+        Some(Command::FindPlace("fernhill".to_owned()))
+    );
+    assert_eq!(app.lookup.as_ref().unwrap().field, Field::From);
+    let search = search_of(app.places_found("fernhill", Ok(vec![hit("Fernhill", 50.2)])));
+    assert_eq!(app.form.from.text(), "Fernhill");
+    assert_eq!(search.origin, "Fernhill");
+    assert_eq!(search.query.from.latitude, 50.2);
+    assert_eq!(search.destination, "Brookmere");
+    // A Weather place as the start needs no place search. The start keeps the keys.
+    type_in(&mut app, "Brookmere");
+    assert_eq!(search_of(enter(&mut app)).origin, "Brookmere");
+}
+
+#[test]
 fn no_hit_or_a_failed_place_search_is_an_error() {
     let mut app = app();
     fill(&mut app, "Nowhere");

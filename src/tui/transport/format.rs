@@ -209,6 +209,37 @@ pub(crate) fn choice_detail(itinerary: &Itinerary) -> String {
     )
 }
 
+/// The kind of transport that takes the most time of a trip, for the icon of its entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Mainly {
+    /// Every ride that is no bus: a train, a tram, a subway or a ferry.
+    Rail,
+    Bus,
+    Walk,
+    Mixed,
+}
+
+/// The kind that takes more than half of the minutes of the legs of `itinerary`. A trip without
+/// such a kind, or without legs, is mixed.
+pub(crate) fn mainly(itinerary: &Itinerary) -> Mainly {
+    let kinds = [Mainly::Rail, Mainly::Bus, Mainly::Walk];
+    let mut minutes = [0_i64; 3];
+    for leg in &itinerary.legs {
+        let kind = match leg.mode.as_str() {
+            _ if leg.is_walk() => 2,
+            "BUS" | "COACH" => 1,
+            _ => 0,
+        };
+        minutes[kind] += leg.minutes();
+    }
+    let total: i64 = minutes.iter().sum();
+    kinds
+        .into_iter()
+        .zip(minutes)
+        .find(|&(_, kind)| kind * 2 > total)
+        .map_or(Mainly::Mixed, |(kind, _)| kind)
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date as civil_date;
@@ -248,6 +279,30 @@ mod tests {
             transfers,
             legs,
         }
+    }
+
+    #[test]
+    fn the_kind_with_more_than_half_of_the_minutes_gives_the_icon() {
+        let timed = |mode: &str, minutes: i64| Leg {
+            arrival: at("2026-05-18T04:12:00Z") + SignedDuration::from_mins(minutes),
+            ..leg(mode, None, "A", "B")
+        };
+        let trip = |legs| itinerary(legs, "2026-05-18T09:00:00Z", 0);
+        let rail = trip(vec![timed("WALK", 5), timed("REGIONAL_RAIL", 108)]);
+        assert_eq!(mainly(&rail), Mainly::Rail);
+        let tram = trip(vec![timed("TRAM", 20)]);
+        assert_eq!(mainly(&tram), Mainly::Rail);
+        let bus = trip(vec![timed("BUS", 40), timed("RAIL", 30), timed("WALK", 5)]);
+        assert_eq!(mainly(&bus), Mainly::Bus);
+        let walk = trip(vec![timed("WALK", 25)]);
+        assert_eq!(mainly(&walk), Mainly::Walk);
+        let even = trip(vec![
+            timed("RAIL", 30),
+            timed("COACH", 30),
+            timed("WALK", 10),
+        ]);
+        assert_eq!(mainly(&even), Mainly::Mixed);
+        assert_eq!(mainly(&trip(Vec::new())), Mainly::Mixed);
     }
 
     #[test]

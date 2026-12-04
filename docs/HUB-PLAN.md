@@ -473,12 +473,16 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   rows each: from and to, then the departure, the duration, the changes and the name of the
   linked adventure. The coming transports come first by departure, then the past ones, the
   latest first.
-- **The search line.** The search is one line with the destination and a spoken time, as
-  `Bern tomorrow around 11`. `tuilibr::time::Spoken` parses it. The start is home, the first
-  starred Weather place, and shows as a label row. A `gt` return trip starts at the track end.
-  When the line is empty, Backspace puts the start back on home. The destination takes the name
-  of a Weather place with completion (the starred places first), a name of the Open-Meteo
-  search (several hits open the picker of `PLAN.md`) or `lat, lon`.
+- **The search fields.** The search has two fields. `from` is the start, and an empty `from`
+  is home, the first starred Weather place. `to` is the destination with a spoken time, as
+  `Bern tomorrow around 11`, and `tuilibr::time::Spoken` parses it. Tab changes the field. `gt`
+  fills both fields, and the user can change both. Both fields take the name of a Weather place
+  with completion (the starred places first), a name of the Open-Meteo search (several hits open
+  the picker of `PLAN.md`) or `lat, lon`.
+- **The right pane.** The results and a saved transport have the header of the other tabs: the
+  icon box, the places in bold, 3 rows of facts and the rule under them. The icon shows the
+  kind of transport that takes more than half of the minutes: train, bus or walk, else a path
+  for a mixed trip. Each saved transport in the list shows the same icon.
 - **The time words.** `around` departs 30 minutes before the time, `at` departs at the time, and
   `by` arrives by the time. A line without a time departs now. A date without a time departs at
   7:00. A time without a date that is more than 30 minutes before the clock is tomorrow. A dim
@@ -745,7 +749,7 @@ other tabs. `o` holds the external websites.
 | `:` | all tabs | the command line (2026-11-27): `:delete`, `:delete!`, `:reload` (Weather, Routes), `:weather`, `:routes`, `:transport`, `:gear`, `:help`, `:quit`. A command runs the action of its key |
 | `s` `J` `K` | Weather | stars a place, moves it one step |
 | `Tab` | Routes, both panes | the next view: both, planned, tracked |
-| `Tab` | Transport | the other pane. In the search, the next field: from, to, when |
+| `Tab` | Transport | the other pane. In the search, the other field: from or to |
 | `j` `k` | Routes, the right pane | the cursor in the part below the map |
 | `gm` | Routes | the next tile layer |
 | `ga` | Routes | toggles the overlay of the protected areas |

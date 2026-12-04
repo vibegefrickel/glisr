@@ -5,6 +5,7 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use jiff::{Timestamp, tz::TimeZone};
 use ratatui::{Terminal, backend::TestBackend};
+use tuilibr::{frame::CellSize, terminal::start::Start, text_field::TextField};
 
 use super::*;
 use crate::{
@@ -20,17 +21,35 @@ use crate::{
     },
 };
 
-/// The screen of `app` at 140 columns, so the right groups of the bar show.
-fn screen(app: &mut App, height: u16) -> String {
-    let mut terminal = Terminal::new(TestBackend::new(140, height)).unwrap();
+/// The cell of the Kitty tests.
+const CELL: CellSize = CellSize {
+    width: 10,
+    height: 20,
+};
+
+/// Draws `app` with `pictures` on a terminal of `width` × `height` cells.
+fn drawn(
+    app: &mut App,
+    pictures: &mut PictureCache,
+    width: u16,
+    height: u16,
+) -> Terminal<TestBackend> {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
     let clock = Clock {
         now: Timestamp::UNIX_EPOCH,
         zone: TimeZone::UTC,
     };
     let mut bar = TabBar::new(Tab::Transport);
     terminal
-        .draw(|frame| draw(frame, app, &clock, &mut bar))
+        .draw(|frame| draw(frame, app, pictures, &clock, &mut bar))
         .unwrap();
+    terminal
+}
+
+/// The screen of `app` without pictures at 140 columns, so the right groups of the bar show.
+fn screen(app: &mut App, height: u16) -> String {
+    let mut pictures = PictureCache::new(Start::without_kitty(), true);
+    let terminal = drawn(app, &mut pictures, 140, height);
     frame::buffer::joined(terminal.backend().buffer())
 }
 
@@ -38,20 +57,20 @@ fn screen(app: &mut App, height: u16) -> String {
 fn the_search_stays_at_the_top_and_the_transports_show_two_rows_each() {
     let mut app = app();
     let text = screen(&mut app, 30);
-    assert!(text.contains("from Ashford"), "{text}");
+    assert!(text.contains("from home, Ashford"), "{text}");
     assert!(
-        text.contains("to a place, as Bern tomorrow around 11"),
+        text.contains("to   a place, as Bern tomorrow around 11"),
         "{text}"
     );
-    assert!(text.contains("   departs now"), "{text}");
+    assert!(text.contains("     departs now"), "{text}");
     assert!(text.contains("Ashford → Stop 1"), "{text}");
     assert!(
-        text.contains("Mon 18 May 06:12 · 1:48 h…   Ridge Trail"),
+        text.contains("Mon 18 May 06:12 · 1:48…  Ridge Trail"),
         "{text}"
     );
     assert!(text.contains("Mon 1 Jun 08:00 · 1:48 h · direct"), "{text}");
     assert!(
-        text.contains("Sat 6 Sep 16:00 · 1:48 h · d…  Heath Day"),
+        text.contains("Sat 6 Sep 16:00 · 1:48 h…   Heath Day"),
         "{text}"
     );
     assert_eq!(app.layout.entries.len(), 5);
@@ -64,7 +83,7 @@ fn only_the_transports_scroll_and_the_search_stays() {
     let mut app = app();
     app.apply(Action::Last);
     let text = screen(&mut app, 12);
-    assert!(text.contains("from Ashford"), "{text}");
+    assert!(text.contains("from home, Ashford"), "{text}");
     assert!(text.contains("Stop 5"), "{text}");
     assert!(!text.contains("Stop 1 "), "{text}");
     assert_eq!(app.scroll % 2, 0);
@@ -77,7 +96,12 @@ fn the_right_pane_shows_the_legs_and_the_adventure_of_the_selected_transport() {
     app.select_trip(TripId(2));
     let text = screen(&mut app, 30);
     assert!(
-        text.contains("the return trip of \"Ridge Trail\" · A drops the link"),
+        text.contains("the return trip of \"Ridge Trail\""),
+        "{text}"
+    );
+    assert!(text.contains("A drops the link · g r opens it"), "{text}");
+    assert!(
+        text.contains("Wed 20 May 15:00 · 1:48 h · direct"),
         "{text}"
     );
     assert!(
@@ -91,7 +115,8 @@ fn the_right_pane_shows_the_legs_and_the_adventure_of_the_selected_transport() {
     assert!(text.contains("x remove · A unlink · g r routes"), "{text}");
     app.select_trip(TripId(3));
     let text = screen(&mut app, 30);
-    assert!(text.contains("no adventure · A links one"), "{text}");
+    assert!(text.contains("no adventure"), "{text}");
+    assert!(text.contains("A links one"), "{text}");
     assert!(text.contains("x remove · A link"), "{text}");
 }
 
@@ -136,10 +161,13 @@ fn the_results_show_one_row_each_and_the_legs_of_the_result_under_the_cursor() {
     app.apply(Action::Down);
     let text = screen(&mut app, 30);
     assert!(text.contains("Ashford → Example Village"), "{text}");
+    assert!(text.contains("Mon 18 May · 2 results"), "{text}");
     assert!(
-        text.contains(
-            "Mon 18 May · 2 results · the outbound trip of \"Ridge Trail\" · a saves one"
-        ),
+        text.contains("the outbound trip of \"Ridge Trail\""),
+        "{text}"
+    );
+    assert!(
+        text.contains("a saves the result under the cursor"),
         "{text}"
     );
     assert!(text.contains("06:12–08:00  RE 9"), "{text}");
@@ -155,12 +183,7 @@ fn the_results_show_one_row_each_and_the_legs_of_the_result_under_the_cursor() {
 
 #[test]
 fn the_selected_search_paints_the_ground_of_each_row_and_no_dim_text() {
-    let mut terminal = Terminal::new(TestBackend::new(140, 30)).unwrap();
-    let clock = Clock {
-        now: Timestamp::UNIX_EPOCH,
-        zone: TimeZone::UTC,
-    };
-    let mut bar = TabBar::new(Tab::Transport);
+    let mut pictures = PictureCache::new(Start::without_kitty(), true);
     for (pane, ground) in [
         (Pane::List, frame::selection()),
         (Pane::Detail, frame::unfocused_selection()),
@@ -168,9 +191,7 @@ fn the_selected_search_paints_the_ground_of_each_row_and_no_dim_text() {
         let mut app = app();
         app.cursor = 0;
         app.pane = pane;
-        terminal
-            .draw(|frame| draw(frame, &mut app, &clock, &mut bar))
-            .unwrap();
+        let terminal = drawn(&mut app, &mut pictures, 140, 30);
         let search = app.layout.search;
         let buffer = terminal.backend().buffer();
         for y in search.y..search.bottom() {
@@ -189,8 +210,15 @@ fn the_search_shows_its_cursor_and_the_completion_while_it_takes_the_keys() {
     app.apply(Action::EditSearch);
     app.search_key(&KeyEvent::from(KeyCode::Char('A')));
     let text = screen(&mut app, 30);
-    assert!(text.contains("to Ashford"), "{text}");
-    assert!(text.contains("→ completion · ↑ ↓ day"), "{text}");
+    assert!(text.contains("to   Ashford"), "{text}");
+    assert!(
+        text.contains("tab from / to · → completion · ↑ ↓ day"),
+        "{text}"
+    );
+    app.search_key(&KeyEvent::from(KeyCode::Tab));
+    app.search_key(&KeyEvent::from(KeyCode::Char('B')));
+    let text = screen(&mut app, 30);
+    assert!(text.contains("from Brookmere"), "{text}");
 }
 
 #[test]
@@ -201,10 +229,11 @@ fn the_search_shows_the_start_the_line_and_the_read_moment_under_it() {
     let text = screen(&mut app, 30);
     // The rows join without a break, so the order of the texts is the order of the rows.
     let position = |needle: &str| text.find(needle).unwrap_or_else(|| panic!("{text}"));
-    let start = position("from Ashford");
-    let line = position("to Bern tomorrow around 11");
-    let reading = position("   Mon 11 May, departs from 10:30");
+    let start = position("from home, Ashford");
+    let line = position("to   Bern tomorrow around 11");
+    let reading = position("     Mon 11 May, departs from 10:30");
     assert!(start < line && line < reading, "{text}");
+    app.form.from = "Example Village".into();
     app.form.start = Some(KnownPlace {
         text: "Example Village".to_owned(),
         point: Coordinate {
@@ -216,7 +245,7 @@ fn the_search_shows_the_start_the_line_and_the_read_moment_under_it() {
     let text = screen(&mut app, 30);
     assert!(text.contains("from Example Village"), "{text}");
     assert!(text.contains("is not a valid date"), "{text}");
-    assert!(text.contains("backspace on an empty line: home"), "{text}");
+    app.form.from = TextField::default();
     app.form.start = None;
     app.places.retain(|place| !place.starred);
     let text = screen(&mut app, 30);
@@ -283,7 +312,7 @@ fn the_question_the_pickers_and_the_help_draw() {
             longitude: 11.0,
             timezone: None,
         }],
-        filter: tuilibr::text_field::TextField::default(),
+        filter: TextField::default(),
         cursor: 0,
     });
     app.open_ready();
@@ -324,4 +353,85 @@ fn the_minimal_layout_a_hidden_list_and_an_empty_list() {
     });
     let text = screen(&mut results, 30);
     assert!(text.contains("Results"), "{text}");
+}
+
+#[test]
+fn each_whole_transport_shows_the_icon_of_the_kind_that_takes_the_most_time() {
+    let mut app = app();
+    for leg in &mut app.trips[1].itinerary.legs {
+        leg.mode = "BUS".to_owned();
+    }
+    app.trips[2].itinerary.legs.clear();
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    drawn(&mut app, &mut pictures, 140, 30);
+    let placed = pictures.placed();
+    let icons: Vec<_> = placed.iter().map(|(key, _)| key.icon).collect();
+    assert_eq!(icons.len(), 5, "{placed:?}");
+    for icon in [Icon::Train, Icon::Bus, Icon::Path] {
+        assert!(icons.contains(&icon), "{icon:?}: {icons:?}");
+    }
+    assert!(
+        placed.iter().all(|(_, cells)| cells.height == 2),
+        "{placed:?}"
+    );
+    // The header of the selected bus transport shows the bus in the box of 4 rows.
+    app.select_trip(app.trips[1].id);
+    drawn(&mut app, &mut pictures, 140, 30);
+    let header: Vec<_> = pictures
+        .placed()
+        .into_iter()
+        .filter(|(_, cells)| cells.height == 4)
+        .map(|(key, _)| key.icon)
+        .collect();
+    assert_eq!(header, [Icon::Bus]);
+    // An odd pane draws no cut entry: the picture of a cut entry cannot clip.
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    drawn(&mut app, &mut pictures, 140, 12);
+    assert_eq!(app.layout.entries.len(), 2);
+    assert_eq!(pictures.placed().len(), 2);
+}
+
+#[test]
+fn the_right_pane_keeps_a_free_cell_at_its_border_and_a_free_row_above_the_legs() {
+    let mut app = app();
+    app.found(
+        list_search(),
+        Ok(vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z")]),
+    );
+    let mut pictures = PictureCache::new(Start::without_kitty(), true);
+    // A low pane gets the header of one row.
+    let terminal = drawn(&mut app, &mut pictures, 120, 9);
+    let text = frame::buffer::joined(terminal.backend().buffer());
+    assert!(
+        text.contains("Ashford → Example Village · Mon 18 May · 1 result · a saves"),
+        "{text}"
+    );
+    let terminal = drawn(&mut app, &mut pictures, 120, 24);
+    let rows = frame::buffer::rows(terminal.backend().buffer());
+    let result = rows
+        .iter()
+        .position(|row| row.contains("06:12–08:00"))
+        .unwrap();
+    assert!(rows[result].ends_with("1:48 h · direct │"), "{rows:#?}");
+    // The rule under the header joins the box of the pane.
+    assert!(rows[result - 1].ends_with("─┤"), "{rows:#?}");
+    assert!(rows[result - 1].contains("├─"), "{rows:#?}");
+    // The right pane starts at the second corner of the top row.
+    let column = rows[0]
+        .chars()
+        .skip(1)
+        .position(|cell| cell == '╭')
+        .unwrap()
+        + 1;
+    let free: String = rows[result + 1].chars().skip(column + 1).collect();
+    assert!(free.trim_end_matches('│').trim().is_empty(), "{rows:#?}");
+    assert!(
+        rows[result + 2].contains("┌ Legs of the result"),
+        "{rows:#?}"
+    );
+    assert!(rows[result + 2].ends_with("┐ │"), "{rows:#?}");
+    assert!(
+        rows[result + 3].contains("││ Mon 18 May 06:12"),
+        "{rows:#?}"
+    );
 }

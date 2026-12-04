@@ -1,6 +1,7 @@
 //! The list pane: the search at the top and a line under it, which do not scroll, then the saved
-//! transports, two rows each: the places, then the departure, the duration, the transfers and
-//! the adventure of a linked transport.
+//! transports as Gear list entries: the icon of the kind of transport that takes the most time,
+//! the places, then the departure, the duration, the transfers and the adventure of a linked
+//! transport.
 
 use ratatui::{
     Frame,
@@ -10,11 +11,16 @@ use ratatui::{
     widgets::{Paragraph, Wrap},
 };
 
-use crate::tui::{
-    frame::{self, Rows, TextFieldView, lines::rule, spread},
-    transport::{
-        app::{App, Overlay, Pane},
-        format,
+use crate::{
+    model::Trip,
+    tui::{
+        frame::{self, ENTRY_ROWS, EntryView, Rows, TextFieldView, lines::rule},
+        pictures::PictureCache,
+        transport::{
+            app::{App, Field, Overlay, Pane},
+            draw::mainly_icon,
+            format,
+        },
     },
 };
 
@@ -23,7 +29,12 @@ pub(super) const SEARCH_ROWS: u16 = 4;
 
 /// Draws the search and the visible transports, and stores their rows for the mouse. Returns
 /// the row of the line under the search.
-pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Option<u16> {
+pub(super) fn draw_list(
+    frame: &mut Frame<'_>,
+    app: &mut App,
+    pictures: &mut PictureCache,
+    area: Rect,
+) -> Option<u16> {
     app.layout.entries.clear();
     let search = Rect {
         height: area.height.min(SEARCH_ROWS - 1),
@@ -45,7 +56,7 @@ pub(super) fn draw_list(frame: &mut Frame<'_>, app: &mut App, area: Rect) -> Opt
         height: area.height - SEARCH_ROWS,
         ..area
     };
-    draw_entries(frame, app, entries);
+    draw_entries(frame, app, pictures, entries);
     Some(rule_row.y)
 }
 
@@ -59,8 +70,8 @@ fn row_style(app: &App, cursor: usize) -> Style {
 }
 
 /// The three rows of the search: the start, the line, and the dim row with the read moment or
-/// the error of the parser. While the search takes the keys, the line shows the cursor and the
-/// completion. An empty line shows what it takes.
+/// the error of the parser. While the search takes the keys, the field with the keys shows the
+/// cursor and the completion. An empty start shows home, and an empty line shows what it takes.
 fn draw_search(frame: &mut Frame<'_>, app: &App, area: Rect) {
     let editing = app.overlay == Some(Overlay::Search);
     let style = if editing {
@@ -71,33 +82,51 @@ fn draw_search(frame: &mut Frame<'_>, app: &App, area: Rect) {
     // The dim tone is unreadable on both grounds of the selection.
     let faint = frame::secondary(!editing && app.cursor == 0);
     let row = |offset: u16| Rect::new(area.x, area.y + offset, area.width, 1).intersection(area);
-    let start = match app.start() {
-        Ok(start) => Span::raw(start.text),
-        Err(error) => Span::styled(error, frame::alert()),
+    let focus = editing.then_some(app.form.focus);
+    let completion = |field| {
+        (focus == Some(field))
+            .then(|| app.completion())
+            .flatten()
+            .map(|rest| Span::styled(rest, frame::dim()))
     };
-    let start = Line::from(vec![Span::styled(START_LABEL, faint), start]);
-    frame.render_widget(Paragraph::new(start).style(style), row(0));
-    let label = if editing { frame::accent_bold() } else { faint };
-    let suffix = if editing && let Some(rest) = app.completion() {
-        Span::styled(rest, frame::dim())
-    } else if app.form.line.text().is_empty() {
+    let home = if app.form.from.text().trim().is_empty() {
+        match app.start() {
+            Ok(Some(home)) => Span::styled(format!("home, {}", home.text), faint),
+            Ok(None) => Span::raw(""),
+            Err(error) => Span::styled(error, frame::alert()),
+        }
+    } else {
+        Span::raw("")
+    };
+    let hint = if app.form.line.text().is_empty() {
         Span::styled("a place, as Bern tomorrow around 11", faint)
     } else {
         Span::raw("")
     };
-    let view = TextFieldView {
-        field: &app.form.line,
-        prefix: Span::styled(LINE_LABEL, label),
-        suffix,
-        style,
-        cursor: editing,
-        rows: Rows::One,
-    };
-    let line = row(1);
-    if !line.is_empty() {
-        // The field paints only its text, so the row gets the ground of the selection first.
-        frame.buffer_mut().set_style(line, style);
-        frame::draw_text_field(frame, line, &view);
+    let fields = [
+        (Field::From, &app.form.from, START_LABEL, home),
+        (Field::To, &app.form.line, LINE_LABEL, hint),
+    ];
+    for (offset, (field, text, label, empty)) in (0..).zip(fields) {
+        let label_style = if focus == Some(field) {
+            frame::accent_bold()
+        } else {
+            faint
+        };
+        let view = TextFieldView {
+            field: text,
+            prefix: Span::styled(label, label_style),
+            suffix: completion(field).unwrap_or(empty),
+            style,
+            cursor: focus == Some(field),
+            rows: Rows::One,
+        };
+        let line = row(offset);
+        if !line.is_empty() {
+            // The field paints only its text, so the row gets the ground of the selection first.
+            frame.buffer_mut().set_style(line, style);
+            frame::draw_text_field(frame, line, &view);
+        }
     }
     let reading = match app.reading() {
         Ok(reading) => Span::styled(reading, faint),
@@ -107,13 +136,14 @@ fn draw_search(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame.render_widget(Paragraph::new(reading).style(style), row(2));
 }
 
-/// The label of the start row.
+/// The label of the start row. Both labels are equally wide, so the two names start in one
+/// column, and the dim row starts under them.
 const START_LABEL: &str = "from ";
-/// The label of the line. The dim row starts under the text of the line.
-const LINE_LABEL: &str = "to ";
+/// The label of the line.
+const LINE_LABEL: &str = "to   ";
 
 /// The visible transports, or a note without one.
-fn draw_entries(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
+fn draw_entries(frame: &mut Frame<'_>, app: &mut App, pictures: &mut PictureCache, area: Rect) {
     if app.order.is_empty() {
         let note = "No saved transport yet.\ns searches a trip, and a saves a result.";
         let paragraph = Paragraph::new(note)
@@ -127,37 +157,56 @@ fn draw_entries(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
     let lines = app.order.len() * 2;
     app.scroll = app.scroll.min(lines.saturating_sub(app.rows));
     app.keep_cursor_visible();
-    let width = usize::from(area.width);
-    for offset in 0..usize::from(area.height) {
-        let line = app.scroll + offset;
-        let (index, part) = (line / 2, line % 2);
-        let Some(trip) = app.trip_at(index) else {
+    // Kitty cannot cut a picture, so only whole entries draw. The scroll is even, so only the
+    // last row of an odd pane stays empty.
+    let first = app.scroll / 2;
+    for (offset, index) in (first..app.order.len()).enumerate() {
+        let y = tuilibr::cells::to_u16(offset * 2);
+        if y + ENTRY_ROWS > area.height {
+            break;
+        }
+        let Some(trip) = app.trip_at(index).cloned() else {
             break;
         };
-        let row = Rect {
-            y: area.y + tuilibr::cells::to_u16(offset),
-            height: 1,
+        let entry = Rect {
+            y: area.y + y,
+            height: ENTRY_ROWS,
             ..area
         };
         let cursor = index + 1;
-        let selected = cursor == app.cursor;
-        let (text, adventure) = if part == 0 {
-            (Span::raw(format::places(trip)), Vec::new())
-        } else {
-            let adventure = app.trip_adventure(trip).map(|adventure| {
-                Span::styled(format!(" {}", adventure.name), frame::secondary(selected))
-            });
-            let row = Span::styled(
+        draw_entry(frame, app, pictures, &trip, cursor, entry);
+        app.layout.entries.push((cursor, entry));
+    }
+}
+
+/// One transport as a Gear list entry, with the adventure of a linked transport at the right of
+/// the second row.
+fn draw_entry(
+    frame: &mut Frame<'_>,
+    app: &App,
+    pictures: &mut PictureCache,
+    trip: &Trip,
+    cursor: usize,
+    area: Rect,
+) {
+    let selected = cursor == app.cursor;
+    let adventure = app
+        .trip_adventure(trip)
+        .map(|adventure| Span::styled(format!(" {}", adventure.name), frame::secondary(selected)));
+    let view = EntryView {
+        name: format::places(trip),
+        faint: false,
+        count: 0,
+        second_row: (
+            vec![Span::styled(
                 format::second_row(trip, &app.zone),
                 frame::secondary(selected),
-            );
-            (row, adventure.into_iter().collect())
-        };
-        let line = spread(vec![text], adventure, width);
-        frame.render_widget(Paragraph::new(line).style(row_style(app, cursor)), row);
-        if part == 0 {
-            let entry = Rect { height: 2, ..row }.intersection(area);
-            app.layout.entries.push((cursor, entry));
-        }
-    }
+            )],
+            adventure.into_iter().collect(),
+        ),
+        selected,
+        focused: app.pane == Pane::List,
+    };
+    let mut icon = mainly_icon(pictures, format::mainly(&trip.itinerary));
+    frame::draw_entry(frame, &mut icon, view, area);
 }

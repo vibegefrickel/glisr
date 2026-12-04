@@ -256,8 +256,8 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    legend and its reserve of rows, the areas, the notes and the links, status),
                    mouse, keys/, format, help, dates.rs (the dates of `d`, pure), path.rs (the path
                    of `i` with `~`, quotes and backslashes, pure)
-src/tui/transport/ app/ (the state: the search at the top: the start (home or the track end of
-                   `gt`), the spoken line, its completion and its keys (form.rs), the read of the
+src/tui/transport/ app/ (the state: the search at the top: the field of the start (empty: home)
+                   and the spoken line, Tab, the completion and the keys (form.rs), the read of the
                    places, the place search and its picker (places.rs), the results, `a` and the
                    refusal of a duplicate (results.rs), `x`, `A`, `od`, `gr`, `gp` and the
                    questions (saved.rs), `gt` with the search of the missing direction (open.rs),
@@ -345,9 +345,10 @@ A milestone that adds a module adds its line here.
   more. The Transport tab reads a packing list only through `App::packing_list`, as the Routes
   tab does. The Transport tab lists every saved transport. The search at the top is cursor 0. A
   test of the order sets `App::clock`.
-- The search of the Transport tab is one line that `tuilibr::time::Spoken` parses. The start is
-  home (`App::home`) or the track end of a `gt` return trip. When the line is empty, Backspace
-  puts the start back on home. A bare hour after a place is a word of the place: `Bern 18`
+- The search of the Transport tab has two fields. `SearchForm::from` is the start, and an empty
+  start is home (`App::home`). `SearchForm::line` is the destination with a spoken time that
+  `tuilibr::time::Spoken` parses. `gt` fills both, and Tab changes the field. A start name that
+  is no Weather place asks the place search, as the destination does. A bare hour after a place is a word of the place: `Bern 18`
   searches the place `Bern 18`, and `Bern at 18` departs at 18:00. When the name of a `gt` search
   holds a date or a time, `fill_search` shows an error, and the save links no adventure
   (`App::attachment`). A test of the search keeps home starred.

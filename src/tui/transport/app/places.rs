@@ -33,7 +33,16 @@ impl App {
         }
         let read = self.read_line().and_then(|read| Ok((read, self.start()?)));
         let ((spoken, moment), start) = match read {
-            Ok(read) => read,
+            Ok((read, Some(start))) => (read, start),
+            Ok((_, None)) => {
+                let query = self.form.from.text().trim().to_owned();
+                self.lookup = Some(Lookup {
+                    field: Field::From,
+                    query: query.clone(),
+                    stops: false,
+                });
+                return Some(Command::FindPlace(query));
+            }
             Err(error) => return self.search_error(error),
         };
         let to = match self.destination_point(&spoken.rest) {
@@ -198,6 +207,7 @@ impl App {
             },
         };
         if field == Field::From {
+            self.form.from = hit.name.as_str().into();
             self.form.start = Some(known);
             return;
         }
