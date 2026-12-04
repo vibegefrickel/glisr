@@ -16,7 +16,7 @@ use serde::Deserialize;
 
 use crate::{
     http,
-    model::{Attachment, Coordinate, Itinerary},
+    model::{Coordinate, Itinerary, Way},
 };
 
 /// The server of Transitous. A test points the session at its test server instead.
@@ -44,13 +44,13 @@ pub(crate) struct Search {
     pub(crate) origin: String,
     pub(crate) destination: String,
     pub(crate) query: Query,
-    /// The adventure and the direction of a search that `gt` filled. A save of its result
-    /// links the transport there.
-    pub(crate) attachment: Option<Attachment>,
+    /// The way of a search that `gt` or `R` filled. A save of its result goes there. `None`
+    /// saves a new transport without an adventure.
+    pub(crate) way: Option<Way>,
 }
 
 /// An itinerary of the answer, and its JSON as received, for the store.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Found {
     pub(crate) itinerary: Itinerary,
     pub(crate) json: String,

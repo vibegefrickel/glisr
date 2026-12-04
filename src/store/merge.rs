@@ -43,7 +43,7 @@ impl Store {
                 insert_track(connection, into, joined)?;
                 update_adventure(connection, into, joined)?;
             }
-            move_trips(connection, from, into)?;
+            move_transport(connection, from, into)?;
             connection.execute("DELETE FROM adventures WHERE id = ?1", [from.0])?;
             Ok(into)
         })
@@ -150,11 +150,11 @@ fn move_track(
     Ok(())
 }
 
-/// A transport of `from` fills a missing direction of `into`. A direction that `into` already
-/// has keeps the transport of `into`, and the transport of `from` stays without a link.
-fn move_trips(connection: &Connection, from: AdventureId, into: AdventureId) -> Result<()> {
+/// The transport of `from` moves to `into` when `into` has none. Else the transport of `into`
+/// stays, and the transport of `from` stays without a link.
+fn move_transport(connection: &Connection, from: AdventureId, into: AdventureId) -> Result<()> {
     connection.execute(
-        "UPDATE OR IGNORE trips SET adventure_id = ?2 WHERE adventure_id = ?1",
+        "UPDATE OR IGNORE transports SET adventure_id = ?2 WHERE adventure_id = ?1",
         (from.0, into.0),
     )?;
     detach_all(connection, from)

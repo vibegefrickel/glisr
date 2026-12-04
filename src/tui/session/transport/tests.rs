@@ -156,18 +156,19 @@ fn search(session: &mut Session, line: &str) {
     session.on_event(&key(KeyCode::Enter));
 }
 
-/// The id, the adventure and the direction of each stored transport.
-fn stored(session: &Session) -> Vec<(i64, Option<(AdventureId, Direction)>)> {
+/// The id, the adventure and the presence of the way back of each stored transport.
+fn stored(session: &Session) -> Vec<(i64, Option<AdventureId>, bool)> {
     session
         .store
-        .trips()
+        .transports()
         .unwrap()
         .into_iter()
-        .map(|trip| {
-            let link = trip
-                .attachment
-                .map(|attachment| (attachment.adventure, attachment.direction));
-            (trip.id.0, link)
+        .map(|transport| {
+            (
+                transport.id.0,
+                transport.adventure,
+                transport.back.is_some(),
+            )
         })
         .collect()
 }
@@ -200,16 +201,19 @@ async fn a_free_search_asks_the_place_search_and_transitous_and_a_saves_a_result
     assert!(stored(&session).is_empty());
     press(&mut session, "ja");
     assert_eq!(session.app.status.text, "saved the transport");
-    assert_eq!(stored(&session), [(1, None)]);
+    assert_eq!(stored(&session), [(1, None, false)]);
     press(&mut session, "a");
     assert_eq!(session.app.status.text, "This result is already saved.");
-    assert_eq!(stored(&session), [(1, None)]);
-    let trip = &session.app.trips[0];
+    assert_eq!(stored(&session), [(1, None, false)]);
+    let trip = &session.app.transports[0].there;
     assert_eq!(trip.origin, "Ashford");
     assert_eq!(trip.destination, "Fernhill");
     assert_eq!(
         trip.itinerary.departure,
-        session.store.trips().unwrap()[0].itinerary.departure
+        session.store.transports().unwrap()[0]
+            .there
+            .itinerary
+            .departure
     );
 }
 
@@ -238,7 +242,7 @@ async fn several_hits_open_the_picker_and_an_unknown_place_is_an_error() {
 }
 
 #[tokio::test]
-async fn gt_fills_the_search_and_the_saves_link_the_outbound_and_the_return_trip() {
+async fn gt_fills_the_search_of_the_way_there_and_then_of_the_way_back_of_one_transport() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, id) = session(&dir);
     let server = serve(&mut session, ONE_HIT).await;
@@ -256,44 +260,39 @@ async fn gt_fills_the_search_and_the_saves_link_the_outbound_and_the_return_trip
     assert!(settle(&mut session, &mut messages).await);
     assert!(server.requests()[1].contains("toPlace=50.901%2C10.301"));
     press(&mut session, "a");
-    assert_eq!(stored(&session), [(1, Some((id, Direction::Outbound)))]);
-    // The return trip starts at the stop near the end and arrives home by 18:00 on the last day.
-    take_nearest_stop(&mut session, &mut messages).await;
-    assert_eq!(
-        session.app.start().unwrap().unwrap().text,
-        "Ridge Village Station"
-    );
+    assert_eq!(stored(&session), [(1, Some(id), false)]);
+    // The way back starts where the way there ends and arrives home by 18:00 on the last day.
+    assert_eq!(session.app.form.from.text(), "Ridge Foot");
     assert_eq!(session.app.form.line.text(), "Ashford 20.5. by 18");
     session.on_event(&key(KeyCode::Up));
     assert_eq!(session.app.form.line.text(), "Ashford 21.5. by 18");
     session.on_event(&key(KeyCode::Down));
-    // Esc and a later gt fill the same search of the return trip.
+    // Esc and a later gt fill the same search of the way back.
     session.on_event(&key(KeyCode::Esc));
     session.app.form = crate::tui::transport::app::SearchForm::default();
     session.open_adventure(id);
-    take_nearest_stop(&mut session, &mut messages).await;
     assert_eq!(session.app.form.line.text(), "Ashford 20.5. by 18");
     session.on_event(&key(KeyCode::Enter));
     assert!(settle(&mut session, &mut messages).await);
     let requests = server.requests();
+    assert_eq!(requests.len(), 3, "{requests:?}");
     assert!(
-        requests[4].contains("time=2026-05-20T18%3A00%3A00Z&arriveBy=true"),
+        requests[2].contains("fromPlace=50.6%2C10.9&toPlace=51.2%2C12.1"),
+        "{requests:?}"
+    );
+    assert!(
+        requests[2].contains("time=2026-05-20T18%3A00%3A00Z&arriveBy=true"),
         "{requests:?}"
     );
     press(&mut session, "a");
-    assert_eq!(
-        stored(&session),
-        [
-            (1, Some((id, Direction::Outbound))),
-            (2, Some((id, Direction::Return)))
-        ]
-    );
-    // The return trip of the plan leaves on 18 May, so the adventure ends then.
+    assert_eq!(stored(&session), [(1, Some(id), true)]);
+    assert_eq!(session.app.status.text, "saved the way back of \"Ridge\"");
+    // The way back of the plan leaves on 18 May, so the adventure ends then.
     let adventure = session.store.adventures().unwrap().remove(0);
     assert_eq!(adventure.end_date, Some(jiff::civil::date(2026, 5, 18)));
-    // With linked transports, gt selects the first one, and g r opens the adventure in Routes.
+    // With both ways, gt selects the transport, and g r opens the adventure in Routes.
     session.open_adventure(id);
-    assert_eq!(session.app.selected_trip().unwrap().id.0, 1);
+    assert_eq!(session.app.selected_transport().unwrap().id.0, 1);
     press(&mut session, "gr");
     assert_eq!(session.take_navigation(), Some(Navigate::Routes(id)));
     assert_eq!(session.take_navigation(), None);
@@ -323,7 +322,6 @@ async fn the_outbound_trip_dates_an_adventure_without_dates_as_an_overnighter() 
             Some(jiff::civil::date(2026, 5, 19))
         )
     );
-    take_nearest_stop(&mut session, &mut messages).await;
     assert_eq!(session.app.form.line.text(), "Ashford 19.5. by 18");
 }
 
@@ -339,53 +337,39 @@ async fn a_failed_stop_search_keeps_the_point_of_the_track() {
     assert!(error.contains("the stop search failed"), "{error}");
     assert_eq!(session.app.mode(), Mode::Edit);
     assert!(session.app.form.line.text().starts_with("Fernhill "));
-    assert_eq!(
-        session.app.attachment(),
-        Some(Attachment {
-            adventure: id,
-            direction: Direction::Outbound
-        })
-    );
+    assert_eq!(session.app.way(), Some(Way::There(id)));
 }
 
 #[tokio::test]
-async fn a_links_a_saved_transport_and_a_taken_direction_asks_first() {
+async fn a_links_a_saved_transport_and_an_adventure_with_a_transport_asks_first() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, id) = session(&dir);
     let _server = serve(&mut session, ONE_HIT).await;
     search(&mut session, "50.25, 11.5 18.5.2026 at 7");
     assert!(settle(&mut session, &mut messages).await);
     press(&mut session, "ajah");
-    assert_eq!(stored(&session), [(1, None), (2, None)]);
+    assert_eq!(stored(&session), [(1, None, false), (2, None, false)]);
     press(&mut session, "j");
     session.on_event(&key(KeyCode::Char('A')));
     assert_eq!(session.app.mode(), Mode::Pick);
     session.on_event(&key(KeyCode::Enter));
-    press(&mut session, "o");
-    assert!(session.app.status.text.contains("as its outbound trip"));
-    assert_eq!(
-        stored(&session),
-        [(1, Some((id, Direction::Outbound))), (2, None)]
-    );
+    assert_eq!(session.app.status.text, "linked the transport to \"Ridge\"");
+    assert_eq!(stored(&session), [(1, Some(id), false), (2, None, false)]);
     press(&mut session, "j");
     session.on_event(&key(KeyCode::Char('A')));
     session.on_event(&key(KeyCode::Enter));
-    press(&mut session, "o");
     assert_eq!(session.app.mode(), Mode::Confirm);
     press(&mut session, "y");
-    assert_eq!(
-        stored(&session),
-        [(1, None), (2, Some((id, Direction::Outbound)))]
-    );
+    assert_eq!(stored(&session), [(1, None, false), (2, Some(id), false)]);
     session.on_event(&key(KeyCode::Char('A')));
     assert_eq!(
         session.app.status.text,
         "unlinked the transport from \"Ridge\""
     );
-    assert_eq!(stored(&session), [(1, None), (2, None)]);
+    assert_eq!(stored(&session), [(1, None, false), (2, None, false)]);
     press(&mut session, "xy");
     assert_eq!(session.app.status.text, "removed the transport");
-    assert_eq!(stored(&session), [(1, None)]);
+    assert_eq!(stored(&session), [(1, None, false)]);
 }
 
 #[tokio::test]
@@ -399,13 +383,7 @@ async fn a_failed_search_and_a_failed_write_show_in_the_message_row() {
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("the search failed"), "{error}");
     session.store.remove_adventure(id).unwrap();
-    session.run(Some(Command::Attach(
-        TripId(7),
-        Attachment {
-            adventure: id,
-            direction: Direction::Outbound,
-        },
-    )));
+    session.run(Some(Command::Link(TransportId(7), id)));
     assert!(
         session
             .app
@@ -425,10 +403,7 @@ async fn a_failed_search_and_a_failed_write_show_in_the_message_row() {
             ),
             json: "{}".to_owned(),
         }),
-        Some(Attachment {
-            adventure: id,
-            direction: Direction::Outbound,
-        }),
+        Some(Way::There(id)),
     )));
     assert!(
         session

@@ -32,9 +32,35 @@ use crate::model::{
     ListId, RowId, RowPlace,
 };
 
-/// Takes back step 14, so a test can roll a file with adventures back below version 14.
-pub(super) const UNDO_V14: &str =
-    "ALTER TABLE adventures DROP COLUMN activity; ALTER TABLE adventures DROP COLUMN group_trip;";
+/// The text of `UNDO_V15`, for `concat!`.
+macro_rules! undo_v15 {
+    () => {
+        "DROP TABLE trips; DROP TABLE transports;
+        CREATE TABLE trips (
+            id INTEGER PRIMARY KEY,
+            adventure_id INTEGER REFERENCES adventures(id) ON DELETE SET NULL,
+            direction TEXT CHECK (direction IN ('outbound', 'return')),
+            origin TEXT NOT NULL,
+            destination TEXT NOT NULL,
+            departure TEXT NOT NULL,
+            arrival TEXT NOT NULL,
+            transfers INTEGER NOT NULL,
+            itinerary TEXT NOT NULL,
+            fetched_at TEXT NOT NULL,
+            CHECK (adventure_id IS NULL OR direction IS NOT NULL)
+        );
+        CREATE UNIQUE INDEX trips_attachment_idx ON trips(adventure_id, direction);"
+    };
+}
+
+/// Takes back step 15: the trips get the table of version 14, without a row.
+pub(super) const UNDO_V15: &str = undo_v15!();
+
+/// Takes back steps 15 and 14, so a test can roll a file with adventures back below version 14.
+pub(super) const UNDO_V14: &str = concat!(
+    undo_v15!(),
+    " ALTER TABLE adventures DROP COLUMN activity; ALTER TABLE adventures DROP COLUMN group_trip;"
+);
 
 /// A store in a temporary directory. The directory goes away when the value drops.
 pub(super) struct Bench {

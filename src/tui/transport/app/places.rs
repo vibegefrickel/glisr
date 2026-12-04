@@ -66,7 +66,7 @@ impl App {
             },
             origin: start.text,
             destination: spoken.rest,
-            attachment: self.attachment(),
+            way: self.way(),
         })))
     }
 

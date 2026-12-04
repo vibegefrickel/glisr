@@ -200,7 +200,7 @@ fn an_unknown_adventure_is_an_error() {
 }
 
 #[test]
-fn the_transports_of_from_fill_the_missing_directions_of_into_and_the_rest_stay_alone() {
+fn the_transport_of_into_stays_and_the_transport_of_from_loses_its_link() {
     let bench = Bench::new();
     let ridge = bench.save("Ridge", &draft("planned.gpx", PLANNED, "ridge.gpx"));
     let day = bench.save("Day 1", &draft("tracked_day1.gpx", TRACKED, "day1.gpx"));
@@ -215,38 +215,34 @@ fn the_transports_of_from_fill_the_missing_directions_of_into_and_the_rest_stay_
         },
         json: "{}".to_owned(),
     };
-    let link = |adventure, direction| {
-        Some(crate::model::Attachment {
-            adventure,
-            direction,
-        })
-    };
-    let outbound = crate::model::Direction::Outbound;
-    let back = crate::model::Direction::Return;
-    for (departure, attachment) in [
-        ("2026-05-18T05:00:00Z", link(ridge, outbound)),
-        ("2026-05-18T09:00:00Z", link(day, outbound)),
-        ("2026-05-19T15:00:00Z", link(day, back)),
-    ] {
-        bench.store.save_trip(&trip(departure), attachment).unwrap();
-    }
-    bench.run("Day 1", "Ridge", "y\n").0.unwrap();
-    let trips: Vec<(_, Timestamp)> = bench
+    bench
         .store
-        .trips()
+        .save_transport(&trip("2026-05-18T05:00:00Z"), Some(ridge))
+        .unwrap();
+    let alone = bench
+        .store
+        .save_transport(&trip("2026-05-18T09:00:00Z"), Some(day))
+        .unwrap();
+    bench
+        .store
+        .save_way_back(alone, &trip("2026-05-19T15:00:00Z"))
+        .unwrap();
+    bench.run("Day 1", "Ridge", "y\n").0.unwrap();
+    let transports: Vec<(_, Timestamp, bool)> = bench
+        .store
+        .transports()
         .unwrap()
         .into_iter()
-        .map(|trip| (trip.attachment, trip.itinerary.departure))
+        .map(|transport| {
+            let departure = transport.there.itinerary.departure;
+            (transport.adventure, departure, transport.back.is_some())
+        })
         .collect();
     assert_eq!(
-        trips,
+        transports,
         [
-            (
-                link(ridge, outbound),
-                "2026-05-18T05:00:00Z".parse().unwrap()
-            ),
-            (None, "2026-05-18T09:00:00Z".parse().unwrap()),
-            (link(ridge, back), "2026-05-19T15:00:00Z".parse().unwrap()),
+            (Some(ridge), "2026-05-18T05:00:00Z".parse().unwrap(), false),
+            (None, "2026-05-18T09:00:00Z".parse().unwrap(), true),
         ]
     );
 }

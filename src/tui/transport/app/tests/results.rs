@@ -5,10 +5,10 @@ use super::*;
 use crate::tui::transport::keys::Action;
 
 /// The app with three results of the search of Ridge Trail, the focus on the right pane.
-fn with_results(attachment: Option<Attachment>) -> App {
+fn with_results(way: Option<Way>) -> App {
     let mut app = app();
     let search = Search {
-        attachment,
+        way,
         ..list_search()
     };
     app.searching = Some(search.clone());
@@ -23,9 +23,9 @@ fn with_results(attachment: Option<Attachment>) -> App {
     app
 }
 
-fn saved_draft(command: Option<Command>) -> (TripDraft, Option<Attachment>) {
+fn saved_draft(command: Option<Command>) -> (TripDraft, Option<Way>) {
     match command {
-        Some(Command::Save(draft, attachment)) => (*draft, attachment),
+        Some(Command::Save(draft, way)) => (*draft, way),
         other => panic!("no save: {other:?}"),
     }
 }
@@ -33,7 +33,7 @@ fn saved_draft(command: Option<Command>) -> (TripDraft, Option<Attachment>) {
 #[test]
 fn the_results_show_at_the_search_with_the_focus_on_the_right_pane() {
     let mut app = app();
-    app.select_trip(TripId(2));
+    app.select_transport(TransportId(3));
     let mut results = with_results(None);
     assert_eq!(results.searching, None);
     assert!(results.on_search());
@@ -60,13 +60,13 @@ fn the_results_show_at_the_search_with_the_focus_on_the_right_pane() {
 #[test]
 fn results_that_come_while_an_overlay_is_open_keep_the_cursor() {
     let mut app = app();
-    app.select_trip(TripId(2));
+    app.select_transport(TransportId(3));
     app.overlay = Some(Overlay::Help);
     app.found(
         list_search(),
         Ok(vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z")]),
     );
-    assert_eq!(app.selected_trip().unwrap().id, TripId(2));
+    assert_eq!(app.selected_transport().unwrap().id, TransportId(3));
     assert_eq!(app.pane, Pane::List);
     assert!(app.results.is_some());
 }
@@ -88,8 +88,8 @@ fn a_failed_search_and_no_result_show_an_error() {
 fn a_and_enter_save_the_result_under_the_cursor_without_a_link() {
     let mut app = with_results(None);
     app.apply(Action::Down);
-    let (draft, attachment) = saved_draft(app.apply(Action::Save));
-    assert_eq!(attachment, None);
+    let (draft, way) = saved_draft(app.apply(Action::Save));
+    assert_eq!(way, None);
     assert_eq!(draft.origin, "Ashford");
     assert_eq!(draft.destination, "Example Village");
     assert_eq!(draft.itinerary.departure, at("2026-05-18T07:12:00Z"));
@@ -102,24 +102,26 @@ fn a_and_enter_save_the_result_under_the_cursor_without_a_link() {
 fn a_result_that_equals_a_saved_transport_is_not_saved_again() {
     let mut app = with_results(None);
     let (draft, _) = saved_draft(app.apply(Action::Save));
-    let mut trips = app.trips.clone();
-    trips.push(Trip {
-        id: TripId(9),
-        attachment: None,
-        origin: draft.origin.clone(),
-        destination: draft.destination.clone(),
-        itinerary: draft.itinerary,
-        fetched_at: noon(),
+    // The result equals the way back of a saved transport.
+    let mut trips = app.transports.clone();
+    trips.push(Transport {
+        back: Some(Trip {
+            origin: draft.origin.clone(),
+            destination: draft.destination.clone(),
+            itinerary: draft.itinerary,
+            fetched_at: noon(),
+        }),
+        ..transport(9, "2026-04-02T08:00:00Z", None)
     });
-    app.set_trips(trips.clone());
+    app.set_transports(trips.clone());
     assert_eq!(app.apply(Action::Save), None);
     assert_eq!(app.status.text, "This result is already saved.");
     // Another result, or the same times between other places, saves.
     app.apply(Action::Down);
     assert!(app.apply(Action::Save).is_some());
     app.apply(Action::Up);
-    trips.last_mut().unwrap().destination = "Fernhill".to_owned();
-    app.set_trips(trips);
+    trips.last_mut().unwrap().back.as_mut().unwrap().destination = "Fernhill".to_owned();
+    app.set_transports(trips);
     assert!(app.apply(Action::Save).is_some());
 }
 
@@ -131,15 +133,15 @@ fn a_without_shown_results_says_how_to_search() {
 }
 
 #[test]
-fn the_result_of_a_search_of_gt_links_to_its_free_direction() {
-    let mut app = with_results(Some(link(3, Direction::Outbound)));
-    let (_, attachment) = saved_draft(app.apply(Action::Save));
-    assert_eq!(attachment, Some(link(3, Direction::Outbound)));
+fn the_result_of_a_search_of_gt_makes_a_transport_of_the_adventure() {
+    let mut app = with_results(Some(Way::There(AdventureId(3))));
+    let (_, way) = saved_draft(app.apply(Action::Save));
+    assert_eq!(way, Some(Way::There(AdventureId(3))));
 }
 
 #[test]
-fn a_taken_direction_asks_before_the_new_transport_replaces_the_old_one() {
-    let mut app = with_results(Some(link(1, Direction::Outbound)));
+fn an_adventure_with_a_transport_asks_before_the_new_transport_takes_it() {
+    let mut app = with_results(Some(Way::There(AdventureId(1))));
     assert_eq!(app.apply(Action::Save), None);
     assert_eq!(app.mode(), Mode::Confirm);
     let Some(Overlay::Question(question)) = &app.overlay else {
@@ -147,13 +149,14 @@ fn a_taken_direction_asks_before_the_new_transport_replaces_the_old_one() {
     };
     assert_eq!(
         question.text,
-        "\"Ridge Trail\" has the outbound transport Ashford → Stop 1 on Mon 18 May 06:12. Replace it?"
+        "\"Ridge Trail\" has the transport Ashford → Example Village on Mon 18 May 06:12. Replace \
+         it?"
     );
     assert_eq!(question.view().answers, [('y', "replace")]);
     assert_eq!(app.question_key(&key(KeyCode::Char('n'))), None);
     assert_eq!(app.mode(), Mode::Confirm);
-    let (draft, attachment) = saved_draft(app.question_key(&key(KeyCode::Char('y'))));
-    assert_eq!(attachment, Some(link(1, Direction::Outbound)));
+    let (draft, way) = saved_draft(app.question_key(&key(KeyCode::Char('y'))));
+    assert_eq!(way, Some(Way::There(AdventureId(1))));
     assert_eq!(draft.itinerary.departure, at("2026-05-18T06:12:00Z"));
     app.apply(Action::Save);
     assert_eq!(app.question_key(&key(KeyCode::Esc)), None);
@@ -162,39 +165,102 @@ fn a_taken_direction_asks_before_the_new_transport_replaces_the_old_one() {
 }
 
 #[test]
-fn a_saved_outbound_trip_of_gt_fills_the_search_of_the_return_trip() {
-    let mut app = bare_app();
-    gt(&mut app, AdventureId(3));
-    let command = app.saved(Some(link(3, Direction::Outbound)));
-    assert!(matches!(command, Some(Command::FindStops { .. })));
-    assert!(
-        app.status.text.contains("Enter searches the return"),
-        "{}",
-        app.status.text
-    );
-    assert_eq!(app.start().unwrap().unwrap().text, "Example Village");
-    assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
-    assert_eq!(app.attachment(), Some(link(3, Direction::Return)));
-    app.saved(Some(link(3, Direction::Return)));
+fn a_of_a_way_back_asks_before_it_replaces_the_old_way_back() {
+    let mut app = with_results(Some(Way::Back(TransportId(3))));
+    let (_, way) = saved_draft(app.apply(Action::Save));
+    assert_eq!(way, Some(Way::Back(TransportId(3))));
+    let mut app = with_results(Some(Way::Back(TransportId(1))));
+    assert_eq!(app.apply(Action::Save), None);
+    let Some(Overlay::Question(question)) = &app.overlay else {
+        panic!("no question");
+    };
     assert_eq!(
-        app.status.text,
-        "saved the return transport of \"Valley Walk\""
+        question.text,
+        "The transport has the way back Example Village → Ashford on Wed 20 May 15:00. Replace it?"
     );
-    app.saved(None);
-    assert_eq!(app.status.text, "saved the transport");
+    let (_, way) = saved_draft(app.question_key(&key(KeyCode::Char('y'))));
+    assert_eq!(way, Some(Way::Back(TransportId(1))));
 }
 
 #[test]
-fn a_saved_outbound_trip_with_a_return_trip_fills_nothing() {
-    let mut app = app();
-    app.form.target = Some(Target {
-        attachment: link(1, Direction::Outbound),
-        track: "Example Village".to_owned(),
-    });
-    app.saved(Some(link(1, Direction::Outbound)));
+fn a_saved_way_there_of_gt_fills_the_search_of_the_way_back() {
+    let mut app = valley_with(None);
+    gt(&mut app, AdventureId(3));
+    let mut transports = app.transports.clone();
+    transports.push(transport(6, "2026-06-14T05:00:00Z", Some(3)));
+    app.set_transports(transports);
+    app.saved(Some(Way::There(AdventureId(3))), TransportId(6));
     assert_eq!(
         app.status.text,
-        "saved the outbound transport of \"Ridge Trail\""
+        "saved the way there of \"Valley Walk\": Enter searches the way back"
     );
+    assert_eq!(app.form.from.text(), "Stop 6");
+    assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
+    assert_eq!(app.way(), Some(Way::Back(TransportId(6))));
+    app.saved(Some(Way::Back(TransportId(6))), TransportId(6));
+    assert_eq!(app.status.text, "saved the way back of \"Valley Walk\"");
+    app.saved(None, TransportId(7));
+    assert_eq!(app.status.text, "saved the transport");
+}
+
+/// The bare app with `transport` as its only transport.
+fn valley_with(transport: Option<Transport>) -> App {
+    let mut app = bare_app();
+    app.set_transports(transport.into_iter().collect());
+    app
+}
+
+#[test]
+fn a_saved_way_there_outside_the_search_of_gt_fills_nothing() {
+    let mut app = valley_with(Some(transport(6, "2026-06-14T05:00:00Z", Some(3))));
+    app.saved(Some(Way::There(AdventureId(3))), TransportId(6));
+    assert_eq!(app.status.text, "saved the way there of \"Valley Walk\"");
     assert_eq!(app.overlay, None);
+}
+
+#[test]
+fn a_saved_way_back_ends_the_target_so_the_next_search_saves_a_new_transport() {
+    let mut app = app();
+    app.select_transport(TransportId(3));
+    app.apply(Action::SearchBack);
+    assert_eq!(app.way(), Some(Way::Back(TransportId(3))));
+    app.saved(Some(Way::Back(TransportId(3))), TransportId(3));
+    assert_eq!(app.form.target, None);
+    type_in(&mut app, "Brookmere 18.5.2026 at 8");
+    let search = search_of(app.search_key(&key(KeyCode::Enter)));
+    assert_eq!(search.way, None);
+    app.found(
+        search,
+        Ok(vec![found("2026-05-18T08:12:00Z", "2026-05-18T10:00:00Z")]),
+    );
+    let (_, way) = saved_draft(app.apply(Action::Save));
+    assert_eq!(way, None);
+}
+
+#[test]
+fn the_removal_of_a_transport_drops_the_way_back_of_its_search_and_its_results() {
+    let mut app = app();
+    app.select_transport(TransportId(3));
+    app.apply(Action::SearchBack);
+    let search = search_of(app.search_key(&key(KeyCode::Enter)));
+    app.found(
+        search,
+        Ok(vec![found("2026-06-01T10:12:00Z", "2026-06-01T12:00:00Z")]),
+    );
+    assert_eq!(
+        app.results.as_ref().unwrap().search.way,
+        Some(Way::Back(TransportId(3)))
+    );
+    let mut transports = app.transports.clone();
+    transports.retain(|transport| transport.id != TransportId(3));
+    app.set_transports(transports.clone());
+    assert_eq!(app.form.target, None);
+    assert_eq!(app.results.as_ref().unwrap().search.way, None);
+    let (_, way) = saved_draft(app.apply(Action::Save));
+    assert_eq!(way, None);
+    // A way back of a transport that stays keeps its target.
+    app.select_transport(TransportId(4));
+    app.apply(Action::SearchBack);
+    app.set_transports(transports);
+    assert_eq!(app.way(), Some(Way::Back(TransportId(4))));
 }

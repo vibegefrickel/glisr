@@ -10,7 +10,7 @@ use jiff::{
 };
 use tuilibr::time::{Anchor, Spoken};
 
-/// The departure on a day without a time, and of the outbound trip of `gt`.
+/// The departure on a day without a time, and of the way there of `gt`.
 pub(crate) const LEAVE_AT: Time = Time::constant(7, 0, 0, 0);
 /// The margin of `around`, and how far a time without a date can be before the clock.
 const MARGIN: SignedDuration = SignedDuration::from_mins(30);
@@ -113,6 +113,21 @@ pub(crate) fn describe(spoken: &Spoken, moment: Moment, now: Timestamp, zone: &T
     format!("{}, {verb} {clock}", zoned.strftime(day))
 }
 
+/// The day and the hour of the way back of a transport without an adventure: the first full
+/// hour after the arrival of the way there, in `zone`.
+pub(crate) fn hour_after(arrival: Timestamp, zone: &TimeZone) -> (Date, Time) {
+    let local = arrival.to_zoned_datetime(zone.clone()).datetime();
+    let hour = local
+        .with()
+        .minute(0)
+        .second(0)
+        .subsec_nanosecond(0)
+        .build()
+        .unwrap_or(local)
+        .saturating_add(SignedDuration::from_hours(1));
+    (hour.date(), hour.time())
+}
+
 /// The day of `now` in `zone`.
 fn today(now: Timestamp, zone: &TimeZone) -> Date {
     now.to_zoned_datetime(zone.clone()).date()
@@ -148,6 +163,17 @@ mod tests {
         );
         assert_eq!(read("to", noon(), utc).unwrap().0.rest, "to");
         assert_eq!(read("Tokyo", noon(), utc).unwrap().0.rest, "Tokyo");
+    }
+
+    #[test]
+    fn the_way_back_departs_at_the_first_full_hour_after_the_arrival() {
+        let hour = |arrival: &str| {
+            let (date, time) = hour_after(arrival.parse().unwrap(), &TimeZone::UTC);
+            format!("{date} {time}")
+        };
+        assert_eq!(hour("2026-05-18T08:42:00Z"), "2026-05-18 09:00:00");
+        assert_eq!(hour("2026-05-18T09:00:00Z"), "2026-05-18 10:00:00");
+        assert_eq!(hour("2026-05-18T23:30:00Z"), "2026-05-19 00:00:00");
     }
 
     /// The moment of `line` at noon in UTC, as text.

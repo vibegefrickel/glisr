@@ -26,7 +26,10 @@ pub(crate) use self::{
 };
 use crate::{
     geo::search::Hit,
-    model::{Adventure, AdventureId, Attachment, Coordinate, Place, Trip, TripDraft, TripId},
+    model::{
+        Adventure, AdventureId, Coordinate, Direction, Place, Transport, TransportId, Trip,
+        TripDraft, Way,
+    },
     transit::{Found, Search},
     tui::{
         command::CommandLine,
@@ -57,46 +60,29 @@ pub(crate) enum Command {
     },
     /// Enter in the search: asks Transitous in a task.
     Search(Box<Search>),
-    /// `a` on a result: saves it, linked to an adventure or alone.
-    Save(Box<TripDraft>, Option<Attachment>),
+    /// `a` on a result: saves it as the way there of a new transport, linked to an adventure or
+    /// alone, or as the way back of a transport.
+    Save(Box<TripDraft>, Option<Way>),
     /// `y` after `x`.
-    Remove(TripId),
-    /// `A` with the picker and the question of the direction.
-    Attach(TripId, Attachment),
+    Remove(TransportId),
+    /// `A` with the picker.
+    Link(TransportId, AdventureId),
     /// `A` on a linked transport.
-    Detach(TripId),
+    Unlink(TransportId),
     /// `od` and `ol`.
     Open(String),
     /// `gr` and `gp`.
     Navigate(Navigate),
 }
 
-/// What waits for its link until a question gets its answer: a saved transport or a result.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Pending {
-    Saved(TripId),
-    Result(Box<TripDraft>),
-}
-
-impl Pending {
-    /// The command that links it to `attachment`.
-    pub(crate) fn command(self, attachment: Attachment) -> Command {
-        match self {
-            Self::Saved(id) => Command::Attach(id, attachment),
-            Self::Result(draft) => Command::Save(draft, Some(attachment)),
-        }
-    }
-}
-
 /// What a question asks.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Ask {
     /// `x`: `y` removes the transport.
-    Remove(TripId),
-    /// `A` after the pick of the adventure: `o` or `r` picks the direction.
-    Direction(TripId, AdventureId),
-    /// The direction has a transport: `y` links the new one in its place.
-    Replace(Pending, Attachment),
+    Remove(TransportId),
+    /// The adventure has a transport, or the transport has a way back: `y` runs the command
+    /// that replaces it.
+    Replace(Box<Command>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -116,10 +102,10 @@ pub(crate) struct PlacePicker {
     pub(crate) cursor: usize,
 }
 
-/// The picker of `A`: the adventures for the transport `trip`.
+/// The picker of `A`: the adventures for the transport `transport`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AdventurePicker {
-    pub(crate) trip: TripId,
+    pub(crate) transport: TransportId,
     pub(crate) filter: TextField,
     pub(crate) cursor: usize,
 }
@@ -213,17 +199,19 @@ pub(crate) struct App {
     /// The adventures of the Routes tab, in the order of their ids.
     pub(crate) adventures: Vec<Adventure>,
     /// The saved transports.
-    pub(crate) trips: Vec<Trip>,
+    pub(crate) transports: Vec<Transport>,
     /// The places of the Weather tab. The first starred place is home.
     pub(crate) places: Vec<Place>,
     /// The packing lists of the Gear tab. A link to a list that the Gear tab removed counts as
     /// no link.
     pub(crate) lists: Vec<PackingList>,
-    /// The indices into `trips` in the order of the list: the coming transports by the
-    /// departure, then the past ones, the latest first.
+    /// The indices into `transports` in the order of the list: the coming transports by the
+    /// departure of the way there, then the past ones, the latest first.
     pub(crate) order: Vec<usize>,
     /// 0 is the search. `n` is the transport `order[n - 1]`.
     pub(crate) cursor: usize,
+    /// The box of the selected transport in the right pane, for `od`.
+    pub(crate) way: Direction,
     /// The first line of the transports on the screen, and the lines that the last draw had
     /// room for. The search does not scroll.
     pub(crate) scroll: usize,
@@ -257,11 +245,12 @@ impl App {
     pub(crate) fn new(adventures: Vec<Adventure>, layout: Layout, zone: TimeZone) -> Self {
         Self {
             adventures,
-            trips: Vec::new(),
+            transports: Vec::new(),
             places: Vec::new(),
             lists: Vec::new(),
             order: Vec::new(),
             cursor: 0,
+            way: Direction::Outbound,
             scroll: 0,
             rows: 2,
             pane: Pane::List,
@@ -285,35 +274,34 @@ impl App {
     pub(crate) fn set_adventures(&mut self, adventures: Vec<Adventure>) {
         self.adventures = adventures;
         let linked = [
-            self.form.target.as_ref().map(|target| target.attachment),
-            self.results
-                .as_ref()
-                .and_then(|results| results.search.attachment),
-            self.searching.as_ref().and_then(|search| search.attachment),
+            self.form.target.as_ref().map(|target| target.way),
+            self.results.as_ref().and_then(|results| results.search.way),
+            self.searching.as_ref().and_then(|search| search.way),
         ];
-        for attachment in linked.into_iter().flatten() {
-            if self.adventure(attachment.adventure).is_none() {
-                self.forget_adventure(attachment.adventure);
+        for way in linked.into_iter().flatten() {
+            if let Way::There(id) = way
+                && self.adventure(id).is_none()
+            {
+                self.forget_adventure(id);
             }
         }
     }
 
     /// The Routes tab removed the adventure `id` or merged it into another. The search, the
-    /// results and the running search drop their link to it, so a new adventure with the same
-    /// id gets no transport of the old one.
+    /// results and the running search of its way there drop their link to it, so a new
+    /// adventure with the same id gets no transport of the old one. A way back stays, because
+    /// its transport stays.
     pub(crate) fn forget_adventure(&mut self, id: AdventureId) {
-        let names = |attachment: Option<Attachment>| {
-            attachment.is_some_and(|attachment| attachment.adventure == id)
-        };
-        if names(self.form.target.as_ref().map(|target| target.attachment)) {
+        let names = |way: Option<Way>| way == Some(Way::There(id));
+        if names(self.form.target.as_ref().map(|target| target.way)) {
             self.form.target = None;
         }
         if let Some(results) = &mut self.results
-            && names(results.search.attachment)
+            && names(results.search.way)
         {
-            results.search.attachment = None;
+            results.search.way = None;
         }
-        if names(self.searching.as_ref().and_then(|search| search.attachment))
+        if names(self.searching.as_ref().and_then(|search| search.way))
             && !self.unlinked.contains(&id)
         {
             self.unlinked.push(id);
@@ -321,47 +309,68 @@ impl App {
     }
 
     /// Takes the saved transports, and keeps the cursor on the same transport. A removed
-    /// transport leaves the cursor at its place in the list.
-    pub(crate) fn set_trips(&mut self, trips: Vec<Trip>) {
-        let selected = self.selected_trip().map(|trip| trip.id);
-        self.trips = trips;
+    /// transport leaves the cursor at its place in the list. The search and the results of the
+    /// way back of a removed transport save a new transport, so SQLite cannot give the way
+    /// back to a new transport with the reused id.
+    pub(crate) fn set_transports(&mut self, transports: Vec<Transport>) {
+        let selected = self.selected_transport().map(|transport| transport.id);
+        self.transports = transports;
+        let gone =
+            |way: Option<Way>| matches!(way, Some(Way::Back(id)) if self.transport(id).is_none());
+        let target_gone = gone(self.form.target.as_ref().map(|target| target.way));
+        let results_gone = gone(self.results.as_ref().and_then(|results| results.search.way));
+        if target_gone {
+            self.form.target = None;
+        }
+        if results_gone && let Some(results) = &mut self.results {
+            results.search.way = None;
+        }
         self.refresh_order();
         if let Some(id) = selected {
-            self.select_trip(id);
+            self.select_transport(id);
         }
     }
 
-    /// Sorts the transports: the coming ones by the departure, then the past ones, the latest
-    /// first.
+    /// Sorts the transports by the departure of the way there: the coming ones first, then the
+    /// past ones, the latest first.
     pub(crate) fn refresh_order(&mut self) {
         let now = (self.clock)();
+        let departure = |index: usize| self.transports[index].there.itinerary.departure;
         let (mut coming, mut past): (Vec<usize>, Vec<usize>) =
-            (0..self.trips.len()).partition(|&index| self.trips[index].itinerary.departure >= now);
-        coming.sort_by_key(|&index| self.trips[index].itinerary.departure);
-        past.sort_by_key(|&index| Reverse(self.trips[index].itinerary.departure));
+            (0..self.transports.len()).partition(|&index| departure(index) >= now);
+        coming.sort_by_key(|&index| departure(index));
+        past.sort_by_key(|&index| Reverse(departure(index)));
         self.order = coming.into_iter().chain(past).collect();
         self.cursor = self.cursor.min(self.order.len());
     }
 
     /// Puts the cursor on the transport `id`, if it exists.
-    pub(crate) fn select_trip(&mut self, id: TripId) {
+    pub(crate) fn select_transport(&mut self, id: TransportId) {
         if let Some(index) = self
             .order
             .iter()
-            .position(|&trip| self.trips[trip].id == id)
+            .position(|&index| self.transports[index].id == id)
         {
             self.cursor = index + 1;
         }
     }
 
     /// The transport under the cursor. `None` on the search.
-    pub(crate) fn selected_trip(&self) -> Option<&Trip> {
-        self.trip_at(self.cursor.checked_sub(1)?)
+    pub(crate) fn selected_transport(&self) -> Option<&Transport> {
+        self.transport_at(self.cursor.checked_sub(1)?)
+    }
+
+    /// The selected way of the selected transport: the box of `j` and `k` in the right pane.
+    pub(crate) fn selected_way(&self) -> Option<&Trip> {
+        let transport = self.selected_transport()?;
+        Some(transport.way(self.way).unwrap_or(&transport.there))
     }
 
     /// The transport of the entry `index` of `order`.
-    pub(crate) fn trip_at(&self, index: usize) -> Option<&Trip> {
-        self.order.get(index).and_then(|&trip| self.trips.get(trip))
+    pub(crate) fn transport_at(&self, index: usize) -> Option<&Transport> {
+        self.order
+            .get(index)
+            .and_then(|&index| self.transports.get(index))
     }
 
     /// `true` while the cursor is on the search at the top.
@@ -381,15 +390,20 @@ impl App {
 
     /// The adventure of a linked transport. A link to an adventure that the Routes tab removed
     /// counts as no link.
-    pub(crate) fn trip_adventure(&self, trip: &Trip) -> Option<&Adventure> {
-        self.adventure(trip.adventure()?)
+    pub(crate) fn transport_adventure(&self, transport: &Transport) -> Option<&Adventure> {
+        self.adventure(transport.adventure?)
     }
 
-    /// The transport that holds `attachment`.
-    pub(crate) fn attached(&self, attachment: Attachment) -> Option<&Trip> {
-        self.trips
+    /// The transport of the adventure `id`.
+    pub(crate) fn transport_of(&self, id: AdventureId) -> Option<&Transport> {
+        self.transports
             .iter()
-            .find(|trip| trip.attachment == Some(attachment))
+            .find(|transport| transport.adventure == Some(id))
+    }
+
+    /// The transport `id`.
+    pub(crate) fn transport(&self, id: TransportId) -> Option<&Transport> {
+        self.transports.iter().find(|transport| transport.id == id)
     }
 
     /// The packing list of `adventure`, read only through the shared lists of the Gear tab.

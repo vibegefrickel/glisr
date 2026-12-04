@@ -22,15 +22,10 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
         ),
         "{hint}"
     );
-    app.trips = vec![crate::tui::transport::app::tests::ridge_trip(
-        crate::model::Direction::Return,
-    )];
+    app.transports = vec![crate::tui::transport::app::tests::ridge_transport(false)];
     let hint = last_row(&drawn(&mut app, 160, 34));
     assert!(hint.contains("g t search transport · ? help"), "{hint}");
-    app.trips
-        .push(crate::tui::transport::app::tests::ridge_trip(
-            crate::model::Direction::Outbound,
-        ));
+    app.transports = vec![crate::tui::transport::app::tests::ridge_transport(true)];
     let hint = last_row(&drawn(&mut app, 160, 34));
     assert!(
         hint.contains("p packing list · g t transport · ? help"),

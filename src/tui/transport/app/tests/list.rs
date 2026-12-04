@@ -9,25 +9,25 @@ use crate::tui::transport::keys::Action;
 #[test]
 fn the_coming_transports_come_first_by_departure_then_the_past_ones_latest_first() {
     let app = app();
-    assert_eq!(listed(&app), [1, 2, 3, 4, 5]);
+    assert_eq!(listed(&app), [1, 3, 4, 5]);
     assert!(app.on_search());
-    assert_eq!(app.selected_trip(), None);
+    assert_eq!(app.selected_transport(), None);
 }
 
 #[test]
 fn a_reload_keeps_the_cursor_on_its_transport_and_a_removal_keeps_the_place() {
     let mut app = app();
-    app.select_trip(TripId(3));
-    assert_eq!(app.cursor, 3);
-    let mut trips = app.trips.clone();
-    trips.retain(|trip| trip.id != TripId(1));
-    app.set_trips(trips.clone());
-    assert_eq!(app.selected_trip().unwrap().id, TripId(3));
+    app.select_transport(TransportId(3));
     assert_eq!(app.cursor, 2);
-    trips.retain(|trip| trip.id != TripId(3));
-    app.set_trips(trips);
-    assert_eq!(app.selected_trip().unwrap().id, TripId(4));
-    app.set_trips(Vec::new());
+    let mut trips = app.transports.clone();
+    trips.retain(|transport| transport.id != TransportId(1));
+    app.set_transports(trips.clone());
+    assert_eq!(app.selected_transport().unwrap().id, TransportId(3));
+    assert_eq!(app.cursor, 1);
+    trips.retain(|transport| transport.id != TransportId(3));
+    app.set_transports(trips);
+    assert_eq!(app.selected_transport().unwrap().id, TransportId(4));
+    app.set_transports(Vec::new());
     assert!(app.on_search());
 }
 
@@ -37,11 +37,11 @@ fn j_and_k_move_over_the_search_and_the_transports_and_the_ends_stop_them() {
     app.apply(Action::Up);
     assert!(app.on_search());
     app.apply(Action::Down);
-    assert_eq!(app.selected_trip().unwrap().id, TripId(1));
+    assert_eq!(app.selected_transport().unwrap().id, TransportId(1));
     app.apply(Action::Last);
-    assert_eq!(app.selected_trip().unwrap().id, TripId(5));
+    assert_eq!(app.selected_transport().unwrap().id, TransportId(5));
     app.apply(Action::Down);
-    assert_eq!(app.selected_trip().unwrap().id, TripId(5));
+    assert_eq!(app.selected_transport().unwrap().id, TransportId(5));
     app.apply(Action::First);
     assert!(app.on_search());
 }
@@ -51,12 +51,13 @@ fn the_scroll_follows_the_cursor_and_the_search_does_not_scroll() {
     let mut app = app();
     app.rows = 4;
     app.apply(Action::Last);
-    assert_eq!(app.scroll, 6);
-    app.apply(Action::Up);
+    assert_eq!(app.scroll, 4);
     app.apply(Action::Up);
     assert_eq!(app.scroll, 4);
     app.apply(Action::Up);
     assert_eq!(app.scroll, 2);
+    app.apply(Action::Up);
+    assert_eq!(app.scroll, 0);
     app.apply(Action::First);
     assert_eq!(app.scroll, 0);
 }

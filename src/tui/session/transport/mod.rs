@@ -15,7 +15,7 @@ use crate::{
     config::Config,
     geo::search as places,
     http,
-    model::{Adventure, AdventureId, Attachment, Direction, Place, TripDraft, TripId},
+    model::{Adventure, AdventureId, Place, TransportId, TripDraft, Way},
     msg::Msg,
     store::Store,
     transit::{self, Search},
@@ -73,7 +73,7 @@ impl Session {
             site: transit::SITE.to_owned(),
             place_site: places::BASE_URL.to_owned(),
         };
-        session.reload_trips();
+        session.reload_transports();
         session
     }
 
@@ -87,8 +87,8 @@ impl Session {
         self.navigation.take()
     }
 
-    /// `gt` of the Routes tab: the first linked transport of the adventure, else the search of
-    /// its outbound trip.
+    /// `gt` of the Routes tab: the search of the way there or of the way back of the adventure,
+    /// else its transport.
     pub(crate) fn open_adventure(&mut self, id: AdventureId) {
         let command = self.app.open_adventure(id);
         self.run(command);
@@ -118,7 +118,7 @@ impl Session {
         self.app.set_adventures(adventures.to_vec());
         self.app.places = places.to_vec();
         self.app.lists = lists.to_vec();
-        self.reload_trips();
+        self.reload_transports();
     }
 
     /// When the user quits, the result is `true`.
@@ -187,15 +187,19 @@ impl Session {
                 "the loop ended before the stop search of a transport",
             ),
             Some(Command::Search(search)) => self.start_search(*search),
-            Some(Command::Save(draft, attachment)) => self.save(&draft, attachment),
+            Some(Command::Save(draft, way)) => self.save(&draft, way),
             Some(Command::Remove(id)) => {
-                self.write(self.store.remove_trip(id), "removed the transport");
+                self.write(self.store.remove_transport(id), "removed the transport");
             }
-            Some(Command::Attach(id, attachment)) => {
-                let text = self.link_text(attachment);
-                self.write(self.store.attach_trip(id, attachment), &text);
+            Some(Command::Link(id, adventure)) => {
+                let name = self
+                    .app
+                    .adventure(adventure)
+                    .map_or("", |adventure| adventure.name.as_str());
+                let text = format!("linked the transport to \"{name}\"");
+                self.write(self.store.link_transport(id, adventure), &text);
             }
-            Some(Command::Detach(id)) => self.detach(id),
+            Some(Command::Unlink(id)) => self.unlink(id),
             Some(Command::Open(url)) => match web::open(self.open_url, &url) {
                 Ok(text) => self.app.status.text = text,
                 Err(error) => self.app.status.error = Some(error),
@@ -279,28 +283,36 @@ impl Session {
         true
     }
 
-    /// `a` on a result: saves the transport, then loads the transports again. A linked
-    /// transport sets the dates of its adventure. The outbound trip of a search of `gt` fills
-    /// the search of the return trip.
-    fn save(&mut self, draft: &TripDraft, attachment: Option<Attachment>) {
-        match self.store.save_trip(draft, attachment) {
-            Ok(_) => {
-                self.reload_trips();
-                if let Some(attachment) = attachment {
-                    self.date_adventure(attachment, draft);
+    /// `a` on a result: saves the way, then loads the transports again. A linked transport sets
+    /// the dates of its adventure. The way there of a search of `gt` fills the search of the way
+    /// back.
+    fn save(&mut self, draft: &TripDraft, way: Option<Way>) {
+        let saved = match way {
+            Some(Way::Back(id)) => self.store.save_way_back(id, draft).map(|()| id),
+            Some(Way::There(adventure)) => self.store.save_transport(draft, Some(adventure)),
+            None => self.store.save_transport(draft, None),
+        };
+        match saved {
+            Ok(id) => {
+                self.reload_transports();
+                if let Some(way) = way {
+                    self.date_adventure(way, id, draft);
                 }
-                let command = self.app.saved(attachment);
-                self.run(command);
+                self.app.saved(way, id);
             }
             Err(error) => self.app.status.error = Some(format!("{error:#}")),
         }
     }
 
-    /// The outbound trip starts an adventure without dates on its day, an overnighter to the
-    /// next day. The return trip ends an adventure with a start on its day. The Routes tab
-    /// reads the dates at the next change of the tab.
-    fn date_adventure(&mut self, attachment: Attachment, draft: &TripDraft) {
-        let Some(adventure) = self.app.adventure(attachment.adventure) else {
+    /// The way there starts an adventure without dates on its day, an overnighter to the next
+    /// day. The way back ends an adventure with a start on its day. The Routes tab reads the
+    /// dates at the next change of the tab.
+    fn date_adventure(&mut self, way: Way, id: TransportId, draft: &TripDraft) {
+        let Some(adventure) = self
+            .app
+            .transport(id)
+            .and_then(|transport| self.app.transport_adventure(transport))
+        else {
             return;
         };
         let day = draft
@@ -308,9 +320,9 @@ impl Session {
             .departure
             .to_zoned_datetime(self.app.zone.clone())
             .date();
-        let dates = match (attachment.direction, adventure.start_date) {
-            (Direction::Outbound, None) => day.tomorrow().ok().map(|end| (day, end)),
-            (Direction::Return, Some(start)) if day >= start && adventure.end_date != Some(day) => {
+        let dates = match (way, adventure.start_date) {
+            (Way::There(_), None) => day.tomorrow().ok().map(|end| (day, end)),
+            (Way::Back(_), Some(start)) if day >= start && adventure.end_date != Some(day) => {
                 Some((start, day))
             }
             _ => None,
@@ -318,10 +330,8 @@ impl Session {
         let Some((start, end)) = dates else {
             return;
         };
-        if let Err(error) = self
-            .store
-            .set_dates(attachment.adventure, Some((start, end)))
-        {
+        let adventure = adventure.id;
+        if let Err(error) = self.store.set_dates(adventure, Some((start, end))) {
             self.app.status.error = Some(format!("{error:#}"));
             return;
         }
@@ -329,7 +339,7 @@ impl Session {
             .app
             .adventures
             .iter_mut()
-            .find(|adventure| adventure.id == attachment.adventure)
+            .find(|candidate| candidate.id == adventure)
         {
             adventure.start_date = Some(start);
             adventure.end_date = Some(end);
@@ -337,30 +347,16 @@ impl Session {
     }
 
     /// `A` on a linked transport: the link goes, and the transport stays.
-    fn detach(&mut self, id: TripId) {
+    fn unlink(&mut self, id: TransportId) {
         let name = self
             .app
-            .trips
-            .iter()
-            .find(|trip| trip.id == id)
-            .and_then(|trip| self.app.trip_adventure(trip))
+            .transport(id)
+            .and_then(|transport| self.app.transport_adventure(transport))
             .map_or_else(String::new, |adventure| adventure.name.clone());
         self.write(
-            self.store.detach_trip(id),
+            self.store.unlink_transport(id),
             &format!("unlinked the transport from \"{name}\""),
         );
-    }
-
-    /// The message after a link to `attachment`.
-    fn link_text(&self, attachment: Attachment) -> String {
-        let name = self
-            .app
-            .adventure(attachment.adventure)
-            .map_or("", |adventure| adventure.name.as_str());
-        format!(
-            "linked the transport to \"{name}\" as its {} trip",
-            attachment.direction.key()
-        )
     }
 
     /// Shows `text` after a write, or its error, and loads the transports again.
@@ -368,7 +364,7 @@ impl Session {
         match result {
             Ok(()) => {
                 text.clone_into(&mut self.app.status.text);
-                self.reload_trips();
+                self.reload_transports();
             }
             Err(error) => self.app.status.error = Some(format!("{error:#}")),
         }
@@ -376,9 +372,9 @@ impl Session {
 
     /// Reads the transports of the store. An error keeps the old ones and shows in the message
     /// row.
-    fn reload_trips(&mut self) {
-        match self.store.trips() {
-            Ok(trips) => self.app.set_trips(trips),
+    fn reload_transports(&mut self) {
+        match self.store.transports() {
+            Ok(transports) => self.app.set_transports(transports),
             Err(error) => self.app.status.error = Some(format!("{error:#}")),
         }
     }
@@ -418,7 +414,7 @@ impl CommandTab for Session {
     /// `x`: the selected transport.
     fn delete(&mut self, ask: bool) {
         self.app.status.clear();
-        if self.app.selected_trip().is_none() {
+        if self.app.selected_transport().is_none() {
             NOTHING_SELECTED.clone_into(&mut self.app.status.text);
             return;
         }

@@ -11,7 +11,7 @@ use ratatui::{
 use tuilibr::time;
 
 use crate::{
-    model::{Direction, Status},
+    model::Status,
     tracks::merge,
     tui::{
         clock::Clock,
@@ -211,9 +211,9 @@ fn hint(app: &App, width: usize) -> String {
         None => String::new(),
     };
     let linked = app.packing_list(adventure).is_some();
-    let transport = [Direction::Outbound, Direction::Return]
-        .into_iter()
-        .all(|direction| app.trip(adventure.id, direction).is_some());
+    let transport = app
+        .transport(adventure.id)
+        .is_some_and(|transport| transport.back.is_some());
     let transport_hint = if transport {
         TRANSPORT_HINT
     } else {

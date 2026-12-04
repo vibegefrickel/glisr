@@ -12,7 +12,7 @@ use tuilibr::{
 
 use crate::{
     geo::coordinates,
-    model::{Attachment, Coordinate, Direction, Place},
+    model::{Coordinate, Place, Way},
     tui::transport::{
         app::{App, Command, Overlay},
         when::{self, Moment},
@@ -46,11 +46,13 @@ pub(super) fn same_words(first: &str, second: &str) -> bool {
     first.split_whitespace().eq(second.split_whitespace())
 }
 
-/// The search that `gt` filled: a save of its result links the transport to the adventure. The
-/// place of the track must keep its name. The place of home can change.
+/// The search that `gt` or `R` filled. A save of the way there links the new transport to the
+/// adventure while the place of the track keeps its name. The place of home can change. A way
+/// back goes to its transport, whatever the fields say.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Target {
-    pub(crate) attachment: Attachment,
+    pub(crate) way: Way,
+    /// The name of the track place of a way there. Empty for a way back.
     pub(crate) track: String,
 }
 
@@ -186,14 +188,15 @@ impl App {
         })
     }
 
-    /// The link of a save, while the place of the track keeps the name of `gt`.
-    pub(crate) fn attachment(&self) -> Option<Attachment> {
+    /// The way of a save. The way there of `gt` needs the name of the track place.
+    pub(crate) fn way(&self) -> Option<Way> {
         let target = self.form.target.as_ref()?;
-        let track = match target.attachment.direction {
-            Direction::Outbound => self.read_line().ok()?.0.rest,
-            Direction::Return => self.form.from.text().to_owned(),
-        };
-        same_words(&track, &target.track).then_some(target.attachment)
+        match target.way {
+            Way::Back(_) => Some(target.way),
+            Way::There(_) => {
+                same_words(&self.read_line().ok()?.0.rest, &target.track).then_some(target.way)
+            }
+        }
     }
 
     /// The rest of the name of the first place of the Weather tab that starts with the field

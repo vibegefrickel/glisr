@@ -1,7 +1,7 @@
 //! The list pane: the search at the top and a line under it, which do not scroll, then the saved
-//! transports as Gear list entries: the icon of the kind of transport that takes the most time,
-//! the places, then the departure, the duration, the transfers and the adventure of a linked
-//! transport.
+//! transports as Gear list entries: the icon of the kind of transport that takes the most time
+//! of both ways, the places of the ways, then the departure of the way there, the day of the way
+//! back and the adventure of a linked transport.
 
 use ratatui::{
     Frame,
@@ -12,7 +12,7 @@ use ratatui::{
 };
 
 use crate::{
-    model::Trip,
+    model::Transport,
     tui::{
         frame::{self, ENTRY_ROWS, EntryView, Rows, TextFieldView, lines::rule},
         pictures::PictureCache,
@@ -165,7 +165,7 @@ fn draw_entries(frame: &mut Frame<'_>, app: &mut App, pictures: &mut PictureCach
         if y + ENTRY_ROWS > area.height {
             break;
         }
-        let Some(trip) = app.trip_at(index).cloned() else {
+        let Some(transport) = app.transport_at(index).cloned() else {
             break;
         };
         let entry = Rect {
@@ -174,7 +174,7 @@ fn draw_entries(frame: &mut Frame<'_>, app: &mut App, pictures: &mut PictureCach
             ..area
         };
         let cursor = index + 1;
-        draw_entry(frame, app, pictures, &trip, cursor, entry);
+        draw_entry(frame, app, pictures, &transport, cursor, entry);
         app.layout.entries.push((cursor, entry));
     }
 }
@@ -185,21 +185,21 @@ fn draw_entry(
     frame: &mut Frame<'_>,
     app: &App,
     pictures: &mut PictureCache,
-    trip: &Trip,
+    transport: &Transport,
     cursor: usize,
     area: Rect,
 ) {
     let selected = cursor == app.cursor;
     let adventure = app
-        .trip_adventure(trip)
+        .transport_adventure(transport)
         .map(|adventure| Span::styled(format!(" {}", adventure.name), frame::secondary(selected)));
     let view = EntryView {
-        name: format::places(trip),
+        name: format::places(transport),
         faint: false,
         count: 0,
         second_row: (
             vec![Span::styled(
-                format::second_row(trip, &app.zone),
+                format::second_row(transport, &app.zone),
                 frame::secondary(selected),
             )],
             adventure.into_iter().collect(),
@@ -207,6 +207,6 @@ fn draw_entry(
         selected,
         focused: app.pane == Pane::List,
     };
-    let mut icon = mainly_icon(pictures, format::mainly(&trip.itinerary));
+    let mut icon = mainly_icon(pictures, format::transport_mainly(transport));
     frame::draw_entry(frame, &mut icon, view, area);
 }

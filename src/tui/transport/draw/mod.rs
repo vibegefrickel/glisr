@@ -129,7 +129,7 @@ fn draw_panes(buffer: &mut Buffer, app: &App, area: Rect) -> Panes {
     }
     let (list_box, detail_box) = frame::split_boxed(area, list_shown);
     let list_active = app.pane == Pane::List;
-    let title = if app.selected_trip().is_some() {
+    let title = if app.selected_transport().is_some() {
         "Transport"
     } else {
         "Results"

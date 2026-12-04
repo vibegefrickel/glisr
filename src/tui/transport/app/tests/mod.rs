@@ -10,7 +10,7 @@ mod saved;
 
 use super::*;
 use crate::{
-    model::{Direction, Itinerary, Leg, TransitStop},
+    model::{Itinerary, Leg, TransitStop},
     tui::routes::app::tests::adventures,
 };
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -55,11 +55,15 @@ pub(crate) fn bare_app() -> App {
     app
 }
 
-/// An itinerary of one ride at `departure`.
+/// An itinerary of one ride at `departure`, from Ashford Hbf at 51.3° to Fernhill at 50.1°.
 pub(crate) fn itinerary(departure: &str, arrival: &str) -> Itinerary {
-    let stop = |name: &str| TransitStop {
+    let stop = |name: &str, latitude: f64| TransitStop {
         name: name.to_owned(),
         platform: None,
+        point: Some(Coordinate {
+            latitude,
+            longitude: 11.0,
+        }),
     };
     Itinerary {
         departure: at(departure),
@@ -68,20 +72,18 @@ pub(crate) fn itinerary(departure: &str, arrival: &str) -> Itinerary {
         legs: vec![Leg {
             mode: "REGIONAL_RAIL".to_owned(),
             line: Some("RE 9".to_owned()),
-            from: stop("Ashford Hbf"),
-            to: stop("Fernhill"),
+            from: stop("Ashford Hbf", 51.3),
+            to: stop("Fernhill", 50.1),
             departure: at(departure),
             arrival: at(arrival),
         }],
     }
 }
 
-/// A saved transport `id` at `departure`, linked to `attachment`.
-pub(crate) fn trip(id: i64, departure: &str, attachment: Option<Attachment>) -> Trip {
+/// A way from Ashford to `Stop {id}` at `departure`.
+pub(crate) fn way(id: i64, departure: &str) -> Trip {
     let arrival = (at(departure) + jiff::SignedDuration::from_mins(108)).to_string();
     Trip {
-        id: TripId(id),
-        attachment,
         origin: "Ashford".to_owned(),
         destination: format!("Stop {id}"),
         itinerary: itinerary(departure, &arrival),
@@ -89,41 +91,52 @@ pub(crate) fn trip(id: i64, departure: &str, attachment: Option<Attachment>) -> 
     }
 }
 
-/// The link of a direction of an adventure.
-pub(crate) const fn link(adventure: i64, direction: Direction) -> Attachment {
-    Attachment {
-        adventure: AdventureId(adventure),
-        direction,
+/// A one-way transport `id` at `departure`, linked to the adventure `adventure`.
+pub(crate) fn transport(id: i64, departure: &str, adventure: Option<i64>) -> Transport {
+    Transport {
+        id: TransportId(id),
+        adventure: adventure.map(AdventureId),
+        there: way(id, departure),
+        back: None,
     }
 }
 
-/// The transport of `direction` of Ridge Trail, for the Routes header.
-pub(crate) fn ridge_trip(direction: Direction) -> Trip {
-    let departure = match direction {
-        Direction::Outbound => "2026-05-18T06:12:00Z",
-        Direction::Return => "2026-05-20T15:00:00Z",
-    };
-    Trip {
+/// The transport of Ridge Trail: Ashford to Example Village on 18 May, and with `back` the way
+/// back on 20 May from the stop Fernhill, where the way there ends.
+pub(crate) fn ridge_transport(back: bool) -> Transport {
+    let back = back.then(|| {
+        let mut back = Trip {
+            origin: "Example Village".to_owned(),
+            destination: "Ashford".to_owned(),
+            ..way(2, "2026-05-20T15:00:00Z")
+        };
+        let ride = &mut back.itinerary.legs[0];
+        std::mem::swap(&mut ride.from, &mut ride.to);
+        back
+    });
+    // The way there arrives two minutes before the first result of `list_search`.
+    let there = Trip {
         destination: "Example Village".to_owned(),
-        ..trip(1, departure, Some(link(1, direction)))
+        itinerary: itinerary("2026-05-18T06:12:00Z", "2026-05-18T07:58:00Z"),
+        ..way(1, "2026-05-18T06:12:00Z")
+    };
+    Transport {
+        there,
+        back,
+        ..transport(1, "2026-05-18T06:12:00Z", Some(1))
     }
 }
 
-/// The bare app with five transports: the outbound trip and the return trip of Ridge Trail, a
-/// coming transport alone, a past transport alone and a past return trip of Heath Day. The list
-/// shows them as 1, 2, 3, then 4 and 5.
+/// The bare app with four transports: Ridge Trail there and back, a coming transport alone, a
+/// past transport alone and a past transport of Heath Day. The list shows them as 1, 3, then 4
+/// and 5.
 pub(crate) fn app() -> App {
     let mut app = bare_app();
-    app.set_trips(vec![
-        trip(5, "2025-09-06T16:00:00Z", Some(link(4, Direction::Return))),
-        trip(3, "2026-06-01T08:00:00Z", None),
-        trip(
-            1,
-            "2026-05-18T06:12:00Z",
-            Some(link(1, Direction::Outbound)),
-        ),
-        trip(4, "2026-04-01T08:00:00Z", None),
-        trip(2, "2026-05-20T15:00:00Z", Some(link(1, Direction::Return))),
+    app.set_transports(vec![
+        transport(5, "2025-09-06T16:00:00Z", Some(4)),
+        transport(3, "2026-06-01T08:00:00Z", None),
+        ridge_transport(true),
+        transport(4, "2026-04-01T08:00:00Z", None),
     ]);
     app
 }
@@ -131,7 +144,7 @@ pub(crate) fn app() -> App {
 /// The ids of the transports in the order of the list.
 fn listed(app: &App) -> Vec<i64> {
     (0..app.order.len())
-        .map(|index| app.trip_at(index).unwrap().id.0)
+        .map(|index| app.transport_at(index).unwrap().id.0)
         .collect()
 }
 
@@ -207,6 +220,6 @@ pub(crate) fn list_search() -> Search {
             time: at("2026-05-18T07:00:00Z"),
             arrive_by: false,
         },
-        attachment: None,
+        way: None,
     }
 }

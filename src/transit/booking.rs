@@ -92,6 +92,7 @@ mod tests {
         let stop = |name: &str| TransitStop {
             name: name.to_owned(),
             platform: None,
+            point: None,
         };
         Leg {
             mode: mode.to_owned(),

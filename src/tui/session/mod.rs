@@ -88,7 +88,7 @@ impl Session {
 
     /// Hands each tab the view of the other tab: the Routes tab gets the packing lists with
     /// their base weights, the Gear tab gets the adventures with a list, and the Transport tab
-    /// gets the adventures and the places. The Routes tab also gets the trips that the
+    /// gets the adventures and the places. The Routes tab also gets the transports that the
     /// Transport tab loads from the store. Only the tab on the screen edits, so a change of the
     /// tab is the moment to share. The adventures load again first: a list removal in the Gear
     /// tab clears their packing list in the store, and SQLite gives the id to the next list. The
@@ -109,7 +109,10 @@ impl Session {
             &self.weather.app.places,
             &self.routes.app.lists,
         );
-        self.routes.app.trips.clone_from(&self.transport.app.trips);
+        self.routes
+            .app
+            .transports
+            .clone_from(&self.transport.app.transports);
     }
 
     /// Changes the tab. The tab that goes away drops its pending first key of a pair, and the

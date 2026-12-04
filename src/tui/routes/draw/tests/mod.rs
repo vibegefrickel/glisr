@@ -122,9 +122,7 @@ fn the_list_shows_both_groups_with_their_counts_and_a_joined_rule() {
 #[test]
 fn the_header_holds_the_adventure_its_facets_and_its_tracks_and_the_map_follows() {
     let mut app = on_ridge();
-    app.trips = vec![crate::tui::transport::app::tests::ridge_trip(
-        crate::model::Direction::Outbound,
-    )];
+    app.transports = vec![crate::tui::transport::app::tests::ridge_transport(false)];
     let terminal = drawn(&mut app, 100, 34);
     let rows = rows(&terminal);
     assert!(

@@ -5,7 +5,7 @@ use anyhow::{Context, Result};
 use jiff::Timestamp;
 use serde::Deserialize;
 
-use crate::model::{Itinerary, Leg, TransitStop};
+use crate::model::{Coordinate, Itinerary, Leg, TransitStop};
 
 /// The fields of an itinerary that glisr shows. The JSON has many more, and serde skips them.
 #[derive(Deserialize)]
@@ -32,6 +32,8 @@ struct LegJson {
 #[derive(Deserialize)]
 struct PlaceJson {
     name: String,
+    lat: Option<f64>,
+    lon: Option<f64>,
     /// The platform of a train station, if the feed has one.
     track: Option<String>,
     /// The DELFI feed puts the bay of a bus or a tram here, for example `Steig 3B`, sometimes
@@ -82,6 +84,13 @@ fn leg(json: LegJson) -> Leg {
 fn stop(place: PlaceJson) -> TransitStop {
     let platform = platform(&place);
     TransitStop {
+        point: place
+            .lat
+            .zip(place.lon)
+            .map(|(latitude, longitude)| Coordinate {
+                latitude,
+                longitude,
+            }),
         name: place.name,
         platform,
     }
@@ -112,6 +121,8 @@ mod tests {
     fn place(name: &str, track: Option<&str>, description: Option<&str>) -> PlaceJson {
         PlaceJson {
             name: name.to_owned(),
+            lat: None,
+            lon: None,
             track: track.map(str::to_owned),
             description: description.map(str::to_owned),
         }
@@ -169,6 +180,14 @@ mod tests {
             .collect();
         assert_eq!(platforms, [None, Some("3"), Some("Steig 2")]);
         assert_eq!(read.legs[1].to.platform, None);
+        assert_eq!(
+            read.legs[0].from.point,
+            Some(Coordinate {
+                latitude: 51.0,
+                longitude: 12.0
+            })
+        );
+        assert_eq!(read.legs[2].to.point, None);
         assert_eq!(read.legs[2].to.platform, None);
         assert_eq!(read.legs[0].from.name, "START");
     }

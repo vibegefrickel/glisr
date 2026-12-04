@@ -3,7 +3,7 @@
 
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
 
-use crate::model::{Itinerary, Leg, Trip};
+use crate::model::{Itinerary, Leg, Transport, TransportKind, Trip};
 
 /// The name that MOTIS gives the place at the start of a search, and at its end.
 const START: &str = "START";
@@ -82,30 +82,74 @@ pub(crate) fn departure(at: Timestamp, zone: &TimeZone) -> String {
     format!("{} {}", day(at, zone), clock(at, zone))
 }
 
-/// The places of a transport: `Ashford → Fernhill`.
-pub(crate) fn places(trip: &Trip) -> String {
+/// The places of one way: `Ashford → Fernhill`.
+pub(crate) fn way_places(trip: &Trip) -> String {
     format!("{} → {}", trip.origin, trip.destination)
 }
 
-/// The transport in a question: `Ashford → Fernhill on Mon 18 May 06:12`.
-pub(crate) fn route(trip: &Trip, zone: &TimeZone) -> String {
-    format!(
-        "{} on {}",
-        places(trip),
-        departure(trip.itinerary.departure, zone)
-    )
+/// Row 1 of an entry: `A → B` for one way, `A ⇄ B` there and back, and `A → B · C → A` back
+/// from another place.
+pub(crate) fn places(transport: &Transport) -> String {
+    let there = &transport.there;
+    match (transport.kind(), &transport.back) {
+        (TransportKind::ThereAndBack, _) => format!("{} ⇄ {}", there.origin, there.destination),
+        (TransportKind::BackFromAnotherPlace, Some(back)) => {
+            format!("{} · {}", way_places(there), way_places(back))
+        }
+        _ => way_places(there),
+    }
 }
 
-/// Row 2 of an entry: `Mon 18 May 06:12 · 2:30 h · 1 transfer`. The name of the adventure of a
-/// linked transport shows at the right edge.
-pub(crate) fn second_row(trip: &Trip, zone: &TimeZone) -> String {
+/// The kind in the header of a transport.
+pub(crate) const fn kind(kind: TransportKind) -> &'static str {
+    match kind {
+        TransportKind::OneWay => "one way",
+        TransportKind::ThereAndBack => "there and back",
+        TransportKind::BackFromAnotherPlace => "back from another place",
+    }
+}
+
+/// The row between the two boxes of a transport back from another place: `on the track:
+/// Fernhill → Glenwood`. `None` for the other kinds.
+pub(crate) fn gap(transport: &Transport) -> Option<String> {
+    let (end, start) = transport.gap()?;
+    Some(format!("on the track: {end} → {start}"))
+}
+
+/// The facts of one way in the header: `back Wed 20 May 16:00 · 2:30 h · 1 transfer`.
+pub(crate) fn way_facts(word: &str, trip: &Trip, zone: &TimeZone) -> String {
     let itinerary = &trip.itinerary;
     format!(
-        "{} · {} · {}",
+        "{word} {} · {} · {}",
         departure(itinerary.departure, zone),
         duration(itinerary.duration()),
         transfers(itinerary.transfers)
     )
+}
+
+/// One way in a question: `Ashford → Fernhill on Mon 18 May 06:12`.
+pub(crate) fn route(trip: &Trip, zone: &TimeZone) -> String {
+    format!(
+        "{} on {}",
+        way_places(trip),
+        departure(trip.itinerary.departure, zone)
+    )
+}
+
+/// Row 2 of an entry: `Mon 18 May 06:12 · 2:30 h · 1 transfer` for one way, `Mon 18 May 06:12
+/// · back Wed 20 May` with a way back. The name of the adventure of a linked transport shows
+/// at the right edge.
+pub(crate) fn second_row(transport: &Transport, zone: &TimeZone) -> String {
+    let itinerary = &transport.there.itinerary;
+    let start = departure(itinerary.departure, zone);
+    match &transport.back {
+        Some(back) => format!("{start} · back {}", day(back.itinerary.departure, zone)),
+        None => format!(
+            "{start} · {} · {}",
+            duration(itinerary.duration()),
+            transfers(itinerary.transfers)
+        ),
+    }
 }
 
 /// The first row of a box: `Mon 18 May 06:12 → 08:42 · 2:30 h · 1 transfer`. An arrival on
@@ -219,12 +263,12 @@ pub(crate) enum Mainly {
     Mixed,
 }
 
-/// The kind that takes more than half of the minutes of the legs of `itinerary`. A trip without
-/// such a kind, or without legs, is mixed.
-pub(crate) fn mainly(itinerary: &Itinerary) -> Mainly {
+/// The kind that takes more than half of the minutes of `legs`. Legs without such a kind, or
+/// no legs, are mixed.
+pub(crate) fn mainly<'a>(legs: impl IntoIterator<Item = &'a Leg>) -> Mainly {
     let kinds = [Mainly::Rail, Mainly::Bus, Mainly::Walk];
     let mut minutes = [0_i64; 3];
-    for leg in &itinerary.legs {
+    for leg in legs {
         let kind = match leg.mode.as_str() {
             _ if leg.is_walk() => 2,
             "BUS" | "COACH" => 1,
@@ -240,12 +284,18 @@ pub(crate) fn mainly(itinerary: &Itinerary) -> Mainly {
         .map_or(Mainly::Mixed, |(kind, _)| kind)
 }
 
+/// The kind of both ways of a transport, for its icon.
+pub(crate) fn transport_mainly(transport: &Transport) -> Mainly {
+    let back = transport.back.iter().flat_map(|back| &back.itinerary.legs);
+    mainly(transport.there.itinerary.legs.iter().chain(back))
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date as civil_date;
 
     use super::*;
-    use crate::model::{TransitStop, TripId};
+    use crate::model::TransitStop;
 
     fn at(text: &str) -> Timestamp {
         text.parse().unwrap()
@@ -262,10 +312,12 @@ mod tests {
             from: TransitStop {
                 name: from.to_owned(),
                 platform: Some("4".to_owned()),
+                point: None,
             },
             to: TransitStop {
                 name: to.to_owned(),
                 platform: None,
+                point: None,
             },
             departure: at("2026-05-18T04:12:00Z"),
             arrival: at("2026-05-18T04:15:30Z"),
@@ -287,22 +339,17 @@ mod tests {
             arrival: at("2026-05-18T04:12:00Z") + SignedDuration::from_mins(minutes),
             ..leg(mode, None, "A", "B")
         };
-        let trip = |legs| itinerary(legs, "2026-05-18T09:00:00Z", 0);
-        let rail = trip(vec![timed("WALK", 5), timed("REGIONAL_RAIL", 108)]);
+        let rail = [timed("WALK", 5), timed("REGIONAL_RAIL", 108)];
         assert_eq!(mainly(&rail), Mainly::Rail);
-        let tram = trip(vec![timed("TRAM", 20)]);
+        let tram = [timed("TRAM", 20)];
         assert_eq!(mainly(&tram), Mainly::Rail);
-        let bus = trip(vec![timed("BUS", 40), timed("RAIL", 30), timed("WALK", 5)]);
+        let bus = [timed("BUS", 40), timed("RAIL", 30), timed("WALK", 5)];
         assert_eq!(mainly(&bus), Mainly::Bus);
-        let walk = trip(vec![timed("WALK", 25)]);
+        let walk = [timed("WALK", 25)];
         assert_eq!(mainly(&walk), Mainly::Walk);
-        let even = trip(vec![
-            timed("RAIL", 30),
-            timed("COACH", 30),
-            timed("WALK", 10),
-        ]);
+        let even = [timed("RAIL", 30), timed("COACH", 30), timed("WALK", 10)];
         assert_eq!(mainly(&even), Mainly::Mixed);
-        assert_eq!(mainly(&trip(Vec::new())), Mainly::Mixed);
+        assert_eq!(mainly(std::iter::empty()), Mainly::Mixed);
     }
 
     #[test]
@@ -317,25 +364,89 @@ mod tests {
         assert_eq!(dates(None, day(5, 18)), "no date");
     }
 
-    #[test]
-    fn the_rows_of_an_entry_show_the_places_and_the_times() {
-        let trip = Trip {
-            id: TripId(1),
-            attachment: None,
-            origin: "Ashford".to_owned(),
-            destination: "Fernhill".to_owned(),
-            itinerary: itinerary(Vec::new(), "2026-05-18T06:42:00Z", 1),
+    /// A way from `origin` to `destination` with one train between the two stops.
+    fn way(origin: &str, destination: &str, stops: (&str, &str), departure: &str) -> Trip {
+        let mut ride = leg("REGIONAL_RAIL", Some("RE 9"), stops.0, stops.1);
+        ride.departure = at(departure);
+        ride.arrival = at(departure) + SignedDuration::from_mins(150);
+        Trip {
+            origin: origin.to_owned(),
+            destination: destination.to_owned(),
+            itinerary: Itinerary {
+                departure: at(departure),
+                arrival: ride.arrival,
+                transfers: 1,
+                legs: vec![ride],
+            },
             fetched_at: at("2026-05-01T10:00:00Z"),
-        };
-        assert_eq!(places(&trip), "Ashford → Fernhill");
+        }
+    }
+
+    fn transport(back: Option<Trip>) -> Transport {
+        Transport {
+            id: crate::model::TransportId(1),
+            adventure: None,
+            there: way(
+                "Ashford",
+                "Fernhill",
+                ("Ashford Hbf", "Fernhill Bf"),
+                "2026-05-18T04:12:00Z",
+            ),
+            back,
+        }
+    }
+
+    #[test]
+    fn the_rows_of_an_entry_show_the_places_of_each_kind_and_the_times() {
+        let zone = berlin();
+        let one_way = transport(None);
+        assert_eq!(places(&one_way), "Ashford → Fernhill");
+        assert_eq!(kind(one_way.kind()), "one way");
         assert_eq!(
-            second_row(&trip, &berlin()),
+            second_row(&one_way, &zone),
             "Mon 18 May 06:12 · 2:30 h · 1 transfer"
         );
+        assert_eq!(gap(&one_way), None);
         assert_eq!(
-            route(&trip, &berlin()),
+            way_facts("there", &one_way.there, &zone),
+            "there Mon 18 May 06:12 · 2:30 h · 1 transfer"
+        );
+        assert_eq!(
+            route(&one_way.there, &zone),
             "Ashford → Fernhill on Mon 18 May 06:12"
         );
+        let round = transport(Some(way(
+            "Fernhill",
+            "Ashford",
+            ("Fernhill Bf", "Ashford Hbf"),
+            "2026-05-20T14:00:00Z",
+        )));
+        assert_eq!(places(&round), "Ashford ⇄ Fernhill");
+        assert_eq!(kind(round.kind()), "there and back");
+        assert_eq!(
+            second_row(&round, &zone),
+            "Mon 18 May 06:12 · back Wed 20 May"
+        );
+        let traverse = transport(Some(way(
+            "Glenwood",
+            "Ashford",
+            ("Glenwood Bf", "Ashford Hbf"),
+            "2026-05-20T14:00:00Z",
+        )));
+        assert_eq!(places(&traverse), "Ashford → Fernhill · Glenwood → Ashford");
+        assert_eq!(kind(traverse.kind()), "back from another place");
+        assert_eq!(
+            gap(&traverse).as_deref(),
+            Some("on the track: Fernhill Bf → Glenwood Bf")
+        );
+    }
+
+    #[test]
+    fn the_icon_of_a_transport_counts_the_minutes_of_both_ways() {
+        let mut bus_back = way("Fernhill", "Ashford", ("A", "B"), "2026-05-20T14:00:00Z");
+        bus_back.itinerary.legs[0].mode = "BUS".to_owned();
+        assert_eq!(transport_mainly(&transport(None)), Mainly::Rail);
+        assert_eq!(transport_mainly(&transport(Some(bus_back))), Mainly::Mixed);
     }
 
     #[test]

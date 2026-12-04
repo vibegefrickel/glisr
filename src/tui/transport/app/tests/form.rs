@@ -7,7 +7,7 @@ use crate::tui::transport::keys::Action;
 #[test]
 fn s_gives_the_line_the_keys() {
     let mut app = app();
-    app.select_trip(TripId(3));
+    app.select_transport(TransportId(3));
     app.pane = Pane::Detail;
     app.apply(Action::EditSearch);
     assert!(app.on_search());

@@ -23,8 +23,10 @@ pub(crate) enum Action {
     EditSearch,
     /// `a`: saves the result under the cursor as a transport.
     Save,
-    /// `x`: the removal of the selected transport after `y`.
+    /// `x`: the removal of the selected transport with both ways after `y`.
     Remove,
+    /// `R`: the search of the way back of the selected transport.
+    SearchBack,
     /// `A`: links the selected transport to an adventure, or drops its link.
     Attach,
     /// `g r`: the adventure of the transport in the Routes tab.
@@ -99,6 +101,7 @@ impl KeyMap {
             KeyCode::Char('a') => Action::Save,
             KeyCode::Char('x') => Action::Remove,
             KeyCode::Char('A') => Action::Attach,
+            KeyCode::Char('R') => Action::SearchBack,
             KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Char('?') => Action::Help,
             KeyCode::Esc => Action::Back,
@@ -150,6 +153,7 @@ mod tests {
             (KeyCode::Char('a'), Action::Save),
             (KeyCode::Char('x'), Action::Remove),
             (KeyCode::Char('A'), Action::Attach),
+            (KeyCode::Char('R'), Action::SearchBack),
             (KeyCode::Char('B'), Action::ToggleLayout),
             (KeyCode::Char('?'), Action::Help),
             (KeyCode::Esc, Action::Back),

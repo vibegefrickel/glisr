@@ -1,5 +1,5 @@
-//! The dates of an adventure, its facets, the second row of a planned and a done entry, the track
-//! rows and the trips row.
+//! The dates of an adventure, its facets, the second row of a planned and a done entry and the
+//! track rows.
 
 use jiff::civil::date;
 

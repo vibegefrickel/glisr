@@ -44,7 +44,7 @@ fn a_free_search_starts_at_home_and_reads_the_destination_and_the_time() {
     assert_eq!(search.query.to.latitude, 50.6);
     assert_eq!(search.query.time, at("2026-05-18T10:00:00Z"));
     assert!(search.query.arrive_by);
-    assert_eq!(search.attachment, None);
+    assert_eq!(search.way, None);
 }
 
 #[test]

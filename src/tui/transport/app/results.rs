@@ -2,10 +2,10 @@
 //! itineraries, and `a`, which saves one as a transport.
 
 use crate::{
-    model::{Attachment, Direction, TripDraft},
+    model::{TransportId, TripDraft, Way},
     transit::{Found, Search},
     tui::transport::{
-        app::{App, Ask, Command, Pane, Pending, Question, Results},
+        app::{App, Ask, Command, Overlay, Pane, Question, Results},
         format,
     },
 };
@@ -16,11 +16,10 @@ impl App {
     /// row.
     pub(crate) fn found(&mut self, mut search: Search, result: Result<Vec<Found>, String>) {
         self.searching = None;
-        if search
-            .attachment
-            .is_some_and(|attachment| self.unlinked.contains(&attachment.adventure))
+        if let Some(Way::There(id)) = search.way
+            && self.unlinked.contains(&id)
         {
-            search.attachment = None;
+            search.way = None;
         }
         self.unlinked.clear();
         match result {
@@ -62,8 +61,9 @@ impl App {
     }
 
     /// `a`: saves the result under the cursor. The result of a search that `gt` filled links
-    /// to its adventure, and a taken direction asks first. A result that equals a saved
-    /// transport is not saved again.
+    /// to its adventure, and the result of `R` becomes the way back of its transport. An
+    /// adventure with a transport and a transport with a way back ask first. A result that
+    /// equals a saved way is not saved again.
     pub(super) fn save_result(&mut self) -> Option<Command> {
         let Some(results) = self.shown_results() else {
             "a saves a result: s searches".clone_into(&mut self.status.text);
@@ -71,88 +71,96 @@ impl App {
         };
         let found = results.found.get(results.cursor)?;
         let search = &results.search;
-        if self.trips.iter().any(|trip| {
-            trip.itinerary.departure == found.itinerary.departure
-                && trip.itinerary.arrival == found.itinerary.arrival
-                && trip.origin == search.origin
-                && trip.destination == search.destination
-        }) {
+        let saved = self
+            .transports
+            .iter()
+            .flat_map(|transport| [Some(&transport.there), transport.back.as_ref()])
+            .flatten()
+            .any(|trip| {
+                trip.itinerary.departure == found.itinerary.departure
+                    && trip.itinerary.arrival == found.itinerary.arrival
+                    && trip.origin == search.origin
+                    && trip.destination == search.destination
+            });
+        if saved {
             "This result is already saved.".clone_into(&mut self.status.text);
             return None;
         }
         let draft = Box::new(TripDraft {
-            origin: results.search.origin.clone(),
-            destination: results.search.destination.clone(),
+            origin: search.origin.clone(),
+            destination: search.destination.clone(),
             itinerary: found.itinerary.clone(),
             json: found.json.clone(),
         });
-        match results.search.attachment {
-            Some(attachment) => self.link_or_ask(Pending::Result(draft), attachment),
-            None => Some(Command::Save(draft, None)),
-        }
+        let way = search.way;
+        let replaced = match way {
+            Some(Way::There(id)) => self.transport_of(id).map(|old| {
+                let name = self.adventure(id).map_or("", |adventure| &adventure.name);
+                format!(
+                    "\"{name}\" has the transport {}. Replace it?",
+                    format::route(&old.there, &self.zone)
+                )
+            }),
+            Some(Way::Back(id)) => self
+                .transport(id)
+                .and_then(|transport| transport.back.as_ref())
+                .map(|back| {
+                    format!(
+                        "The transport has the way back {}. Replace it?",
+                        format::route(back, &self.zone)
+                    )
+                }),
+            None => None,
+        };
+        self.ask_or_run(Command::Save(draft, way), replaced)
     }
 
-    /// Links `pending` to `attachment`. When another transport holds that direction, a question
-    /// asks first.
-    pub(super) fn link_or_ask(
+    /// Runs `command` at once without `question`, else asks `question` first.
+    pub(super) fn ask_or_run(
         &mut self,
-        pending: Pending,
-        attachment: Attachment,
+        command: Command,
+        question: Option<String>,
     ) -> Option<Command> {
-        let holder = self
-            .attached(attachment)
-            .filter(|holder| pending != Pending::Saved(holder.id));
-        let Some(holder) = holder else {
-            return Some(pending.command(attachment));
+        let Some(text) = question else {
+            return Some(command);
         };
-        let name = self
-            .adventure(attachment.adventure)
-            .map_or("", |adventure| adventure.name.as_str());
-        let text = format!(
-            "\"{name}\" has the {} transport {}. Replace it?",
-            attachment.direction.key(),
-            format::route(holder, &self.zone)
-        );
-        self.overlay = Some(crate::tui::transport::app::Overlay::Question(Question {
+        self.overlay = Some(Overlay::Question(Question {
             text,
-            ask: Ask::Replace(pending, attachment),
+            ask: Ask::Replace(Box::new(command)),
         }));
         None
     }
 
-    /// After a save: the outbound trip of a search that `gt` filled fills the search of the
-    /// return trip, from the end of the track to home. The command asks for the stops near the
-    /// end of the track.
-    pub(crate) fn saved(&mut self, attachment: Option<Attachment>) -> Option<Command> {
-        let Some(attachment) = attachment else {
+    /// After a save: the way there of a search that `gt` filled fills the search of the way
+    /// back of the new transport `id`. A saved way back ends the target of `R`.
+    pub(crate) fn saved(&mut self, way: Option<Way>, id: TransportId) {
+        let Some(way) = way else {
             "saved the transport".clone_into(&mut self.status.text);
-            return None;
+            return;
         };
+        // The way back is done: the next search of the fields makes a new transport.
+        if matches!(way, Way::Back(_)) {
+            self.form.target = None;
+        }
         let name = self
-            .adventure(attachment.adventure)
-            .map_or_else(String::new, |adventure| adventure.name.clone());
-        self.status.text = format!(
-            "saved the {} transport of \"{name}\"",
-            attachment.direction.key()
-        );
-        if attachment.direction == Direction::Outbound
+            .transport(id)
+            .and_then(|transport| self.transport_adventure(transport))
+            .map_or_else(String::new, |adventure| {
+                format!(" of \"{}\"", adventure.name)
+            });
+        self.status.text = match way {
+            Way::There(_) => format!("saved the way there{name}"),
+            Way::Back(_) => format!("saved the way back{name}"),
+        };
+        if matches!(way, Way::There(_))
             && self
                 .form
                 .target
                 .as_ref()
-                .is_some_and(|target| target.attachment == attachment)
-            && self
-                .attached(Attachment {
-                    direction: Direction::Return,
-                    ..attachment
-                })
-                .is_none()
-            && let Some(command) = self.fill_search(attachment.adventure, Direction::Return)
+                .is_some_and(|target| target.way == way)
+            && self.search_back(id)
         {
-            self.status.text =
-                format!("saved the outbound transport of \"{name}\": Enter searches the return");
-            return Some(command);
+            self.status.text = format!("saved the way there{name}: Enter searches the way back");
         }
-        None
     }
 }

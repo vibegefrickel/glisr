@@ -10,12 +10,12 @@ use tuilibr::{frame::CellSize, terminal::start::Start, text_field::TextField};
 use super::*;
 use crate::{
     geo::search::Hit,
-    model::{Coordinate, TripId},
+    model::{Coordinate, TransportId},
     transit::SOURCES,
     tui::transport::{
         app::{
             Field, KnownPlace, Results,
-            tests::{app, bare_app, found, list_search, trip},
+            tests::{app, bare_app, found, list_search, ridge_transport, transport},
         },
         keys::Action,
     },
@@ -63,9 +63,9 @@ fn the_search_stays_at_the_top_and_the_transports_show_two_rows_each() {
         "{text}"
     );
     assert!(text.contains("     departs now"), "{text}");
-    assert!(text.contains("Ashford → Stop 1"), "{text}");
+    assert!(text.contains("Ashford ⇄ Example Village"), "{text}");
     assert!(
-        text.contains("Mon 18 May 06:12 · 1:48…  Ridge Trail"),
+        text.contains("Mon 18 May 06:12 · back…  Ridge Trail"),
         "{text}"
     );
     assert!(text.contains("Mon 1 Jun 08:00 · 1:48 h · direct"), "{text}");
@@ -73,7 +73,7 @@ fn the_search_stays_at_the_top_and_the_transports_show_two_rows_each() {
         text.contains("Sat 6 Sep 16:00 · 1:48 h…   Heath Day"),
         "{text}"
     );
-    assert_eq!(app.layout.entries.len(), 5);
+    assert_eq!(app.layout.entries.len(), 4);
     assert_eq!(app.layout.search.height, 3);
     assert!(text.contains("Transports"), "{text}");
 }
@@ -85,48 +85,79 @@ fn only_the_transports_scroll_and_the_search_stays() {
     let text = screen(&mut app, 12);
     assert!(text.contains("from home, Ashford"), "{text}");
     assert!(text.contains("Stop 5"), "{text}");
-    assert!(!text.contains("Stop 1 "), "{text}");
+    assert!(!text.contains("Stop 3"), "{text}");
     assert_eq!(app.scroll % 2, 0);
     assert!(app.layout.entries.iter().all(|(cursor, _)| *cursor > 2));
 }
 
 #[test]
-fn the_right_pane_shows_the_legs_and_the_adventure_of_the_selected_transport() {
+fn the_right_pane_shows_the_kind_the_facts_and_one_box_per_way() {
     let mut app = app();
-    app.select_trip(TripId(2));
+    app.select_transport(TransportId(1));
     let text = screen(&mut app, 30);
+    assert!(text.contains("there and back · \"Ridge Trail\""), "{text}");
     assert!(
-        text.contains("the return trip of \"Ridge Trail\""),
-        "{text}"
-    );
-    assert!(text.contains("A drops the link · g r opens it"), "{text}");
-    assert!(
-        text.contains("Wed 20 May 15:00 · 1:48 h · direct"),
+        text.contains("there Mon 18 May 06:12 · 1:46 h · direct"),
         "{text}"
     );
     assert!(
-        text.contains("Wed 20 May 15:00 → 16:48 · 1:48 h · direct"),
+        text.contains("back Wed 20 May 15:00 · 1:48 h · direct"),
         "{text}"
     );
+    assert!(text.contains(" Way there "), "{text}");
+    assert!(text.contains(" Way back "), "{text}");
     assert!(
-        text.contains("15:00  RE 9  Ashford Hbf → Fernhill"),
+        text.contains("15:00  RE 9  Fernhill → Ashford Hbf"),
         "{text}"
     );
+    assert!(!text.contains("on the track"), "{text}");
     assert!(text.contains("x remove · A unlink · g r routes"), "{text}");
-    app.select_trip(TripId(3));
+    app.apply(Action::Right);
     let text = screen(&mut app, 30);
-    assert!(text.contains("no adventure"), "{text}");
-    assert!(text.contains("A links one"), "{text}");
-    assert!(text.contains("x remove · A link"), "{text}");
+    assert!(text.contains("j k way · o d bahn.de"), "{text}");
+    app.select_transport(TransportId(3));
+    let text = screen(&mut app, 30);
+    assert!(text.contains("one way · no adventure"), "{text}");
+    assert!(text.contains("R searches the way back"), "{text}");
+    assert!(!text.contains(" Way back "), "{text}");
+    assert!(text.contains("R way back · x remove · A link"), "{text}");
+    app.select_transport(TransportId(5));
+    app.apply(Action::Left);
+    let text = screen(&mut app, 30);
+    assert!(text.contains("R way back · x remove · A unlink"), "{text}");
+}
+
+#[test]
+fn a_transport_back_from_another_place_names_the_part_of_the_track() {
+    let mut app = bare_app();
+    let mut traverse = ridge_transport(true);
+    let back = traverse.back.as_mut().unwrap();
+    "Glenwood".clone_into(&mut back.origin);
+    "Glenwood Bf".clone_into(&mut back.itinerary.legs[0].from.name);
+    app.set_transports(vec![traverse]);
+    app.select_transport(TransportId(1));
+    let text = screen(&mut app, 30);
+    assert!(
+        text.contains("Ashford → Example Village · Glenwood → Ashford"),
+        "{text}"
+    );
+    assert!(text.contains("back from another place"), "{text}");
+    assert!(
+        text.contains("on the track: Fernhill → Glenwood Bf"),
+        "{text}"
+    );
+    app.apply(Action::Right);
+    let text = screen(&mut app, 30);
+    assert!(text.contains("j k way · o d bahn.de"), "{text}");
 }
 
 #[test]
 fn a_transport_without_legs_says_so() {
     let mut app = bare_app();
-    let mut broken = trip(1, "2026-05-18T06:12:00Z", None);
-    broken.itinerary.legs.clear();
-    app.set_trips(vec![broken]);
-    app.select_trip(TripId(1));
+    let mut broken = transport(1, "2026-05-18T06:12:00Z", None);
+    broken.there.itinerary.legs.clear();
+    app.set_transports(vec![broken]);
+    app.select_transport(TransportId(1));
     let text = screen(&mut app, 30);
     assert!(
         text.contains("The legs of this trip did not load."),
@@ -147,10 +178,7 @@ fn the_results_show_one_row_each_and_the_legs_of_the_result_under_the_cursor() {
     walk.itinerary.legs.push(leg);
     app.found(
         crate::transit::Search {
-            attachment: Some(crate::tui::transport::app::tests::link(
-                1,
-                crate::model::Direction::Outbound,
-            )),
+            way: Some(crate::model::Way::There(crate::model::AdventureId(1))),
             ..list_search()
         },
         Ok(vec![
@@ -162,10 +190,7 @@ fn the_results_show_one_row_each_and_the_legs_of_the_result_under_the_cursor() {
     let text = screen(&mut app, 30);
     assert!(text.contains("Ashford → Example Village"), "{text}");
     assert!(text.contains("Mon 18 May · 2 results"), "{text}");
-    assert!(
-        text.contains("the outbound trip of \"Ridge Trail\""),
-        "{text}"
-    );
+    assert!(text.contains("the way there of \"Ridge Trail\""), "{text}");
     assert!(
         text.contains("a saves the result under the cursor"),
         "{text}"
@@ -277,7 +302,7 @@ fn a_running_search_shows_in_the_bar_and_a_note_shows_on_the_right() {
 #[test]
 fn the_bar_shows_the_tabs_the_adventure_and_the_attribution() {
     let mut app = app();
-    app.select_trip(TripId(1));
+    app.select_transport(TransportId(1));
     let text = screen(&mut app, 30);
     assert!(text.contains(&crate::tui::tabs::group_text()), "{text}");
     assert!(text.contains(SOURCES), "{text}");
@@ -287,7 +312,7 @@ fn the_bar_shows_the_tabs_the_adventure_and_the_attribution() {
 #[test]
 fn the_question_the_pickers_and_the_help_draw() {
     let mut app = app();
-    app.select_trip(TripId(3));
+    app.select_transport(TransportId(3));
     app.apply(Action::Remove);
     let text = screen(&mut app, 30);
     assert!(
@@ -334,7 +359,7 @@ fn the_minimal_layout_a_hidden_list_and_an_empty_list() {
     app.apply(Action::ToggleLayout);
     let text = screen(&mut app, 30);
     assert!(!text.contains("Transports"), "{text}");
-    assert!(text.contains("Stop 1"), "{text}");
+    assert!(text.contains("Stop 3"), "{text}");
     app.apply(Action::ToggleList);
     let text = screen(&mut app, 30);
     assert!(!text.contains("from Ashford"), "{text}");
@@ -358,15 +383,17 @@ fn the_minimal_layout_a_hidden_list_and_an_empty_list() {
 #[test]
 fn each_whole_transport_shows_the_icon_of_the_kind_that_takes_the_most_time() {
     let mut app = app();
-    for leg in &mut app.trips[1].itinerary.legs {
+    for leg in &mut app.transports[1].there.itinerary.legs {
         leg.mode = "BUS".to_owned();
     }
-    app.trips[2].itinerary.legs.clear();
+    let ridge = &mut app.transports[2];
+    ridge.there.itinerary.legs.clear();
+    ridge.back = None;
     let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
     drawn(&mut app, &mut pictures, 140, 30);
     let placed = pictures.placed();
     let icons: Vec<_> = placed.iter().map(|(key, _)| key.icon).collect();
-    assert_eq!(icons.len(), 5, "{placed:?}");
+    assert_eq!(icons.len(), 4, "{placed:?}");
     for icon in [Icon::Train, Icon::Bus, Icon::Path] {
         assert!(icons.contains(&icon), "{icon:?}: {icons:?}");
     }
@@ -375,7 +402,7 @@ fn each_whole_transport_shows_the_icon_of_the_kind_that_takes_the_most_time() {
         "{placed:?}"
     );
     // The header of the selected bus transport shows the bus in the box of 4 rows.
-    app.select_trip(app.trips[1].id);
+    app.select_transport(app.transports[1].id);
     drawn(&mut app, &mut pictures, 140, 30);
     let header: Vec<_> = pictures
         .placed()

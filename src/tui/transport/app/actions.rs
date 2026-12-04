@@ -4,9 +4,12 @@
 use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 
-use crate::tui::transport::{
-    app::{App, Command, Overlay, Pane},
-    keys::Action,
+use crate::{
+    model::Direction,
+    tui::transport::{
+        app::{App, Command, Overlay, Pane},
+        keys::Action,
+    },
 };
 
 impl App {
@@ -36,6 +39,7 @@ impl App {
             Action::EditSearch => self.focus_search(),
             Action::Save => return self.save_result(),
             Action::Remove => self.remove_key(),
+            Action::SearchBack => self.back_key(),
             Action::Attach => return self.attach_key(),
             Action::OpenRoutes => return self.open_routes(),
             Action::OpenList => return self.open_list(),
@@ -67,11 +71,13 @@ impl App {
         self.panes.show_list();
     }
 
-    /// In the list, `j` and `k` move the cursor. In the right pane, they move over the results.
+    /// In the list, `j` and `k` move the cursor. In the right pane, they move over the results
+    /// or select the box of a way.
     fn move_cursor(&mut self, step: isize) {
         match self.pane {
             Pane::List => self.move_list(step),
-            Pane::Detail => self.move_result(step),
+            Pane::Detail if self.on_search() => self.move_result(step),
+            Pane::Detail => self.move_way(step),
         }
     }
 
@@ -81,6 +87,7 @@ impl App {
             .cursor
             .saturating_add_signed(step)
             .min(self.order.len());
+        self.way = Direction::Outbound;
         self.keep_cursor_visible();
     }
 
@@ -125,6 +132,7 @@ impl App {
             .find(|(_, area)| area.contains(at))
         {
             self.cursor = cursor;
+            self.way = Direction::Outbound;
             self.pane = Pane::List;
         } else if let Some(&(index, _)) = self
             .layout

@@ -345,13 +345,13 @@ async fn delete_in_the_transport_tab_removes_the_selected_transport() {
     assert_eq!(mode(&session), "CONFIRM");
     press(&mut session, "n");
     session.on_event(&key(KeyCode::Esc));
-    assert_eq!(session.transport.app.trips.len(), 2);
+    assert_eq!(session.transport.app.transports.len(), 2);
     command(&mut session, "delete");
     press(&mut session, "y");
-    assert_eq!(session.transport.app.trips.len(), 1);
+    assert_eq!(session.transport.app.transports.len(), 1);
     command(&mut session, "delete!");
     assert_eq!(mode(&session), "NORMAL");
-    assert!(session.transport.app.trips.is_empty());
+    assert!(session.transport.app.transports.is_empty());
 }
 
 /// Hits of a place name that wait while a dialog is open.
@@ -399,7 +399,7 @@ async fn hits_that_arrive_under_the_line_wait_until_the_command_closes() {
     assert!(screen.contains("Remove the transport"), "{screen}");
     session.on_event(&key(KeyCode::Esc));
     assert_eq!(mode(&session), "PICK");
-    assert_eq!(session.transport.app.trips.len(), 2);
+    assert_eq!(session.transport.app.transports.len(), 2);
     // Esc on the line lets the waiting hits open too.
     session.on_event(&key(KeyCode::Esc));
     session.on_event(&key(KeyCode::Esc));

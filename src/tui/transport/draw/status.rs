@@ -30,8 +30,8 @@ pub(super) fn draw_bar(
 ) {
     let mode = app.mode();
     let mut right: Vec<String> = app
-        .selected_trip()
-        .and_then(|trip| app.trip_adventure(trip))
+        .selected_transport()
+        .and_then(|transport| app.transport_adventure(transport))
         .map(|adventure| truncate_width(&adventure.name, NAME_CELLS))
         .into_iter()
         .collect();
@@ -86,15 +86,21 @@ fn hint(app: &App) -> &'static str {
     if app.overlay == Some(Overlay::Search) {
         return "tab from / to · → completion · ↑ ↓ day · enter search · esc leave";
     }
-    match (app.pane, app.selected_trip(), app.shown_results()) {
-        (Pane::Detail, None, Some(_)) => {
-            "j k result · a enter save · o d bahn.de · h list · s search · ? help"
-        }
-        (_, Some(trip), _) if trip.attachment.is_some() => {
-            "x remove · A unlink · g r routes · o d bahn.de · s search · ? help"
-        }
-        (_, Some(_), _) => "x remove · A link · o d bahn.de · o l l.de · s search · ? help",
-        _ => "s enter search · j k transports · l results · H L tabs · ? help · q quit",
+    let Some(transport) = app.selected_transport() else {
+        return match (app.pane, app.shown_results()) {
+            (Pane::Detail, Some(_)) => {
+                "j k result · a enter save · o d bahn.de · h list · s search · ? help"
+            }
+            _ => "s enter search · j k transports · l results · H L tabs · ? help · q quit",
+        };
+    };
+    let linked = transport.adventure.is_some();
+    match (app.pane, transport.back.is_some(), linked) {
+        (Pane::Detail, true, _) => "j k way · o d bahn.de · x remove · h list · ? help",
+        (_, false, true) => "R way back · x remove · A unlink · g r routes · o d bahn.de · ? help",
+        (_, false, false) => "R way back · x remove · A link · o d bahn.de · s search · ? help",
+        (_, true, true) => "x remove · A unlink · g r routes · o d bahn.de · s search · ? help",
+        (_, true, false) => "x remove · A link · o d bahn.de · o l l.de · s search · ? help",
     }
 }
 

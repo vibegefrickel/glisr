@@ -35,7 +35,7 @@ use tuilibr::text_field::TextField;
 
 use crate::{
     config::RoutesConfig,
-    model::{Adventure, AdventureId, Direction, KeepPlanned, ListId, MapLayer, TrackKind, Trip},
+    model::{Adventure, AdventureId, KeepPlanned, ListId, MapLayer, TrackKind, Transport},
     tracks::shape::Shapes,
     tui::{
         frame::{Layout, Panes},
@@ -189,9 +189,9 @@ pub(crate) struct App {
     pub(crate) home: Option<PathBuf>,
     /// The place name that the search of `ob` looks for now. Only its answer counts.
     pub(crate) place_search: Option<String>,
-    /// The stored trips of the Transport tab. The loop hands them in at each tab change.
-    pub(crate) trips: Vec<Trip>,
-    /// The zone of the departures of the trips in the header.
+    /// The stored transports of the Transport tab. The loop hands them in at each tab change.
+    pub(crate) transports: Vec<Transport>,
+    /// The zone of the dates of `d`.
     pub(crate) zone: TimeZone,
 }
 
@@ -239,7 +239,7 @@ impl App {
             importing: None,
             home: None,
             place_search: None,
-            trips: Vec::new(),
+            transports: Vec::new(),
             zone: TimeZone::system(),
         };
         app.refresh_order();
@@ -254,11 +254,11 @@ impl App {
         self.list_picker_key(key)
     }
 
-    /// The linked transport of one direction of `adventure`.
-    pub(crate) fn trip(&self, adventure: AdventureId, direction: Direction) -> Option<&Trip> {
-        self.trips
+    /// The transport of `adventure`, for `gt` and its hint.
+    pub(crate) fn transport(&self, adventure: AdventureId) -> Option<&Transport> {
+        self.transports
             .iter()
-            .find(|trip| trip.is_attached(adventure, direction))
+            .find(|transport| transport.adventure == Some(adventure))
     }
 
     /// The focus goes to the list, and a hidden list shows again.

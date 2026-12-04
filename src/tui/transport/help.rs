@@ -11,8 +11,8 @@ const COLUMNS: [&[Section<'static>]; 2] = [
         (
             "Move",
             &[
-                ("j k", "next / previous"),
-                ("l tab", "results, legs"),
+                ("j k", "next / previous, way"),
+                ("l tab", "results, ways"),
                 ("h esc", "back to the list"),
                 ("g g  G", "search / last"),
                 ("wheel", "next / previous"),
@@ -38,9 +38,10 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             "Transport",
             &[
                 ("a enter", "save the result"),
-                ("x", "remove the transport"),
+                ("R", "search the way back"),
+                ("x", "remove both ways"),
                 ("A", "link / unlink adventure"),
-                ("o d", "bahn.de with the trip"),
+                ("o d", "bahn.de with the way"),
                 ("o l", "trip planner of l.de"),
                 ("g r", "adventure in Routes"),
                 ("g p", "packing list in Gear"),

@@ -1,18 +1,18 @@
-//! The keys on a saved transport: `x` with its question, `A` with the picker of the adventures
-//! and the question of the direction, `od`, `gr` and `gp`, and the answers of the questions.
+//! The keys on a saved transport: `x` with its question, `A` with the picker of the adventures,
+//! `od`, `gr` and `gp`, and the answers of the questions.
 
 use crossterm::event::KeyEvent;
 use tuilibr::text_field::TextField;
 
 use crate::{
-    model::{AdventureId, Attachment, Direction, Trip},
+    model::{AdventureId, Direction, Transport},
     transit::booking,
     tui::{
         frame::{Choice, QuestionView, question_answer},
         links::Navigate,
         picker::{PickerChoice, PickerKey, filter_matches, picker_key},
         transport::{
-            app::{AdventurePicker, App, Ask, Command, Overlay, Pending, Question},
+            app::{AdventurePicker, App, Ask, Command, Overlay, Question},
             format,
         },
     },
@@ -26,8 +26,7 @@ impl Question {
     pub(crate) fn view(&self) -> QuestionView<'_> {
         let (answers, cancel): (&[(char, &str)], &str) = match self.ask {
             Ask::Remove(_) => (&[('y', "remove")], "keep"),
-            Ask::Direction(..) => (&[('o', "outbound"), ('r', "return")], "cancel"),
-            Ask::Replace(..) => (&[('y', "replace")], "cancel"),
+            Ask::Replace(_) => (&[('y', "replace")], "cancel"),
         };
         QuestionView {
             text: &self.text,
@@ -39,38 +38,46 @@ impl Question {
 
 impl App {
     /// The selected transport, or a message that says how to select one.
-    fn picked_trip(&mut self) -> Option<Trip> {
-        let trip = self.selected_trip().cloned();
-        if trip.is_none() {
+    fn picked_transport(&mut self) -> Option<Transport> {
+        let transport = self.selected_transport().cloned();
+        if transport.is_none() {
             "Select a saved transport first: j k move the cursor".clone_into(&mut self.status.text);
         }
-        trip
+        transport
     }
 
-    /// `x`: asks before it removes the selected transport.
+    /// `x`: asks before it removes the selected transport with both ways.
     pub(super) fn remove_key(&mut self) {
-        let Some(trip) = self.picked_trip() else {
+        let Some(transport) = self.picked_transport() else {
             return;
         };
+        let back = if transport.back.is_some() {
+            " and its way back"
+        } else {
+            ""
+        };
         self.overlay = Some(Overlay::Question(Question {
-            text: format!("Remove the transport {}?", format::route(&trip, &self.zone)),
-            ask: Ask::Remove(trip.id),
+            text: format!(
+                "Remove the transport {}{back}?",
+                format::route(&transport.there, &self.zone)
+            ),
+            ask: Ask::Remove(transport.id),
         }));
     }
 
     /// `A`: a linked transport loses its link. A transport without a link opens the picker of
     /// the adventures.
     pub(super) fn attach_key(&mut self) -> Option<Command> {
-        let trip = self.picked_trip()?;
-        if trip.attachment.is_some() {
-            return Some(Command::Detach(trip.id));
+        let transport = self.picked_transport()?;
+        if transport.adventure.is_some() {
+            return Some(Command::Unlink(transport.id));
         }
         if self.adventures.is_empty() {
             "No adventures yet. Add one in the Routes tab.".clone_into(&mut self.status.text);
             return None;
         }
         self.overlay = Some(Overlay::Adventures(AdventurePicker {
-            trip: trip.id,
+            transport: transport.id,
             filter: TextField::default(),
             cursor: 0,
         }));
@@ -118,7 +125,7 @@ impl App {
         }
     }
 
-    /// Enter in the picker of `A` asks for the direction.
+    /// Enter in the picker of `A` links the transport. An adventure with a transport asks first.
     fn adventure_picker_key(&mut self, key: &KeyEvent) -> Option<Command> {
         let Some(Overlay::Adventures(mut picker)) = self.overlay.take() else {
             return None;
@@ -132,10 +139,15 @@ impl App {
                     self.overlay = Some(Overlay::Adventures(picker));
                     return None;
                 };
-                self.overlay = Some(Overlay::Question(Question {
-                    text: format!("Link the transport to \"{}\" as:", choice.label),
-                    ask: Ask::Direction(picker.trip, choice.pick),
-                }));
+                let question = self.transport_of(choice.pick).map(|old| {
+                    format!(
+                        "\"{}\" has the transport {}. Replace it?",
+                        choice.label,
+                        format::route(&old.there, &self.zone)
+                    )
+                });
+                let command = Command::Link(picker.transport, choice.pick);
+                return self.ask_or_run(command, question);
             }
             PickerKey::Stay => {
                 picker.cursor = cursor;
@@ -150,49 +162,50 @@ impl App {
         let Some(Overlay::Question(question)) = self.overlay.take() else {
             return None;
         };
-        let answer = match question_answer(key, &question.view()) {
-            Some(Choice::Picked(answer)) => answer,
+        match question_answer(key, &question.view()) {
+            Some(Choice::Picked(_)) => {}
             Some(Choice::Cancel) => return None,
             None => {
                 self.overlay = Some(Overlay::Question(question));
                 return None;
             }
-        };
+        }
         match question.ask {
             Ask::Remove(id) => Some(Command::Remove(id)),
-            Ask::Direction(trip, adventure) => {
-                let direction = if answer == 1 {
-                    Direction::Return
-                } else {
-                    Direction::Outbound
-                };
-                let attachment = Attachment {
-                    adventure,
-                    direction,
-                };
-                self.link_or_ask(Pending::Saved(trip), attachment)
-            }
-            Ask::Replace(pending, attachment) => Some(pending.command(attachment)),
+            Ask::Replace(command) => Some(*command),
         }
     }
 
-    /// `od`: bahn.de with the result or the transport under the cursor. Without one, the
-    /// search of bahn.de.
+    /// `od`: bahn.de with the result or the selected way of the transport under the cursor.
+    /// Without one, the search of bahn.de.
     pub(super) fn open_bahn(&self) -> Command {
         let itinerary = self
             .selected_result()
             .map(|found| &found.itinerary)
-            .or_else(|| self.selected_trip().map(|trip| &trip.itinerary));
+            .or_else(|| self.selected_way().map(|trip| &trip.itinerary));
         Command::Open(itinerary.map_or_else(
             || booking::BAHN_SEARCH.to_owned(),
             |itinerary| booking::bahn_url(itinerary, &self.zone),
         ))
     }
 
+    /// `j` and `k` on a transport in the right pane: the box of the way there or of the way
+    /// back.
+    pub(super) fn move_way(&mut self, step: isize) {
+        let has_back = self
+            .selected_transport()
+            .is_some_and(|transport| transport.back.is_some());
+        self.way = if step > 0 && has_back {
+            Direction::Return
+        } else {
+            Direction::Outbound
+        };
+    }
+
     /// `gr`: the adventure of the selected transport in the Routes tab.
     pub(super) fn open_routes(&mut self) -> Option<Command> {
-        let trip = self.picked_trip()?;
-        let Some(adventure) = self.trip_adventure(&trip) else {
+        let transport = self.picked_transport()?;
+        let Some(adventure) = self.transport_adventure(&transport) else {
             "The transport has no adventure. A links one.".clone_into(&mut self.status.text);
             return None;
         };
@@ -201,8 +214,8 @@ impl App {
 
     /// `gp`: the packing list of the adventure of the selected transport in the Gear tab.
     pub(super) fn open_list(&mut self) -> Option<Command> {
-        let trip = self.picked_trip()?;
-        let Some(adventure) = self.trip_adventure(&trip) else {
+        let transport = self.picked_transport()?;
+        let Some(adventure) = self.transport_adventure(&transport) else {
             "The transport has no adventure. A links one.".clone_into(&mut self.status.text);
             return None;
         };

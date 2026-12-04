@@ -1,6 +1,8 @@
 //! The right pane. On the search, it shows the results: a header with the two places and the
 //! day, one row per itinerary, and a box with the legs of the result under the cursor. On a
-//! saved transport, it shows its places, its adventure and a box with its legs. The header is
+//! saved transport, it shows its places, its kind, the facts of both ways and its adventure,
+//! then one box of legs per way. Between the boxes of a transport back from another place, one
+//! row names the part of the track. The header is
 //! the header of the other tabs: the icon box of the kind of transport that takes the most time,
 //! the rows of text beside it, and the rule under it.
 
@@ -13,7 +15,7 @@ use ratatui::{
 };
 
 use crate::{
-    model::{Itinerary, Trip},
+    model::{Direction, Itinerary, Transport, Way},
     tui::{
         frame::{self, HEADER_ROWS, display_width, spread, truncate_width},
         picker::{PICKER_ROWS, picker_scroll},
@@ -43,8 +45,8 @@ pub(super) fn draw_detail(
     area: Rect,
 ) -> Option<u16> {
     app.layout.results.clear();
-    if let Some(trip) = app.selected_trip().cloned() {
-        draw_trip(frame, app, pictures, &trip, area)
+    if let Some(transport) = app.selected_transport().cloned() {
+        draw_transport(frame, app, pictures, &transport, area)
     } else if let Some(results) = app.results.clone() {
         draw_results(frame, app, pictures, &results, area)
     } else {
@@ -113,44 +115,67 @@ fn draw_head(
     Some(padded(areas.below))
 }
 
-/// A saved transport: its places, its times, its adventure, and the box of its legs.
-fn draw_trip(
+/// A saved transport: its places, its kind, the facts of both ways, its adventure, and one box
+/// of legs per way.
+fn draw_transport(
     frame: &mut Frame<'_>,
     app: &App,
     pictures: &mut PictureCache,
-    trip: &Trip,
+    transport: &Transport,
     area: Rect,
 ) -> Option<u16> {
-    let (link, keys) = match (trip.attachment, app.trip_adventure(trip)) {
-        (Some(attachment), Some(adventure)) => (
-            format!(
-                "the {} trip of \"{}\"",
-                attachment.direction.key(),
-                adventure.name
-            ),
-            "A drops the link · g r opens it",
-        ),
-        _ => ("no adventure".to_owned(), "A links one"),
-    };
+    let link = app.transport_adventure(transport).map_or_else(
+        || "no adventure".to_owned(),
+        |adventure| format!("\"{}\"", adventure.name),
+    );
+    let last = transport.back.as_ref().map_or_else(
+        || "R searches the way back".to_owned(),
+        |back| format::way_facts("back", back, &app.zone),
+    );
     let head = Head {
-        mainly: format::mainly(&trip.itinerary),
-        title: format::places(trip),
-        rows: vec![format::second_row(trip, &app.zone), link, keys.to_owned()],
+        mainly: format::transport_mainly(transport),
+        title: format::places(transport),
+        rows: vec![
+            format!("{} · {link}", format::kind(transport.kind())),
+            format::way_facts("there", &transport.there, &app.zone),
+            last,
+        ],
     };
     let below = draw_head(frame, app, pictures, head, area)?;
-    let [_, legs] =
-        Layout::vertical([Constraint::Length(GAP_ROWS), Constraint::Fill(1)]).areas(below);
-    draw_legs(
-        frame,
-        app,
-        &LegsView {
-            title: "Legs",
+    let view = |direction: Direction| {
+        let trip = transport.way(direction)?;
+        Some(LegsView {
+            title: match direction {
+                Direction::Outbound => "Way there",
+                Direction::Return => "Way back",
+            },
             itinerary: &trip.itinerary,
             origin: &trip.origin,
             destination: &trip.destination,
-        },
-        legs,
-    );
+            active: app.selected_way() == Some(trip),
+        })
+    };
+    let there = view(Direction::Outbound)?;
+    let Some(back) = view(Direction::Return) else {
+        let [_, legs] =
+            Layout::vertical([Constraint::Length(GAP_ROWS), Constraint::Fill(1)]).areas(below);
+        draw_legs(frame, app, &there, legs);
+        return below.y.checked_sub(1);
+    };
+    // The box of the way there keeps the rows of its legs, its summary and its border.
+    let there_rows = tuilibr::cells::to_u16(there.itinerary.legs.len().max(1) + 3);
+    let [_, first, between, second] = Layout::vertical([
+        Constraint::Length(GAP_ROWS),
+        Constraint::Length(there_rows),
+        Constraint::Length(GAP_ROWS),
+        Constraint::Fill(1),
+    ])
+    .areas(below);
+    draw_legs(frame, app, &there, first);
+    if let Some(gap) = format::gap(transport) {
+        frame.render_widget(Paragraph::new(Span::styled(gap, frame::note())), between);
+    }
+    draw_legs(frame, app, &back, second);
     below.y.checked_sub(1)
 }
 
@@ -165,19 +190,19 @@ fn draw_results(
 ) -> Option<u16> {
     let search = &results.search;
     let day = format::day(search.query.time, &app.zone);
-    let link = search.attachment.and_then(|attachment| {
-        app.adventure(attachment.adventure).map(|adventure| {
-            format!(
-                "the {} trip of \"{}\"",
-                attachment.direction.key(),
-                adventure.name
-            )
-        })
-    });
+    let link = match search.way {
+        Some(Way::There(id)) => app
+            .adventure(id)
+            .map(|adventure| format!("the way there of \"{}\"", adventure.name)),
+        Some(Way::Back(id)) => app
+            .transport(id)
+            .map(|transport| format!("the way back of {}", format::way_places(&transport.there))),
+        None => None,
+    };
     let mainly = results
         .found
         .get(results.cursor)
-        .map_or(Mainly::Mixed, |found| format::mainly(&found.itinerary));
+        .map_or(Mainly::Mixed, |found| format::mainly(&found.itinerary.legs));
     let head = Head {
         mainly,
         title: format!("{} → {}", search.origin, search.destination),
@@ -253,6 +278,7 @@ fn draw_results(
                 itinerary: &found.itinerary,
                 origin: &search.origin,
                 destination: &search.destination,
+                active: true,
             },
             legs,
         );
@@ -266,12 +292,14 @@ struct LegsView<'a> {
     itinerary: &'a Itinerary,
     origin: &'a str,
     destination: &'a str,
+    /// The box of the result, or the selected way of a transport, takes the accent.
+    active: bool,
 }
 
 /// The box of the legs: the summary, then one row per leg in columns: the time, the line, the
 /// stops and the platform.
 fn draw_legs(frame: &mut Frame<'_>, app: &App, view: &LegsView<'_>, area: Rect) {
-    let color = if app.pane == Pane::Detail {
+    let color = if app.pane == Pane::Detail && view.active {
         frame::accent()
     } else {
         frame::box_color(true)

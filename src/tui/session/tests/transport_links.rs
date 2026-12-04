@@ -1,9 +1,9 @@
 //! The links of the Transport tab: the adventures that it gets, `gr` and `gp` to the other tabs,
-//! the answer of a search, and `gt` from the trips row of the Routes tab.
+//! the answer of a search, and `gt` of the Routes tab.
 
 use super::*;
 use crate::{
-    model::{Attachment, Direction, Itinerary, TripDraft, TripId},
+    model::{Itinerary, TransportId, TripDraft, Way},
     tui::gear::app::Selection,
 };
 
@@ -22,25 +22,14 @@ fn trip(departure: &str) -> TripDraft {
     }
 }
 
-/// The link of the outbound trip of `adventure`.
-const fn outbound(adventure: AdventureId) -> Attachment {
-    Attachment {
-        adventure,
-        direction: Direction::Outbound,
-    }
-}
-
-/// Stores an outbound transport for each adventure of `ids` in the store below `dir`, one day
+/// Stores a one-way transport for each adventure of `ids` in the store below `dir`, one day
 /// after the other in the order of `ids`, so the Transport tab lists them in that order after
 /// the next tab change. The ids of the transports count from 1.
 pub(super) fn give_transport(dir: &tempfile::TempDir, ids: &[AdventureId]) {
     let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
     for (day, &id) in (20..).zip(ids) {
         store
-            .save_trip(
-                &trip(&format!("2099-05-{day}T05:12:00Z")),
-                Some(outbound(id)),
-            )
+            .save_transport(&trip(&format!("2099-05-{day}T05:12:00Z")), Some(id))
             .unwrap();
     }
 }
@@ -54,7 +43,7 @@ async fn the_transport_tab_gets_the_adventures_and_g_r_opens_one_in_the_routes_t
     assert_eq!(session.transport.app.adventures.len(), 4);
     assert_eq!(session.transport.app.order.len(), 4);
     assert!(drawn(&mut session).contains("Valley Walk"));
-    session.transport.app.select_trip(TripId(1));
+    session.transport.app.select_transport(TransportId(1));
     press(&mut session, "gr");
     assert_eq!(session.bar.current, Tab::Routes);
     assert_eq!(session.routes.app.selected().unwrap().id, AdventureId(1));
@@ -67,7 +56,12 @@ async fn the_transport_tab_gets_the_adventures_and_g_r_opens_one_in_the_routes_t
     assert_eq!(session.transport.app.adventures.len(), 3);
     assert_eq!(session.transport.app.order.len(), 4);
     assert_eq!(
-        session.transport.app.selected_trip().unwrap().attachment,
+        session
+            .transport
+            .app
+            .selected_transport()
+            .unwrap()
+            .adventure,
         None
     );
     press(&mut session, "gr");
@@ -79,7 +73,7 @@ async fn the_answer_of_a_search_goes_to_the_transport_tab() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session_with(&dir, &linked_adventures());
     let search = crate::transit::Search {
-        attachment: None,
+        way: None,
         origin: "Ashford".to_owned(),
         destination: "Example Village".to_owned(),
         query: crate::transit::Query {
@@ -112,13 +106,13 @@ async fn g_p_of_the_transport_tab_opens_the_packing_list_in_the_gear_tab() {
     let (mut session, _messages) = session_with(&dir, &linked_adventures());
     give_transport(&dir, &[AdventureId(1), AdventureId(2)]);
     session.change_tab(Tab::Transport);
-    session.transport.app.select_trip(TripId(1));
+    session.transport.app.select_transport(TransportId(1));
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Gear);
     assert_eq!(session.gear.app.selection(), Selection::List(ListId(1)));
     // Without a link, `gp` stays in the tab and gives a message.
     session.change_tab(Tab::Transport);
-    session.transport.app.select_trip(TripId(2));
+    session.transport.app.select_transport(TransportId(2));
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Transport);
     assert!(drawn(&mut session).contains("No packing list. p in Routes links one."));
@@ -131,8 +125,11 @@ async fn the_routes_tab_gets_the_stored_trips_and_g_t_opens_the_adventure_in_tra
     let store = Store::open(paths.database_file()).unwrap();
     let first = store.add_adventure("Ridge").unwrap();
     let second = store.add_adventure("Coast").unwrap();
+    let both = store
+        .save_transport(&trip("2026-05-18T05:12:00Z"), Some(second))
+        .unwrap();
     store
-        .save_trip(&trip("2026-05-18T05:12:00Z"), Some(outbound(second)))
+        .save_way_back(both, &trip("2026-05-20T15:12:00Z"))
         .unwrap();
     let adventures = store.adventures().unwrap();
     let (tx, _messages) = mpsc::unbounded_channel();
@@ -145,17 +142,17 @@ async fn the_routes_tab_gets_the_stored_trips_and_g_t_opens_the_adventure_in_tra
         Start::without_kitty(),
         tx,
     );
-    // The loop hands the trips of the store to the Routes tab.
-    assert_eq!(session.routes.app.trips.len(), 1);
-    session.routes.app.zone = jiff::tz::TimeZone::UTC;
+    // The loop hands the transports of the store to the Routes tab.
+    assert_eq!(session.routes.app.transports.len(), 1);
     session.change_tab(Tab::Routes);
     assert_eq!(session.routes.app.selected().unwrap().id, first);
     press(&mut session, "j");
     assert_eq!(session.routes.app.selected().unwrap().id, second);
     press(&mut session, "gt");
     assert_eq!(session.bar.current, Tab::Transport);
-    let selected = session.transport.app.selected_trip().unwrap();
-    assert_eq!(selected.adventure(), Some(second));
+    let selected = session.transport.app.selected_transport().unwrap();
+    assert_eq!(selected.id, both);
+    assert_eq!(selected.adventure, Some(second));
     press(&mut session, "gr");
     assert_eq!(session.bar.current, Tab::Routes);
     // `gt` on an adventure without a transport fills the search. It has no track, so the
@@ -190,7 +187,7 @@ async fn a_removal_in_routes_drops_the_link_of_the_search_even_for_a_reused_id()
     session.routes.open_adventure(id);
     assert_eq!(session.routes.app.selected().unwrap().id, id);
     session.transport.app.form.target = Some(crate::tui::transport::app::Target {
-        attachment: outbound(id),
+        way: Way::There(id),
         track: "Example Village".to_owned(),
     });
     press(&mut session, "xy");
@@ -203,12 +200,12 @@ async fn a_removal_in_routes_drops_the_link_of_the_search_even_for_a_reused_id()
 }
 
 #[tokio::test]
-async fn a_load_error_of_the_trips_at_a_tab_change_keeps_the_trips_and_shows_the_error() {
+async fn a_load_error_of_the_transports_at_a_tab_change_keeps_them_and_shows_the_error() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session_with(&dir, &linked_adventures());
     give_transport(&dir, &[AdventureId(1)]);
     session.change_tab(Tab::Transport);
-    assert_eq!(session.transport.app.trips.len(), 1);
+    assert_eq!(session.transport.app.transports.len(), 1);
     assert_eq!(session.transport.app.status.error, None);
     rusqlite::Connection::open(Paths::below(dir.path()).database_file())
         .unwrap()
@@ -216,7 +213,7 @@ async fn a_load_error_of_the_trips_at_a_tab_change_keeps_the_trips_and_shows_the
         .unwrap();
     session.change_tab(Tab::Routes);
     session.change_tab(Tab::Transport);
-    assert_eq!(session.transport.app.trips.len(), 1);
+    assert_eq!(session.transport.app.transports.len(), 1);
     let error = session.transport.app.status.error.clone().unwrap();
     assert!(error.contains("trips"), "{error}");
 }

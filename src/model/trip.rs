@@ -1,21 +1,21 @@
-//! The trips of the Transport tab: a journey by public transport to the start of a track or from
-//! its end. Transitous gives the itineraries.
+//! The transports of the Transport tab: the way there by public transport and an optional way
+//! back. Transitous gives the itineraries.
 
 use jiff::{SignedDuration, Timestamp};
 
-use super::AdventureId;
+use super::{AdventureId, Coordinate};
 
-/// An adventure has at most one trip of each direction.
+/// The two ways of a transport.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Direction {
-    /// From home to the start point of the track.
+    /// The way there, to the start of the track.
     Outbound,
-    /// From the end point of the track to home.
+    /// The way back, from the end of the track.
     Return,
 }
 
 impl Direction {
-    /// Both directions, the outbound trip first.
+    /// Both ways, the way there first.
     pub(crate) const ALL: [Self; 2] = [Self::Outbound, Self::Return];
 
     /// The text in the column `trips.direction`.
@@ -35,15 +35,17 @@ impl Direction {
 }
 
 /// The stop at one end of a leg.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TransitStop {
     pub(crate) name: String,
     /// The platform or the bay, if the timetable has one.
     pub(crate) platform: Option<String>,
+    /// The place of the stop, so `R` starts the way back where the way there ends.
+    pub(crate) point: Option<Coordinate>,
 }
 
 /// One leg of an itinerary: a walk or a ride with one vehicle.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Leg {
     /// The mode of MOTIS as received: `WALK`, `TRAM`, `BUS`, `REGIONAL_RAIL` and others.
     pub(crate) mode: String,
@@ -74,7 +76,7 @@ pub(crate) fn minutes_between(start: Timestamp, end: Timestamp) -> i64 {
 }
 
 /// One connection from a place to a place.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Itinerary {
     pub(crate) departure: Timestamp,
     pub(crate) arrival: Timestamp,
@@ -96,18 +98,19 @@ impl Itinerary {
 
 /// The id of a saved transport, the row id of SQLite.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct TripId(pub(crate) i64);
+pub(crate) struct TransportId(pub(crate) i64);
 
-/// The link of a saved transport to an adventure: its outbound trip or its return trip. An
-/// adventure has at most one transport of each direction.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct Attachment {
-    pub(crate) adventure: AdventureId,
-    pub(crate) direction: Direction,
+/// Where `a` saves a result of a search that `gt` or `R` filled.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Way {
+    /// The way there of a new transport of the adventure.
+    There(AdventureId),
+    /// The way back of the saved transport.
+    Back(TransportId),
 }
 
 /// A picked itinerary before the store writes it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TripDraft {
     /// The name of the place at the start, as the search typed it.
     pub(crate) origin: String,
@@ -117,12 +120,9 @@ pub(crate) struct TripDraft {
     pub(crate) json: String,
 }
 
-/// A saved transport. It stands alone and links to at most one adventure.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One way of a saved transport.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Trip {
-    pub(crate) id: TripId,
-    /// `None` for a transport without an adventure.
-    pub(crate) attachment: Option<Attachment>,
     pub(crate) origin: String,
     pub(crate) destination: String,
     /// The legs are empty when the stored JSON does not parse.
@@ -131,18 +131,68 @@ pub(crate) struct Trip {
 }
 
 impl Trip {
-    /// The adventure of the transport, if it has one.
-    pub(crate) fn adventure(&self) -> Option<AdventureId> {
-        self.attachment.map(|attachment| attachment.adventure)
+    /// The stop where the way ends: the end of its last ride, else its destination.
+    fn last_stop(&self) -> &str {
+        self.itinerary
+            .rides()
+            .last()
+            .map_or(&self.destination, |ride| &ride.to.name)
     }
 
-    /// `true` for the transport of `direction` of the adventure `adventure`.
-    pub(crate) fn is_attached(&self, adventure: AdventureId, direction: Direction) -> bool {
-        self.attachment
-            == Some(Attachment {
-                adventure,
-                direction,
-            })
+    /// The stop where the way starts: the start of its first ride, else its origin.
+    fn first_stop(&self) -> &str {
+        self.itinerary
+            .rides()
+            .next()
+            .map_or(&self.origin, |ride| &ride.from.name)
+    }
+}
+
+/// What the two ways of a transport make. glisr stores no kind.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TransportKind {
+    /// No way back.
+    OneWay,
+    /// The way back starts at the stop where the way there ends.
+    ThereAndBack,
+    /// The way back starts at another stop. The hike or the ride connects the two stops.
+    BackFromAnotherPlace,
+}
+
+/// A saved transport: the way there and an optional way back. It links to at most one
+/// adventure, and an adventure has at most one transport.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Transport {
+    pub(crate) id: TransportId,
+    pub(crate) adventure: Option<AdventureId>,
+    pub(crate) there: Trip,
+    pub(crate) back: Option<Trip>,
+}
+
+impl Transport {
+    /// The way of `direction`, if the transport has it.
+    pub(crate) const fn way(&self, direction: Direction) -> Option<&Trip> {
+        match direction {
+            Direction::Outbound => Some(&self.there),
+            Direction::Return => self.back.as_ref(),
+        }
+    }
+
+    /// The kind follows from the stops where the way there ends and the way back starts.
+    pub(crate) fn kind(&self) -> TransportKind {
+        match self.gap() {
+            None if self.back.is_none() => TransportKind::OneWay,
+            None => TransportKind::ThereAndBack,
+            Some(_) => TransportKind::BackFromAnotherPlace,
+        }
+    }
+
+    /// The stop where the way there ends and the stop where the way back starts, when they
+    /// differ: the part that the track covers.
+    pub(crate) fn gap(&self) -> Option<(&str, &str)> {
+        let back = self.back.as_ref()?;
+        let (end, start) = (self.there.last_stop(), back.first_stop());
+        (end != start).then_some((end, start))
     }
 }
 
@@ -158,6 +208,7 @@ mod tests {
         let stop = |name: &str| TransitStop {
             name: name.to_owned(),
             platform: None,
+            point: None,
         };
         Leg {
             mode: mode.to_owned(),
@@ -207,5 +258,77 @@ mod tests {
         assert_eq!(itinerary.duration(), SignedDuration::from_mins(150));
         let modes: Vec<&str> = itinerary.rides().map(|leg| leg.mode.as_str()).collect();
         assert_eq!(modes, ["REGIONAL_RAIL"]);
+    }
+
+    /// A way from `origin` to `destination` with a walk, then a ride from `on` to `off`.
+    fn way(origin: &str, destination: &str, ride: Option<(&str, &str)>) -> Trip {
+        let mut legs = vec![leg("WALK", "2026-05-18T05:00:00Z", "2026-05-18T05:05:00Z")];
+        if let Some((on, off)) = ride {
+            let mut train = leg(
+                "REGIONAL_RAIL",
+                "2026-05-18T05:05:00Z",
+                "2026-05-18T06:00:00Z",
+            );
+            on.clone_into(&mut train.from.name);
+            off.clone_into(&mut train.to.name);
+            legs.push(train);
+        }
+        Trip {
+            origin: origin.to_owned(),
+            destination: destination.to_owned(),
+            itinerary: Itinerary {
+                departure: at("2026-05-18T05:00:00Z"),
+                arrival: at("2026-05-18T06:00:00Z"),
+                transfers: 0,
+                legs,
+            },
+            fetched_at: at("2026-05-01T10:00:00Z"),
+        }
+    }
+
+    fn transport(there: Trip, back: Option<Trip>) -> Transport {
+        Transport {
+            id: TransportId(1),
+            adventure: None,
+            there,
+            back,
+        }
+    }
+
+    #[test]
+    fn the_stops_between_the_two_ways_give_the_kind() {
+        let there = way("Ashford", "Fernhill", Some(("Ashford Hbf", "Fernhill Bf")));
+        let one_way = transport(there.clone(), None);
+        assert_eq!(one_way.kind(), TransportKind::OneWay);
+        assert_eq!(one_way.gap(), None);
+        assert_eq!(one_way.way(Direction::Return), None);
+        let same_stop = way("Fernhill", "Ashford", Some(("Fernhill Bf", "Ashford Hbf")));
+        let round = transport(there.clone(), Some(same_stop));
+        assert_eq!(round.kind(), TransportKind::ThereAndBack);
+        assert_eq!(round.way(Direction::Outbound), Some(&there));
+        let other_stop = way("Glenwood", "Ashford", Some(("Glenwood Bf", "Ashford Hbf")));
+        let traverse = transport(there, Some(other_stop));
+        assert_eq!(traverse.kind(), TransportKind::BackFromAnotherPlace);
+        assert_eq!(traverse.gap(), Some(("Fernhill Bf", "Glenwood Bf")));
+    }
+
+    #[test]
+    fn a_way_without_a_ride_counts_its_place_names() {
+        let there = way("Ashford", "Fernhill", None);
+        let walk_back = way("Fernhill", "Ashford", None);
+        assert_eq!(
+            transport(there.clone(), Some(walk_back)).kind(),
+            TransportKind::ThereAndBack
+        );
+        let ride_back = way("Glenwood", "Ashford", Some(("Fernhill", "Ashford Hbf")));
+        assert_eq!(
+            transport(there.clone(), Some(ride_back)).kind(),
+            TransportKind::ThereAndBack
+        );
+        let elsewhere = way("Glenwood", "Ashford", None);
+        assert_eq!(
+            transport(there, Some(elsewhere)).gap(),
+            Some(("Fernhill", "Glenwood"))
+        );
     }
 }

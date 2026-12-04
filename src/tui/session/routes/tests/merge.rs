@@ -1,7 +1,7 @@
 //! `M` and the merge through the store, and the trips in memory after a merge or a removal.
 
 use super::*;
-use crate::{model::Direction, tracks::merge};
+use crate::tracks::merge;
 
 /// The session on the list "Broken" (planned, no tracks that load), "Ridge" (both tracks).
 /// Both have a planned track, so the question has two answers.
@@ -50,39 +50,30 @@ fn trip_draft() -> crate::model::TripDraft {
     }
 }
 
-/// The link of `direction` of `adventure`.
-const fn link(adventure: AdventureId, direction: Direction) -> crate::model::Attachment {
-    crate::model::Attachment {
-        adventure,
-        direction,
-    }
-}
-
 #[tokio::test]
-async fn a_merge_moves_the_trips_in_memory_without_a_change_of_the_tab() {
+async fn a_merge_moves_the_transport_in_memory_without_a_change_of_the_tab() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
     let broken = session.app.selected().unwrap().id;
-    let outbound = Direction::Outbound;
     session
         .store
-        .save_trip(&trip_draft(), Some(link(broken, outbound)))
+        .save_transport(&trip_draft(), Some(broken))
         .unwrap();
-    session.reload_trips();
-    assert_eq!(session.app.trips.len(), 1);
+    session.reload_transports();
+    assert_eq!(session.app.transports.len(), 1);
     press(&mut session, "Mj");
     session.on_event(&key(KeyCode::Enter));
     session.on_event(&key(KeyCode::Char('y')));
     assert_eq!(session.app.status.error, None);
     let ridge = session.app.selected().unwrap().id;
-    let trips: Vec<_> = session
+    let adventures: Vec<_> = session
         .app
-        .trips
+        .transports
         .iter()
-        .map(crate::model::Trip::adventure)
+        .map(|transport| transport.adventure)
         .collect();
-    assert_eq!(trips, [Some(ridge)]);
+    assert_eq!(adventures, [Some(ridge)]);
 }
 
 #[tokio::test]
@@ -93,13 +84,13 @@ async fn an_adventure_removal_keeps_its_transports_without_the_link_in_memory() 
     let broken = session.app.selected().unwrap().id;
     session
         .store
-        .save_trip(&trip_draft(), Some(link(broken, Direction::Return)))
+        .save_transport(&trip_draft(), Some(broken))
         .unwrap();
-    session.reload_trips();
-    assert_eq!(session.app.trips.len(), 1);
+    session.reload_transports();
+    assert_eq!(session.app.transports.len(), 1);
     session.edit(&crate::tui::routes::app::Edit::RemoveAdventure(broken));
-    assert_eq!(session.app.trips.len(), 1);
-    assert_eq!(session.app.trips[0].attachment, None);
+    assert_eq!(session.app.transports.len(), 1);
+    assert_eq!(session.app.transports[0].adventure, None);
 }
 
 #[tokio::test]
@@ -306,22 +297,22 @@ async fn a_load_error_after_the_merge_says_that_the_merge_happened() {
 }
 
 #[tokio::test]
-async fn a_load_error_of_the_trips_keeps_the_old_trips() {
+async fn a_load_error_of_the_transports_keeps_the_old_transports() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
     let adventure = session.app.selected().unwrap().id;
     session
         .store
-        .save_trip(&trip_draft(), Some(link(adventure, Direction::Return)))
+        .save_transport(&trip_draft(), Some(adventure))
         .unwrap();
-    session.reload_trips();
+    session.reload_transports();
     rusqlite::Connection::open(Paths::below(dir.path()).database_file())
         .unwrap()
         .execute_batch("DROP TABLE trips;")
         .unwrap();
-    session.reload_trips();
-    assert_eq!(session.app.trips.len(), 1);
+    session.reload_transports();
+    assert_eq!(session.app.transports.len(), 1);
 }
 
 #[tokio::test]

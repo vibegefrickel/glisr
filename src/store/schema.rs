@@ -8,7 +8,7 @@ use super::lists::is_template_name;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 14;
+pub(super) const SCHEMA_VERSION: u32 = 15;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -72,6 +72,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 14 {
         migrate_to_v14(connection)?;
+    }
+    if current < 15 {
+        migrate_to_v15(connection)?;
     }
     Ok(())
 }
@@ -442,6 +445,69 @@ fn migrate_to_v14(connection: &mut Connection) -> Result<()> {
                      WHERE kind = 'tracked' AND moving_s > 0
                          AND distance_m * 3.6 / moving_s > 12);
          PRAGMA user_version=14;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Makes the way there and the way back one transport. A new table holds the transports with
+/// their adventure, and each trip belongs to one transport as its way there or its way back.
+/// The outbound row and the return row of an adventure become one transport. A lone return row
+/// becomes the way there of a one-way transport, and so does each row without an adventure.
+/// Every trip keeps its id.
+fn migrate_to_v15(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE transports (
+             id INTEGER PRIMARY KEY,
+             adventure_id INTEGER UNIQUE REFERENCES adventures(id) ON DELETE SET NULL
+         );
+         CREATE TABLE trips_v15 (
+             id INTEGER PRIMARY KEY,
+             transport_id INTEGER NOT NULL REFERENCES transports(id) ON DELETE CASCADE,
+             direction TEXT NOT NULL CHECK (direction IN ('outbound', 'return')),
+             origin TEXT NOT NULL,
+             destination TEXT NOT NULL,
+             departure TEXT NOT NULL,
+             arrival TEXT NOT NULL,
+             transfers INTEGER NOT NULL,
+             itinerary TEXT NOT NULL,
+             fetched_at TEXT NOT NULL,
+             UNIQUE (transport_id, direction)
+         );
+         INSERT INTO transports (adventure_id)
+             SELECT DISTINCT adventure_id FROM trips WHERE adventure_id IS NOT NULL
+             ORDER BY adventure_id;
+         INSERT INTO trips_v15 (id, transport_id, direction, origin, destination, departure,
+                 arrival, transfers, itinerary, fetched_at)
+             SELECT trip.id, transports.id,
+                 CASE WHEN trip.direction = 'return' AND EXISTS (SELECT 1 FROM trips AS other
+                         WHERE other.adventure_id = trip.adventure_id
+                             AND other.direction = 'outbound')
+                     THEN 'return' ELSE 'outbound' END,
+                 trip.origin, trip.destination, trip.departure, trip.arrival, trip.transfers,
+                 trip.itinerary, trip.fetched_at
+             FROM trips AS trip JOIN transports ON transports.adventure_id = trip.adventure_id;",
+    )?;
+    let alone = transaction
+        .prepare("SELECT id FROM trips WHERE adventure_id IS NULL ORDER BY id")?
+        .query_map([], |row| row.get::<_, i64>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for id in alone {
+        transaction.execute("INSERT INTO transports (adventure_id) VALUES (NULL)", [])?;
+        transaction.execute(
+            "INSERT INTO trips_v15 (id, transport_id, direction, origin, destination, departure,
+                     arrival, transfers, itinerary, fetched_at)
+                 SELECT id, ?2, 'outbound', origin, destination, departure, arrival, transfers,
+                     itinerary, fetched_at
+                 FROM trips WHERE id = ?1",
+            (id, transaction.last_insert_rowid()),
+        )?;
+    }
+    transaction.execute_batch(
+        "DROP TABLE trips;
+         ALTER TABLE trips_v15 RENAME TO trips;
+         PRAGMA user_version=15;",
     )?;
     transaction.commit()?;
     Ok(())

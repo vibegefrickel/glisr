@@ -1,8 +1,10 @@
-//! `gt` of the Routes tab: an adventure without an outbound transport fills the search from home
-//! to the start of its track, an adventure with only an outbound transport fills the search from
-//! the end of its track to home, and an adventure with both selects the first one. The track end
-//! goes on a stop near it (`transit::stops`). The return trip arrives home by `HOME_BY` on the
-//! last day: the end date of the adventure, else the day after the start.
+//! `gt` of the Routes tab and `R`. An adventure without a transport fills the search of the way
+//! there, from home to the start of its track. An adventure with a transport without a way back
+//! does what `R` does, and an adventure with both ways selects its transport. `R` fills the
+//! search of the way back from the destination of the way there to its origin. With an
+//! adventure, the way back arrives home by `HOME_BY` on the last day: the end date of the
+//! adventure, else the day after the start. Without one, it departs at the first full hour
+//! after the arrival. The track start goes on a stop near it (`transit::stops`).
 
 use jiff::civil::{Date, Time};
 use tuilibr::{
@@ -11,22 +13,20 @@ use tuilibr::{
 };
 
 use crate::{
-    model::{Adventure, AdventureId, Attachment, Coordinate, Direction, TrackKind},
+    model::{Adventure, AdventureId, Coordinate, TrackKind, TransportId, Way},
     tui::transport::{
         app::{App, Command, Field, KnownPlace, Overlay, Pane, Target, form::same_words},
-        when::LEAVE_AT,
+        when::{LEAVE_AT, hour_after},
     },
 };
 
-/// The latest arrival of the return trip at home on the last day.
+/// The latest arrival of the way back at home on the last day.
 const HOME_BY: Time = Time::constant(18, 0, 0, 0);
 
 impl App {
-    /// `gt`: the search of the missing direction of `id`, the outbound trip first. With both
-    /// directions, the first linked transport of `id` in the list, with the focus on the list. A
-    /// search that cannot fill, for an adventure without a track, selects the first linked
-    /// transport too. An open question or picker stays, and the message says how to go on. The
-    /// command asks for the stops near the track end of the search.
+    /// `gt`: the search of the way there of `id`, else the search of its way back, else its
+    /// transport in the list, with the focus on the list. An open question or picker stays,
+    /// and the message says how to go on. The command asks for the stops near the track start.
     pub(crate) fn open_adventure(&mut self, id: AdventureId) -> Option<Command> {
         if self.adventure(id).is_none() {
             self.status.error = Some("The adventure is gone.".to_owned());
@@ -42,38 +42,94 @@ impl App {
         }
         self.panes.show_list();
         self.pane = Pane::List;
-        let missing = Direction::ALL.into_iter().find(|&direction| {
-            self.attached(Attachment {
-                adventure: id,
-                direction,
-            })
-            .is_none()
-        });
-        if let Some(direction) = missing
-            && let Some(command) = self.fill_search(id, direction)
+        let Some(transport) = self.transport_of(id) else {
+            let command = self.fill_way_there(id);
+            if command.is_none() {
+                self.overlay = None;
+                self.cursor = 0;
+                self.keep_cursor_visible();
+            }
+            return command;
+        };
+        let transport = transport.id;
+        if self
+            .transport(transport)
+            .is_some_and(|transport| transport.back.is_none())
+            && self.search_back(transport)
         {
-            return Some(command);
+            return None;
         }
         self.overlay = None;
-        self.cursor = self
-            .order
-            .iter()
-            .position(|&index| self.trips[index].adventure() == Some(id))
-            .map_or(0, |index| index + 1);
+        self.select_transport(transport);
         self.keep_cursor_visible();
         None
     }
 
-    /// Fills both fields of the search of the trip of `direction` of the adventure `id` between
-    /// home and its track, and gives the line the focus. The outbound trip starts at home and
-    /// goes to the track. The return trip starts at the track end, and the line holds home and
-    /// the time. Both fields stay editable. A
-    /// save of its result links the transport to the adventure. The command asks for the stops
-    /// near the track end. Without a track, an error shows, the search stays as it is, and no
-    /// command comes. A name with a date or a time does not read back, and an error says so.
-    pub(crate) fn fill_search(&mut self, id: AdventureId, direction: Direction) -> Option<Command> {
+    /// `R`: the search of the way back of the selected transport.
+    pub(super) fn back_key(&mut self) {
+        let Some(id) = self.selected_transport().map(|transport| transport.id) else {
+            "Select a saved transport first: j k move the cursor".clone_into(&mut self.status.text);
+            return;
+        };
+        self.search_back(id);
+    }
+
+    /// Fills the search of the way back of the transport `id`: from the destination of the way
+    /// there to its origin, with the points of the stops at both ends. Both fields stay
+    /// editable, and a save of its result becomes the way back. `false` without the transport.
+    pub(crate) fn search_back(&mut self, id: TransportId) -> bool {
+        let Some(transport) = self.transport(id) else {
+            return false;
+        };
+        let there = &transport.there;
+        let (date, time, anchor) = if let Some(adventure) = self.transport_adventure(transport) {
+            (last_day(adventure), HOME_BY, Anchor::By)
+        } else {
+            let (date, time) = hour_after(there.itinerary.arrival, &self.zone);
+            (Some(date), time, Anchor::At)
+        };
+        let place = |text: &str, point: Option<Coordinate>| {
+            point.map(|point| KnownPlace {
+                text: text.to_owned(),
+                point,
+            })
+        };
+        let start = place(
+            &there.destination,
+            there.itinerary.legs.last().and_then(|leg| leg.to.point),
+        );
+        let destination = place(
+            &there.origin,
+            there.itinerary.legs.first().and_then(|leg| leg.from.point),
+        );
+        let spoken = Spoken {
+            date,
+            time: Some(time),
+            anchor,
+            rest: there.origin.clone(),
+        };
+        self.form.from = there.destination.as_str().into();
+        self.form.line = spoken.text(self.today()).as_str().into();
+        self.form.start = start;
+        self.form.known = destination;
+        self.form.focus = Field::To;
+        self.form.target = Some(Target {
+            way: Way::Back(id),
+            track: String::new(),
+        });
+        self.lookup = None;
+        self.edit_search();
+        true
+    }
+
+    /// Fills both fields of the search of the way there of the adventure `id`, from home to the
+    /// start of its track, and gives the line the focus. Both fields stay editable. A save of
+    /// its result makes a transport of the adventure. The command asks for the stops near the
+    /// track start. Without a track, an error shows, the search stays as it is, and no command
+    /// comes. A name with a date or a time does not read back, and an error says so.
+    pub(crate) fn fill_way_there(&mut self, id: AdventureId) -> Option<Command> {
         let adventure = self.adventure(id)?;
-        let Some(point) = track_point(adventure, direction) else {
+        let Some(point) = track_start(adventure) else {
             self.status.error =
                 Some("the adventure has no track: import one with i in the Routes tab".to_owned());
             return None;
@@ -83,25 +139,11 @@ impl App {
             .clone()
             .filter(|region| !region.trim().is_empty())
             .unwrap_or_else(|| adventure.name.clone());
-        let (anchor, date, time) = match direction {
-            Direction::Outbound => (Anchor::At, adventure.start_date, LEAVE_AT),
-            Direction::Return => (Anchor::By, last_day(adventure), HOME_BY),
-        };
-        let track_place = KnownPlace {
-            text: track.clone(),
-            point,
-        };
-        let (start, destination) = match direction {
-            Direction::Outbound => (self.home_place(), Some(track_place)),
-            Direction::Return => (Some(track_place), self.home_place()),
-        };
         let spoken = Spoken {
-            date,
-            time: Some(time),
-            anchor,
-            rest: destination
-                .as_ref()
-                .map_or_else(String::new, |place| place.text.clone()),
+            date: adventure.start_date,
+            time: Some(LEAVE_AT),
+            anchor: Anchor::At,
+            rest: track.clone(),
         };
         self.form.line = spoken.text(self.today()).as_str().into();
         let read = self.read_line().map(|(read, _)| read.rest);
@@ -112,25 +154,22 @@ impl App {
                 spoken.rest
             ));
         }
+        let start = self.home_place();
         self.form.from = start
             .as_ref()
             .map_or_else(TextField::default, |start| start.text.as_str().into());
         self.form.start = start;
-        self.form.known = destination;
+        self.form.known = Some(KnownPlace {
+            text: track.clone(),
+            point,
+        });
         self.form.focus = Field::To;
         self.form.target = Some(Target {
-            attachment: Attachment {
-                adventure: id,
-                direction,
-            },
+            way: Way::There(id),
             track,
         });
         self.edit_search();
-        let track_end = match direction {
-            Direction::Outbound => Field::To,
-            Direction::Return => Field::From,
-        };
-        Some(self.find_stops(track_end, point))
+        Some(self.find_stops(Field::To, point))
     }
 }
 
@@ -141,14 +180,11 @@ fn last_day(adventure: &Adventure) -> Option<Date> {
         .or_else(|| adventure.start_date.and_then(|start| start.tomorrow().ok()))
 }
 
-/// The start point of the track for the outbound trip, the end point for the return trip: the
-/// planned track first, else the tracked track.
-pub(crate) fn track_point(adventure: &Adventure, direction: Direction) -> Option<Coordinate> {
+/// The start point of the track for the way there: the planned track first, else the tracked
+/// track.
+pub(crate) fn track_start(adventure: &Adventure) -> Option<Coordinate> {
     let track = adventure
         .track(TrackKind::Planned)
         .or_else(|| adventure.track(TrackKind::Tracked))?;
-    Some(match direction {
-        Direction::Outbound => track.stats.start,
-        Direction::Return => track.stats.end,
-    })
+    Some(track.stats.start)
 }

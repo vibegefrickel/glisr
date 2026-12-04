@@ -66,7 +66,7 @@ impl Session {
         {
             self.adventure_gone(*id);
             // The transports of the adventure lost their link, and SQLite can reuse its id.
-            self.reload_trips();
+            self.reload_transports();
         }
         let result = written.and_then(|added| Ok((self.store.adventures()?, added)));
         match result {
@@ -148,12 +148,12 @@ impl Session {
         Some(list.name.clone())
     }
 
-    /// Reads the trips of the store again, after an edit that moved or removed some. An error
-    /// keeps the old trips, and the next change of the tab loads them again.
-    pub(super) fn reload_trips(&mut self) {
-        match self.store.trips() {
-            Ok(trips) => self.app.trips = trips,
-            Err(error) => tracing::warn!(error = %error, "load the trips"),
+    /// Reads the transports of the store again, after an edit that moved or unlinked some. An
+    /// error keeps the old ones, and the next change of the tab loads them again.
+    pub(super) fn reload_transports(&mut self) {
+        match self.store.transports() {
+            Ok(transports) => self.app.transports = transports,
+            Err(error) => tracing::warn!(error = %error, "load the transports"),
         }
     }
 
@@ -195,8 +195,8 @@ impl Session {
             return;
         }
         self.adventure_gone(from);
-        // The merge moved the trips of `from`, so the rows of the gone id must not stay.
-        self.reload_trips();
+        // The merge moved the transport of `from`, so the rows of the gone id must not stay.
+        self.reload_transports();
         // The tracks of both adventures changed, so their map draws again.
         self.app.map.reset();
         self.app.map.failed = None;
