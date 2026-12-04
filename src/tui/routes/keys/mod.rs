@@ -78,7 +78,7 @@ pub(crate) enum Action {
     OpenMaps,
     /// `i`: the import of a GPX file into the adventure.
     Import,
-    /// `+`: the tile map zooms in one level.
+    /// `=`: the tile map zooms in one level.
     ZoomIn,
     /// `-`: the tile map zooms out one level.
     ZoomOut,
@@ -161,7 +161,7 @@ impl KeyMap {
             KeyCode::Char('J') => Action::MoveDown,
             KeyCode::Char('K') => Action::MoveUp,
             KeyCode::Char('B') => Action::ToggleLayout,
-            KeyCode::Char('+') => Action::ZoomIn,
+            KeyCode::Char('=') => Action::ZoomIn,
             KeyCode::Char('-') => Action::ZoomOut,
             KeyCode::Char('0') => Action::FitMap,
             KeyCode::Esc => Action::Back,

@@ -39,7 +39,7 @@ fn the_keys_give_their_actions() {
         (KeyCode::Char('r'), Action::Fetch),
         (KeyCode::Char('J'), Action::MoveDown),
         (KeyCode::Char('K'), Action::MoveUp),
-        (KeyCode::Char('+'), Action::ZoomIn),
+        (KeyCode::Char('='), Action::ZoomIn),
         (KeyCode::Char('-'), Action::ZoomOut),
         (KeyCode::Char('0'), Action::FitMap),
     ] {

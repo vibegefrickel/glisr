@@ -146,11 +146,14 @@ fn an_axis_without_a_margin_waits_while_the_other_axis_moves() {
 }
 
 #[test]
-fn plus_and_minus_zoom_one_level_between_the_fit_and_the_highest_zoom() {
+fn equals_and_minus_zoom_one_level_between_the_fit_and_the_highest_zoom() {
     let (mut app, mut pictures, spec, _) = shown();
     let cells = app.map_view.drawn.unwrap().cells;
-    // The keys zoom while the list has the focus too.
+    // The keys zoom only in the details pane.
     assert_eq!(app.pane, Pane::Adventures);
+    app.apply(Action::ZoomIn);
+    assert_eq!(app.map_view.steps, 0);
+    app.pane = Pane::Details;
     app.apply(Action::ZoomIn);
     assert_eq!(app.map_view.steps, 1);
     let closer = wanted(&mut app, &mut pictures);

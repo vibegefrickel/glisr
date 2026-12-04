@@ -17,7 +17,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("ctrl+d u", "half a page down / up"),
                 ("wheel", "scroll, with ctrl: zoom"),
                 ("click", "select, drag: pan map"),
-                ("+ - 0", "zoom the map in/out/fit"),
+                ("= - 0", "zoom the map in/out/fit"),
             ],
         ),
         (

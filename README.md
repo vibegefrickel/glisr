@@ -26,8 +26,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
     "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
     planning. `g a` shows or hides the overlay. `g l` shows or hides a legend of the colours of
-    the POIs and the overlay. `+` and `-` zoom the tile map one level, and `0` fits the tracks
-    again. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
+    the POIs and the overlay. In the details pane, `=` and `-` zoom the tile map one level, and
+    `0` fits the tracks again. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
   - The section `Along the track` lists the shops, the water, the stations and the shelters
     within 1 km of the track from OpenStreetMap, with the km and the tag `opening_hours`. `Enter`

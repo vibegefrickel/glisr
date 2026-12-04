@@ -1,4 +1,4 @@
-//! The zoom and the pan of the tile map. `+` and `-` zoom one tile level, Ctrl and the wheel
+//! The zoom and the pan of the tile map. `=` and `-` zoom one tile level, Ctrl and the wheel
 //! zoom at the pointer, and `0` fits the tracks again. A left drag moves the picture with the
 //! pointer. The picture has a margin around the box, so a drag moves only the crop. When the
 //! drag ends or the crop reaches the margin, the map takes the new centre and the next picture
@@ -149,7 +149,7 @@ impl MapView {
 }
 
 impl App {
-    /// `+`, `-` and `0` in both panes. `0` also works without the tile map, so it always
+    /// `=`, `-` and `0` in the details pane. `0` also works without the tile map, so it always
     /// leaves the box of a POI.
     pub(super) fn zoom_key(&mut self, action: Action) {
         if action == Action::FitMap {

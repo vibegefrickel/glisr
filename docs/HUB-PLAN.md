@@ -762,8 +762,8 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
   the rest, two thirds of the pane at most, and 12 rows before the profile shrinks. The header, the
   map and the sections scroll as one column, and the map scrolls row by row: the picture shows
   its rows in view with a crop. A short pane drops the map before it drops the header. `ga`
-  toggles the overlay of the protected areas. `+`, `-` and `0` zoom and fit the tile map,
-  Ctrl+wheel zooms at the pointer, and a left drag pans it (2026-11-29).
+  toggles the overlay of the protected areas. `=`, `-` and `0` zoom and fit the tile map in the
+  details pane, Ctrl+wheel zooms at the pointer, and a left drag pans it (2026-11-29).
 - **Below the map.** The elevation profile, the protected areas, the POIs, the notes, the
   post-trip notes and the links.
   - When each column gets 44 cells or more, the areas and the POIs stand side by side
@@ -805,7 +805,7 @@ other tabs. `o` holds the external websites.
 | `gm` | Routes | the next tile layer |
 | `ga` | Routes | toggles the overlay of the protected areas |
 | `gl` | Routes | shows or hides the legend of the map colours, off at the start |
-| `+` `-` | Routes, both panes | the tile map zooms one level, from the fit to zoom 17 |
+| `=` `-` | Routes, details pane | the tile map zooms one level, from the fit to zoom 17 |
 | `0` | Routes, both panes | the tile map fits the tracks again and leaves the POI box |
 | Ctrl+wheel | Routes, the map | zooms at the pointer |
 | left drag | Routes, the map | pans the map. The release loads the picture at the new centre |

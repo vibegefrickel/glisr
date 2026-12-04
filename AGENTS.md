@@ -341,7 +341,7 @@ A milestone that adds a module adds its line here.
   `PictureCache` (`tests/zoom.rs`, `crop_of`).
 - `App::map_view` belongs to the adventure in view. `follow_selection`, `0`, `Enter` on a POI, Esc
   and `Tab` reset it. The draw writes `map_view.drawn`, and it is `None` while the tile map is not
-  in view. `+` and `-` then show an error, and `0` still leaves the POI box.
+  in view. `=` and `-` then show an error, and `0` still leaves the POI box.
 - The session passes the left drag and the left release only to the Routes tab
   (`session::mouse_drags`), and only there `changes_screen` draws for them. Ctrl+wheel keeps the
   focus, and a drag keeps the list focus during the pick of `M`.
