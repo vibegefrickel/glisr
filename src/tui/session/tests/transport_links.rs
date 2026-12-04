@@ -134,14 +134,7 @@ async fn the_routes_tab_gets_the_stored_trips_and_g_t_opens_the_adventure_in_tra
     let adventures = store.adventures().unwrap();
     let (tx, _messages) = mpsc::unbounded_channel();
     let data = (library(), Vec::new(), adventures);
-    let mut session = Session::new(
-        &Config::default(),
-        paths,
-        store,
-        data,
-        Start::without_kitty(),
-        tx,
-    );
+    let mut session = Session::new(&config(), paths, store, data, Start::without_kitty(), tx);
     // The loop hands the transports of the store to the Routes tab.
     assert_eq!(session.routes.app.transports.len(), 1);
     session.change_tab(Tab::Routes);

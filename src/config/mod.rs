@@ -92,12 +92,16 @@ pub(crate) struct RoutesConfig {
     /// The profile of brouter-web that `ob` selects, for example `hiking-mountain` or
     /// `trekking`.
     pub(crate) brouter_profile: String,
+    /// The file picker of `i`: `auto` (yazi on `PATH`), `none` (the typed path), or a command
+    /// with `{out}` for the chooser file and `{dir}` for the start folder.
+    pub(crate) file_picker: String,
 }
 
 impl Default for RoutesConfig {
     fn default() -> Self {
         Self {
             brouter_profile: "hiking-mountain".to_owned(),
+            file_picker: "auto".to_owned(),
         }
     }
 }
@@ -166,6 +170,12 @@ impl Config {
         if profile.is_empty() || !profile.chars().all(plain) {
             bail!(
                 "routes.brouter_profile must be a profile name of letters, digits, `-`, `_` and `.`, but it is \"{profile}\""
+            );
+        }
+        let picker = &self.routes.file_picker;
+        if !matches!(picker.as_str(), "auto" | "none") && !picker.contains("{out}") {
+            bail!(
+                "routes.file_picker must be \"auto\", \"none\" or a command with {{out}}, but it is \"{picker}\""
             );
         }
         if !CORRIDOR_M.contains(&self.pois.corridor_m) {

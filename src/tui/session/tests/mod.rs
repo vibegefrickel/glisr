@@ -26,8 +26,8 @@ use crate::{
         gear::app::{Pane, tests::library},
         routes::app::tests::adventures,
         session::gear::tests::{
+            InPlace,
             editor::{add_line, control_g, prompt_text},
-            lend_in_place,
         },
     },
 };
@@ -35,13 +35,20 @@ use crate::{
 /// The recorded answer of Open-Meteo for one place.
 const ONE_PLACE: &str = include_str!("../../../meteo/fixtures/leipzig.json");
 
+/// The default config without a file picker, so no test starts yazi.
+fn config() -> Config {
+    let mut config = Config::default();
+    "none".clone_into(&mut config.routes.file_picker);
+    config
+}
+
 /// A session on a tempdir with the test library and no places, so no fetch starts.
 fn session_on(dir: &Path, start: Start) -> (Session, mpsc::UnboundedReceiver<Msg>) {
     let paths = Paths::below(dir);
     let store = Store::open(paths.database_file()).unwrap();
     let (tx, messages) = mpsc::unbounded_channel();
     let data = (library(), Vec::new(), Vec::new());
-    let session = Session::new(&Config::default(), paths, store, data, start, tx);
+    let session = Session::new(&config(), paths, store, data, start, tx);
     (session, messages)
 }
 
@@ -190,14 +197,7 @@ fn session_with(
     let (store, adventures) = stored(dir, adventures);
     let (tx, messages) = mpsc::unbounded_channel();
     let data = (library(), Vec::new(), adventures);
-    let session = Session::new(
-        &Config::default(),
-        paths,
-        store,
-        data,
-        Start::without_kitty(),
-        tx,
-    );
+    let session = Session::new(&config(), paths, store, data, Start::without_kitty(), tx);
     (session, messages)
 }
 

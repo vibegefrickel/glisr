@@ -1,20 +1,29 @@
 //! `i`: the import of a GPX file into the selected adventure. The view picks the kind of the
-//! track, and the view "both" asks for it. The prompt takes the path, and the session runs the
-//! steps of `glisr route import`. A question of the import waits in the message row for `y` or
+//! track, and the view "both" asks for it. The file picker or the prompt takes the path, and the
+//! session runs the steps of `glisr route import`. A question of the import waits in the message row for `y` or
 //! `n`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::{
     model::{Adventure, AdventureId, TrackKind},
     tui::routes::app::{
-        App, View,
+        App, Command, View,
         dialog::{PromptKind, QuestionKind},
     },
 };
 
+/// The pick of a GPX file that `i` asks the loop for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FilePick {
+    pub(crate) id: AdventureId,
+    pub(crate) kind: TrackKind,
+    /// The folder where the picker starts.
+    pub(crate) dir: PathBuf,
+}
+
 impl App {
-    /// `i`: asks for the kind in the view "both", else opens the prompt of the path. While an
+    /// `i`: asks for the kind in the view "both", else asks for the file (`ask_file`). While an
     /// import runs, a second `i` waits.
     pub(super) fn import_key(&mut self) {
         if let Some(file) = &self.importing {
@@ -30,13 +39,59 @@ impl App {
                 "import a GPX file as".to_owned(),
                 QuestionKind::ImportKind(id),
             ),
-            View::Planned => self.prompt(PromptKind::Import(id, TrackKind::Planned), ""),
-            View::Tracked => self.prompt(PromptKind::Import(id, TrackKind::Tracked), ""),
+            View::Planned => self.ask_file(id, TrackKind::Planned),
+            View::Tracked => self.ask_file(id, TrackKind::Tracked),
         }
+    }
+
+    /// Asks the loop for the file picker. Without a picker, the prompt of the path opens. The
+    /// picker starts in the folder of the last import, else in the home directory.
+    pub(super) fn ask_file(&mut self, id: AdventureId, kind: TrackKind) {
+        if !self.file_picker {
+            self.prompt(PromptKind::Import(id, kind), "");
+            return;
+        }
+        let dir = self.import_dir.as_ref().or(self.home.as_ref());
+        self.file_pick = Some(FilePick {
+            id,
+            kind,
+            dir: dir.cloned().unwrap_or_else(|| PathBuf::from(".")),
+        });
+    }
+
+    /// The picker ended. One file starts the import. No file or several files import nothing.
+    /// A failed picker shows its error and opens the prompt of the path.
+    pub(crate) fn picked(
+        &mut self,
+        id: AdventureId,
+        kind: TrackKind,
+        picked: Result<Vec<PathBuf>, String>,
+    ) -> Option<Command> {
+        match picked.map(<[PathBuf; 1]>::try_from) {
+            Ok(Ok([file])) => return Some(Command::Import { id, kind, file }),
+            Ok(Err(files)) if files.is_empty() => {
+                "No file picked.".clone_into(&mut self.status.text);
+            }
+            Ok(Err(files)) => {
+                self.status.error = Some(format!(
+                    "The picker gave {} files. Pick one GPX file.",
+                    files.len()
+                ));
+            }
+            Err(error) => {
+                self.status.error = Some(error);
+                self.prompt(PromptKind::Import(id, kind), "");
+            }
+        }
+        None
     }
 
     /// The session started the import of `file`. The bar shows it until the import ends.
     pub(crate) fn import_started(&mut self, file: &Path) {
+        // A relative path has the parent "", which gives the picker an empty folder.
+        if let Some(dir) = file.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+            self.import_dir = Some(dir.to_path_buf());
+        }
         let name = file.file_name().unwrap_or(file.as_os_str());
         self.importing = Some(name.to_string_lossy().into_owned());
     }

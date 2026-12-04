@@ -1,5 +1,6 @@
 //! The wakes of the loop without a new event: a held key after the wait of the answers, a
-//! message of a task, a burst of messages, and the editor of Ctrl-G in the Routes tab.
+//! message of a task, a burst of messages, the editor of Ctrl-G and the file picker of `i` in
+//! the Routes tab.
 
 use image::RgbImage;
 use ratatui::backend::Backend;
@@ -9,7 +10,7 @@ use super::*;
 use crate::{
     map::{MapPicture, MapSpec, tiles::MapFrame},
     model::MapLayer,
-    tui::session::event_loop::PictureOutput,
+    tui::session::{event_loop::PictureOutput, routes::FilePicker},
 };
 
 /// Runs the loop on `events` until the reader ends, and gives the terminal.
@@ -20,7 +21,7 @@ async fn run(
 ) -> Terminal<TestBackend> {
     let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
     session
-        .event_loop(&mut terminal, events, messages, &mut lend_in_place)
+        .event_loop(&mut terminal, events, messages, &mut InPlace::default())
         .await
         .unwrap();
     terminal
@@ -117,7 +118,7 @@ async fn a_held_key_comes_back_after_the_wait_without_a_new_event() {
         sender: Some(tx),
     };
     let mut terminal = Terminal::new(backend).unwrap();
-    let mut lend = lend_in_place::<EndsAt>;
+    let mut lend = InPlace::default();
     let ran = session.event_loop(&mut terminal, &mut events, &mut messages, &mut lend);
     // The timeout only stops a failed test. A pass ends after `ANSWER_WAIT`.
     tokio::time::timeout(Duration::from_secs(20), ran)
@@ -135,14 +136,7 @@ async fn a_message_of_a_task_reaches_its_tab_inside_the_loop() {
     let data = (library(), Vec::new(), Vec::new());
     let paths = Paths::below(dir.path());
     let start = Start::without_kitty();
-    let mut session = Session::new(
-        &Config::default(),
-        paths,
-        store,
-        data,
-        start,
-        sender.clone(),
-    );
+    let mut session = Session::new(&config(), paths, store, data, start, sender.clone());
     session.weather.app.fetching = true;
     sender.send(Msg::FetchEnded(0)).unwrap();
     let (tx, mut events) = mpsc::unbounded_channel();
@@ -226,4 +220,34 @@ fn a_burst_of_messages_reaches_the_routes_tab_in_one_drain() {
     assert_eq!(session.routes.app.map.shown, Some(spec));
     assert_eq!(session.routes.app.map.loading, None);
     assert!(session.routes.app.place_picker().is_some());
+}
+
+#[tokio::test]
+async fn the_loop_lends_the_terminal_to_the_file_picker_of_i() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
+    Store::open(Paths::below(dir.path()).database_file())
+        .unwrap()
+        .add_adventure("Coast")
+        .unwrap();
+    let chooser = dir.path().join("chooser.txt");
+    session.routes.use_file_picker(Some(
+        FilePicker::from_config("fake {out}", None, chooser).unwrap(),
+    ));
+    session.routes.pick_files = |_picker, _dir| Ok(Vec::new());
+    let (tx, mut events) = mpsc::unbounded_channel();
+    // L shows the Routes tab, i asks for the kind, and p asks the loop for the picker.
+    for event in [shift('L'), key(KeyCode::Char('i')), key(KeyCode::Char('p'))] {
+        tx.send(Ok(event)).unwrap();
+    }
+    drop(tx);
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let mut lend = InPlace::default();
+    session
+        .event_loop(&mut terminal, &mut events, &mut messages, &mut lend)
+        .await
+        .unwrap();
+    assert_eq!(lend.lent, 1);
+    assert_eq!(session.routes.app.status.text, "No file picked.");
+    assert_eq!(session.routes.app.overlay, None);
 }

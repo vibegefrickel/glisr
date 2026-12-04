@@ -143,6 +143,23 @@ fn config_reads_the_profile_of_brouter_web() {
 }
 
 #[test]
+fn config_takes_auto_none_or_a_picker_command_with_out() {
+    let picker = |value: &str| {
+        load_config(&format!("[routes]\nfile_picker = '{value}'\n"))
+            .map(|config| config.routes.file_picker)
+    };
+    assert_eq!(load_config("").unwrap().routes.file_picker, "auto");
+    for good in ["auto", "none", "lf -selection-path={out} {dir}"] {
+        assert_eq!(picker(good).unwrap(), good);
+    }
+    let error = picker("yazi").unwrap_err();
+    assert!(
+        format!("{error:#}").contains("routes.file_picker"),
+        "{error:#}"
+    );
+}
+
+#[test]
 fn a_bad_forecast_days_names_the_key_and_the_range() {
     for value in ["0", "17", "-1"] {
         let error = load_config(&format!("forecast_days = {value}\n")).unwrap_err();

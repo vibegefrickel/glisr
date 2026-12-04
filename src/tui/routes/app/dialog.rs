@@ -265,7 +265,7 @@ impl App {
                 } else {
                     TrackKind::Tracked
                 };
-                self.prompt(PromptKind::Import(id, kind), "");
+                self.ask_file(id, kind);
                 None
             }
             (QuestionKind::Import, Choice::Picked(index)) => {

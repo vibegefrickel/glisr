@@ -43,7 +43,7 @@ fn session_with_places(
     let (tx, messages) = mpsc::unbounded_channel();
     let data = (library, places, Vec::new());
     let start = Start::without_kitty();
-    let session = Session::new(&Config::default(), paths, store, data, start, tx);
+    let session = Session::new(&config(), paths, store, data, start, tx);
     (session, messages)
 }
 

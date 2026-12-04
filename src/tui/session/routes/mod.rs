@@ -10,6 +10,7 @@ mod edit;
 mod editor;
 mod import;
 mod map;
+mod picker;
 mod places;
 mod pois;
 mod shapes;
@@ -17,6 +18,7 @@ mod shapes;
 mod tests;
 
 pub(crate) use map::MapTiles;
+pub(crate) use picker::FilePicker;
 
 use std::path::PathBuf;
 
@@ -64,6 +66,10 @@ pub(crate) struct Session {
     /// Edits a text in the editor of the user. The tests put a function here that starts no
     /// editor.
     pub(super) edit_text: fn(&str, bool) -> Edited,
+    /// The file picker of `i`: `None` opens the prompt of the path.
+    file_picker: Option<FilePicker>,
+    /// Runs the file picker. The tests put a function here that starts no picker.
+    pub(super) pick_files: fn(&FilePicker, &std::path::Path) -> Result<Vec<PathBuf>, String>,
     /// The import of `i` between its steps.
     import: Option<import::Pending>,
     /// The web services of the import.
@@ -113,6 +119,8 @@ impl Session {
             open_url: web::open_in_browser,
             editor_pending: false,
             edit_text: |text, multi_line| edit_text(text, multi_line),
+            file_picker: None,
+            pick_files: picker::pick_files,
             import: None,
             import_sites: import::ImportSites::default(),
             zone: TimeZone::system(),

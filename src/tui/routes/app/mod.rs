@@ -119,6 +119,10 @@ pub(crate) enum Command {
     },
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is a separate setting of the tab, not a state of one machine"
+)]
 pub(crate) struct App {
     /// The adventures in the order of their ids, as the store gives them.
     pub(crate) adventures: Vec<Adventure>,
@@ -187,6 +191,12 @@ pub(crate) struct App {
     pub(crate) importing: Option<String>,
     /// The home directory for a path with `~` in the prompt of `i`.
     pub(crate) home: Option<PathBuf>,
+    /// `true` when a file picker is available. Else `i` opens the prompt of the path.
+    pub(crate) file_picker: bool,
+    /// The pick that `i` asks the loop for. The loop lends the terminal to the picker.
+    pub(crate) file_pick: Option<import::FilePick>,
+    /// The folder of the last import of this session, where the picker starts.
+    pub(crate) import_dir: Option<PathBuf>,
     /// The place name that the search of `ob` looks for now. Only its answer counts.
     pub(crate) place_search: Option<String>,
     /// The stored transports of the Transport tab. The loop hands them in at each tab change.
@@ -238,6 +248,9 @@ impl App {
             brouter_profile: RoutesConfig::default().brouter_profile,
             importing: None,
             home: None,
+            file_picker: false,
+            file_pick: None,
+            import_dir: None,
             place_search: None,
             transports: Vec::new(),
             zone: TimeZone::system(),

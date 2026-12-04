@@ -1,7 +1,14 @@
-//! The files of `i`: the kind question, the second planned file, the days of a tracked file,
-//! a bad path and a missing network.
+//! The files of `i`: the kind question, the file picker, the second planned file, the days of
+//! a tracked file, a bad path and a missing network.
+
+use ratatui::{
+    Terminal,
+    backend::{Backend, TestBackend},
+};
+use tuilibr::terminal::LendError;
 
 use super::*;
+use crate::tui::session::{Lend, gear::tests::InPlace};
 
 #[tokio::test]
 async fn the_kind_question_imports_a_planned_and_a_tracked_file() {
@@ -230,4 +237,97 @@ async fn without_the_network_the_import_goes_on_and_says_so() {
         text.contains(" · 3 points have no elevation, and Open-Meteo did not answer: "),
         "{text}"
     );
+}
+
+#[tokio::test]
+async fn the_file_picker_imports_the_picked_file() {
+    let mut bench = Bench::plain().await;
+    let chooser = bench.dir.path().join("chooser.txt");
+    bench.session.use_file_picker(Some(
+        FilePicker::from_config("fake {out}", None, chooser).unwrap(),
+    ));
+    bench.session.pick_files = |_picker, _dir| Ok(vec![PathBuf::from(fixture("planned.gpx"))]);
+    bench.press('i');
+    bench.press('p');
+    assert_eq!(bench.session.app.overlay, None, "no prompt opens");
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let mut lend = InPlace::default();
+    assert!(bench.session.run_file_picker(&mut terminal, &mut lend));
+    assert_eq!(lend.lent, 1);
+    assert!(!bench.session.run_file_picker(&mut terminal, &mut lend));
+    assert_eq!(bench.session.app.importing.as_deref(), Some("planned.gpx"));
+    bench.settle().await;
+    assert_eq!(bench.file_names(TrackKind::Planned), ["planned.gpx"]);
+}
+
+#[tokio::test]
+async fn a_failed_take_back_after_the_file_picker_keeps_the_picked_file() {
+    let mut bench = Bench::plain().await;
+    let chooser = bench.dir.path().join("chooser.txt");
+    bench.session.use_file_picker(Some(
+        FilePicker::from_config("fake {out}", None, chooser).unwrap(),
+    ));
+    bench.session.pick_files = |_picker, _dir| Ok(vec![PathBuf::from(fixture("planned.gpx"))]);
+    bench.press('i');
+    bench.press('p');
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let mut lend = FailedLend { released: true };
+    assert!(bench.session.run_file_picker(&mut terminal, &mut lend));
+    assert_eq!(bench.session.app.importing.as_deref(), Some("planned.gpx"));
+    bench.settle().await;
+    assert_eq!(bench.file_names(TrackKind::Planned), ["planned.gpx"]);
+}
+
+#[tokio::test]
+async fn a_failed_lend_of_the_file_picker_opens_the_prompt() {
+    let mut bench = Bench::plain().await;
+    let chooser = bench.dir.path().join("chooser.txt");
+    bench.session.use_file_picker(Some(
+        FilePicker::from_config("fake {out}", None, chooser).unwrap(),
+    ));
+    bench.press('i');
+    bench.press('t');
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let mut lend = FailedLend { released: false };
+    assert!(bench.session.run_file_picker(&mut terminal, &mut lend));
+    assert_eq!(bench.error(), "raw mode");
+    assert!(matches!(
+        bench.session.app.overlay,
+        Some(Overlay::Prompt(_))
+    ));
+}
+
+/// A lend that fails: the release fails before the picker, or the take-back after it.
+struct FailedLend {
+    released: bool,
+}
+
+impl<B: Backend> Lend<B> for FailedLend {
+    fn lend<T>(
+        &mut self,
+        _terminal: &mut Terminal<B>,
+        run: impl FnOnce() -> T,
+    ) -> Result<T, LendError<T>> {
+        Err(LendError {
+            error: io::Error::other("raw mode"),
+            value: self.released.then(run),
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_pick_without_a_picker_of_the_session_opens_the_prompt() {
+    let mut bench = Bench::plain().await;
+    bench.session.app.file_picker = true;
+    bench.press('i');
+    bench.press('p');
+    let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
+    let mut lend = InPlace::default();
+    assert!(bench.session.run_file_picker(&mut terminal, &mut lend));
+    assert_eq!(lend.lent, 0);
+    assert_eq!(bench.error(), "No file picker is set. Type the path.");
+    assert!(matches!(
+        bench.session.app.overlay,
+        Some(Overlay::Prompt(_))
+    ));
 }

@@ -75,6 +75,12 @@ impl Paths {
         self.cache_dir.join("tiles")
     }
 
+    /// The file where the file picker of `i` writes the picked paths, one per process.
+    pub(crate) fn chooser_file(&self) -> PathBuf {
+        self.cache_dir
+            .join(format!("chooser-{}.txt", std::process::id()))
+    }
+
     /// The output of `glisr paths`.
     #[expect(
         clippy::print_stdout,

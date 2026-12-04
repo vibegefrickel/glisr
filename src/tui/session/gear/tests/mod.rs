@@ -15,7 +15,7 @@ pub(crate) mod editor;
 use super::*;
 use crate::tui::{
     gear::app::{Mode, tests::library},
-    session::changes_screen,
+    session::{Lend, changes_screen},
 };
 
 pub(crate) fn session() -> (tempfile::TempDir, Session) {
@@ -45,6 +45,23 @@ pub(crate) fn lend_in_place<B: Backend>(
     work: &mut dyn FnMut() -> Edited,
 ) -> Result<Edited, LendError<Edited>> {
     Ok(work())
+}
+
+/// The lend of the loop tests: the work runs at once, no terminal changes, and `lent` counts.
+#[derive(Default)]
+pub(crate) struct InPlace {
+    pub(crate) lent: usize,
+}
+
+impl<B: Backend> Lend<B> for InPlace {
+    fn lend<T>(
+        &mut self,
+        _terminal: &mut Terminal<B>,
+        run: impl FnOnce() -> T,
+    ) -> Result<T, LendError<T>> {
+        self.lent += 1;
+        Ok(run())
+    }
 }
 
 fn key(code: KeyCode) -> Event {

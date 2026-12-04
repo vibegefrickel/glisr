@@ -1,5 +1,6 @@
 //! The loop of the session: it waits for the events, the messages and the next minute, draws
-//! the current tab with its pictures and lends the terminal to the editor of Ctrl-G.
+//! the current tab with its pictures and lends the terminal to the editor of Ctrl-G and to the
+//! file picker of `i`.
 
 use std::{
     io,
@@ -44,6 +45,17 @@ impl<W: io::Write> PictureOutput for CrosstermBackend<W> {
     }
 }
 
+/// Gives the terminal to a program, such as the editor of Ctrl-G or the file picker of `i`, and
+/// takes it back. The tests run the work in place.
+pub(crate) trait Lend<B: Backend> {
+    /// Runs `run` while the program owns the terminal. A failed take-back keeps its value.
+    fn lend<T>(
+        &mut self,
+        terminal: &mut Terminal<B>,
+        run: impl FnOnce() -> T,
+    ) -> Result<T, LendError<T>>;
+}
+
 #[cfg(test)]
 impl PictureOutput for ratatui::backend::TestBackend {
     fn flush_pictures(&mut self, pictures: &mut PictureCache) -> io::Result<()> {
@@ -55,16 +67,13 @@ impl Session {
     /// Runs until the user quits or the reader thread ends. The loop draws after each event that
     /// can change the screen, at each full minute, after a message of a task, while picture
     /// placements wait for a flush, and when a held picture can go out again. `lend` gives the
-    /// terminal to the editor of Ctrl-G.
+    /// terminal to the editor of Ctrl-G and to the file picker of `i`.
     pub(crate) async fn event_loop<B: PictureOutput>(
         &mut self,
         terminal: &mut Terminal<B>,
         events: &mut mpsc::UnboundedReceiver<io::Result<Event>>,
         messages: &mut mpsc::UnboundedReceiver<Msg>,
-        lend: &mut impl FnMut(
-            &mut Terminal<B>,
-            &mut dyn FnMut() -> Edited,
-        ) -> Result<Edited, LendError<Edited>>,
+        lend: &mut impl Lend<B>,
     ) -> anyhow::Result<()>
     where
         B::Error: Send + Sync + 'static,
@@ -115,35 +124,37 @@ impl Session {
                 return Ok(());
             };
             changed = draw;
-            if self.run_editors(terminal, lend) {
+            if self.run_lends(terminal, lend) {
                 changed = true;
             }
         }
     }
 
-    /// Opens the editor of Ctrl-G for the tab that asked for it. When an editor ran, the result
-    /// is `true`.
-    fn run_editors<B: PictureOutput>(
+    /// Opens the editor of Ctrl-G for the tab that asked for it, and the file picker of `i`.
+    /// When a program ran, the result is `true`.
+    fn run_lends<B: PictureOutput>(
         &mut self,
         terminal: &mut Terminal<B>,
-        lend: &mut impl FnMut(
-            &mut Terminal<B>,
-            &mut dyn FnMut() -> Edited,
-        ) -> Result<Edited, LendError<Edited>>,
+        lend: &mut impl Lend<B>,
     ) -> bool {
         let gear = self.gear.take_editor_pending();
         let routes = self.routes.take_editor_pending();
+        let mut lend_editor = |terminal: &mut Terminal<B>, work: &mut dyn FnMut() -> Edited| {
+            lend.lend(terminal, work)
+        };
         if gear {
-            self.gear.run_editor(terminal, lend);
+            self.gear.run_editor(terminal, &mut lend_editor);
         }
         if routes {
-            self.routes.run_editor(terminal, lend);
+            self.routes.run_editor(terminal, &mut lend_editor);
         }
-        if gear || routes {
-            // The editor drew over the screen, so every picture goes out again.
+        let picked = self.routes.run_file_picker(terminal, lend);
+        let lent = gear || routes || picked;
+        if lent {
+            // The program drew over the screen, so every picture goes out again.
             self.pictures.cleared();
         }
-        gear || routes
+        lent
     }
 
     /// Draws the text of the current tab first, then places the pictures on their cells.

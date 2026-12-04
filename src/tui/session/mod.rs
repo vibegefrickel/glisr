@@ -14,6 +14,8 @@ mod tests;
 pub(crate) mod transport;
 pub(crate) mod weather;
 
+pub(crate) use event_loop::Lend;
+
 use std::{io, ops::ControlFlow};
 
 use crossterm::event::{
@@ -62,6 +64,11 @@ impl Session {
         tx: mpsc::UnboundedSender<Msg>,
     ) -> Self {
         let (library, places, adventures) = data;
+        let picker = routes::FilePicker::from_config(
+            &config.routes.file_picker,
+            std::env::var_os("PATH").as_deref(),
+            paths.chooser_file(),
+        );
         let mut session = Self {
             bar: TabBar::new(Tab::Weather),
             gear: gear::Session::new(config, library, store.clone()),
@@ -82,6 +89,7 @@ impl Session {
             pictures: PictureCache::new(terminal, config.pictures),
             answer_keys: LateAnswerFilter::new(terminal.owed),
         };
+        session.routes.use_file_picker(picker);
         session.share_links();
         session
     }

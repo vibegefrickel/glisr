@@ -1,10 +1,13 @@
-//! `i` without the store: the kind question, the prompt of the path, the wait for a running
-//! import and the state after it.
+//! `i` without the store: the kind question, the file picker, the prompt of the path, the wait
+//! for a running import and the state after it.
 
 use std::path::Path;
 
 use super::*;
-use crate::tui::routes::app::dialog::{PromptKind, QuestionKind};
+use crate::tui::routes::app::{
+    dialog::{PromptKind, QuestionKind},
+    import::FilePick,
+};
 
 fn press(app: &mut App, code: KeyCode) -> Option<Command> {
     app.dialog_key(&KeyEvent::from(code))
@@ -195,4 +198,96 @@ fn an_import_that_replaces_a_track_with_pois_keeps_the_cursor_on_its_line() {
     app.imported(adventures(), AdventureId(1), "imported".to_owned());
     assert_eq!(app.selected().unwrap().id, AdventureId(1));
     assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::Before)));
+}
+
+#[test]
+fn with_a_picker_i_asks_the_loop_and_starts_in_the_folder_of_the_last_import() {
+    let mut app = app();
+    app.home = Some(PathBuf::from("/Users/example"));
+    let id = app.selected().unwrap().id;
+    app.view = View::Planned;
+    app.apply(Action::Import);
+    assert!(app.file_pick.is_none(), "no picker opens the prompt");
+    assert!(matches!(app.overlay, Some(Overlay::Prompt(_))));
+    app.overlay = None;
+    app.file_picker = true;
+    app.apply(Action::Import);
+    assert_eq!(app.overlay, None);
+    let pick = |dir: &str| FilePick {
+        id,
+        kind: TrackKind::Planned,
+        dir: PathBuf::from(dir),
+    };
+    assert_eq!(app.file_pick.take(), Some(pick("/Users/example")));
+    app.import_started(Path::new("/tours/alps/day.gpx"));
+    app.importing = None;
+    app.view = View::Both;
+    app.apply(Action::Import);
+    assert_eq!(press(&mut app, KeyCode::Char('p')), None);
+    assert_eq!(
+        app.overlay, None,
+        "the answer asks the picker, not the prompt"
+    );
+    assert_eq!(app.file_pick.take(), Some(pick("/tours/alps")));
+    app.import_started(Path::new("day.gpx"));
+    app.importing = None;
+    app.apply(Action::Import);
+    press(&mut app, KeyCode::Char('p'));
+    assert_eq!(
+        app.file_pick.take(),
+        Some(pick("/tours/alps")),
+        "a relative path keeps the old folder"
+    );
+}
+
+#[test]
+fn one_picked_file_starts_the_import() {
+    let mut app = app();
+    let id = app.selected().unwrap().id;
+    let file = PathBuf::from("/tours/day.gpx");
+    assert_eq!(
+        app.picked(id, TrackKind::Tracked, Ok(vec![file.clone()])),
+        Some(Command::Import {
+            id,
+            kind: TrackKind::Tracked,
+            file,
+        })
+    );
+    assert_eq!(app.status.error, None);
+}
+
+#[test]
+fn no_picked_file_imports_nothing() {
+    let mut app = app();
+    let id = app.selected().unwrap().id;
+    assert_eq!(app.picked(id, TrackKind::Planned, Ok(Vec::new())), None);
+    assert_eq!(app.status.text, "No file picked.");
+    assert_eq!(app.status.error, None);
+    assert_eq!(app.overlay, None);
+}
+
+#[test]
+fn several_picked_files_show_an_error_and_import_nothing() {
+    let mut app = app();
+    let id = app.selected().unwrap().id;
+    let files = vec![PathBuf::from("/tours/a.gpx"), PathBuf::from("/tours/b.gpx")];
+    assert_eq!(app.picked(id, TrackKind::Planned, Ok(files)), None);
+    assert_eq!(
+        app.status.error.as_deref(),
+        Some("The picker gave 2 files. Pick one GPX file.")
+    );
+    assert_eq!(app.overlay, None);
+}
+
+#[test]
+fn a_failed_picker_shows_the_error_and_opens_the_prompt() {
+    let mut app = app();
+    let id = app.selected().unwrap().id;
+    let failed = Err("yazi: exit status 1".to_owned());
+    assert_eq!(app.picked(id, TrackKind::Tracked, failed), None);
+    assert_eq!(app.status.error.as_deref(), Some("yazi: exit status 1"));
+    let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+        panic!("no prompt: {:?}", app.overlay);
+    };
+    assert_eq!(prompt.kind, PromptKind::Import(id, TrackKind::Tracked));
 }

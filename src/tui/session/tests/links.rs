@@ -153,14 +153,7 @@ async fn a_new_list_with_the_id_of_a_removed_linked_list_shows_as_no_link() {
         store.adventures().unwrap(),
     );
     let (tx, _messages) = mpsc::unbounded_channel();
-    let mut session = Session::new(
-        &Config::default(),
-        paths,
-        store,
-        data,
-        Start::without_kitty(),
-        tx,
-    );
+    let mut session = Session::new(&config(), paths, store, data, Start::without_kitty(), tx);
     assert_eq!(session.gear.app.adventures.len(), 1);
     // The Gear tab removes the newest list and adds a new one. SQLite reuses the id.
     session.change_tab(Tab::Gear);

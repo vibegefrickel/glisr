@@ -105,7 +105,7 @@ async fn the_loop_draws_and_ends_with_q() {
             &mut terminal,
             &mut events,
             &mut messages,
-            &mut lend_in_place,
+            &mut InPlace::default(),
         )
         .await
         .unwrap();
@@ -127,7 +127,7 @@ async fn the_loop_ends_when_the_reader_ends_and_fails_on_a_read_error() {
             &mut terminal,
             &mut events,
             &mut messages,
-            &mut lend_in_place,
+            &mut InPlace::default(),
         )
         .await
         .unwrap();
@@ -138,7 +138,7 @@ async fn the_loop_ends_when_the_reader_ends_and_fails_on_a_read_error() {
             &mut terminal,
             &mut events,
             &mut messages,
-            &mut lend_in_place,
+            &mut InPlace::default(),
         )
         .await
         .unwrap_err();
@@ -165,7 +165,7 @@ async fn a_message_goes_to_the_weather_tab() {
             &mut terminal,
             &mut events,
             &mut messages,
-            &mut lend_in_place,
+            &mut InPlace::default(),
         )
         .await
         .unwrap();
@@ -188,20 +188,12 @@ async fn the_loop_lends_the_terminal_after_ctrl_g() {
         tx.send(Ok(event)).unwrap();
     }
     drop(tx);
-    let mut lent = 0;
+    let mut lend = InPlace::default();
     session
-        .event_loop(
-            &mut terminal,
-            &mut events,
-            &mut messages,
-            &mut |terminal, work| {
-                lent += 1;
-                lend_in_place(terminal, work)
-            },
-        )
+        .event_loop(&mut terminal, &mut events, &mut messages, &mut lend)
         .await
         .unwrap();
-    assert_eq!(lent, 1);
+    assert_eq!(lend.lent, 1);
     assert_eq!(
         prompt_text(&session.gear),
         "Three days on the ridge.\nDay 2"

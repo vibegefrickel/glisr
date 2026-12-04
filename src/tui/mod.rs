@@ -21,12 +21,15 @@ use std::{io, sync::Arc};
 
 use anyhow::Context;
 use crossterm::event::Event;
-use ratatui::{Terminal, backend::CrosstermBackend};
+use ratatui::{
+    Terminal,
+    backend::{Backend, CrosstermBackend},
+};
 use tokio::sync::mpsc;
 use tuilibr::{
     pictures::kitty::{Loops, protocol, query::LateAnswers},
     terminal::{
-        Modes, ReaderPause,
+        LendError, Modes, ReaderPause,
         start::{Start, StartOptions},
     },
 };
@@ -36,7 +39,7 @@ use crate::{
     model::{Adventure, Library, Place},
     paths::Paths,
     store::Store,
-    tui::session::Session,
+    tui::session::{Lend, Session},
 };
 
 /// What the tabs start with: the library of the Gear tab, the places of the Weather tab and the
@@ -88,7 +91,7 @@ async fn run_in_terminal(
     let mut terminal =
         Terminal::new(CrosstermBackend::new(io::stdout())).context("start the terminal")?;
     let start = query_terminal(config.pictures);
-    // The reader holds still while the editor of Ctrl-G owns the terminal.
+    // The reader holds still while the editor of Ctrl-G or the file picker owns the terminal.
     let pause = Arc::new(ReaderPause::default());
     let mut events = terminal_events(Arc::clone(&pause))?;
     let (tx, mut messages) = mpsc::unbounded_channel();
@@ -98,7 +101,10 @@ async fn run_in_terminal(
             &mut terminal,
             &mut events,
             &mut messages,
-            &mut |terminal, work| terminal_session.lend_keeping(terminal, Some(&pause), work),
+            &mut Lender {
+                session: terminal_session,
+                pause: &pause,
+            },
         )
         .await;
     // The terminal keeps each picture until a delete. The next program must not inherit it.
@@ -106,6 +112,22 @@ async fn run_in_terminal(
         tracing::warn!(%error, "delete the pictures at the end");
     }
     result
+}
+
+/// The lend of the run: the reader holds still while the program owns the terminal.
+struct Lender<'a> {
+    session: &'a mut tuilibr::terminal::Session,
+    pause: &'a ReaderPause,
+}
+
+impl<B: Backend> Lend<B> for Lender<'_> {
+    fn lend<T>(
+        &mut self,
+        terminal: &mut Terminal<B>,
+        run: impl FnOnce() -> T,
+    ) -> Result<T, LendError<T>> {
+        self.session.lend_keeping(terminal, Some(self.pause), run)
+    }
 }
 
 /// A panic of the UI thread gives the terminal back before its message. A panic of a background
