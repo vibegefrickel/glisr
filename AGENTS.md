@@ -415,7 +415,10 @@ A milestone that adds a module adds its line here.
   `Adventure::range_on(today)`. `meteo::route::Stamp::of`, `meteo::route::days` and
   `links::weather_request` take `today`. `model::joined` is the one rule for the join of ranges:
   the merge plan and the tracked import use it. The picker of `A` in the Transport tab uses
-  `tui::routes::format::adventure_dates`.
+  `tui::routes::format::adventure_dates`. The days of a tracked track are one range per segment,
+  joined with `model::joined` (`tracks::import::days`). A split carries the ranges of the moved
+  track and the hash of its file, and `Store::split_adventure` refuses a track that changed after
+  the plan.
 - A test that rolls the schema back below version 15 runs `UNDO_V15` of `store/tests/mod.rs`
   first. `UNDO_V14` includes it. A test that drops `trips` without `UNDO_V14` also drops
   `transports`.

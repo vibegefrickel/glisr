@@ -541,8 +541,10 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   one of the two dates can hold a typo. A year needs 4 digits. The empty text removes the dates.
   `d` also takes 8 digits (`20260901`).
 - **Trips in parts** (2026-12-05). Commas separate the ranges of a trip in parts:
-  `2.5.-3.5., 16.5.-17.5.`. glisr sorts them, and two ranges that share a day are an error. The
-  prompt of `d` shows the ranges. The header, the list entry and the picker of `A` write the year
+  `2.5.-3.5., 16.5.-17.5.`. glisr sorts them, and two ranges that share a day are an error. Two
+  ranges that touch join. A first day without a year stays on or before the last day, so
+  `2.5.-3.5.2026` works after May 2026. The prompt of `d` shows the ranges. A tracked track gives
+  one range per segment, so a rest day without a recording gives two parts, and `d` joins them. The header, the list entry and the picker of `A` write the year
   once when all ranges share it. The facet shows `overnighter ×2` for equal parts and `2 parts`
   for mixed parts. A done trip counts the days of the parts. The forecast, `gw` and the transport
   use the first range that ends today or later, else the last range. A tracked import and a merge
