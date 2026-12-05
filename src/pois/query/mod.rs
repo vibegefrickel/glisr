@@ -4,7 +4,7 @@
 //! so Overpass looks only into the corridor, also for a long diagonal track with a large box.
 //! The gap between two segments, for example a train ride between two days, is no corridor. Two
 //! segments with a gap shorter than the corridor join first, so a recorder that starts a new
-//! segment after each pause gives one line. Each line costs about 750 bytes over the six tag
+//! segment after each pause gives one line. Each line costs about 1000 bytes over the nine tag
 //! statements of the default categories. Only when the separate lines do not fit `QUERY_LIMIT`,
 //! the query takes one joined line: its chord over a gap is a corridor, but it needs fewer
 //! bytes. The lines are the segments simplified with `areas::corridor`, so the query stays below
@@ -28,7 +28,7 @@ use crate::{
 /// The most bytes of the form-encoded query. glisr sends the query as the form field `data` of
 /// a POST request, so the limit of a request line does not apply. Overpass tests each candidate
 /// against each point of the line, so a longer line costs Overpass more time. 32 KiB keep about
-/// 300 points per line with the default categories.
+/// 160 points per line with the default categories.
 pub(crate) const QUERY_LIMIT: usize = 32 * 1024;
 
 /// The largest corridor of one query in square metres. On 2026-11-28, a query of 139 km² took 40 s,

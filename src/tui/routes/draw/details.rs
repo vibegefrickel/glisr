@@ -333,7 +333,10 @@ fn draw_box(column: &mut Buffer, app: &App, placed: &Placed, left: u16) {
         frame::pane_box(column, cell, placed.target.title(), focused).inner(Margin::new(1, 0));
     let mut lines = placed.lines.clone();
     if let Some(line) = placed.cursor.and_then(|line| lines.get_mut(line)) {
-        *line = std::mem::take(line).patch_style(frame::selection());
+        // Each span, because the colour of a span wins over the style of its line.
+        for span in &mut line.spans {
+            span.style = span.style.patch(frame::selection());
+        }
     }
     draw_lines(column, &lines, 0, inner);
 }

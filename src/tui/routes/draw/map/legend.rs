@@ -13,7 +13,8 @@ use ratatui::{
 };
 
 use crate::{
-    map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, POI_COLOR},
+    map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, poi_color},
+    model::PoiGroup,
     tui::frame::display_width,
 };
 
@@ -25,11 +26,12 @@ const GAP: usize = 2;
 pub(super) struct Legend(Vec<(&'static str, [u8; 3], &'static str)>);
 
 impl Legend {
-    /// The entries for what the map shows. `shown` is `false` while `zl` hides the legend.
+    /// The entries for what the map shows: the four POI groups and the areas. `shown` is `false`
+    /// while `zl` hides the legend.
     pub(super) fn new(shown: bool, pois: bool, areas: bool) -> Self {
         let mut entries = Vec::new();
         if shown && pois {
-            entries.push(("●", POI_COLOR, "POI"));
+            entries.extend(PoiGroup::ALL.map(|group| ("●", poi_color(group), group.name())));
         }
         if shown && areas {
             entries.push(("■", NO_NIGHT_COLOR, "Nature reserve"));

@@ -152,32 +152,44 @@ fn the_track_on_top_marks_its_start_and_its_end() {
 }
 
 #[test]
-fn a_poi_is_an_amber_dot_and_the_focused_poi_a_larger_one() {
+fn a_poi_is_a_dot_of_its_group_and_the_focused_poi_a_larger_one() {
     let tiles = [(placed(-100, -100), png(GREEN))];
+    let pin = |x: f64, focused: bool, group: PoiGroup| Pin {
+        at: at(x, 16.0),
+        focused,
+        group,
+    };
     let scene = Scene {
         pins: vec![
-            Pin {
-                at: at(16.0, 16.0),
-                focused: false,
-            },
-            Pin {
-                at: at(48.0, 16.0),
-                focused: true,
-            },
+            pin(8.0, false, PoiGroup::Water),
+            pin(24.0, false, PoiGroup::Sights),
+            pin(40.0, false, PoiGroup::StayAndGo),
+            pin(56.0, true, PoiGroup::Food),
         ],
         ..Scene::default()
     };
     let picture = render(&frame(), &tiles, &scene, PLAIN);
-    assert!(near(pixel(&picture, 16, 16), POI_COLOR));
-    assert!(near(pixel(&picture, 48, 16), POI_COLOR));
+    assert!(near(pixel(&picture, 8, 16), WATER_COLOR));
+    assert!(near(pixel(&picture, 24, 16), SIGHTS_COLOR));
+    assert!(near(pixel(&picture, 40, 16), STAY_AND_GO_COLOR));
+    assert!(near(pixel(&picture, 56, 16), FOOD_COLOR));
     assert!(
-        near(pixel(&picture, 16, 21), GREEN),
+        near(pixel(&picture, 8, 21), GREEN),
         "a small dot ends early"
     );
     assert!(
-        near(pixel(&picture, 48, 20), POI_COLOR),
+        near(pixel(&picture, 56, 20), FOOD_COLOR),
         "a focused dot is larger"
     );
+}
+
+#[test]
+fn each_group_has_its_own_colour() {
+    let colors = PoiGroup::ALL.map(poi_color);
+    for (index, color) in colors.iter().enumerate() {
+        assert!(!colors[index + 1..].contains(color), "{color:?}");
+        assert!(![NO_NIGHT_COLOR, NATIONAL_PARK_COLOR, WHITE].contains(color));
+    }
 }
 
 #[test]

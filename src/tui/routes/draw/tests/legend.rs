@@ -4,7 +4,9 @@
 use tuilibr::{frame::CellSize, pictures::shape::copies::Bitmap};
 
 use super::{pois::with_pois, *};
-use crate::map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, POI_COLOR};
+use crate::map::render::{
+    FOOD_COLOR, NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, SIGHTS_COLOR, STAY_AND_GO_COLOR, WATER_COLOR,
+};
 use crate::model::{Coordinate, MapLayer};
 
 const CELL: CellSize = CellSize {
@@ -33,25 +35,37 @@ fn with_picture_of(app: &mut App, width: u16) -> Terminal<TestBackend> {
     drawn_with(app, &mut pictures, width, 34)
 }
 
-/// The colour of the first cell with `symbol`.
-fn color_of(terminal: &Terminal<TestBackend>, symbol: &str) -> Option<Color> {
-    let buffer = terminal.backend().buffer();
-    buffer
-        .content()
-        .iter()
-        .find(|cell| cell.symbol() == symbol)
-        .and_then(|cell| cell.style().fg)
-}
-
 fn rgb([red, green, blue]: [u8; 3]) -> Color {
     Color::Rgb(red, green, blue)
+}
+
+/// The four POI groups of the legend.
+const GROUPS: &str = "● Water  ● Food  ● Sights  ● Stay & go";
+
+/// The colours of the cells with `symbol`, in the order of the screen.
+fn colors_of(terminal: &Terminal<TestBackend>, symbol: &str) -> Vec<Color> {
+    terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .filter(|cell| cell.symbol() == symbol)
+        .filter_map(|cell| cell.style().fg)
+        .collect()
+}
+
+/// The colours of the four groups.
+fn group_colors() -> Vec<Color> {
+    [WATER_COLOR, FOOD_COLOR, SIGHTS_COLOR, STAY_AND_GO_COLOR]
+        .map(rgb)
+        .to_vec()
 }
 
 #[test]
 fn the_legend_is_hidden_until_g_l() {
     let mut app = with_pois();
-    assert!(!screen(&with_picture(&mut app)).contains("● POI"));
-    assert!(!screen(&drawn(&mut app, 120, 34)).contains("● POI"));
+    assert!(!screen(&with_picture(&mut app)).contains("● Water"));
+    assert!(!screen(&drawn(&mut app, 120, 34)).contains("● Water"));
 }
 
 #[test]
@@ -60,9 +74,9 @@ fn the_braille_map_names_the_pois_only() {
     app.apply(Action::ToggleLegend);
     let terminal = drawn(&mut app, 120, 34);
     let text = screen(&terminal);
-    assert!(text.contains("● POI"), "{text}");
+    assert!(text.contains(GROUPS), "{text}");
     assert!(!text.contains("Nature reserve"), "{text}");
-    assert_eq!(color_of(&terminal, "●"), Some(rgb(POI_COLOR)));
+    assert_eq!(colors_of(&terminal, "●"), group_colors());
 }
 
 #[test]
@@ -72,20 +86,15 @@ fn the_tile_map_names_the_pois_and_the_overlay_below_the_picture() {
     let terminal = with_picture(&mut app);
     let text = screen(&terminal);
     assert!(
-        text.contains("● POI  ■ Nature reserve  ■ National park"),
+        text.contains(&format!("{GROUPS}  ■ Nature reserve  ■ National park")),
         "{text}"
     );
     assert!(text.contains("© "), "the attribution stays: {text}");
-    assert_eq!(color_of(&terminal, "●"), Some(rgb(POI_COLOR)));
-    let squares: Vec<_> = terminal
-        .backend()
-        .buffer()
-        .content()
-        .iter()
-        .filter(|cell| cell.symbol() == "■")
-        .filter_map(|cell| cell.style().fg)
-        .collect();
-    assert_eq!(squares, [rgb(NO_NIGHT_COLOR), rgb(NATIONAL_PARK_COLOR)]);
+    assert_eq!(colors_of(&terminal, "●"), group_colors());
+    assert_eq!(
+        colors_of(&terminal, "■"),
+        [rgb(NO_NIGHT_COLOR), rgb(NATIONAL_PARK_COLOR)]
+    );
 }
 
 #[test]
@@ -94,12 +103,12 @@ fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
     app.apply(Action::ToggleLegend);
     let text = screen(&with_picture(&mut app));
     assert!(text.contains("■ Nature reserve  ■ National park"), "{text}");
-    assert!(!text.contains("● POI"), "{text}");
+    assert!(!text.contains("● Water"), "{text}");
     let mut app = with_pois();
     app.apply(Action::ToggleLegend);
     app.apply(Action::ToggleAreas);
     let text = screen(&with_picture(&mut app));
-    assert!(text.contains("● POI"), "{text}");
+    assert!(text.contains("● Water"), "{text}");
     assert!(!text.contains("Nature reserve"), "{text}");
 }
 
@@ -110,7 +119,7 @@ fn without_pois_and_without_the_overlay_the_legend_shows_nothing() {
     app.apply(Action::ToggleLegend);
     assert!(app.status.text.contains("nothing to name"));
     let text = screen(&with_picture(&mut app));
-    assert!(!text.contains("● POI") && !text.contains("■"), "{text}");
+    assert!(!text.contains("● Water") && !text.contains("■"), "{text}");
 }
 
 /// Sets the box of both tracks of the selected adventure.
@@ -145,7 +154,7 @@ fn below_zoom_8_the_legend_names_no_overlay_colour() {
     app.apply(Action::ToggleLegend);
     let text = screen(&with_picture(&mut app));
     assert!(text.contains("areas from zoom 8"), "{text}");
-    assert!(text.contains("● POI"), "{text}");
+    assert!(text.contains("● Water"), "{text}");
     assert!(!text.contains("Nature reserve"), "{text}");
 }
 
@@ -171,5 +180,5 @@ fn the_legend_never_cuts_the_attribution() {
     let text = screen(&with_picture_of(&mut app, 120));
     assert!(text.contains(&credit), "{text}");
     // The legend needs more cells than the row has left, so it stays out.
-    assert!(!text.contains("● POI"), "{text}");
+    assert!(!text.contains("● Water"), "{text}");
 }

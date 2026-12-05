@@ -3,8 +3,9 @@
 
 use super::*;
 use crate::{
-    model::{AdventureId, Coordinate, Poi, PoiCategory},
+    model::{AdventureId, Coordinate, Poi, PoiCategory, PoiGroup},
     tui::routes::app::tests::inside,
+    tui::routes::draw::pois::group_color,
 };
 
 fn poi(osm_id: &str, category: PoiCategory, at_m: u32, offset: f64) -> Poi {
@@ -105,18 +106,39 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     let terminal = drawn(&mut app, 120, 100);
     let marks = rows(&terminal).join("").matches('•').count();
     assert_eq!(marks, 2);
-    let (column, row) = find(&terminal, '•').unwrap();
-    let cell = (u16::try_from(column).unwrap(), u16::try_from(row).unwrap());
-    let color = terminal.backend().buffer()[cell].style().fg;
-    assert_eq!(color, Some(crate::tui::routes::draw::pois::POI_COLOR));
+    // The tap is water and the bakery is food: each mark has the colour of its group.
+    let colors: Vec<_> = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .filter(|cell| cell.symbol() == "•")
+        .filter_map(|cell| cell.style().fg)
+        .collect();
+    for group in [PoiGroup::Water, PoiGroup::Food] {
+        assert!(colors.contains(&group_color(group)), "{colors:?}");
+    }
     inside(&mut app, DetailBox::Pois);
     app.apply(Action::Enter);
     let terminal = drawn(&mut app, 120, 100);
     let (column, row) = find(&terminal, '◆').unwrap();
     let text = screen(&terminal);
     assert!(text.contains("◆   39km"), "{text}");
-    // The map fills the frame of its box: the ◆ sits in its middle.
     let rows = rows(&terminal);
+    // The selection wins over the colour of the group on the row of the inner cursor.
+    let (cursor_row, line) = rows
+        .iter()
+        .enumerate()
+        .find(|(_, line)| line.contains("◆   39km"))
+        .unwrap();
+    let start = line.split("bakery").next().unwrap().chars().count();
+    let cell = (
+        u16::try_from(start).unwrap(),
+        u16::try_from(cursor_row).unwrap(),
+    );
+    let style = terminal.backend().buffer()[cell].style();
+    assert_eq!(style.fg, Some(Color::Black));
+    // The map fills the frame of its box: the ◆ sits in its middle.
     let (top, bottom) = box_rows(&rows, "Map").unwrap();
     let middle = usize::midpoint(top, bottom);
     assert!(row.abs_diff(middle) <= 1, "row {row}, middle {middle}");

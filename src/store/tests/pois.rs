@@ -102,3 +102,34 @@ fn a_new_import_drops_the_pois_and_an_unknown_category_drops_on_the_load() {
         .unwrap();
     assert_eq!(bench.count("pois"), 0);
 }
+
+#[test]
+fn a_row_with_an_old_key_loads_next_to_a_new_category() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let tree = Poi {
+        category: PoiCategory::OldTree,
+        ..poi("node/2", 10, None)
+    };
+    bench
+        .store
+        .replace_pois(
+            id,
+            TrackKind::Planned,
+            &[poi("node/1", 0, None), tree.clone()],
+        )
+        .unwrap();
+    // A row that an older glisr wrote with the key of the first version.
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute(
+            "UPDATE pois SET category = 'water_tap' WHERE osm_id = 'node/1'",
+            [],
+        )
+        .unwrap();
+    let tap = Poi {
+        category: PoiCategory::WaterTap,
+        ..poi("node/1", 0, None)
+    };
+    assert_eq!(pois_of(&bench, id), [tap, tree]);
+}

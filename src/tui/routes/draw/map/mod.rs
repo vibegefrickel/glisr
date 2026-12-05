@@ -258,6 +258,7 @@ fn pins(app: &App, adventure: &Adventure) -> Vec<Pin> {
         .map(|poi| Pin {
             at: poi.at,
             focused: focused == Some(poi.osm_id.as_str()),
+            group: poi.category.group(),
         })
         .collect()
 }

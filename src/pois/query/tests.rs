@@ -96,8 +96,8 @@ fn a_long_track_simplifies_until_the_query_fits_and_the_radius_grows() {
             .text
             .contains("nwr[\"railway\"~\"^(station|halt)$\"](around:")
     );
-    // Six keys and two segments, so each line is in the query six times.
-    assert_eq!(query.text.matches("(around:").count(), 12);
+    // Nine keys and two segments, so each line is in the query nine times.
+    assert_eq!(query.text.matches("(around:").count(), 18);
     assert!(query.text.ends_with(";);out center;"));
 }
 
@@ -136,9 +136,10 @@ fn a_segment_that_starts_within_the_corridor_joins_the_one_before() {
 
 #[test]
 fn many_segments_far_apart_fall_back_to_one_line() {
-    // 50 short zigzags, each 0.1° east of the one before. One line each costs more than
-    // `QUERY_LIMIT` at any tolerance, and the chord of a zigzag is about 600 m off.
-    let segments: Vec<Vec<Coordinate>> = (0..50)
+    // 35 short zigzags, each 0.1° east of the one before. One line each costs more than
+    // `QUERY_LIMIT` at any tolerance, the joined line fits with all its points, and the chord of
+    // a zigzag is about 600 m off.
+    let segments: Vec<Vec<Coordinate>> = (0..35)
         .map(|day| {
             let west = 10.0 + f64::from(day) * 0.1;
             [(0.0, 0.0), (0.01, 0.005), (0.0, 0.01), (0.01, 0.015)]
@@ -152,15 +153,16 @@ fn many_segments_far_apart_fall_back_to_one_line() {
     assert!(!fits);
     assert!(separate.radius_m > 1500, "{}", separate.radius_m);
     let query = unsplit(&segments, &PoiCategory::ALL, 1000);
-    assert_eq!(query.text.matches("(around:").count(), 6);
+    assert_eq!(query.text.matches("(around:").count(), 9);
     assert!(encoded_len(&query.text) <= QUERY_LIMIT);
     assert_eq!(query.radius_m, 1005);
 }
 
 #[test]
 fn separate_lines_that_fit_stay_separate_although_one_line_has_a_smaller_radius() {
-    // Two days 190 km apart. The joined line gets the whole budget, so its radius is smaller,
-    // but its chord over the gap is a corridor of 190 km.
+    // Two days apart, the second 3° east of the start of the first. The joined line saves the
+    // tag statements of the second line, so its radius is smaller, but its chord over the gap is
+    // a corridor.
     let wave = |points: u32, west: f64| -> Vec<Coordinate> {
         (0..points)
             .map(|index| {
@@ -170,7 +172,7 @@ fn separate_lines_that_fit_stay_separate_although_one_line_has_a_smaller_radius(
             })
             .collect()
     };
-    let segments = vec![wave(2000, 10.0), wave(50, 13.0)];
+    let segments = vec![wave(2875, 10.0), wave(50, 13.0)];
     let filters = categories::filters(&PoiCategory::ALL);
     let (separate, fits) = fitted(&segments, 1000, &filters);
     let (single, _) = fitted(&[segments.concat()], 1000, &filters);
@@ -181,7 +183,7 @@ fn separate_lines_that_fit_stay_separate_although_one_line_has_a_smaller_radius(
     })
     .unwrap();
     assert_eq!(query, separate);
-    assert_eq!(query.text.matches("(around:").count(), 12);
+    assert_eq!(query.text.matches("(around:").count(), 18);
 }
 
 #[test]

@@ -175,7 +175,20 @@ fn a_bad_forecast_days_names_the_key_and_the_range() {
 fn config_reads_the_categories_and_the_corridor_of_the_pois() {
     let default = load_config("").unwrap().pois;
     assert_eq!(default.categories, PoiCategory::ALL);
+    assert_eq!(default.categories.len(), 20);
+    assert!(default.categories.contains(&PoiCategory::OldTree));
     assert_eq!(default.corridor_m, 1000);
+    let new = load_config("[pois]\ncategories = [\"spring\", \"old_tree\", \"late_shop\"]\n")
+        .unwrap()
+        .pois;
+    assert_eq!(
+        new.categories,
+        [
+            PoiCategory::Spring,
+            PoiCategory::OldTree,
+            PoiCategory::LateShop
+        ]
+    );
     let pois = load_config("[pois]\ncategories = [\"bakery\", \"shelter\"]\ncorridor_m = 500\n")
         .unwrap()
         .pois;

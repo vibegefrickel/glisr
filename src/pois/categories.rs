@@ -26,14 +26,35 @@ const fn tag(key: &'static str, value: &'static str) -> Rule {
 }
 
 /// The rules of every category, in the order of `PoiCategory::ALL`.
-const RULES: [(PoiCategory, Rule); 12] = [
+const RULES: [(PoiCategory, Rule); 25] = [
     (PoiCategory::Supermarket, tag("shop", "supermarket")),
     (PoiCategory::Bakery, tag("shop", "bakery")),
+    (PoiCategory::Fuel, tag("amenity", "fuel")),
+    (PoiCategory::LateShop, tag("shop", "convenience")),
+    (PoiCategory::LateShop, tag("shop", "kiosk")),
+    (PoiCategory::Restaurant, tag("amenity", "restaurant")),
+    (PoiCategory::Cafe, tag("amenity", "cafe")),
     (PoiCategory::DrinkingWater, tag("amenity", "drinking_water")),
     (PoiCategory::WaterTap, tag("man_made", "water_tap")),
     (PoiCategory::WaterTap, tag("amenity", "water_point")),
+    (PoiCategory::Spring, tag("natural", "spring")),
     (PoiCategory::Cemetery, tag("landuse", "cemetery")),
     (PoiCategory::Cemetery, tag("amenity", "grave_yard")),
+    (PoiCategory::Viewpoint, tag("tourism", "viewpoint")),
+    (PoiCategory::Castle, tag("historic", "castle")),
+    (PoiCategory::Ruins, tag("historic", "ruins")),
+    (PoiCategory::Monument, tag("historic", "monument")),
+    // The query asks for the natural monuments, not for every tree: a town maps thousands of
+    // street trees.
+    (
+        PoiCategory::OldTree,
+        Rule {
+            also: &[("natural", "tree")],
+            ..tag("denotation", "natural_monument")
+        },
+    ),
+    (PoiCategory::Peak, tag("natural", "peak")),
+    (PoiCategory::Attraction, tag("tourism", "attraction")),
     (PoiCategory::TrainStation, tag("railway", "station")),
     (PoiCategory::TrainStation, tag("railway", "halt")),
     // The shelter of a bus or a tram stop is the most frequent shelter in a town.
@@ -95,6 +116,7 @@ pub(crate) fn category_of(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::PoiGroup;
 
     fn tags(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs
@@ -108,15 +130,32 @@ mod tests {
         assert_eq!(
             filters(&PoiCategory::ALL),
             [
-                ("shop", vec!["supermarket", "bakery"]),
+                (
+                    "shop",
+                    vec!["supermarket", "bakery", "convenience", "kiosk"]
+                ),
                 (
                     "amenity",
-                    vec!["drinking_water", "water_point", "grave_yard", "shelter"]
+                    vec![
+                        "fuel",
+                        "restaurant",
+                        "cafe",
+                        "drinking_water",
+                        "water_point",
+                        "grave_yard",
+                        "shelter"
+                    ]
                 ),
                 ("man_made", vec!["water_tap"]),
+                ("natural", vec!["spring", "peak"]),
                 ("landuse", vec!["cemetery"]),
+                (
+                    "tourism",
+                    vec!["viewpoint", "attraction", "wilderness_hut", "camp_site"]
+                ),
+                ("historic", vec!["castle", "ruins", "monument"]),
+                ("denotation", vec!["natural_monument"]),
                 ("railway", vec!["station", "halt"]),
-                ("tourism", vec!["wilderness_hut", "camp_site"]),
             ]
         );
         assert!(filters(&[]).is_empty());
@@ -161,6 +200,81 @@ mod tests {
             let site = tags(&[("tourism", "camp_site"), (key, value)]);
             assert_eq!(category_of(&site, &wanted), Some(PoiCategory::TrekkingSite));
         }
+    }
+
+    #[test]
+    fn each_new_tag_gives_its_category() {
+        let cases = [
+            (("shop", "convenience"), PoiCategory::LateShop),
+            (("shop", "kiosk"), PoiCategory::LateShop),
+            (("amenity", "restaurant"), PoiCategory::Restaurant),
+            (("amenity", "cafe"), PoiCategory::Cafe),
+            (("amenity", "fuel"), PoiCategory::Fuel),
+            (("tourism", "viewpoint"), PoiCategory::Viewpoint),
+            (("tourism", "attraction"), PoiCategory::Attraction),
+            (("historic", "castle"), PoiCategory::Castle),
+            (("historic", "ruins"), PoiCategory::Ruins),
+            (("historic", "monument"), PoiCategory::Monument),
+            (("natural", "peak"), PoiCategory::Peak),
+        ];
+        for ((key, value), category) in cases {
+            let element = tags(&[(key, value)]);
+            assert_eq!(category_of(&element, &PoiCategory::ALL), Some(category));
+        }
+        for unwanted in [("historic", "memorial"), ("historic", "wayside_cross")] {
+            assert_eq!(category_of(&tags(&[unwanted]), &PoiCategory::ALL), None);
+        }
+    }
+
+    #[test]
+    fn every_spring_is_water_also_without_drinking_water() {
+        for spring in [
+            tags(&[("natural", "spring")]),
+            tags(&[("natural", "spring"), ("drinking_water", "yes")]),
+            tags(&[("natural", "spring"), ("drinking_water", "no")]),
+        ] {
+            assert_eq!(
+                category_of(&spring, &PoiCategory::ALL),
+                Some(PoiCategory::Spring)
+            );
+        }
+    }
+
+    #[test]
+    fn an_old_tree_needs_the_natural_monument() {
+        let monument = tags(&[("natural", "tree"), ("denotation", "natural_monument")]);
+        assert_eq!(
+            category_of(&monument, &PoiCategory::ALL),
+            Some(PoiCategory::OldTree)
+        );
+        for other in [
+            tags(&[("natural", "tree")]),
+            tags(&[("natural", "tree"), ("denotation", "avenue")]),
+            tags(&[("natural", "stone"), ("denotation", "natural_monument")]),
+        ] {
+            assert_eq!(category_of(&other, &PoiCategory::ALL), None);
+        }
+    }
+
+    #[test]
+    fn the_order_of_the_config_decides_an_element_with_two_categories() {
+        let market = tags(&[("shop", "supermarket"), ("amenity", "drinking_water")]);
+        let category = category_of(&market, &PoiCategory::ALL);
+        assert_eq!(category, Some(PoiCategory::Supermarket));
+        assert_eq!(category.map(PoiCategory::group), Some(PoiGroup::Food));
+        let castle = tags(&[("historic", "castle"), ("tourism", "attraction")]);
+        assert_eq!(
+            category_of(&castle, &PoiCategory::ALL),
+            Some(PoiCategory::Castle)
+        );
+        let station = tags(&[("amenity", "fuel"), ("shop", "convenience")]);
+        let category = category_of(&station, &PoiCategory::ALL);
+        assert_eq!(category.map(PoiCategory::group), Some(PoiGroup::Water));
+        let shelter = tags(&[("amenity", "shelter"), ("tourism", "viewpoint")]);
+        assert_eq!(
+            category_of(&shelter, &PoiCategory::ALL),
+            Some(PoiCategory::Viewpoint)
+        );
     }
 
     #[test]

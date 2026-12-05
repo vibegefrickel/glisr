@@ -63,8 +63,8 @@ pub(super) fn draw_braille(
     frame.render_widget(Paragraph::new(errors), inner);
 }
 
-/// The POIs on the braille map: a `•` in the cell of each POI, a `◆` for the POI in the
-/// centre.
+/// The POIs on the braille map in the colour of their group: a `•` in the cell of each POI, a
+/// `◆` for the POI in the centre.
 pub(super) fn draw_braille_pins(
     frame: &mut Frame<'_>,
     pins: &[Pin],
@@ -85,7 +85,7 @@ pub(super) fn draw_braille_pins(
             let symbol = if pin.focused { '◆' } else { '•' };
             cell.set_char(symbol).set_style(
                 Style::new()
-                    .fg(pois::POI_COLOR)
+                    .fg(pois::group_color(pin.group))
                     .add_modifier(Modifier::BOLD),
             );
         }

@@ -10,7 +10,7 @@ pub(crate) mod tiles;
 
 use tuilibr::pictures::shape::copies::Bitmap;
 
-use crate::model::{AdventureId, Coordinate, MapLayer, TrackKind};
+use crate::model::{AdventureId, Coordinate, MapLayer, PoiGroup, TrackKind};
 use tiles::MapFrame;
 
 /// One track in the picture, in the order of the draw.
@@ -22,11 +22,13 @@ pub(crate) struct Stroke {
     pub(crate) marked: bool,
 }
 
-/// A POI on the map. The POI in the centre after Enter gets a larger dot.
+/// A POI on the map in the colour of its group. The POI in the centre after Enter gets a larger
+/// dot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct Pin {
     pub(crate) at: Coordinate,
     pub(crate) focused: bool,
+    pub(crate) group: PoiGroup,
 }
 
 /// What a map picture shows. Two equal specs give the same picture, so the picture of a spec

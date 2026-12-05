@@ -4,20 +4,25 @@
 //! opening hours, because the name needs the room of the narrow grid column.
 
 use ratatui::{
-    style::Color,
+    style::{Color, Style},
     text::{Line, Span},
 };
 
 use crate::{
-    model::{Adventure, Poi},
+    map::render::poi_color,
+    model::{Adventure, Poi, PoiGroup},
     tui::{
         frame::{self, display_width, truncate_width},
         routes::app::App,
     },
 };
 
-/// The colour of the POI marks on the braille map.
-pub(super) const POI_COLOR: Color = Color::Rgb(0xf5, 0x9e, 0x0b);
+/// The colour of a POI group in the terminal: the marks on the braille map and the category
+/// word in the box.
+pub(super) const fn group_color(group: PoiGroup) -> Color {
+    let [red, green, blue] = poi_color(group);
+    Color::Rgb(red, green, blue)
+}
 
 /// The lines of the POIs, one per POI in the order of `App::named_pois`, and the lines of the
 /// state of the fetch after them.
@@ -79,22 +84,22 @@ fn km(metres: u32) -> String {
     }
 }
 
-/// One POI in `width` cells: the name gets the room that the other parts leave. The POI in the
-/// centre of the map gets a `◆`.
+/// One POI in `width` cells: the name gets the room that the other parts leave. The category
+/// takes the colour of its group. The POI in the centre of the map gets a `◆`.
 fn poi_line(poi: &Poi, focused: bool, width: usize) -> Line<'static> {
-    let left = format!(
-        "{}{:>6}  {:<8}  ",
-        if focused { "◆ " } else { "" },
-        km(poi.at_m),
-        poi.category.short()
-    );
+    let at = format!("{}{:>6}  ", if focused { "◆ " } else { "" }, km(poi.at_m));
+    let category = format!("{:<8}", poi.category.short());
+    let left = format!("{at}{category}  ");
     let off = format!("{}m", poi.off_m);
     let right = format!(" {off:>6}");
     let room = width.saturating_sub(display_width(&left) + display_width(&right));
     let name = truncate_width(poi.name.as_deref().unwrap_or_default(), room);
     let fill = " ".repeat(room.saturating_sub(display_width(&name)));
+    let color = group_color(poi.category.group());
     Line::from(vec![
-        Span::raw(left),
+        Span::raw(at),
+        Span::styled(category, Style::new().fg(color)),
+        Span::raw("  "),
         Span::raw(name),
         Span::raw(fill),
         Span::styled(right, frame::note()),
@@ -127,8 +132,12 @@ mod tests {
             off_m: 400,
             opening_hours: None,
         };
-        let line = text(&poi_line(&poi, false, 40));
+        let drawn = poi_line(&poi, false, 40);
+        let line = text(&drawn);
         assert_eq!(line, "  39km  market    Invented Marke…   400m");
+        let category = &drawn.spans[1];
+        assert_eq!(category.content, "market  ");
+        assert_eq!(category.style.fg, Some(group_color(PoiGroup::Food)));
         assert_eq!(display_width(&line), 40);
         let short = Poi {
             name: Some("Shop".to_owned()),
@@ -139,6 +148,33 @@ mod tests {
         assert!(line.starts_with("◆   39km  market    Shop "), "{line}");
         assert!(line.ends_with(" 400m"), "{line}");
         assert!(!line.contains("Mo-Fr"), "{line}");
+    }
+
+    #[test]
+    fn the_category_word_takes_the_colour_of_its_group() {
+        let cases = [
+            (PoiCategory::Spring, "spring  ", PoiGroup::Water),
+            (PoiCategory::Cafe, "cafe    ", PoiGroup::Food),
+            (PoiCategory::OldTree, "tree    ", PoiGroup::Sights),
+            (PoiCategory::Shelter, "shelter ", PoiGroup::StayAndGo),
+        ];
+        for (category, word, group) in cases {
+            let poi = Poi {
+                osm_id: "node/1".to_owned(),
+                category,
+                name: Some("Invented".to_owned()),
+                at: Coordinate {
+                    latitude: 50.9,
+                    longitude: 10.3,
+                },
+                at_m: 900,
+                off_m: 40,
+                opening_hours: None,
+            };
+            let line = poi_line(&poi, false, 40);
+            assert_eq!(line.spans[1].content, word);
+            assert_eq!(line.spans[1].style.fg, Some(group_color(group)));
+        }
     }
 
     #[test]

@@ -16,7 +16,7 @@ pub(crate) use gear::{
     Category, ClosetCategory, ClosetPlace, Flag, Flags, Grams, ImportReport, ImportRow, Item,
     ItemDraft, Library, List, ListKind, Measure, Row, RowPlace, Totals,
 };
-pub(crate) use poi::{Poi, PoiCategory};
+pub(crate) use poi::{Poi, PoiCategory, PoiGroup};
 pub(crate) use route::{
     Activity, Adventure, AdventureId, AdventureMerge, AdventureSplit, AdventureTarget, Coordinate,
     KeepPlanned, MapLayer, MergeSeen, NoteKind, Stats, Status, Track, TrackDraft, TrackKind,

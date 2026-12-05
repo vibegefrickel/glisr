@@ -3,7 +3,7 @@
 //! frame. Over them come the tracks with anti-aliasing, each line with its own alpha. The track
 //! on top gets a white edge and the marks of its start and its end. A dim track has no edge.
 //! All edges come before the lines, so the line below shows through a track on top. The POIs
-//! come last, as small dots in a white ring.
+//! come last, as small dots in the colour of their group in a white ring.
 
 mod strokes;
 #[cfg(test)]
@@ -17,7 +17,7 @@ use super::{
     Pin,
     tiles::{Canvas, MapFrame, Placed},
 };
-use crate::model::Coordinate;
+use crate::model::{Coordinate, PoiGroup};
 
 /// The colour under a tile that is missing, does not decode or is transparent.
 const BACKGROUND: [u8; 3] = [0xe8, 0xe6, 0xe1];
@@ -40,8 +40,23 @@ const DIM_WIDTH: f32 = 2.5;
 /// The radius of the marks of the start and the end.
 const MARK_RADIUS: f32 = 5.5;
 
-/// The colour of the POIs, an amber that differs from the tracks and the areas.
-pub(crate) const POI_COLOR: [u8; 3] = [0xf5, 0x9e, 0x0b];
+/// The colours of the POI groups. Each differs from the blue and the red of the tracks and from
+/// the red and the purple of the areas. Each is dark enough for the pale softened tiles of all
+/// three layers.
+pub(crate) const WATER_COLOR: [u8; 3] = [0x08, 0x91, 0xb2];
+pub(crate) const FOOD_COLOR: [u8; 3] = [0xf5, 0x9e, 0x0b];
+pub(crate) const SIGHTS_COLOR: [u8; 3] = [0x16, 0xa3, 0x4a];
+pub(crate) const STAY_AND_GO_COLOR: [u8; 3] = [0x6b, 0x72, 0x80];
+
+/// Gives the colour of the POIs of `group`, on the map, in the legend and in the list.
+pub(crate) const fn poi_color(group: PoiGroup) -> [u8; 3] {
+    match group {
+        PoiGroup::Water => WATER_COLOR,
+        PoiGroup::Food => FOOD_COLOR,
+        PoiGroup::Sights => SIGHTS_COLOR,
+        PoiGroup::StayAndGo => STAY_AND_GO_COLOR,
+    }
+}
 
 /// The radius of a POI, and of the POI in the centre of the map after Enter.
 const PIN_RADIUS: f32 = 3.5;
@@ -151,7 +166,7 @@ pub(crate) fn render(
             &mut pixmap,
             point(frame, pin.at),
             radius,
-            (POI_COLOR, WHITE),
+            (poi_color(pin.group), WHITE),
         );
     }
     let mut picture = RgbImage::new(frame.width, frame.height);
