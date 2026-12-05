@@ -195,7 +195,7 @@ src/map/           the tile map of the Routes tab: the tile math (tiles/, pure),
                    the WMS of the BfN (`TileLayer`)
 src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of the
                    GeoJSON answer in geojson.rs and the `Intersects` filters along the track in
-                   filter.rs), Overpass (overpass.rs), the parts of a track near a region, the
+                   filter.rs), Overpass (overpass/), the parts of a track near a region, the
                    simplification, the fit to a byte limit and the split of a long track into
                    several queries that `pois::query` shares (corridor/, pure), the outline of
                    Germany from Natural Earth (germany.rs, pure), the sections of a track inside
@@ -283,7 +283,7 @@ src/tui/transport/ app/ (the state: the search at the top: the field of the star
                    (open.rs),
                    the keys, the cursor, the scroll and the mouse (actions.rs), tests/ with one file
                    per topic), draw/ (list.rs: the pinned search and the transports, detail.rs: the
-                   results or the boxes of the two ways, status.rs), format, help, keys, when.rs
+                   results or the boxes of the two ways, status.rs), format/, help, keys, when.rs
                    (the moment of the spoken times of both fields: the merge, the anchors, the roll-over to
                    tomorrow, the DST gap and the first full hour after an arrival, pure). The
                    session is src/tui/session/transport/
