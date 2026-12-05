@@ -58,6 +58,7 @@ pub(crate) fn with_view<T>(
     });
     use_view(&HelpView {
         title,
+        hint: None,
         columns: [&left, &right],
         key_width: KEY_WIDTH,
         text_width: TEXT_WIDTH,

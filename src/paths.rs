@@ -75,7 +75,7 @@ impl Paths {
         self.cache_dir.join("tiles")
     }
 
-    /// The file where the file picker of `i` writes the picked paths, one per process.
+    /// The file where the file picker of `:import` writes the picked paths, one per process.
     pub(crate) fn chooser_file(&self) -> PathBuf {
         self.cache_dir
             .join(format!("chooser-{}.txt", std::process::id()))

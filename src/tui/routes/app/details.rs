@@ -1,5 +1,5 @@
 //! The boxes of the details below the header and their focus. `h` `j` `k` `l` move the focus in
-//! the grid of the boxes, `i` or `e` enters the focused box, and Esc leaves it. Inside the map,
+//! the grid of the boxes, `i` enters the focused box, and Esc leaves it. Inside the map,
 //! `h` `j` `k` `l` pan. Inside the POIs and the links, `j` `k` move an inner cursor. The boxes
 //! with a jump and the notes run their action directly.
 
@@ -36,14 +36,13 @@ pub(crate) enum DetailBox {
 
 /// The boxes in the grid of two columns. A full-width box fills both cells of its row. The draw
 /// and the moves of the focus both read this table.
-pub(crate) const GRID: [[DetailBox; 2]; 7] = [
+pub(crate) const GRID: [[DetailBox; 2]; 6] = [
     [DetailBox::Map, DetailBox::Map],
     [DetailBox::Elevation, DetailBox::Elevation],
     [DetailBox::Pois, DetailBox::Transport],
     [DetailBox::Areas, DetailBox::Forecast],
     [DetailBox::Links, DetailBox::PackingList],
-    [DetailBox::Notes, DetailBox::Notes],
-    [DetailBox::PostNotes, DetailBox::PostNotes],
+    [DetailBox::Notes, DetailBox::PostNotes],
 ];
 
 impl DetailBox {
@@ -77,7 +76,7 @@ impl DetailBox {
         }
     }
 
-    /// `true` for the boxes with a mode inside: `i` `e` enter them, and Esc leaves them.
+    /// `true` for the boxes with a mode inside: `i` enters them, and Esc leaves them.
     const fn has_inside(self) -> bool {
         matches!(self, Self::Map | Self::Pois | Self::Areas | Self::Links)
     }
@@ -208,7 +207,11 @@ impl App {
             Action::Up | Action::Down | Action::Left | Action::Right => self.move_focus(action),
             Action::First => self.focus(DetailBox::Map),
             Action::Last => self.focus(DetailBox::PostNotes),
-            Action::EnterBox | Action::Edit => return ControlFlow::Break(self.enter_box()),
+            Action::EnterBox => return ControlFlow::Break(self.enter_box()),
+            // Only `i` enters a box. `e` edits, and only the notes have an edit outside a box.
+            Action::Edit if matches!(target, DetailBox::Notes | DetailBox::PostNotes) => {
+                return ControlFlow::Break(self.enter_box());
+            }
             // The link keys enter the Links box, so the cursor shows the link that they change.
             Action::Add | Action::Remove | Action::MoveDown | Action::MoveUp
                 if target == DetailBox::Links =>
@@ -223,6 +226,7 @@ impl App {
                 return ControlFlow::Break(self.fetch_key());
             }
             Action::Add
+            | Action::Edit
             | Action::Remove
             | Action::MoveDown
             | Action::MoveUp
@@ -253,8 +257,8 @@ impl App {
         self.detail_follow = true;
     }
 
-    /// `i` or `e` on the focused box: a box with a mode inside takes the keys, a box with a jump
-    /// runs it, and a box of the notes opens the editor of the note.
+    /// `i` on the focused box: a box with a mode inside takes the keys, a box with a jump runs
+    /// it, and a box of the notes opens the editor of the note, as `e` does there.
     fn enter_box(&mut self) -> Option<Command> {
         let target = self.detail_box;
         match target {
@@ -343,14 +347,17 @@ impl App {
         }
     }
 
-    /// `:delete`: on the Links box, the link under the cursor, and the box takes the keys. Else
-    /// `x` of the list: the adventure or the track on top.
+    /// `:delete`: on the Links box, the link under the cursor, and the box takes the keys. An
+    /// empty Links box stays closed. Else `x` of the list: the adventure or the track on top.
     pub(crate) fn delete_command(&mut self) -> Option<Command> {
         if self.focused_box() != Some(DetailBox::Links) {
             return self.edit_key(Action::Remove);
         }
+        let adventure = self
+            .selected()
+            .filter(|adventure| !adventure.links.is_empty())?
+            .id;
         self.in_box = true;
-        let adventure = self.selected()?.id;
         self.link_key(adventure, Action::Remove)
     }
 

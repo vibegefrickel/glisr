@@ -1,4 +1,4 @@
-//! The ends of `i` after the read: a removal during the draft, a draft that failed, and a
+//! The ends of `:import` after the read: a removal during the draft, a draft that failed, and a
 //! store that does not read, take or load the track.
 
 use super::*;

@@ -548,3 +548,18 @@ fn template_and_merge_of_the_gear_tab_run_the_actions_without_a_key() {
     command(&mut session, "merge");
     assert_eq!(mode(&session), "PICK");
 }
+
+#[test]
+fn template_and_merge_of_the_gear_tab_without_a_target_say_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_with_places(&dir, Vec::new());
+    session.change_tab(Tab::Gear);
+    let list = session.gear.app.library.lists[0].id;
+    session.gear.app.select(Selection::List(list));
+    command(&mut session, "merge");
+    assert_eq!(message(&session), "no item selected to merge");
+    session.gear.app.select(Selection::Closet);
+    command(&mut session, "template");
+    assert_eq!(message(&session), "no list selected to change");
+    assert_eq!(mode(&session), "NORMAL");
+}

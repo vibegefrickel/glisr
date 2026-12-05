@@ -20,7 +20,7 @@ use crate::{
         routes::app::{
             App, DetailBox, Mode, Overlay, merge_answer_count, merge_answers, merge_question,
         },
-        routes::keys::PREFIXES,
+        routes::keys,
         tabs::TabBar,
     },
 };
@@ -70,15 +70,14 @@ pub(super) fn draw_bar(
     tabs.take_areas(areas);
 }
 
-/// The keys after a pending prefix, in the normal mode. Inside a box, only the `z` keys work, so
-/// only their hint shows.
+/// The keys after a pending prefix, in the normal mode and inside a box. Inside a box, only the
+/// keys that work there show.
 fn prefix_hint(app: &App) -> Option<BarText> {
-    let pending = app.keys.pending().filter(|&prefix| match app.mode() {
-        Mode::Normal => true,
-        Mode::Box => prefix == "z",
-        _ => false,
-    });
-    prefix::hint(&PREFIXES, pending)
+    let pending = app
+        .keys
+        .pending()
+        .filter(|_| matches!(app.mode(), Mode::Normal | Mode::Box));
+    prefix::hint(keys::pairs(app.inside_box()), pending)
 }
 
 /// The note after the tabs while an import of `:import` runs, as the fetch of the Weather tab.
@@ -274,7 +273,7 @@ const fn enter_hint(focused: DetailBox) -> &'static str {
         DetailBox::Transport => " · i transport",
         DetailBox::Forecast => " · i weather",
         DetailBox::PackingList => " · i packing list",
-        DetailBox::Notes | DetailBox::PostNotes => " · i edit",
+        DetailBox::Notes | DetailBox::PostNotes => " · i e edit",
         _ => " · i enter",
     }
 }

@@ -92,7 +92,7 @@ pub(crate) struct RoutesConfig {
     /// The profile of brouter-web that `ob` selects, for example `hiking-mountain` or
     /// `trekking`.
     pub(crate) brouter_profile: String,
-    /// The file picker of `i`: `auto` (yazi on `PATH`), `none` (the typed path), or a command
+    /// The file picker of `:import`: `auto` (yazi on `PATH`), `none` (the typed path), or a command
     /// with `{out}` for the chooser file and `{dir}` for the start folder.
     pub(crate) file_picker: String,
 }

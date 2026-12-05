@@ -1,5 +1,5 @@
-//! `i` without the store: the kind question, the file picker, the prompt of the path, the wait
-//! for a running import and the state after it.
+//! `:import` without the store: the kind question, the file picker, the prompt of the path, the
+//! wait for a running import and the state after it.
 
 use std::path::Path;
 

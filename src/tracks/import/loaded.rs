@@ -1,4 +1,4 @@
-//! The step of `i` in the Routes tab after the read of the file: the join with the stored
+//! The step of `:import` in the Routes tab after the read of the file: the join with the stored
 //! adventure, outside the loop, and the stored track that the join saw. Before the save, the
 //! loop compares that track with the store.
 
@@ -11,7 +11,7 @@ use crate::{
     store::Store,
 };
 
-/// The file of `i` after the join: what the loop asks or saves.
+/// The file of `:import` after the join: what the loop asks or saves.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Loaded {
     pub(crate) join: Join,

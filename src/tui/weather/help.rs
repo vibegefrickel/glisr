@@ -5,8 +5,12 @@
 use ratatui::Frame;
 
 use crate::tui::{
+    prefix,
     sources::{self, Group},
-    weather::frame::{self, HelpView, Section},
+    weather::{
+        frame::{self, HelpView, Section},
+        keys::PREFIXES,
+    },
 };
 
 /// Two columns of sections in the three tiers: the keys, the prefixes and the commands. The
@@ -55,13 +59,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("J K", "move in the group"),
             ],
         ),
-        (
-            "Prefixes",
-            &[
-                ("g g", "first / first 3 days"),
-                ("o o", "open in the browser"),
-            ],
-        ),
+        ("Prefixes", &[]),
     ],
 ];
 /// The column of the keys, then of the descriptions.
@@ -74,7 +72,8 @@ const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= COLUMNS_ON_80X
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
-    title: "Weather keys · ? sources",
+    title: "Weather keys",
+    hint: Some("? sources  any key closes"),
     columns: COLUMNS,
     key_width: KEY_WIDTH,
     text_width: TEXT_WIDTH,
@@ -82,7 +81,9 @@ const VIEW: HelpView<'static> = HelpView {
 
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
-    frame::draw_help(frame, frame.area(), &VIEW);
+    prefix::with_help(&VIEW, &PREFIXES, |view| {
+        frame::draw_help(frame, frame.area(), view);
+    });
 }
 
 /// The title of the second page of the help.
@@ -129,8 +130,10 @@ mod tests {
     /// The widths are fixed, so the draw cuts a longer key or description without a sign.
     #[test]
     fn every_entry_fits_its_column_and_the_box_fits_80x26() {
-        assert_eq!(VIEW.first_misfit(), None);
-        assert!(VIEW.fits(Rect::new(0, 0, 80, 26)));
+        let fits = prefix::with_help(&VIEW, &PREFIXES, |view| {
+            view.first_misfit().is_none() && view.fits(Rect::new(0, 0, 80, 26))
+        });
+        assert!(fits);
     }
 
     /// The box on 80x26 shows every key and every description whole.
@@ -159,6 +162,11 @@ mod tests {
             .unwrap();
         let column = |row: &str, needle: &str| row.split_once(needle).unwrap().0.chars().count();
         let title_column = column(title_row, "Weather keys");
+        assert!(!title_row.contains("? sources"), "{title_row}");
+        assert!(
+            rows.iter()
+                .any(|row| row.contains("? sources  any key closes"))
+        );
         let entry_row = rows
             .iter()
             .find(|row| row.contains("next / previous"))

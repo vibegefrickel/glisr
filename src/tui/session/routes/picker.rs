@@ -1,5 +1,5 @@
-//! `i` with the file picker: the loop lends the terminal to the picker of `routes.file_picker`,
-//! and the app takes the picked files. The crate `tuilibr` runs the picker
+//! `:import` with the file picker: the loop lends the terminal to the picker of
+//! `routes.file_picker`, and the app takes the picked files. The crate `tuilibr` runs the picker
 //! (`programs::picker::pick`).
 
 use std::{
@@ -47,14 +47,14 @@ pub(super) fn pick_files(file_picker: &FilePicker, dir: &Path) -> Result<Vec<Pat
 }
 
 impl Session {
-    /// Sets the picker of `i`. Without a picker, `i` opens the prompt of the path.
+    /// Sets the picker of `:import`. Without a picker, `:import` opens the prompt of the path.
     pub(crate) fn use_file_picker(&mut self, picker: Option<FilePicker>) {
         self.app.file_picker = picker.is_some();
         self.file_picker = picker;
     }
 
-    /// After `i`: `lend` gives the terminal to the picker, and the app takes the picked files.
-    /// The picker draws over the screen, so the caller sends the pictures again. When the
+    /// After `:import`: `lend` gives the terminal to the picker, and the app takes the picked
+    /// files. The picker draws over the screen, so the caller sends the pictures again. When the
     /// picker ran, the result is `true`.
     pub(crate) fn run_file_picker<B: Backend>(
         &mut self,

@@ -160,6 +160,17 @@ async fn o_b_without_a_track_searches_a_place_name_and_opens_the_picked_hit() {
     session.on_event(&key(KeyCode::Esc));
     assert_eq!(session.app.overlay, None);
     assert!(opened().is_empty());
+    // A `g` while the search runs drops when the picker opens, so the next `k` moves.
+    type_text(&mut session, "ob");
+    answer(&mut session, "Leipzig");
+    type_text(&mut session, "g");
+    assert_eq!(session.app.keys.pending(), Some("g"));
+    until_places(&mut session, &mut messages).await;
+    assert_eq!(session.app.keys.pending(), None);
+    session.on_event(&key(KeyCode::Esc));
+    let cursor = session.app.cursor;
+    type_text(&mut session, "k");
+    assert_eq!(session.app.cursor + 1, cursor);
 }
 
 #[tokio::test]

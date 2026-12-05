@@ -1,5 +1,5 @@
 //! The wakes of the loop without a new event: a held key after the wait of the answers, a
-//! message of a task, a burst of messages, the editor of Ctrl-G and the file picker of `i` in
+//! message of a task, a burst of messages, the editor of Ctrl-G and the file picker of `:import` in
 //! the Routes tab.
 
 use image::RgbImage;

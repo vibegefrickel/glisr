@@ -1,6 +1,6 @@
 //! The loop of the session: it waits for the events, the messages and the next minute, draws
 //! the current tab with its pictures and lends the terminal to the editor of Ctrl-G and to the
-//! file picker of `i`.
+//! file picker of `:import`.
 
 use std::{
     io,
@@ -45,8 +45,8 @@ impl<W: io::Write> PictureOutput for CrosstermBackend<W> {
     }
 }
 
-/// Gives the terminal to a program, such as the editor of Ctrl-G or the file picker of `i`, and
-/// takes it back. The tests run the work in place.
+/// Gives the terminal to a program, such as the editor of Ctrl-G or the file picker of
+/// `:import`, and takes it back. The tests run the work in place.
 pub(crate) trait Lend<B: Backend> {
     /// Runs `run` while the program owns the terminal. A failed take-back keeps its value.
     fn lend<T>(
@@ -67,7 +67,7 @@ impl Session {
     /// Runs until the user quits or the reader thread ends. The loop draws after each event that
     /// can change the screen, at each full minute, after a message of a task, while picture
     /// placements wait for a flush, and when a held picture can go out again. `lend` gives the
-    /// terminal to the editor of Ctrl-G and to the file picker of `i`.
+    /// terminal to the editor of Ctrl-G and to the file picker of `:import`.
     pub(crate) async fn event_loop<B: PictureOutput>(
         &mut self,
         terminal: &mut Terminal<B>,
@@ -130,7 +130,7 @@ impl Session {
         }
     }
 
-    /// Opens the editor of Ctrl-G for the tab that asked for it, and the file picker of `i`.
+    /// Opens the editor of Ctrl-G for the tab that asked for it, and the file picker of `:import`.
     /// When a program ran, the result is `true`.
     fn run_lends<B: PictureOutput>(
         &mut self,

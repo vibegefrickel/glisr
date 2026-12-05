@@ -40,7 +40,7 @@ fn corner_color(terminal: &Terminal<TestBackend>, title: &str) -> Option<Color> 
 }
 
 #[test]
-fn a_wide_pane_puts_six_boxes_in_a_grid_of_two_columns() {
+fn a_wide_pane_puts_eight_boxes_in_a_grid_of_two_columns() {
     let mut app = on_ridge();
     let rows = rows(&drawn(&mut app, 220, 140));
     assert!(app.detail_grid);
@@ -50,6 +50,7 @@ fn a_wide_pane_puts_six_boxes_in_a_grid_of_two_columns() {
         ("Along the track", "Transport"),
         ("Protected areas", "Forecast"),
         ("Links", "Packing list"),
+        ("Notes", "Post-trip notes"),
     ] {
         assert_eq!(row_of(left), row_of(right), "{left} and {right}: {rows:#?}");
         let line = &rows[row_of(left)];
@@ -58,19 +59,20 @@ fn a_wide_pane_puts_six_boxes_in_a_grid_of_two_columns() {
     assert!(row_of("Map") < row_of("Elevation"));
     assert!(row_of("Elevation") < row_of("Along the track"));
     assert!(row_of("Links") < row_of("Notes"));
-    assert!(
-        row_of("Notes") < row_of("Post-trip notes"),
-        "notes stand under each other"
-    );
     // The two boxes of a row share the height of the taller one.
-    let bottom = row_of("Along the track")
-        + 1
-        + rows[row_of("Along the track") + 1..]
-            .iter()
-            .position(|row| row.contains("╰─"))
-            .unwrap();
-    assert_eq!(bottom + 1, row_of("Protected areas"));
-    assert_eq!(rows[bottom].matches("╰─").count(), 2, "{}", rows[bottom]);
+    let bottom = |title: &str| {
+        row_of(title)
+            + 1
+            + rows[row_of(title) + 1..]
+                .iter()
+                .position(|row| row.contains("╰─"))
+                .unwrap()
+    };
+    assert_eq!(bottom("Along the track") + 1, row_of("Protected areas"));
+    for title in ["Along the track", "Notes"] {
+        let last = &rows[bottom(title)];
+        assert_eq!(last.matches("╰─").count(), 2, "{title}: {last}");
+    }
     assert!(
         rows.iter().any(|row| row.contains("No forecast yet")),
         "{rows:#?}"

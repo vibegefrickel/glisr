@@ -76,7 +76,7 @@ impl Store {
     }
 
     /// The file names and the GPX file of the track of `kind`, if the adventure has one. One
-    /// query, so `i` compares the stored track without a load of all adventures.
+    /// query, so `:import` compares the stored track without a load of all adventures.
     pub(crate) fn track_files(
         &self,
         id: AdventureId,

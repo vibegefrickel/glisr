@@ -1,4 +1,4 @@
-//! The files of `i`: the kind question, the file picker, the second planned file, the days of
+//! The files of `:import`: the kind question, the file picker, the second planned file, the days of
 //! a tracked file, a bad path and a missing network.
 
 use ratatui::{

@@ -130,7 +130,7 @@ pub(crate) enum Command {
         id: AdventureId,
         kind: TrackKind,
     },
-    /// `i` on a box of the notes: the loop opens the editor of Ctrl-G for the open draft.
+    /// `i` or `e` on a box of the notes: the loop opens the editor of Ctrl-G for the open draft.
     OpenEditor,
 }
 
@@ -174,7 +174,7 @@ pub(crate) struct App {
     pub(crate) detail_lines: usize,
     /// The box of the details with the focus.
     pub(crate) detail_box: DetailBox,
-    /// `true` inside the focused box, after `i` or `e`. Esc leaves the box.
+    /// `true` inside the focused box, after `i`. Esc leaves the box.
     pub(crate) in_box: bool,
     /// The inner cursors: an index into `named_pois` and into the links of the adventure.
     pub(crate) poi_cursor: usize,

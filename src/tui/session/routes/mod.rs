@@ -67,7 +67,7 @@ pub(crate) struct Session {
     file_picker: Option<FilePicker>,
     /// Runs the file picker. The tests put a function here that starts no picker.
     pub(super) pick_files: fn(&FilePicker, &std::path::Path) -> Result<Vec<PathBuf>, String>,
-    /// The import of `i` between its steps.
+    /// The import of `:import` between its steps.
     import: Option<import::Pending>,
     /// The web services of the import.
     import_sites: import::ImportSites,
@@ -241,7 +241,8 @@ impl Session {
             let command = self.app.merge_key(key);
             return self.run(command);
         }
-        let Some(action) = self.app.keys.action(*key) else {
+        let inside = self.app.inside_box();
+        let Some(action) = self.app.keys.action(*key, inside) else {
             return false;
         };
         let command = self.app.apply(action);

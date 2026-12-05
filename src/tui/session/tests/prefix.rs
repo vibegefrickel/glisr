@@ -120,4 +120,53 @@ async fn the_hint_shows_only_in_the_normal_mode() {
     }
     press(&mut session, "z");
     assert!(drawn(&mut session).contains("z:  m map layer"));
+    session.on_event(&key(KeyCode::Esc));
+    session.on_event(&key(KeyCode::Char('i')));
+    // `g` starts no prefix inside the Map box, so `l` pans.
+    press(&mut session, "g");
+    assert_eq!(pending(&session), None);
+    let pan = session.routes.app.map_view.pan;
+    press(&mut session, "l");
+    assert!(
+        session.routes.app.map_view.pan != pan
+            || session.routes.app.status.error.as_deref()
+                == Some("The pan needs the tile map in view."),
+        "{:?}",
+        session.routes.app.status
+    );
+    // Inside the box of the POIs, `og` works, and its hint shows only `g`.
+    session
+        .routes
+        .app
+        .focus(crate::tui::routes::app::DetailBox::Pois);
+    session.routes.app.in_box = true;
+    press(&mut session, "o");
+    let screen = drawn(&mut session);
+    assert!(screen.contains("o:  g google maps"), "{screen}");
+    assert!(!screen.contains("a outdooractive"), "{screen}");
+}
+
+/// `gg` inside the POIs and the links puts the inner cursor on the first entry, as `G` puts it
+/// on the last.
+#[tokio::test]
+async fn g_g_inside_the_pois_and_the_links_goes_to_the_first_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut session = filled(&dir);
+    session.change_tab(Tab::Routes);
+    session.on_event(&key(KeyCode::Enter));
+    let app = &mut session.routes.app;
+    app.focus(crate::tui::routes::app::DetailBox::Pois);
+    app.in_box = true;
+    app.poi_cursor = 2;
+    press(&mut session, "g");
+    assert!(drawn(&mut session).contains("g:  g top"));
+    press(&mut session, "g");
+    assert_eq!(session.routes.app.poi_cursor, 0);
+    let app = &mut session.routes.app;
+    app.focus(crate::tui::routes::app::DetailBox::Links);
+    app.in_box = true;
+    app.link_cursor = 1;
+    press(&mut session, "g");
+    press(&mut session, "g");
+    assert_eq!(session.routes.app.link_cursor, 0);
 }

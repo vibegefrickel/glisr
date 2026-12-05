@@ -11,7 +11,10 @@ use crate::{
     model::AdventureId,
     tui::{
         routes::app::{DetailBox, Mode, Pane},
-        session::routes::{KeyCode, Session},
+        session::{
+            command::{CommandTab, NOTHING_SELECTED},
+            routes::{KeyCode, Session},
+        },
     },
 };
 
@@ -133,6 +136,18 @@ async fn enter_on_a_link_opens_it_and_without_a_link_does_nothing() {
 }
 
 #[tokio::test]
+async fn delete_on_an_empty_links_box_says_so_and_stays_outside() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _ridge) = on_ridge(&dir);
+    type_text(&mut session, "ljjjj");
+    assert_eq!(session.app.focused_box(), Some(DetailBox::Links));
+    session.delete(true);
+    assert_eq!(session.app.status.text, NOTHING_SELECTED);
+    assert_eq!(session.app.inside_box(), None);
+    assert_eq!(session.app.overlay, None);
+}
+
+#[tokio::test]
 async fn a_failed_open_shows_the_error() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _ridge) = on_ridge(&dir);
@@ -157,7 +172,7 @@ async fn outside_the_links_the_keys_work_on_the_adventure() {
     type_text(&mut session, "R");
     assert_eq!(prompt_text(&session), "Ridge");
     session.on_event(&key(KeyCode::Esc));
-    // On the box of the post-trip notes, `e` drafts them in every view and opens the editor.
+    // On the box of the post-trip notes, `e` drafts them and opens the editor.
     type_text(&mut session, "G");
     assert_eq!(session.app.focused_box(), Some(DetailBox::PostNotes));
     type_text(&mut session, "e");
@@ -167,8 +182,9 @@ async fn outside_the_links_the_keys_work_on_the_adventure() {
     );
     answer(&mut session, "Windy");
     assert_eq!(stored(&session, ridge).unwrap().post_notes, "Windy");
-    // On the box of the notes, `x` and `a` do nothing. In the list, `a` adds an adventure.
-    type_text(&mut session, "k");
+    // The notes stand left of the post-trip notes. On the box of the notes, `x` and `a` do
+    // nothing. In the list, `a` adds an adventure.
+    type_text(&mut session, "h");
     assert_eq!(session.app.focused_box(), Some(DetailBox::Notes));
     type_text(&mut session, "xa");
     assert_eq!(session.app.overlay, None);

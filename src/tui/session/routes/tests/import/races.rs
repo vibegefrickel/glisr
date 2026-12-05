@@ -1,4 +1,4 @@
-//! `i` while other things change: an open dialog, `gr`, a removal, a merge or a second import.
+//! `:import` while other things change: an open dialog, `gr`, a removal, a merge or a second import.
 
 use super::*;
 use crate::tui::session::command::NOTHING_SELECTED;
@@ -17,6 +17,25 @@ async fn the_question_waits_until_no_other_dialog_is_open() {
         bench.question(),
         "\"Coast\" has a planned track. Replace it?"
     );
+}
+
+/// A `g` while the file loads drops when the question opens, so the key after the answer works.
+#[tokio::test]
+async fn the_question_drops_a_waiting_prefix() {
+    let mut bench = Bench::plain().await;
+    bench.import('p', "planned.gpx").await;
+    bench.start('p', &fixture("planned.gpx"));
+    bench.press('g');
+    assert_eq!(bench.session.app.keys.pending(), Some("g"));
+    bench.settle_the_read().await;
+    assert_eq!(
+        bench.question(),
+        "\"Coast\" has a planned track. Replace it?"
+    );
+    assert_eq!(bench.session.app.keys.pending(), None);
+    bench.answer(KeyCode::Char('n')).await;
+    bench.press('l');
+    assert!(bench.session.app.focused_box().is_some());
 }
 
 /// Enter on the command line closes the line, runs the command, then lets the question open. So

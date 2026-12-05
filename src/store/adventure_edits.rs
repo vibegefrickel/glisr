@@ -95,7 +95,7 @@ impl Store {
         })
     }
 
-    /// `x` in the view of one track: removes that track. The adventure keeps its other track.
+    /// `x` with `p` or `t`: removes that track. The adventure keeps its other track.
     pub(crate) fn remove_track(&self, id: AdventureId, kind: TrackKind) -> Result<()> {
         self.edit(|connection| {
             ensure_adventure(connection, id)?;

@@ -134,7 +134,7 @@ pub(crate) async fn import(
     let prepared = load(services, request.file, output).await?;
     let adventures = store.adventures()?;
     let target = target(store, &adventures, request, &prepared.gpx, input, output)?;
-    // `join_stored` takes the stored track before it loads the adventure again, as `i` does.
+    // `join_stored` takes the stored track before it loads the adventure again, as `:import` does.
     let (join, existing, seen) = match &target {
         AdventureTarget::Existing(id) => {
             let loaded = join_stored(

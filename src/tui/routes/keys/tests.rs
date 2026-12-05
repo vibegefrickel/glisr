@@ -3,7 +3,7 @@
 use super::*;
 
 fn press(map: &mut KeyMap, code: KeyCode, modifiers: KeyModifiers) -> Option<Action> {
-    map.action(KeyEvent::new(code, modifiers))
+    map.action(KeyEvent::new(code, modifiers), None)
 }
 
 /// The action of the plain keys `first` and `second`, one after the other.
@@ -149,5 +149,5 @@ fn the_control_keys_and_a_release() {
     );
     let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
     release.kind = KeyEventKind::Release;
-    assert_eq!(map.action(release), None);
+    assert_eq!(map.action(release, None), None);
 }

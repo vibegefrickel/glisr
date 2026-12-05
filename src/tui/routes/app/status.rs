@@ -42,7 +42,7 @@ pub(crate) enum Mode {
     Confirm,
     /// The user types a command after `:`.
     Command,
-    /// The user is inside a box of the details, after `i` or `e`.
+    /// The user is inside a box of the details, after `i`.
     Box,
 }
 

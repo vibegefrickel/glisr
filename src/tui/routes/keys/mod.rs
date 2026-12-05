@@ -6,6 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use crate::tui::{
     frame,
     prefix::{self, Pair, pair},
+    routes::app::DetailBox,
 };
 
 /// What a key asks for, before the pane gives it a meaning.
@@ -56,8 +57,8 @@ pub(crate) enum Action {
     Rename,
     /// `d`: the prompt for the dates of the adventure.
     Dates,
-    /// `e`: the draft of the notes in the list. In the details, `e` enters the focused box, and
-    /// inside the links it edits the link under the cursor.
+    /// `e`: the draft of the notes in the list. In the details, `e` edits the focused box of the
+    /// notes, and inside the links it edits the link under the cursor. It never enters a box.
     Edit,
     /// `D`: toggles `planned` and `done`.
     ToggleStatus,
@@ -123,6 +124,20 @@ pub(crate) const PREFIXES: [Pair<Action>; 11] = [
     pair("z", "l", "legend", Action::ToggleLegend),
 ];
 
+/// The pairs that work where the cursor is: all of them outside a box. Inside a box, the `z`
+/// keys, `gg` inside the POIs and the links, and `og` inside the POIs. So the hint names only
+/// the keys that work.
+pub(crate) fn pairs(inside: Option<DetailBox>) -> impl Iterator<Item = &'static Pair<Action>> {
+    PREFIXES.iter().filter(move |pair| {
+        inside.is_none_or(|inside| {
+            let cursor = matches!(inside, DetailBox::Pois | DetailBox::Links);
+            pair.key.prefix == "z"
+                || (cursor && pair.action == Action::First)
+                || (inside == DetailBox::Pois && pair.action == Action::OpenMaps)
+        })
+    })
+}
+
 /// Holds the first key of a pair.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
@@ -141,8 +156,9 @@ impl KeyMap {
     }
 
     /// `None` for a key without a meaning and for the first key of a pair. A second key that
-    /// does not complete the pair only drops it.
-    pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
+    /// does not complete the pair only drops it. Inside the box `inside`, only the `pairs` of
+    /// that box start a prefix, so `g` and `o` do nothing there.
+    pub(crate) fn action(&mut self, key: KeyEvent, inside: Option<DetailBox>) -> Option<Action> {
         if key.kind == KeyEventKind::Release {
             return None;
         }
@@ -154,9 +170,9 @@ impl KeyMap {
             return control_action(key.code);
         }
         if let Some(prefix) = pending {
-            return prefix::action(&PREFIXES, prefix, key.code);
+            return prefix::action(pairs(inside), prefix, key.code);
         }
-        if let Some(prefix) = prefix::start(&PREFIXES, key.code) {
+        if let Some(prefix) = prefix::start(pairs(inside), key.code) {
             self.pending = Some(prefix);
             return None;
         }

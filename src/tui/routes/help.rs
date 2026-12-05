@@ -10,6 +10,8 @@ use crate::{
     model::MapLayer,
     tui::{
         frame::{self, HelpView, Section},
+        prefix,
+        routes::keys::PREFIXES,
         sources::{self, Group},
     },
 };
@@ -32,7 +34,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             "Keys: details boxes",
             &[
                 ("h j k l", "focus a box, h: the list"),
-                ("i e  esc", "enter a box / leave it"),
+                ("i  esc", "enter a box / leave it"),
                 ("hjkl =-0", "map: pan / zoom / fit"),
                 ("m a", "in the map: layer / areas"),
                 ("jk enter", "POIs, links: move/open"),
@@ -60,16 +62,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("/ esc", "filter name, town / clear"),
             ],
         ),
-        (
-            "Prefixes",
-            &[
-                ("g g  g p", "top / packing list, Gear"),
-                ("g w  g t", "weather / trips, search"),
-                ("o b  o a", "brouter / Outdooractive"),
-                ("o A  o g", "Outdooractive url / Maps"),
-                ("zm za zl", "map layer/areas/legend"),
-            ],
-        ),
+        ("Prefixes", &[]),
         (
             "Commands",
             &[
@@ -91,7 +84,8 @@ const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= COLUMNS_ON_80X
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
-    title: "Routes keys · ? sources",
+    title: "Routes keys",
+    hint: Some("? sources  any key closes"),
     columns: COLUMNS,
     key_width: KEY_WIDTH,
     text_width: TEXT_WIDTH,
@@ -99,7 +93,9 @@ const VIEW: HelpView<'static> = HelpView {
 
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
-    frame::draw_help(frame, frame.area(), &VIEW);
+    prefix::with_help(&VIEW, &PREFIXES, |view| {
+        frame::draw_help(frame, frame.area(), view);
+    });
 }
 
 /// The title of the second page of the help.
@@ -151,8 +147,10 @@ mod tests {
     /// The widths are fixed, so the draw cuts a longer key or description without a sign.
     #[test]
     fn every_entry_fits_its_column_and_the_box_fits_80x26() {
-        assert_eq!(VIEW.first_misfit(), None);
-        assert!(VIEW.fits(Rect::new(0, 0, 80, 26)));
+        let fits = prefix::with_help(&VIEW, &PREFIXES, |view| {
+            view.first_misfit().is_none() && view.fits(Rect::new(0, 0, 80, 26))
+        });
+        assert!(fits);
     }
 
     #[test]
@@ -192,6 +190,7 @@ mod tests {
         let text = frame::buffer::joined(terminal.backend().buffer());
         for line in [
             "Routes keys",
+            "? sources  any key closes",
             "Keys: details boxes",
             "Prefixes",
             "Commands",
@@ -199,10 +198,12 @@ mod tests {
             "in the map: layer / areas",
             "link add/edit/remove/move",
             "POIs, areas: fetch again",
-            "map layer/areas/legend",
-            "weather / trips, search",
-            "brouter / Outdooractive",
-            "Outdooractive url / Maps",
+            "gg gp gw top / list / weather",
+            "gt oa    transport / outdooractive",
+            "oA       change outdooractive",
+            "ob og    brouter / google maps",
+            "zm za    map layer / areas",
+            "zl       legend",
             ":import",
             ":merge",
             ":split",

@@ -41,7 +41,7 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
         (DetailBox::Transport, "h j k l boxes · i transport"),
         (DetailBox::Forecast, "h j k l boxes · i weather"),
         (DetailBox::PackingList, "h j k l boxes · i packing list"),
-        (DetailBox::Notes, "h j k l boxes · i edit"),
+        (DetailBox::Notes, "h j k l boxes · i e edit"),
     ] {
         app.focus(target);
         let hint = last_row(&drawn(&mut app, 160, 34));

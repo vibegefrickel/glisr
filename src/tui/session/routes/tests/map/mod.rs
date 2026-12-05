@@ -312,8 +312,8 @@ async fn a_late_picture_of_the_track_before_an_import_does_not_show() {
     let Msg::MapRendered { spec, result } = message else {
         panic!("another message: {message:?}");
     };
-    // The save of `i` lands while the task runs. The shapes load again, and the next draw wants
-    // the same spec, so the session must start no second task before the first one ends.
+    // The save of `:import` lands while the task runs. The shapes load again, and the next draw
+    // wants the same spec, so the session must start no second task before the first one ends.
     let id = session.app.selected().unwrap().id;
     let adventures = session.store.adventures().unwrap();
     session.app.imported(adventures, id, String::new());

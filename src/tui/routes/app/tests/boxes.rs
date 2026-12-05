@@ -1,5 +1,6 @@
 //! The boxes of the details: the focus moves in the grid and in one column, `h` to the list, `i`
-//! `e` and Esc on each box, the pan of the map, and the inner cursor of the links.
+//! and Esc on each box, `e` that enters no box, the pan of the map, and the inner cursor of the
+//! links.
 
 use super::*;
 use crate::{map::tiles::MapFrame, tui::routes::app::dialog::PromptKind};
@@ -43,12 +44,13 @@ fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
     );
     assert!(app.detail_follow, "the next draw shows the focused box");
     assert_eq!(
-        walk(&mut app, &[Right, Down, Down, Down, Down, Up, Up]),
+        walk(&mut app, &[Right, Down, Down, Down, Left, Right, Left, Up]),
         [
             DetailBox::Forecast,
             DetailBox::PackingList,
-            DetailBox::Notes,
             DetailBox::PostNotes,
+            DetailBox::PostNotes,
+            DetailBox::Notes,
             DetailBox::PostNotes,
             DetailBox::Notes,
             DetailBox::Links,
@@ -68,6 +70,11 @@ fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
     app.detail_box = DetailBox::Areas;
     app.apply(Left);
     assert_eq!(app.pane, Pane::Adventures);
+    // The notes stand side by side: `h` from the notes gives the focus to the list.
+    app.apply(Right);
+    app.detail_box = DetailBox::Notes;
+    app.apply(Left);
+    assert_eq!(app.pane, Pane::Adventures);
 }
 
 #[test]
@@ -84,24 +91,22 @@ fn j_and_k_go_through_the_boxes_in_reading_order_in_one_column() {
 }
 
 #[test]
-fn i_and_e_enter_a_box_with_a_mode_and_esc_leaves_it() {
+fn i_enters_a_box_with_a_mode_and_esc_leaves_it() {
     for target in [
         DetailBox::Map,
         DetailBox::Pois,
         DetailBox::Areas,
         DetailBox::Links,
     ] {
-        for key in [Action::EnterBox, Action::Edit] {
-            let mut app = on_ridge();
-            app.focus(target);
-            assert_eq!(app.apply(key), None);
-            assert_eq!(app.inside_box(), Some(target), "{target:?} {key:?}");
-            assert_eq!(app.mode(), Mode::Box);
-            app.apply(Action::Back);
-            assert_eq!(app.inside_box(), None, "{target:?}");
-            assert_eq!((app.pane, app.detail_box), (Pane::Details, target));
-            assert_eq!(app.mode(), Mode::Normal);
-        }
+        let mut app = on_ridge();
+        app.focus(target);
+        assert_eq!(app.apply(Action::EnterBox), None);
+        assert_eq!(app.inside_box(), Some(target), "{target:?}");
+        assert_eq!(app.mode(), Mode::Box);
+        app.apply(Action::Back);
+        assert_eq!(app.inside_box(), None, "{target:?}");
+        assert_eq!((app.pane, app.detail_box), (Pane::Details, target));
+        assert_eq!(app.mode(), Mode::Normal);
     }
     // The elevation has no mode inside.
     let mut app = on_ridge();
@@ -121,7 +126,7 @@ fn the_boxes_with_a_jump_and_the_notes_run_their_action() {
     );
     app.focus(DetailBox::Forecast);
     assert_eq!(
-        app.apply(Action::Edit),
+        app.apply(Action::EnterBox),
         Some(Command::OpenWeather(AdventureId(1)))
     );
     assert_eq!(app.inside_box(), None, "a jump enters no mode");
@@ -144,13 +149,38 @@ fn the_boxes_with_a_jump_and_the_notes_run_their_action() {
         (DetailBox::Notes, NoteKind::Before),
         (DetailBox::PostNotes, NoteKind::After),
     ] {
+        for key in [Action::EnterBox, Action::Edit] {
+            let mut app = on_ridge();
+            app.focus(target);
+            assert_eq!(app.apply(key), Some(Command::OpenEditor), "{key:?}");
+            let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+                panic!("no prompt");
+            };
+            assert_eq!(prompt.kind, PromptKind::Notes(AdventureId(1), note));
+        }
+    }
+}
+
+/// Only `i` enters a box. On a box without an edit, `e` does nothing, also not the notes of
+/// the adventure.
+#[test]
+fn e_enters_no_box_and_does_nothing_on_a_box_without_an_edit() {
+    for target in [
+        DetailBox::Map,
+        DetailBox::Elevation,
+        DetailBox::Pois,
+        DetailBox::Transport,
+        DetailBox::Areas,
+        DetailBox::Forecast,
+        DetailBox::Links,
+        DetailBox::PackingList,
+    ] {
         let mut app = on_ridge();
         app.focus(target);
-        assert_eq!(app.apply(Action::EnterBox), Some(Command::OpenEditor));
-        let Some(Overlay::Prompt(prompt)) = &app.overlay else {
-            panic!("no prompt");
-        };
-        assert_eq!(prompt.kind, PromptKind::Notes(AdventureId(1), note));
+        assert_eq!(app.apply(Action::Edit), None, "{target:?}");
+        assert_eq!(app.inside_box(), None, "{target:?}");
+        assert_eq!(app.overlay, None, "{target:?}");
+        assert_eq!(app.mode(), Mode::Normal, "{target:?}");
     }
 }
 

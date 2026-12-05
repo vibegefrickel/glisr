@@ -77,6 +77,8 @@ impl App {
                     .clone_into(&mut self.status.text);
             }
             Ok(hits) => {
+                // A prefix of before the answer cannot wait behind the picker.
+                self.keys.reset();
                 self.status.text.clear();
                 self.overlay = Some(Overlay::PlacePicker(PlacePicker {
                     hits,

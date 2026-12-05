@@ -25,13 +25,6 @@ use crate::{
     tui::prefix,
 };
 
-/// The keys after a pending prefix, only in the normal mode.
-fn prefix_hint(app: &App) -> Option<BarText> {
-    (app.mode() == Mode::Normal)
-        .then(|| prefix::hint(&PREFIXES, app.keys.pending()))
-        .flatten()
-}
-
 /// The prompt of the first row of a draft and the indent of the rows below it, as in schnattr.
 const DRAFT_PROMPT: &str = "❯ ";
 /// The keys of a draft, in the middle of the bar while the draft is open.
@@ -57,19 +50,25 @@ pub(super) fn draw_bar(
             color: mode_color(mode),
         },
         left: tabs.spans().into_iter().chain(left_group(app)).collect(),
-        middle: vec![prefix_hint(app).unwrap_or_else(|| BarText {
-            parts: vec![if drafting(app) {
-                DRAFT_KEYS.to_owned()
-            } else {
-                format!(
-                    "{} · {}",
-                    format::count(library.lists.len(), "list", "lists"),
-                    format::count(library.items.len(), "item", "items")
-                )
-            }],
-            style: Style::new(),
-            keep_end: false,
-        })],
+        middle: vec![
+            prefix::hint(
+                &PREFIXES,
+                app.keys.pending().filter(|_| app.mode() == Mode::Normal),
+            )
+            .unwrap_or_else(|| BarText {
+                parts: vec![if drafting(app) {
+                    DRAFT_KEYS.to_owned()
+                } else {
+                    format!(
+                        "{} · {}",
+                        format::count(library.lists.len(), "list", "lists"),
+                        format::count(library.items.len(), "item", "items")
+                    )
+                }],
+                style: Style::new(),
+                keep_end: false,
+            }),
+        ],
         right: right_groups(app),
         time: time::bar_time(&clock.now.to_zoned_datetime(clock.zone.clone())),
         icons: Vec::new(),

@@ -51,24 +51,23 @@ pub(super) fn draw_bar(
             color: mode_color(mode),
         },
         left: tabs.spans().into_iter().chain(fetching(app)).collect(),
-        middle: vec![prefix_hint(app).unwrap_or_else(|| BarText {
-            parts: forecast.map_or_else(Vec::new, current_weather),
-            style: Style::new(),
-            keep_end: false,
-        })],
+        middle: vec![
+            prefix::hint(
+                &PREFIXES,
+                app.keys.pending().filter(|_| app.mode() == Mode::Normal),
+            )
+            .unwrap_or_else(|| BarText {
+                parts: forecast.map_or_else(Vec::new, current_weather),
+                style: Style::new(),
+                keep_end: false,
+            }),
+        ],
         right: right_groups(app),
         time: time::bar_time(&clock.now.to_zoned_datetime(clock.zone.clone())),
         icons: Vec::new(),
     };
     let areas = frame::draw_bar(frame, view, area, tabs.current.index());
     tabs.take_areas(areas);
-}
-
-/// The keys after a pending prefix, only in the normal mode.
-fn prefix_hint(app: &App) -> Option<BarText> {
-    (app.mode() == Mode::Normal)
-        .then(|| prefix::hint(&PREFIXES, app.keys.pending()))
-        .flatten()
 }
 
 /// The note of a running fetch, after the tabs.

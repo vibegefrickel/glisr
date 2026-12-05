@@ -3,7 +3,13 @@
 
 use ratatui::Frame;
 
-use crate::tui::gear::frame::{self, HelpView, Section};
+use crate::tui::{
+    gear::{
+        frame::{self, HelpView, Section},
+        keys::PREFIXES,
+    },
+    prefix,
+};
 
 /// Two columns of sections in the three tiers: the keys, the prefixes and the commands. The
 /// whole help fits the box that an 80x26 terminal gives it, and the bar under the box stays in
@@ -31,13 +37,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("tab ⇧tab", "form: next / previous"),
             ],
         ),
-        (
-            "Prefixes",
-            &[
-                ("g g  g r", "top / adventure, Routes"),
-                ("dd yy z o", "cut / copy / row order"),
-            ],
-        ),
+        ("Prefixes", &[]),
     ],
     &[
         (
@@ -81,6 +81,7 @@ const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= COLUMNS_ON_80X
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
     title: "glisr keys",
+    hint: None,
     columns: COLUMNS,
     key_width: KEY_WIDTH,
     text_width: TEXT_WIDTH,
@@ -88,7 +89,9 @@ const VIEW: HelpView<'static> = HelpView {
 
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
-    frame::draw_help(frame, frame.area(), &VIEW);
+    prefix::with_help(&VIEW, &PREFIXES, |view| {
+        frame::draw_help(frame, frame.area(), view);
+    });
 }
 
 #[cfg(test)]
@@ -105,8 +108,10 @@ mod tests {
     /// The widths are fixed, so the draw cuts a longer key or description without a sign.
     #[test]
     fn every_entry_fits_its_column_and_the_box_fits_80x26() {
-        assert_eq!(VIEW.first_misfit(), None);
-        assert!(VIEW.fits(Rect::new(0, 0, 80, 26)));
+        let fits = prefix::with_help(&VIEW, &PREFIXES, |view| {
+            view.first_misfit().is_none() && view.fits(Rect::new(0, 0, 80, 26))
+        });
+        assert!(fits);
     }
 
     /// The box on 80x26 shows every key and every description whole.
@@ -130,7 +135,8 @@ mod tests {
         let text = rows(50, 48).join("\n");
         for line in [
             "left / right pane",
-            "cut / copy / row order",
+            "top / routes / order",
+            "cut / copy",
             "template / trip list",
             "merge into another item",
             "next field / save",

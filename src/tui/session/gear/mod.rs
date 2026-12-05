@@ -33,6 +33,11 @@ use crate::{
     },
 };
 
+/// The text of `:merge` when the cursor is on no item.
+const NO_ITEM: &str = "no item selected to merge";
+/// The text of `:template` when the cursor is on no list.
+const NO_LIST: &str = "no list selected to change";
+
 /// The app state plus what the tab needs for the store, the browser and the editor.
 #[derive(Debug)]
 pub(crate) struct Session {
@@ -179,6 +184,20 @@ impl Session {
         let status = &mut self.app.status;
         open_url(self.open_url, url, &mut status.text, &mut status.error);
     }
+
+    /// Runs the action of a command. When the action does nothing, `nothing` shows in the
+    /// message row and the result is `false`.
+    fn command_action(&mut self, action: Action, nothing: &str) -> bool {
+        self.app.status.clear();
+        let command = self.app.apply(action);
+        let silent = self.app.status.text.is_empty() && self.app.status.error.is_none();
+        if command.is_none() && self.app.overlay.is_none() && silent {
+            nothing.clone_into(&mut self.app.status.text);
+            return false;
+        }
+        self.run(command);
+        true
+    }
 }
 
 impl CommandTab for Session {
@@ -209,15 +228,7 @@ impl CommandTab for Session {
 
     /// `x` of the view: a row and an empty category go at once, the others ask first.
     fn delete(&mut self, ask: bool) {
-        self.app.status.clear();
-        let command = self.app.apply(Action::Remove);
-        let silent = self.app.status.text.is_empty() && self.app.status.error.is_none();
-        if command.is_none() && self.app.overlay.is_none() && silent {
-            NOTHING_SELECTED.clone_into(&mut self.app.status.text);
-            return;
-        }
-        self.run(command);
-        if !ask && self.app.in_dialog() {
+        if self.command_action(Action::Remove, NOTHING_SELECTED) && !ask && self.app.in_dialog() {
             let command = self.app.dialog_key(yes());
             self.run(command);
         }
@@ -225,14 +236,12 @@ impl CommandTab for Session {
 
     /// `:merge` and `:template` run the action that has no key.
     fn tab_command(&mut self, command: line::Command, _args: &str) {
-        let action = match command {
-            line::Command::Merge => Action::Merge,
-            line::Command::Template => Action::Template,
+        let (action, nothing) = match command {
+            line::Command::Merge => (Action::Merge, NO_ITEM),
+            line::Command::Template => (Action::Template, NO_LIST),
             _ => return,
         };
-        self.app.status.clear();
-        let command = self.app.apply(action);
-        self.run(command);
+        self.command_action(action, nothing);
     }
 
     fn command_error(&mut self, text: String) {

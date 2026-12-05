@@ -91,8 +91,10 @@ impl App {
         self.importing = Some(name.to_string_lossy().into_owned());
     }
 
-    /// A question of the import waits for `y` or `n`.
+    /// A question of the import waits for `y` or `n`. It opens after a task, so a prefix of
+    /// before it drops.
     pub(crate) fn ask_import(&mut self, question: String) {
+        self.keys.reset();
         self.ask(question, QuestionKind::Import);
     }
 

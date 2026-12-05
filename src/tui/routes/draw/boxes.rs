@@ -1,6 +1,6 @@
-//! The layout of the boxes below the header: the map, the elevation, a grid of two columns with
-//! the POIs, the transport, the areas, the forecast, the links and the packing list, then the
-//! notes and the post-trip notes. A narrow pane stands the grid in one column in reading order.
+//! The layout of the boxes below the header: the map, the elevation, then a grid of two columns
+//! with the POIs, the transport, the areas, the forecast, the links, the packing list, the notes
+//! and the post-trip notes. A narrow pane stands the grid in one column in reading order.
 //! The two boxes of one grid row get the height of the taller content.
 
 use ratatui::text::Line;
