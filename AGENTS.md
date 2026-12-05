@@ -235,8 +235,8 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
 src/tui/command/   the command line of `:`: one table of `frame::CommandSpec` per tab, the parse,
                    the completion and the live names through the helpers of tuilibr, the line and
                    its view (mod.rs, pure), the box of `:help` (help.rs), tests.rs
-src/tui/prefix.rs  the `Pair` tables of the prefix keys `g`, `o` and `z`, which feed the key handler
-                   and the hint in the status bar, pure
+src/tui/prefix.rs  the `Pair` tables of the prefix keys `g`, `o` and `z`, which feed the key handler,
+                   the hint in the status bar and the section `Prefixes` of each help, pure
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter, the
                    status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs, order.rs
                    (the `o` order of the rows), edit/ with the Edit type and the edit keys per view,
@@ -263,7 +263,7 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    `App::forecast`, places.rs for the place search and the picker of `ob`, fetches.rs for the
                    fetches of the areas and the POIs, pois.rs for the shown POIs, `Enter`, Esc and
                    `og`), zoom.rs for the zoom, the pan and the margin of the tile map (`MapView`,
-                   `Drawn`), draw/pois.rs for `Along the track`, draw/ (list, details with the
+                   `Drawn`) and the part of a track inside the box for the profile, draw/pois.rs for `Along the track`, draw/ (list, details with the
                    header, map/ with the tiles and the attribution (tiles.rs), the braille map
                    (braille.rs) and the legend of `zl` (legend.rs), below.rs with the contents of
                    the boxes: the profile, its legend and its reserve of rows, the areas, the
@@ -353,6 +353,13 @@ A milestone that adds a module adds its line here.
   Esc reset it. The draw writes `map_view.drawn`, and it is `None` while the tile map is not
   in view. `=` and `-` then show an error, and `0` still leaves the POI box. `=`, `-` and `0`
   work only in the Map box.
+- After a zoom or a pan, the profile shows the part of each track inside the box of the map
+  (`MapView::track_span`). `MapView::boxed` is the one computation of the box for the tile map,
+  the braille map and the profile. `view_frame` keeps the frame of the fit in `MapView::fit`, and
+  it stays when `drawn` goes back to `None`. Thus the profile follows a key before the next draw
+  and keeps the cut while the map is out of view. The legend keeps the numbers of the whole track
+  and adds `km a–b`. The profile shows the whole track at the fit, before the first tile map, and
+  when no track point is inside the box.
 - The session passes the left drag and the left release only to the Routes tab
   (`session::mouse_drags`), and only there `changes_screen` draws for them. Ctrl+wheel keeps the
   focus, and a drag keeps the list focus during the pick of `:merge`.
@@ -389,8 +396,8 @@ A milestone that adds a module adds its line here.
   rows hold the name with the facets, the dates, and one row per track.
   The map follows the header without a second rule. The short header moves the dates line and
   the rows of the tracks into the column. A cut list entry shows no picture.
-- Below the header, the details are framed boxes: Map, Elevation, a grid of two columns, Notes
-  and Post-trip notes. The draw and the moves of the focus read one table, `GRID`. When a grid
+- Below the header, the details are framed boxes: Map, Elevation, then a grid of two columns. Its
+  last row holds Notes left and Post-trip notes right. The draw and the moves of the focus read one table, `GRID`. When a grid
   column gets fewer than `SIDE_MIN_WIDTH` cells, the grid becomes one column in the order of
   `DetailBox::ALL`. The draw writes `App::detail_grid` for the moves of the focus and
   `ScreenLayout::boxes` for the clicks. A click focuses a box and keeps the scroll. The column
@@ -399,8 +406,9 @@ A milestone that adds a module adds its line here.
 - The inner cursors of the POIs and the links keep their line after a reload through
   `inner_place` and `restore_inner`. A POI goes by its OSM id, a link by its id. The box of the
   POIs shows and counts only the POIs with a name (`App::named_pois`).
-- `i` has no import. In the details, `i` and `e` enter the focused box. In the list, `i` does
-  nothing. Only `:import` and `glisr route import` import a GPX file. A routes session test runs
+- `i` has no import. In the details, only `i` enters the focused box. `e` edits: on the boxes
+  of the notes, it opens the editor, as `i` does. Inside the Links box, it edits the link under
+  the cursor. On the other boxes, `e` does nothing. In the list, `i` does nothing. Only `:import` and `glisr route import` import a GPX file. A routes session test runs
   the import with `Session::import` and `after_command`.
 - A transport stands alone: the way there and an optional way back. The removal of an adventure
   keeps its transport without the link.
@@ -503,8 +511,14 @@ A milestone that adds a module adds its line here.
   (`PREFIXES` in each `keys` module) feeds the key handler and the hint, and one `CommandSpec`
   table feeds the command line. Each `KeyMap` lives in its `App` (`app.keys`) and takes the
   pending prefix once at the top of `action`. A second key that does not complete a prefix only
-  drops it, and a click and the wheel drop it too. The hint shows only in the normal mode. In
-  the box mode of the Routes tab, only the hint of `z` shows.
+  drops it, and a click and the wheel drop it too. The hint shows only in the normal mode. Inside
+  a box of the Routes details, only the pairs of `routes::keys::pairs` start a prefix: the `z`
+  keys, `gg` inside the POIs and the links, and `og` inside the POIs. The hint reads the same
+  pairs. The place picker of `ob` (`App::places_found`) and the import question
+  (`App::ask_import`) drop a waiting prefix. The pick of `:merge` keeps it, because it reads `gg`.
+  The help of each tab builds its section `Prefixes` from `PREFIXES` (`prefix::with_help`), and a
+  help test checks the fit through `with_help`. The keys page of Weather, Routes and Transport
+  names `? sources` in the bottom border (`HelpView::hint`), not in the title.
 - Inside a box of the Routes details, only `?`, the `z` keys and the commands reach the tab.
   `:`, `H` and `L` stay global. Every other key that the box does not use does nothing. The
   commands have no focus: `:delete` runs `App::delete_command`, and `:reload` runs

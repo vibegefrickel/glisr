@@ -461,10 +461,11 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 - **The boxes of the details** (2026-12-05). Below the header, the details are framed boxes with
   a focus: the map, the elevation, a grid of two columns (Along the track and Transport,
-  Protected areas and Forecast, Links and Packing list), the notes and the post-trip notes. Below
-  44 cells per column, the grid has one column. `h` `j` `k` `l` move the focus, `i` or `e`
-  enters a box, and Esc leaves it. The Map, Along the track, Protected areas and Links boxes have
-  an inner mode. Transport, Forecast, Packing list and the notes act at once on `i` or `e`. The
+  Protected areas and Forecast, Links and Packing list, Notes and Post-trip notes). Below 44 cells per
+  column, the grid has one column, Notes before Post-trip notes. `h` `j` `k` `l` move the focus,
+  `i` enters a box, and Esc leaves it. The Map, Along the track, Protected areas and Links boxes have
+  an inner mode. Transport, Forecast, Packing list and the notes act at once on `i`. On the notes, `e` opens
+  the editor too. The
   box of the POIs shows only the named POIs, and the Links box shows only the URLs. The box
   frame replaces the rule under the map. This replaces the cursor below the map and the side by
   side layout of the notes.
@@ -473,6 +474,10 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   track is dim under the red tracked track, and the red has an alpha of 0.75, so the blue shows
   through where they overlap. The profile shows both curves on one scale, without the label
   "Elevation of the … track". `x` asks `y`, `p` or `t`. `:split` and `:import` ask `p` or `t`.
+- **The profile follows the map** (2026-12-05). After a zoom or a pan, the profile shows the
+  part of each track inside the box of the map, with the real km on the axis and the range in
+  the legend. The legend keeps the numbers of the whole track. The cut stays while the map is out
+  of view. At the fit, the profile shows the whole track.
 - **The credits in the help** (2026-12-05). On the help, `?` or Tab shows a second page with the
   full credit of each data source of the tab (Weather, Routes, Transport). The details column
   of Routes ends with the short credit of the map layer and `? sources`, because the rules of
@@ -487,8 +492,11 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   changes the view (`zm`, `za`, `zl`, Gear `zo`). Rare, destructive or parameterized actions are
   commands with completion (`:merge`, `:split`, `:group`, `:rename`, `:import`, `:delete`, Gear
   `:merge` and `:template`). A command has no focus. One table per tab feeds the key handler and
-  the hint of a pending prefix in the status bar. `B` stays a key in every tab. The rule is item
-  14 of the decisions in `../tuilibr/docs/plan.md`, and the other apps follow it.
+  the hint of a pending prefix in the status bar, and the help builds its prefix rows from the
+  same table. `B` stays a key in every tab. Only `i` enters a box of the Routes details. `e`
+  never enters a box, and it only edits. Inside a box, only the `z` prefix, `gg` of the inner
+  cursors and `og` of the POIs start. The rule is item 14 of the decisions in
+  `../tuilibr/docs/plan.md`, and the other apps follow it.
 - **The import has no key** (2026-12-05). `:import` and `glisr route import` import a GPX file.
   `i` enters a box.
 - **The forecast of an adventure** (2026-12-05). The Forecast box shows the daily forecast of

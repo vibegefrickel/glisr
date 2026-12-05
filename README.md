@@ -16,12 +16,11 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   dimmed planned track, and the blue shows through where the two overlap. The profile shows
   both curves on one scale.
   - Below the header, the details are boxes: the map, the elevation, then a grid with Along the
-    track, Transport, Protected areas, Forecast, Links and Packing list, then the notes and the
-    post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
-    between the boxes, and `h` in the left column moves the focus to the list. `i` or `e` enters
-    a box, and Esc leaves it. Inside the map, `h` `j` `k` `l` pan. On Transport, Forecast and
-    Packing list, `i` or `e` opens the tab or the picker. On the notes, `i` or `e` opens the
-    editor.
+    track, Transport, Protected areas, Forecast, Links, Packing list, Notes and Post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
+    between the boxes, and `h` in the left column moves the focus to the list. `i` enters a box,
+    and Esc leaves it. Inside the map, `h` `j` `k` `l` pan. On Transport, Forecast and
+    Packing list, `i` opens the tab or the picker. On the notes, `i` or `e` opens the editor.
+    Inside the boxes of the POIs and the links, `gg` goes to the first entry.
   - The Forecast box shows the daily forecast at the start of the track for the days of the
     adventure in the next 16 days.
   - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `zm` changes the
@@ -42,7 +41,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     planning. The overlay of the map shows the Naturschutzgebiete in red and the Nationalparke in
     purple. `za` shows or hides the overlay. `zl` shows or hides a legend of the colours of
     the POIs and the overlay. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
-    the tracks again, and inside the box `m` and `a` change the layer and the overlay. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
+    the tracks again, and inside the box `m` and `a` change the layer and the overlay. The elevation profile
+    shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
   - The box `Along the track` lists the named shops, the water, the stations and the shelters
     within 1 km of the track from OpenStreetMap, with the km and the tag `opening_hours`. `Enter`
@@ -79,7 +79,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - `o d` opens bahn.de for the selected way, `o l` opens l.de, `g r` opens the linked
     adventure in Routes and `g p` its packing list.
 
-The tabs link to each other. In Routes, `i` or `e` on the Packing list box links a copy of a template as the packing list of the
+The tabs link to each other. In Routes, `i` on the Packing list box links a copy of a template as the packing list of the
 adventure, `g p` opens that list in Gear, and `g w` opens the weather at the start point. If no
 place exists there, `g w` adds one. In Gear, `g r` on a list opens its adventure in Routes.
 
