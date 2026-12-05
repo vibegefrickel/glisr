@@ -149,7 +149,7 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    of an imported track (tracks.rs), the merge of two adventures with the check of
                    the rows that it read (merge.rs), the edits of an adventure: the name, the dates,
                    the notes, the status, the activity and the group, the Outdooractive page, the
-                   map layer, the packing list, the removal of an adventure or a track
+                   map layer, the packing list, the parts, the removal of an adventure or a track
                    (adventure_edits.rs), the dense positions (positions.rs), the import transaction
                    (import.rs), the split of an adventure (split.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
@@ -402,6 +402,16 @@ A milestone that adds a module adds its line here.
   kind of the adventure activity. `t` changes the kind of a linked trip list, never of a linked
   template. Both set `routes::Session::gear_stale`, and `share_links` then loads the library of
   the Gear tab again.
+- A test that rolls the schema back below version 16 runs `UNDO_V16` of `store/tests/mod.rs`
+  first, and `UNDO_V15` includes it. A hand-written roll-back that drops `adventures` drops
+  `adventure_parts` first.
+- A trip in parts keeps its span in `adventures.start_date` and `end_date`, and its ranges in
+  `adventure_parts`, only for 2 or more ranges. Read the ranges only through
+  `Adventure::ranges`, and the range of the forecast, `gw` and the transport through
+  `Adventure::range_on(today)`. `meteo::route::Stamp::of`, `meteo::route::days` and
+  `links::weather_request` take `today`. `model::joined` is the one rule for the join of ranges:
+  the merge plan and the tracked import use it. The picker of `A` in the Transport tab uses
+  `tui::routes::format::adventure_dates`.
 - A test that rolls the schema back below version 15 runs `UNDO_V15` of `store/tests/mod.rs`
   first. `UNDO_V14` includes it. A test that drops `trips` without `UNDO_V14` also drops
   `transports`.

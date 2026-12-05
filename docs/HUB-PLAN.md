@@ -539,6 +539,17 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   notes. In the list, the view decides: "tracked" drafts the post-trip notes.
 - **Dates.** One day stores the same start and end date. A reversed range is an error, because
   one of the two dates can hold a typo. A year needs 4 digits. The empty text removes the dates.
+  `d` also takes 8 digits (`20260901`).
+- **Trips in parts** (2026-12-05). Commas separate the ranges of a trip in parts:
+  `2.5.-3.5., 16.5.-17.5.`. glisr sorts them, and two ranges that share a day are an error. The
+  prompt of `d` shows the ranges. The header, the list entry and the picker of `A` write the year
+  once when all ranges share it. The facet shows `overnighter ×2` for equal parts and `2 parts`
+  for mixed parts. A done trip counts the days of the parts. The forecast, `gw` and the transport
+  use the first range that ends today or later, else the last range. A tracked import and a merge
+  join the ranges that overlap or touch. A gap of one free day or more gives a new part, also for
+  an adventure with one range. The save of a transport does not change the dates of a trip in
+  parts. The matching proposes an adventure only near the start of a part (3 days), so the import
+  of a new weekend asks the user for the adventure.
 - **Status and removal.** `D` writes at once, without a question. After a removal, the cursor
   stays on the same row.
 - **`:import`.** The path takes `~`, quotes and backslashes, as Finder pastes it. A question of `:import`
@@ -657,7 +668,8 @@ Schema version 6 adds `places`. Schema version 7 adds `adventures`, `tracks` and
 Schema version 10 adds `areas.area_id`. Schema version 11 adds `area_fetches`. Schema version 12
 makes a transport stand alone. Schema version 13 adds `rows.packed` and `lists.template`, and
 version 14 the activity and the group of an adventure. Schema version 15 adds `transports`: a
-transport holds the way there and an optional way back. Every id is an `INTEGER PRIMARY KEY`.
+transport holds the way there and an optional way back. Schema version 16 adds `adventure_parts`:
+the ranges of a trip in parts. Every id is an `INTEGER PRIMARY KEY`.
 
 ```sql
 CREATE TABLE places (                      -- schema v6
@@ -674,8 +686,8 @@ CREATE TABLE adventures (                  -- schema v7
     id INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
     status TEXT NOT NULL CHECK (status IN ('planned', 'done')),
-    start_date TEXT,                       -- ISO date, optional
-    end_date TEXT,                         -- ISO date, optional
+    start_date TEXT,                       -- ISO date, optional, the first start of the parts
+    end_date TEXT,                         -- ISO date, optional, the last end of the parts
     region TEXT,                           -- the closest name of the start, from Nominatim
     notes TEXT NOT NULL DEFAULT '',        -- before the trip
     post_notes TEXT NOT NULL DEFAULT '',   -- after the trip
@@ -686,6 +698,12 @@ CREATE TABLE adventures (                  -- schema v7
     group_trip INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
+);
+CREATE TABLE adventure_parts (             -- schema v16, only for 2 or more ranges
+    adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+    start_date TEXT NOT NULL,              -- ISO date
+    end_date TEXT NOT NULL,                -- ISO date
+    PRIMARY KEY (adventure_id, start_date)
 );
 CREATE TABLE tracks (
     id INTEGER PRIMARY KEY,
@@ -900,7 +918,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `i` `e` | Routes, the Packing list box | the picker of the templates. Enter links a fresh copy `<adventure>, <d.m.yyyy>`, and `No packing list` removes the link |
 | `a` | Routes | a name prompt for a new adventure |
 | `R` | Routes | renames the adventure. `:rename new name` renames at once |
-| `d` | Routes | a prompt for the dates in spoken words: `18.5.2026`, `next sat`, `sat to mon`, `18.5.-20.5.` |
+| `d` | Routes | a prompt for the dates in spoken words: `18.5.2026`, `next sat`, `sat to mon`, `18.5.-20.5.`, `20260518`, and parts with commas: `2.5.-3.5., 16.5.-17.5.` |
 | `e` | Routes | the draft of the notes. In the view "tracked", the draft of the post-trip notes |
 | `D` | Routes | toggles `planned` and `done` |
 | `t` | Routes | the next activity: hike, bike, fastpack |

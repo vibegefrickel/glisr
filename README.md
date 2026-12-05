@@ -27,7 +27,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `zm` changes the
     layer. Without Kitty graphics, the map is in braille.
   - `glisr route import` or `:import` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
-    or `:rename new name` renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`), `e`
+    or `:rename new name` renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`, `20260518`). Commas separate the parts of a trip that you did on several weekends (`2.5.-3.5., 16.5.-17.5.`), and a tracked import after a gap adds a part, `e`
     edits the notes, `D` toggles planned and done, `t` changes the activity (hike, bike, fastpack),
     `:group` switches between a solo and a group trip, `:split` asks `p` or `t` and moves that track
     into a new adventure, `:kind` makes the only track tracked or planned, and `x` or `:delete` asks `y` (the adventure), `p` or `t` (one track).
