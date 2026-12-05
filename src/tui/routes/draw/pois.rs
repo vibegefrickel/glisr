@@ -1,6 +1,7 @@
-//! The section `Along the track` below the map: one line per POI of the track of the view, with
-//! the km, the category, the name, the tag `opening_hours` and the distance from the track. The
-//! state of the fetch follows: a running fetch, an error or a note.
+//! The box `Along the track`: one line per POI with a name of the track of the view, with the
+//! km, the category, the name, the tag `opening_hours` and the distance from the track. A POI
+//! without a name does not show. The state of the fetch follows: a running fetch, an error or a
+//! note.
 //!
 //! The tag shows as OSM gives it, cut to `HOURS_WIDTH` cells. The crate `opening-hours`, which
 //! can tell `open` or `closed` on a date, needs `chrono`, and `cargo deny` rejects `chrono` as
@@ -25,18 +26,19 @@ pub(super) const POI_COLOR: Color = Color::Rgb(0xf5, 0x9e, 0x0b);
 /// The cells of the tag `opening_hours` in a POI line. `Mo-Sa 06:00-12:00` fits.
 const HOURS_WIDTH: usize = 18;
 
-/// The lines of the POIs, one per POI in the order of `App::shown_pois`, and the lines of the
-/// state of the fetch after them. The first number is the count of the POI lines.
+/// The lines of the POIs, one per POI in the order of `App::named_pois`, and the lines of the
+/// state of the fetch after them.
 pub(super) fn poi_lines(
     app: &App,
     adventure: &Adventure,
     width: usize,
     text_lines: impl Fn(&str, usize) -> Vec<Line<'static>>,
-) -> (usize, Vec<Line<'static>>) {
-    let Some((kind, pois)) = app.shown_pois(adventure) else {
+) -> Vec<Line<'static>> {
+    let Some((kind, _)) = app.shown_pois(adventure) else {
         let text = "No track, so no POIs.";
-        return (0, vec![Line::from(Span::styled(text, frame::note()))]);
+        return vec![Line::from(Span::styled(text, frame::note()))];
     };
+    let pois = app.named_pois(adventure);
     let key = (adventure.id, kind);
     let mut state = Vec::new();
     if app.pois.loading == Some(key) {
@@ -64,14 +66,13 @@ pub(super) fn poi_lines(
         .iter()
         .map(|poi| poi_line(poi, focused == Some(poi.osm_id.as_str()), width))
         .collect();
-    let count = lines.len();
     lines.extend(
         state
             .iter()
             .flat_map(|text| text_lines(text, width))
             .map(|line| line.style(frame::note())),
     );
-    (count, lines)
+    lines
 }
 
 /// One POI in `width` cells: the name gets the room that the other parts leave. The POI in the
@@ -87,15 +88,11 @@ fn poi_line(poi: &Poi, focused: bool, width: usize) -> Line<'static> {
     let off = format!("{} m off", poi.off_m);
     let right = format!("  {hours:<HOURS_WIDTH$} {off:>8}");
     let room = width.saturating_sub(display_width(&left) + display_width(&right));
-    let name = truncate_width(poi.name.as_deref().unwrap_or("unnamed"), room);
+    let name = truncate_width(poi.name.as_deref().unwrap_or_default(), room);
     let fill = " ".repeat(room.saturating_sub(display_width(&name)));
     Line::from(vec![
         Span::raw(left),
-        if poi.name.is_some() {
-            Span::raw(name)
-        } else {
-            Span::styled(name, frame::note())
-        },
+        Span::raw(name),
         Span::raw(fill),
         Span::styled(right, frame::note()),
     ])
@@ -139,13 +136,13 @@ mod tests {
             "km  38.9  market    Invented Mark…                     400 m off"
         );
         assert_eq!(display_width(&line), 64);
-        let unnamed = Poi {
-            name: None,
+        let short = Poi {
+            name: Some("Shop".to_owned()),
             opening_hours: Some("Mo-Fr 07:00-18:00;\n  Sa 07:00-12:00".to_owned()),
             ..poi
         };
-        let line = text(&poi_line(&unnamed, true, 70));
-        assert!(line.starts_with("◆ km  38.9  market    unnamed "), "{line}");
+        let line = text(&poi_line(&short, true, 70));
+        assert!(line.starts_with("◆ km  38.9  market    Shop "), "{line}");
         assert!(line.ends_with("  Mo-Fr 07:00-18:00… 400 m off"), "{line}");
     }
 }

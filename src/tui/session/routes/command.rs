@@ -1,4 +1,5 @@
-//! The command line of the Routes tab: `:delete` runs `x` and `:reload` runs `r`. Each action
+//! The command line of the Routes tab: `:delete` runs `x`, `:reload` runs `r`, and `:import`
+//! runs the import of a GPX file, which has no key. Each action
 //! ends as a key does: the view follows the selection, and after the command a waiting import
 //! question shows.
 
@@ -12,6 +13,11 @@ use crate::tui::{
 };
 
 impl Session {
+    /// `:import`: the import of a GPX file, the only way into it in the TUI.
+    pub(crate) fn import(&mut self) {
+        self.run_action(Action::Import);
+    }
+
     /// Runs `action` as its key does, and ends as `on_event` does.
     fn run_action(&mut self, action: Action) -> bool {
         self.app.status.clear();

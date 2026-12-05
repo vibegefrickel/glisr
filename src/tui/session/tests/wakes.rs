@@ -223,7 +223,7 @@ fn a_burst_of_messages_reaches_the_routes_tab_in_one_drain() {
 }
 
 #[tokio::test]
-async fn the_loop_lends_the_terminal_to_the_file_picker_of_i() {
+async fn the_loop_lends_the_terminal_to_the_file_picker_of_the_import_command() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session_on(dir.path(), Start::without_kitty());
     Store::open(Paths::below(dir.path()).database_file())
@@ -236,8 +236,14 @@ async fn the_loop_lends_the_terminal_to_the_file_picker_of_i() {
     ));
     session.routes.pick_files = |_picker, _dir| Ok(Vec::new());
     let (tx, mut events) = mpsc::unbounded_channel();
-    // L shows the Routes tab, i asks for the kind, and p asks the loop for the picker.
-    for event in [shift('L'), key(KeyCode::Char('i')), key(KeyCode::Char('p'))] {
+    // L shows the Routes tab, `:import` asks for the kind, and p asks the loop for the picker.
+    let command = ":import"
+        .chars()
+        .map(|character| key(KeyCode::Char(character)));
+    let keys = std::iter::once(shift('L'))
+        .chain(command)
+        .chain([key(KeyCode::Enter), key(KeyCode::Char('p'))]);
+    for event in keys {
         tx.send(Ok(event)).unwrap();
     }
     drop(tx);

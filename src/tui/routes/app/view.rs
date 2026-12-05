@@ -46,15 +46,15 @@ impl App {
         adventure.track(kind).map(|_| kind)
     }
 
-    /// `Tab`: the next view. The map shows the whole track again, and the cursor stays on its
-    /// line, also when the other track has other POIs.
+    /// `Tab`: the next view. The map shows the whole track again, and the inner cursor stays on
+    /// its line, also when the other track has other POIs.
     pub(super) fn next_view(&mut self) {
-        let place = self.cursor_place();
+        let place = self.inner_place();
         self.view = self.view.next();
         self.poi_focus = None;
         self.reset_map_view();
         self.detail_scroll = 0;
         self.detail_follow = true;
-        self.restore_cursor(place);
+        self.restore_inner(&place);
     }
 }

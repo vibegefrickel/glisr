@@ -38,7 +38,6 @@ impl App {
         self.refresh_order();
         self.cursor = 0;
         self.scroll = 0;
-        self.detail_scroll = 0;
-        self.detail_cursor = 0;
+        self.reset_details();
     }
 }

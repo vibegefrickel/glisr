@@ -1,7 +1,6 @@
 //! The map box with the tracks of the adventure.
 //!
-//! The box has no frame. It takes the full width of the pane, and a rule under it divides it from
-//! the lines below. In a terminal with the Kitty graphics protocol, the box shows the picture of
+//! The map draws inside the frame of its box, which the details pane draws. In a terminal with the Kitty graphics protocol, the box shows the picture of
 //! the tiles with the tracks, and the last row of the details pane shows the attribution of the
 //! layer.
 //! Until the picture comes, and in a terminal without pictures, the box shows the tracks in
@@ -18,6 +17,8 @@
 mod braille;
 mod legend;
 mod tiles;
+
+pub(in crate::tui::routes::draw) use tiles::Credit;
 
 use std::time::Instant;
 
@@ -44,14 +45,14 @@ use crate::{
     model::{Adventure, Coordinate, TrackKind},
     tracks::shape::Shapes,
     tui::{
-        frame::{self, lines::rule},
+        frame,
         pictures::PictureCache,
         routes::{
             app::{App, Drawn, View},
             draw::map::{
                 braille::{draw_braille, draw_braille_pins},
                 legend::Legend,
-                tiles::{Credit, Sources, draw_tiles},
+                tiles::{Sources, draw_tiles},
             },
         },
     },
@@ -63,7 +64,7 @@ const FOCUS_M: f64 = 1500.0;
 /// The rows of the map that show when the column scrolls into it.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Window {
-    /// The rows of the whole map, with the attribution and the rule.
+    /// The rows of the whole map inside the frame of its box.
     pub(super) rows: u16,
     /// The rows of the map above the pane.
     pub(super) cut: u16,
@@ -101,7 +102,7 @@ pub(super) fn draw_map(
     credit
 }
 
-/// Draws the box, the tracks in it and the rule under it into `area`, the whole map. An area of
+/// Draws the tracks into `area`, the whole map inside the frame of its box. An area of
 /// fewer than 3 rows draws nothing. With pictures, it returns the attribution row. `year` is the
 /// year of the data of basemap.de in its attribution.
 fn draw_whole(
@@ -115,18 +116,7 @@ fn draw_whole(
     if area.height < 3 || area.width < 3 {
         return None;
     }
-    rule(
-        frame.buffer_mut(),
-        Rect {
-            y: area.bottom() - 1,
-            height: 1,
-            ..area
-        },
-    );
-    let inner = Rect {
-        height: area.height - 1,
-        ..area
-    };
+    let inner = area;
     let text = inner.inner(Margin::new(1, 0));
     let Some(shapes) = app.shapes.get(&adventure.id) else {
         frame.render_widget(Paragraph::new(LOADING).style(frame::note()), text);

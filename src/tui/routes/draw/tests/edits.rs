@@ -1,5 +1,5 @@
 //! The message row of the edits: the hints, a prompt, the draft of the notes and a question, and
-//! the cursor of the details.
+//! the inner cursor of the links.
 
 use super::*;
 
@@ -8,14 +8,15 @@ fn last_row(terminal: &Terminal<TestBackend>) -> String {
 }
 
 #[test]
-fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
+fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
     let mut app = on_ridge();
     let terminal = drawn(&mut app, 160, 34);
     let hint = last_row(&terminal);
     assert!(
-        hint.contains("a add · R rename · d dates · e notes · D planned · i import · x remove"),
+        hint.contains("a add · R rename · d dates · e notes · D planned · x remove"),
         "{hint}"
     );
+    assert!(!hint.contains("import"), "{hint}");
     assert!(
         hint.contains(
             "ob brouter-web · oa outdooractive · p packing list · g t search transport · ? help"
@@ -34,21 +35,42 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_line() {
     app.apply(Action::Enter);
     let hint = last_row(&drawn(&mut app, 160, 34));
     assert!(
-        hint.contains("r fetch the areas again · ga areas on the map"),
+        hint.contains("h j k l boxes · i enter · d dates · D planned"),
         "{hint}"
     );
-    app.apply(Action::Down);
-    let hint = last_row(&drawn(&mut app, 160, 34));
-    assert!(
-        hint.contains("e edit · d dates · D planned · i import"),
-        "{hint}"
-    );
-    app.apply(Action::Last);
-    let hint = last_row(&drawn(&mut app, 160, 34));
-    assert!(
-        hint.contains("a add link · e edit · x remove · J K move · enter open"),
-        "{hint}"
-    );
+    for (target, enter) in [
+        (DetailBox::Elevation, "h j k l boxes · d dates"),
+        (DetailBox::Transport, "h j k l boxes · i transport"),
+        (DetailBox::Forecast, "h j k l boxes · i weather"),
+        (DetailBox::PackingList, "h j k l boxes · i packing list"),
+        (DetailBox::Notes, "h j k l boxes · i edit"),
+    ] {
+        app.focus(target);
+        let hint = last_row(&drawn(&mut app, 160, 34));
+        assert!(hint.contains(enter), "{target:?}: {hint}");
+    }
+    for (target, inside) in [
+        (DetailBox::Map, "h j k l pan · = - zoom · 0 fit · esc leave"),
+        (
+            DetailBox::Areas,
+            "r fetch the areas again · ga areas on the map",
+        ),
+        (
+            DetailBox::Pois,
+            "j k move · enter centre the map · og google maps",
+        ),
+        (
+            DetailBox::Links,
+            "a add link · e edit · x remove · J K move · enter open",
+        ),
+    ] {
+        app.focus(target);
+        app.apply(Action::EnterBox);
+        let hint = last_row(&drawn(&mut app, 160, 34));
+        assert!(hint.contains(inside), "{target:?}: {hint}");
+        assert!(screen(&drawn(&mut app, 160, 34)).contains(" BOX "));
+        app.apply(Action::Back);
+    }
     // A planned adventure offers `D done`.
     app.focus_adventures();
     app.select(0);
@@ -73,24 +95,24 @@ fn p_and_g_p_join_the_hint_while_the_row_has_room() {
     }];
     let index = app.order[app.cursor];
     app.adventures[index].list_id = Some(crate::model::ListId(1));
-    let hint = last_row(&drawn(&mut app, 140, 34));
+    let hint = last_row(&drawn(&mut app, 130, 34));
     assert!(
         hint.contains("oa outdooractive · p packing list · ? help"),
         "{hint}"
     );
-    // `g p` needs 11 more cells than the row of 140 has.
-    let hint = last_row(&drawn(&mut app, 160, 34));
+    // `g p` needs 2 more cells than the row of 130 has.
+    let hint = last_row(&drawn(&mut app, 140, 34));
     assert!(
         hint.contains("oa outdooractive · p packing list · g p gear · ? help"),
         "{hint}"
     );
     // A narrow row drops both and keeps `? help`.
-    let hint = last_row(&drawn(&mut app, 120, 34));
+    let hint = last_row(&drawn(&mut app, 110, 34));
     assert!(hint.contains("oa outdooractive · ? help"), "{hint}");
-    // The heading of the notes has a shorter hint, so both fit.
+    // The box of the notes has a shorter hint, so both fit.
     app.apply(Action::Enter);
-    app.apply(Action::Down);
-    let hint = last_row(&drawn(&mut app, 120, 34));
+    app.focus(DetailBox::Notes);
+    let hint = last_row(&drawn(&mut app, 130, 34));
     assert!(
         hint.contains("oa outdooractive · p packing list · g p gear · ? help"),
         "{hint}"
@@ -98,18 +120,19 @@ fn p_and_g_p_join_the_hint_while_the_row_has_room() {
 }
 
 #[test]
-fn the_cursor_of_the_details_shows_on_its_line_only_with_the_focus() {
+fn the_inner_cursor_shows_on_its_line_only_inside_the_box() {
     let mut app = on_ridge();
     app.apply(Action::Enter);
-    app.apply(Action::Last);
+    app.focus(DetailBox::Links);
+    app.apply(Action::EnterBox);
     let terminal = drawn(&mut app, 100, 34);
     let buffer = terminal.backend().buffer();
     let rows = rows(&terminal);
     let y = rows
         .iter()
-        .position(|row| row.contains("Tour  https://example.org/tour"))
-        .unwrap();
-    let byte = rows[y].find("Tour  https").unwrap();
+        .position(|row| row.contains("https://example.org/tour"))
+        .unwrap_or_else(|| panic!("{rows:#?}"));
+    let byte = rows[y].find("https").unwrap();
     let x = rows[y]
         .char_indices()
         .take_while(|(index, _)| *index < byte)
@@ -118,7 +141,7 @@ fn the_cursor_of_the_details_shows_on_its_line_only_with_the_focus() {
     let selected = frame::selection().bg;
     let cell = |buffer: &Buffer| buffer[at].bg;
     assert_eq!(Some(cell(buffer)), selected);
-    app.focus_adventures();
+    app.apply(Action::Back);
     let terminal = drawn(&mut app, 100, 34);
     assert_ne!(Some(cell(terminal.backend().buffer())), selected);
 }
@@ -187,19 +210,17 @@ fn the_notes_drop_the_empty_lines_at_their_end() {
             "Day 1\n\n".clone_into(&mut adventure.notes);
         }
     }
+    app.apply(Action::Enter);
+    app.focus(DetailBox::PostNotes);
     let rows = rows(&drawn(&mut app, 120, 100));
     let day = rows
         .iter()
         .position(|row| row.contains("│ Day 1"))
         .unwrap_or_else(|| panic!("{}", rows.join("\n")));
-    // One empty line, then the next heading.
+    // The bottom border of the notes, then the box of the post-trip notes.
+    assert!(rows[day + 1].contains("╰─"), "{}", rows[day + 1]);
     assert!(
-        !rows[day + 1].contains("Post-trip notes"),
-        "{}",
-        rows[day + 1]
-    );
-    assert!(
-        rows[day + 2].contains("Post-trip notes"),
+        rows[day + 2].contains("─ Post-trip notes "),
         "{}",
         rows.join("\n")
     );

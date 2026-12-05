@@ -2,6 +2,7 @@
 //! the session tests share.
 
 mod areas;
+mod boxes;
 mod edits;
 mod import;
 mod links;
@@ -125,6 +126,13 @@ pub(crate) fn adventures() -> Vec<Adventure> {
         (Some(date(2025, 9, 6)), Some(date(2025, 9, 6))),
     );
     vec![ridge, lake, valley, heath]
+}
+
+/// Puts the focus inside the box `target` of the details.
+pub(crate) fn inside(app: &mut App, target: DetailBox) {
+    app.pane = Pane::Details;
+    app.detail_box = target;
+    app.in_box = true;
 }
 
 /// The app with the invented adventures and the shapes of the first done trip.

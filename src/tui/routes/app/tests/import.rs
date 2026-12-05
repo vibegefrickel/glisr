@@ -186,18 +186,19 @@ pub(super) fn on_ridge_notes() -> App {
     app.select(2);
     app.follow_selection();
     app.pane = Pane::Details;
-    app.move_detail_cursor(3);
-    assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::Before)));
+    app.focus(DetailBox::Notes);
+    app.poi_cursor = 1;
     app
 }
 
 #[test]
-fn an_import_that_replaces_a_track_with_pois_keeps_the_cursor_on_its_line() {
+fn an_import_that_replaces_a_track_with_pois_keeps_the_focused_box() {
     let mut app = on_ridge_notes();
     // The replaced track loses its POIs through the cascade.
     app.imported(adventures(), AdventureId(1), "imported".to_owned());
     assert_eq!(app.selected().unwrap().id, AdventureId(1));
-    assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::Before)));
+    assert_eq!(app.focused_box(), Some(DetailBox::Notes));
+    assert_eq!(app.poi_cursor, 0);
 }
 
 #[test]

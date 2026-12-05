@@ -182,8 +182,7 @@ impl App {
             self.set_filter("");
             self.show(into);
         }
-        self.detail_scroll = 0;
-        self.detail_cursor = 0;
+        self.reset_details();
         self.focus_adventures();
     }
 

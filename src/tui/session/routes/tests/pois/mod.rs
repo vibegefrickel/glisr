@@ -11,7 +11,7 @@ use super::*;
 use crate::{
     http::server::{Reply, Server},
     model::{Poi, PoiCategory},
-    tui::routes::app::{Pane, Stop},
+    tui::routes::app::{DetailBox, Pane},
 };
 
 /// A bakery and a water tap beside the tracked track of the ridge, and a pub that no category
@@ -217,31 +217,40 @@ async fn a_result_for_a_changed_track_drops() {
 }
 
 #[tokio::test]
-async fn the_cursor_stops_on_a_poi_where_enter_centres_the_map_and_og_opens_it() {
+async fn the_box_shows_the_named_poi_where_enter_centres_the_map_and_og_opens_it() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, _messages) = fetched(&dir, &server).await;
     session.on_event(&key(KeyCode::Char('l')));
     assert_eq!(session.app.pane, Pane::Details);
+    for code in ['j', 'j', 'i'] {
+        session.on_event(&key(KeyCode::Char(code)));
+    }
+    assert_eq!(session.app.inside_box(), Some(DetailBox::Pois));
+    // The tap and the pub have no name, so only the bakery counts.
+    assert_eq!(session.app.cursor_poi().unwrap().osm_id, "node/3");
     session.on_event(&key(KeyCode::Char('j')));
-    assert_eq!(session.app.detail_stop(), Some(Stop::Poi(0)));
-    session.on_event(&key(KeyCode::Char('j')));
-    assert_eq!(session.app.cursor_poi().unwrap().osm_id, "node/7");
+    assert_eq!(session.app.cursor_poi().unwrap().osm_id, "node/3");
     session.on_event(&key(KeyCode::Enter));
     let id = session.app.selected().unwrap().id;
-    assert_eq!(session.app.focus_of(id).unwrap().osm_id, "node/7");
+    assert_eq!(session.app.focus_of(id).unwrap().osm_id, "node/3");
     session.on_event(&key(KeyCode::Char('o')));
     session.on_event(&key(KeyCode::Char('g')));
     assert_eq!(
         opened(),
-        ["https://www.google.com/maps/search/?api=1&query=50.912500%2C10.325500"]
+        ["https://www.google.com/maps/search/?api=1&query=50.906000%2C10.312000"]
     );
+    // The first Esc leaves the box, the second ends the focus.
+    session.on_event(&key(KeyCode::Esc));
     session.on_event(&key(KeyCode::Esc));
     assert_eq!(session.app.poi_focus, None);
     assert_eq!(session.app.pane, Pane::Details);
     // Another adventure ends the focus too.
+    session.on_event(&key(KeyCode::Char('i')));
     session.on_event(&key(KeyCode::Enter));
     assert!(session.app.poi_focus.is_some());
+    session.on_event(&key(KeyCode::Esc));
+    session.on_event(&key(KeyCode::Char('h')));
     session.on_event(&key(KeyCode::Char('h')));
     session.on_event(&key(KeyCode::Char('k')));
     assert_eq!(session.app.poi_focus, None);

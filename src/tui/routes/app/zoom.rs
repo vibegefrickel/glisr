@@ -1,8 +1,8 @@
 //! The zoom and the pan of the tile map. `=` and `-` zoom one tile level, Ctrl and the wheel
 //! zoom at the pointer, and `0` fits the tracks again. A left drag moves the picture with the
-//! pointer. The picture has a margin around the box, so a drag moves only the crop. When the
-//! drag ends or the crop reaches the margin, the map takes the new centre and the next picture
-//! draws around it. The braille map ignores the zoom and the pan.
+//! pointer, and `h` `j` `k` `l` inside the map box move it a quarter of the box. The picture
+//! has a margin around the box, so a drag moves only the crop. When the drag ends or the crop
+//! reaches the margin, the map takes the new centre and the next picture draws around it. The braille map ignores the zoom and the pan.
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
@@ -164,6 +164,29 @@ impl App {
             Action::ZoomIn => self.map_view.zoom(1, None),
             _ => self.map_view.zoom(-1, None),
         }
+    }
+
+    /// `h` `j` `k` `l` inside the map box: the view moves a quarter of the box in that
+    /// direction, and the next picture draws around the new centre.
+    pub(super) fn pan_key(&mut self, action: Action) {
+        let Some(drawn) = self.map_view.drawn else {
+            self.status.error = Some("The pan needs the tile map in view.".to_owned());
+            return;
+        };
+        let (across, down) = (
+            i32::from(drawn.cells.0 / 4).max(1),
+            i32::from(drawn.cells.1 / 4).max(1),
+        );
+        // The picture moves against the view, as under a drag.
+        let step = match action {
+            Action::Left => (across, 0),
+            Action::Right => (-across, 0),
+            Action::Up => (0, down),
+            _ => (0, -down),
+        };
+        self.map_view.pan.0 += step.0;
+        self.map_view.pan.1 += step.1;
+        self.map_view.settle();
     }
 
     /// The map shows the fit of the tracks again, without a zoom or a pan.

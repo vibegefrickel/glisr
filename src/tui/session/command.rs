@@ -116,6 +116,8 @@ impl Session {
             Command::Help => self.command_tab(tab).show_commands(),
             Command::Delete => self.command_tab(tab).delete(!bang),
             Command::Reload => self.command_tab(tab).reload(),
+            // Only the Routes tab has the command.
+            Command::Import => self.routes.import(),
             Command::Weather => self.change_tab(Tab::Weather),
             Command::Routes => self.change_tab(Tab::Routes),
             Command::Transport => self.change_tab(Tab::Transport),

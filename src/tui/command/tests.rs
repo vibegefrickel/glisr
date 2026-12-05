@@ -14,7 +14,7 @@ fn key(code: KeyCode) -> KeyEvent {
 }
 
 #[test]
-fn every_tab_has_the_shared_commands_and_only_weather_and_routes_reload() {
+fn every_tab_has_the_shared_commands_and_only_weather_and_routes_reload_and_routes_imports() {
     for tab in Tab::ALL {
         let names = candidates("", of(tab));
         for name in [
@@ -34,7 +34,9 @@ fn every_tab_has_the_shared_commands_and_only_weather_and_routes_reload() {
             matches!(tab, Tab::Weather | Tab::Routes),
             "{tab:?}"
         );
+        assert_eq!(names.contains(&"import"), tab == Tab::Routes, "{tab:?}");
     }
+    assert_eq!(complete("im", of(Tab::Routes)).0, "import");
 }
 
 #[test]

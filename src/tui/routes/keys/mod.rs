@@ -48,13 +48,14 @@ pub(crate) enum Action {
     OpenWeather,
     /// `gt`: opens the adventure in the Transport tab.
     OpenTransport,
-    /// `a`: a new adventure, or a new link on a link line.
+    /// `a`: a new adventure, or a new link inside the links.
     Add,
     /// `R`: renames the adventure.
     Rename,
     /// `d`: the prompt for the dates of the adventure.
     Dates,
-    /// `e`: the draft of the notes, or the prompt of the link on a link line.
+    /// `e`: the draft of the notes in the list. In the details, `e` enters the focused box, and
+    /// inside the links it edits the link under the cursor.
     Edit,
     /// `D`: toggles `planned` and `done`.
     ToggleStatus,
@@ -62,7 +63,7 @@ pub(crate) enum Action {
     NextActivity,
     /// `T`: toggles a solo trip and a group trip.
     ToggleGroup,
-    /// `x`: removes the adventure, its track or the link after `y`.
+    /// `x`: removes the adventure or its track after `y`, or the link inside the links.
     Remove,
     /// `J`: moves the link one step down.
     MoveDown,
@@ -76,8 +77,10 @@ pub(crate) enum Action {
     OpenBrouter,
     /// `og`: opens the POI under the cursor in Google Maps.
     OpenMaps,
-    /// `i`: the import of a GPX file into the adventure.
+    /// `:import`: the import of a GPX file into the adventure. No key runs it.
     Import,
+    /// `i`: enters the focused box of the details. In the list, it does nothing.
+    EnterBox,
     /// `=`: the tile map zooms in one level.
     ZoomIn,
     /// `-`: the tile map zooms out one level.
@@ -156,7 +159,7 @@ impl KeyMap {
             KeyCode::Char('t') => Action::NextActivity,
             KeyCode::Char('T') => Action::ToggleGroup,
             KeyCode::Char('x') => Action::Remove,
-            KeyCode::Char('i') => Action::Import,
+            KeyCode::Char('i') => Action::EnterBox,
             KeyCode::Char('r') => Action::Fetch,
             KeyCode::Char('J') => Action::MoveDown,
             KeyCode::Char('K') => Action::MoveUp,

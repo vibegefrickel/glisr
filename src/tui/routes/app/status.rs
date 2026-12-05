@@ -5,7 +5,7 @@ use crate::{
     model::AdventureId,
     tui::{
         command::CommandLine,
-        routes::app::{App, ListPicker, MergeAsk, PlacePicker, Prompt, Question},
+        routes::app::{App, ListPicker, MergeAsk, Pane, PlacePicker, Prompt, Question},
     },
 };
 
@@ -39,6 +39,8 @@ pub(crate) enum Mode {
     Confirm,
     /// The user types a command after `:`.
     Command,
+    /// The user is inside a box of the details, after `i` or `e`.
+    Box,
 }
 
 impl Mode {
@@ -53,6 +55,7 @@ impl Mode {
             Self::Edit => "EDIT",
             Self::Confirm => "CONFIRM",
             Self::Command => "COMMAND",
+            Self::Box => "BOX",
         }
     }
 }
@@ -83,9 +86,10 @@ pub(crate) enum Overlay {
 }
 
 impl App {
-    /// The mode of the status bar follows the overlay.
+    /// The mode of the status bar follows the overlay, and the box that the user is inside.
     pub(crate) const fn mode(&self) -> Mode {
         match self.overlay {
+            None if self.in_box && matches!(self.pane, Pane::Details) => Mode::Box,
             None => Mode::Normal,
             Some(Overlay::Filter) => Mode::Filter,
             Some(Overlay::Merge(_) | Overlay::MergeAsk(_)) => Mode::Merge,

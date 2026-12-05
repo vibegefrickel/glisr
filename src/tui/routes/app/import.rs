@@ -1,4 +1,4 @@
-//! `i`: the import of a GPX file into the selected adventure. The view picks the kind of the
+//! `:import`: the import of a GPX file into the selected adventure. The view picks the kind of the
 //! track, and the view "both" asks for it. The file picker or the prompt takes the path, and the
 //! session runs the steps of `glisr route import`. A question of the import waits in the message row for `y` or
 //! `n`.
@@ -13,7 +13,7 @@ use crate::{
     },
 };
 
-/// The pick of a GPX file that `i` asks the loop for.
+/// The pick of a GPX file that `:import` asks the loop for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct FilePick {
     pub(crate) id: AdventureId,
@@ -23,8 +23,8 @@ pub(crate) struct FilePick {
 }
 
 impl App {
-    /// `i`: asks for the kind in the view "both", else asks for the file (`ask_file`). While an
-    /// import runs, a second `i` waits.
+    /// `:import`: asks for the kind in the view "both", else asks for the file (`ask_file`). While an
+    /// import runs, a second `:import` waits.
     pub(super) fn import_key(&mut self) {
         if let Some(file) = &self.importing {
             self.status.text = format!("The import of {file} runs. Wait until it ends.");

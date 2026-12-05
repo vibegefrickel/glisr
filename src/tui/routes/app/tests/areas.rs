@@ -71,13 +71,17 @@ fn the_reload_after_the_store_write_keeps_the_selection_and_the_details() {
     let mut app = app();
     app.select(2);
     app.pane = Pane::Details;
-    app.detail_cursor = 2;
+    app.detail_box = DetailBox::Links;
+    app.in_box = true;
     app.detail_scroll = 5;
     let selected = app.selected().unwrap().id;
     let adventures = app.adventures.clone();
     app.areas_stored(adventures);
     assert_eq!(app.selected().unwrap().id, selected);
-    assert_eq!((app.detail_cursor, app.detail_scroll), (2, 5));
+    assert_eq!(
+        (app.detail_box, app.in_box, app.detail_scroll),
+        (DetailBox::Links, true, 5)
+    );
 }
 
 #[test]

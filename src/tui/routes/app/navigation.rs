@@ -1,9 +1,9 @@
-//! The moves of the cursor in the list and in the part below the map.
+//! The moves of the cursor in the list and the scroll of the details.
 
 use tuilibr::frame::scroll_to_show;
 
 use crate::tui::routes::{
-    app::{App, Command, MapView, Pane, View},
+    app::{App, MapView, Pane, View},
     keys::Action,
 };
 
@@ -37,25 +37,18 @@ impl App {
         self.select(target);
     }
 
-    /// The keys of the details: `j` and `k` move the cursor over the stops below the map, and
-    /// the draw scrolls to show it. `Ctrl-d` and `Ctrl-u` scroll the lines, so a long note
-    /// shows in full. The header and the map stay. Enter on a link opens it.
-    pub(super) fn apply_details(&mut self, action: Action) -> Option<Command> {
+    /// The keys of the details that the boxes leave (`App::box_key`). `Ctrl-d` and `Ctrl-u`
+    /// scroll the column, so a long note shows in full. The header stays.
+    pub(super) fn apply_details(&mut self, action: Action) {
         let last = self.detail_lines.saturating_sub(self.detail_rows);
         let half = (self.detail_rows / 2).max(1);
         match action {
-            Action::Down => self.move_detail_cursor(self.detail_cursor + 1),
-            Action::Up => self.move_detail_cursor(self.detail_cursor.saturating_sub(1)),
-            Action::First => self.move_detail_cursor(0),
-            Action::Last => self.move_detail_cursor(usize::MAX),
             Action::HalfPageDown => self.detail_scroll = (self.detail_scroll + half).min(last),
             Action::HalfPageUp => self.detail_scroll = self.detail_scroll.saturating_sub(half),
-            Action::Enter if self.detail_takes(action) => return self.detail_key(action),
-            Action::Left | Action::Back => self.focus_adventures(),
+            Action::Back => self.focus_adventures(),
             Action::ZoomIn | Action::ZoomOut | Action::FitMap => self.zoom_key(action),
             _ => {}
         }
-        None
     }
 
     /// The one place of the rule of `Tab`: when the selected adventure changes, the view goes
@@ -83,8 +76,7 @@ impl App {
         let index = index.min(self.order.len().saturating_sub(1));
         if index != self.cursor {
             self.cursor = index;
-            self.detail_scroll = 0;
-            self.detail_cursor = 0;
+            self.reset_details();
         }
         self.keep_cursor_visible();
     }

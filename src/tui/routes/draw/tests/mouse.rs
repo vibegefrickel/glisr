@@ -40,8 +40,9 @@ fn the_wheel_scrolls_the_pane_under_it_and_keeps_the_focus() {
     app.mouse(event(MouseEventKind::ScrollUp, 60, 30));
     assert_eq!(app.detail_scroll, 1);
     assert_eq!(
-        app.detail_cursor, 0,
-        "the wheel leaves the cursor of the details"
+        app.detail_box,
+        DetailBox::Map,
+        "the wheel leaves the focus of the details"
     );
     assert_eq!(app.pane, Pane::Adventures);
     app.mouse(event(MouseEventKind::ScrollDown, 5, 5));

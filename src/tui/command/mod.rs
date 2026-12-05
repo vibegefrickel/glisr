@@ -20,6 +20,8 @@ pub(crate) enum Command {
     /// A click on the Gear tab.
     Gear,
     Help,
+    /// The import of a GPX file of the Routes tab. It has no key.
+    Import,
     /// `q`.
     Quit,
     /// `r`: the fetch of the tab.
@@ -39,6 +41,7 @@ impl Command {
             Self::Delete => "delete",
             Self::Gear => "gear",
             Self::Help => "help",
+            Self::Import => "import",
             Self::Quit => "quit",
             Self::Reload => "reload",
             Self::Routes => "routes",
@@ -53,6 +56,7 @@ impl Command {
             Self::Delete => "remove the selection, as x does",
             Self::Gear => "go to the Gear tab",
             Self::Help => "show this list",
+            Self::Import => "import a GPX file into the adventure",
             Self::Quit => "quit glisr, as q does",
             Self::Reload => "fetch again, as r does",
             Self::Routes => "go to the Routes tab",
@@ -85,10 +89,25 @@ const WITH_RELOAD: &[Command] = &[
     Command::Weather,
 ];
 
-/// The commands of `tab`. Only the Weather tab and the Routes tab have a fetch key.
+/// The commands of the Routes tab: the fetch key `r` and the import of a GPX file.
+const ROUTES: &[Command] = &[
+    Command::Delete,
+    Command::Gear,
+    Command::Help,
+    Command::Import,
+    Command::Quit,
+    Command::Reload,
+    Command::Routes,
+    Command::Transport,
+    Command::Weather,
+];
+
+/// The commands of `tab`. Only the Weather tab and the Routes tab have a fetch key, and only
+/// the Routes tab has `:import`.
 pub(crate) const fn of(tab: Tab) -> &'static [Command] {
     match tab {
-        Tab::Weather | Tab::Routes => WITH_RELOAD,
+        Tab::Routes => ROUTES,
+        Tab::Weather => WITH_RELOAD,
         Tab::Transport | Tab::Gear => WITHOUT_RELOAD,
     }
 }

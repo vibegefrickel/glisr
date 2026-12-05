@@ -1,0 +1,289 @@
+//! The boxes of the details: the focus moves in the grid and in one column, `h` to the list, `i`
+//! `e` and Esc on each box, the pan of the map, and the inner cursor of the links.
+
+use super::*;
+use crate::{map::tiles::MapFrame, tui::routes::app::dialog::PromptKind};
+
+/// Ridge Trail with the focus on the map box in the details.
+fn on_ridge() -> App {
+    let mut app = app();
+    app.select(2);
+    app.follow_selection();
+    app.pane = Pane::Details;
+    app
+}
+
+/// Moves the focus with each action and gives the box after each move.
+fn walk(app: &mut App, actions: &[Action]) -> Vec<DetailBox> {
+    actions
+        .iter()
+        .map(|&action| {
+            app.apply(action);
+            app.detail_box
+        })
+        .collect()
+}
+
+#[test]
+fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
+    use Action::{Down, Left, Right, Up};
+    let mut app = on_ridge();
+    assert_eq!(
+        walk(&mut app, &[Down, Down, Right, Down, Down, Left, Up, Right]),
+        [
+            DetailBox::Elevation,
+            DetailBox::Pois,
+            DetailBox::Transport,
+            DetailBox::Forecast,
+            DetailBox::PackingList,
+            DetailBox::Links,
+            DetailBox::Areas,
+            DetailBox::Forecast,
+        ]
+    );
+    assert!(app.detail_follow, "the next draw shows the focused box");
+    assert_eq!(
+        walk(&mut app, &[Right, Down, Down, Down, Down, Up, Up]),
+        [
+            DetailBox::Forecast,
+            DetailBox::PackingList,
+            DetailBox::Notes,
+            DetailBox::PostNotes,
+            DetailBox::PostNotes,
+            DetailBox::Notes,
+            DetailBox::Links,
+        ]
+    );
+    app.apply(Action::Last);
+    assert_eq!(app.detail_box, DetailBox::PostNotes);
+    app.apply(Action::First);
+    assert_eq!(app.detail_box, DetailBox::Map);
+    app.apply(Up);
+    assert_eq!(app.detail_box, DetailBox::Map);
+    // `h` on a full-width box gives the focus to the list.
+    app.apply(Left);
+    assert_eq!(app.pane, Pane::Adventures);
+    // `h` in the left column too.
+    app.apply(Right);
+    app.detail_box = DetailBox::Areas;
+    app.apply(Left);
+    assert_eq!(app.pane, Pane::Adventures);
+}
+
+#[test]
+fn j_and_k_go_through_the_boxes_in_reading_order_in_one_column() {
+    let mut app = on_ridge();
+    app.detail_grid = false;
+    let mut actions = vec![Action::Down; 10];
+    actions.extend([Action::Up, Action::Right]);
+    let mut expected = DetailBox::ALL[1..].to_vec();
+    expected.extend([DetailBox::PostNotes, DetailBox::Notes, DetailBox::Notes]);
+    assert_eq!(walk(&mut app, &actions), expected);
+    app.apply(Action::Left);
+    assert_eq!(app.pane, Pane::Adventures);
+}
+
+#[test]
+fn i_and_e_enter_a_box_with_a_mode_and_esc_leaves_it() {
+    for target in [
+        DetailBox::Map,
+        DetailBox::Pois,
+        DetailBox::Areas,
+        DetailBox::Links,
+    ] {
+        for key in [Action::EnterBox, Action::Edit] {
+            let mut app = on_ridge();
+            app.focus(target);
+            assert_eq!(app.apply(key), None);
+            assert_eq!(app.inside_box(), Some(target), "{target:?} {key:?}");
+            assert_eq!(app.mode(), Mode::Box);
+            app.apply(Action::Back);
+            assert_eq!(app.inside_box(), None, "{target:?}");
+            assert_eq!((app.pane, app.detail_box), (Pane::Details, target));
+            assert_eq!(app.mode(), Mode::Normal);
+        }
+    }
+    // The elevation has no mode inside.
+    let mut app = on_ridge();
+    app.focus(DetailBox::Elevation);
+    assert_eq!(app.apply(Action::EnterBox), None);
+    assert_eq!(app.inside_box(), None);
+    assert_eq!(app.overlay, None);
+}
+
+#[test]
+fn the_boxes_with_a_jump_and_the_notes_run_their_action() {
+    let mut app = on_ridge();
+    app.focus(DetailBox::Transport);
+    assert_eq!(
+        app.apply(Action::EnterBox),
+        Some(Command::OpenTransport(AdventureId(1)))
+    );
+    app.focus(DetailBox::Forecast);
+    assert_eq!(
+        app.apply(Action::Edit),
+        Some(Command::OpenWeather(AdventureId(1)))
+    );
+    assert_eq!(app.inside_box(), None, "a jump enters no mode");
+    app.focus(DetailBox::PackingList);
+    assert_eq!(app.apply(Action::EnterBox), None);
+    assert!(
+        app.status.text.starts_with("No templates yet."),
+        "{}",
+        app.status.text
+    );
+    app.lists = vec![PackingList {
+        id: ListId(1),
+        name: "Invented Kit".to_owned(),
+        base: crate::model::Grams::new(4200),
+        template: true,
+    }];
+    app.apply(Action::EnterBox);
+    assert!(app.list_picker().is_some());
+    for (target, note) in [
+        (DetailBox::Notes, NoteKind::Before),
+        (DetailBox::PostNotes, NoteKind::After),
+    ] {
+        let mut app = on_ridge();
+        app.focus(target);
+        assert_eq!(app.apply(Action::EnterBox), Some(Command::OpenEditor));
+        let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+            panic!("no prompt");
+        };
+        assert_eq!(prompt.kind, PromptKind::Notes(AdventureId(1), note));
+    }
+}
+
+#[test]
+fn i_in_the_list_does_nothing_and_the_import_is_the_command() {
+    let mut app = on_ridge();
+    app.pane = Pane::Adventures;
+    assert_eq!(app.apply(Action::EnterBox), None);
+    assert_eq!(
+        (app.overlay.is_none(), app.file_pick.is_none()),
+        (true, true)
+    );
+    app.apply(Action::Import);
+    assert!(app.overlay.is_some(), "the view both asks for the kind");
+}
+
+#[test]
+fn the_keys_of_the_adventure_keep_working_in_normal_mode() {
+    let mut app = on_ridge();
+    app.focus(DetailBox::Areas);
+    app.apply(Action::Dates);
+    let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+        panic!("no prompt");
+    };
+    assert_eq!(prompt.kind, PromptKind::Dates(AdventureId(1)));
+    app.overlay = None;
+    app.apply(Action::ToggleAreas);
+    assert!(!app.area_overlay);
+    // Inside a box, a move that the box does not use does nothing, and `i` `e` open no draft.
+    app.apply(Action::EnterBox);
+    app.apply(Action::Down);
+    assert_eq!(app.inside_box(), Some(DetailBox::Areas));
+    for target in [DetailBox::Map, DetailBox::Pois, DetailBox::Areas] {
+        app.focus(target);
+        app.apply(Action::EnterBox);
+        assert_eq!(app.apply(Action::Edit), None);
+        assert_eq!(app.apply(Action::EnterBox), None);
+        assert_eq!(
+            (app.inside_box(), app.overlay.is_none()),
+            (Some(target), true)
+        );
+    }
+}
+
+/// The map of the last draw: a box of 40 × 12 cells at zoom 8.
+fn drawn() -> Drawn {
+    Drawn {
+        frame: MapFrame::around((0.5, 0.3), 8, 1.0, (400, 240)),
+        fit_zoom: 8,
+        origin: (0, 0),
+        cells: (40, 12),
+        visible: ratatui::layout::Rect::new(0, 0, 40, 12),
+        margin: (10, 3),
+    }
+}
+
+#[test]
+fn hjkl_inside_the_map_pan_a_quarter_of_the_box() {
+    let mut app = on_ridge();
+    inside(&mut app, DetailBox::Map);
+    app.apply(Action::Right);
+    assert_eq!(
+        app.status.error.as_deref(),
+        Some("The pan needs the tile map in view.")
+    );
+    app.map_view.drawn = Some(drawn());
+    app.apply(Action::Right);
+    let (east, _) = app.map_view.centre.unwrap();
+    assert!(east > 0.5, "{east}");
+    app.apply(Action::Left);
+    app.apply(Action::Left);
+    let (west, _) = app.map_view.centre.unwrap();
+    assert!(west < 0.5, "{west}");
+    app.apply(Action::Down);
+    let (_, south) = app.map_view.centre.unwrap();
+    assert!(south > 0.3, "{south}");
+    app.apply(Action::Up);
+    app.apply(Action::Up);
+    let (_, north) = app.map_view.centre.unwrap();
+    assert!(north < 0.3, "{north}");
+    assert_eq!(app.map_view.pan, (0, 0));
+    app.apply(Action::ZoomIn);
+    assert_eq!(app.map_view.steps, 1);
+    assert_eq!(app.detail_box, DetailBox::Map, "the focus stays");
+}
+
+#[test]
+fn the_link_keys_work_inside_the_links_and_the_cursor_keeps_its_link() {
+    let mut app = on_ridge();
+    app.adventures[0].links.push(Link {
+        id: LinkId(2),
+        label: "Hut".to_owned(),
+        url: "https://example.org/hut".to_owned(),
+        position: 1,
+    });
+    // Outside the box, `a` adds an adventure.
+    app.focus(DetailBox::Links);
+    app.apply(Action::Add);
+    let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+        panic!("no prompt");
+    };
+    assert_eq!(prompt.kind, PromptKind::NewAdventure);
+    app.overlay = None;
+    assert_eq!(app.cursor_link(), None);
+    app.apply(Action::EnterBox);
+    assert_eq!(app.cursor_link().unwrap().id, LinkId(1));
+    app.apply(Action::Down);
+    assert_eq!(app.cursor_link().unwrap().id, LinkId(2));
+    assert_eq!(
+        app.apply(Action::Enter),
+        Some(Command::Open("https://example.org/hut".to_owned()))
+    );
+    assert_eq!(
+        app.apply(Action::MoveUp),
+        Some(Command::Edit(Edit::ReorderLink(
+            AdventureId(1),
+            LinkId(2),
+            0
+        )))
+    );
+    assert_eq!(app.apply(Action::MoveDown), None, "the last link stays");
+    // A reload with the links in the other order keeps the cursor on its link.
+    let mut adventures = app.adventures.clone();
+    adventures[0].links.reverse();
+    app.reloaded(adventures);
+    assert_eq!(app.link_cursor, 0);
+    assert_eq!(app.cursor_link().unwrap().id, LinkId(2));
+    app.apply(Action::Edit);
+    let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+        panic!("no prompt");
+    };
+    assert_eq!(prompt.kind, PromptKind::EditLink(AdventureId(1), LinkId(2)));
+    app.overlay = None;
+    app.apply(Action::Remove);
+    assert!(app.in_dialog(), "x asks before it removes the link");
+}

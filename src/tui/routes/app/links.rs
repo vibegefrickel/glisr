@@ -139,16 +139,15 @@ impl App {
     /// of the details stay, so the view of `Tab` and the caches stay too.
     pub(crate) fn reloaded(&mut self, adventures: Vec<Adventure>) {
         let selected = self.selected().map(|adventure| adventure.id);
-        let place = self.cursor_place();
-        let (detail_cursor, detail_scroll) = (self.detail_cursor, self.detail_scroll);
+        let place = self.inner_place();
+        let kept = (self.detail_box, self.in_box, self.detail_scroll);
         self.adventures = adventures;
         self.refresh_order();
         if let Some(id) = selected
             && self.show(id)
         {
-            self.detail_cursor = detail_cursor;
-            self.detail_scroll = detail_scroll;
-            self.restore_cursor(place);
+            (self.detail_box, self.in_box, self.detail_scroll) = kept;
+            self.restore_inner(&place);
         }
     }
 
@@ -204,8 +203,7 @@ impl App {
             self.set_filter("");
             self.show(id);
         }
-        self.detail_scroll = 0;
-        self.detail_cursor = 0;
+        self.reset_details();
         self.focus_adventures();
     }
 }

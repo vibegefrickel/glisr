@@ -10,7 +10,7 @@ use crate::{
     model::Status,
     tui::{
         routes::app::{Overlay, View},
-        session::routes::import::ImportSites,
+        session::{command::CommandTab, routes::import::ImportSites},
     },
 };
 
@@ -69,10 +69,16 @@ impl Bench {
         self.session.on_event(&key(KeyCode::Char(character)));
     }
 
-    /// `i` in the current view, the answer to the kind question if the view asks, then the path
-    /// and Enter.
+    /// `:import`, as the command line runs it: the import action, then a waiting question.
+    fn import_command(&mut self) {
+        self.session.import();
+        self.session.after_command();
+    }
+
+    /// `:import` in the current view, the answer to the kind question if the view asks, then
+    /// the path and Enter.
     fn start(&mut self, kind: Option<char>, path: &str) {
-        self.press('i');
+        self.import_command();
         if let Some(kind) = kind {
             self.press(kind);
         }

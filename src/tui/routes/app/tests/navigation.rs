@@ -48,29 +48,12 @@ fn enter_gives_the_details_the_focus_and_esc_takes_it_back() {
 }
 
 #[test]
-fn the_cursor_of_the_details_moves_over_the_stops_and_ctrl_d_scrolls_the_lines() {
+fn ctrl_d_and_ctrl_u_scroll_the_column_of_the_details() {
     let mut app = app();
-    // Ridge Trail: the areas, the notes, the post-trip notes, the heading of the links and one
-    // link.
     app.select(2);
     app.pane = Pane::Details;
     app.detail_rows = 4;
     app.detail_lines = 10;
-    assert_eq!(app.detail_stop(), Some(Stop::Areas));
-    app.apply(Action::Down);
-    assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::Before)));
-    assert!(app.detail_follow, "the next draw scrolls to the cursor");
-    app.apply(Action::Down);
-    assert_eq!(app.detail_stop(), Some(Stop::Notes(NoteKind::After)));
-    app.apply(Action::Last);
-    assert_eq!(app.detail_stop(), Some(Stop::Link(LinkId(1))));
-    app.apply(Action::Down);
-    assert_eq!(app.detail_cursor, 4, "the cursor stays on the last stop");
-    app.apply(Action::Up);
-    assert_eq!(app.detail_stop(), Some(Stop::Links));
-    app.apply(Action::First);
-    assert_eq!(app.detail_cursor, 0);
-    app.detail_follow = false;
     app.apply(Action::HalfPageDown);
     assert_eq!(app.detail_scroll, 2);
     app.apply(Action::HalfPageDown);
@@ -82,14 +65,15 @@ fn the_cursor_of_the_details_moves_over_the_stops_and_ctrl_d_scrolls_the_lines()
         !app.detail_follow,
         "a scroll keeps the lines where they are"
     );
-    // Enter on a heading does nothing.
+    // Enter on a box does nothing in normal mode.
     app.apply(Action::Enter);
-    assert_eq!(app.pane, Pane::Details);
+    assert_eq!((app.pane, app.in_box), (Pane::Details, false));
     // A new adventure starts its details at the top.
+    app.detail_box = DetailBox::Links;
     app.select(0);
-    assert_eq!((app.detail_cursor, app.detail_scroll), (0, 0));
+    assert_eq!((app.detail_box, app.detail_scroll), (DetailBox::Map, 0));
     app.pane = Pane::Adventures;
-    assert_eq!(app.detail_stop(), None, "the list has no stop");
+    assert_eq!(app.focused_box(), None, "the list has no focused box");
 }
 
 #[test]
@@ -114,5 +98,5 @@ fn tab_without_a_selected_adventure_changes_only_the_view() {
     let view = app.view;
     app.apply(Action::NextView);
     assert_ne!(app.view, view);
-    assert_eq!(app.detail_cursor, 0);
+    assert_eq!(app.poi_cursor, 0);
 }

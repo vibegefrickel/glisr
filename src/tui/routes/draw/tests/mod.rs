@@ -1,6 +1,7 @@
 //! The screen of the Routes tab on a test terminal.
 
 mod areas;
+mod boxes;
 mod edits;
 mod icons;
 mod legend;
@@ -19,7 +20,7 @@ use tuilibr::terminal::start::Start;
 use super::*;
 use crate::tracks::shape::Shapes;
 use crate::tui::routes::{
-    app::{View, tests::app},
+    app::{DetailBox, View, tests::app},
     keys::Action,
 };
 
@@ -65,10 +66,14 @@ fn end_screen(app: &mut App, pictures: &mut PictureCache) -> String {
     text
 }
 
-/// The rows of the rule under the map. The border of the pane ends it with `│`, and the rule
-/// under the header ends with `┤`.
-fn map_rules(text: &str) -> usize {
-    text.lines().filter(|row| row.ends_with("──│")).count()
+/// The rows of the top and the bottom border of the box `title`: the first row with the title
+/// and the next row with a bottom border after it.
+fn box_rows(rows: &[String], title: &str) -> Option<(usize, usize)> {
+    let top = rows
+        .iter()
+        .position(|row| row.contains(&format!("╭─ {title} ")))?;
+    let bottom = top + 1 + rows[top + 1..].iter().position(|row| row.contains("╰─"))?;
+    Some((top, bottom))
 }
 
 /// The app with the cursor on the done trip with both tracks.
@@ -158,9 +163,9 @@ fn the_header_holds_the_adventure_its_facets_and_its_tracks_and_the_map_follows(
     );
     assert!(rows[2].ends_with(" Tab: both ▸ │"), "{}", rows[2]);
     assert!(rows[5].ends_with("┤"), "{}", rows[5]);
-    // The map follows the rule of the header, without a second rule.
+    // The box of the map follows the rule of the header, without a second rule.
+    assert!(rows[6].contains("│╭─ Map ─"), "{}", rows[6]);
     assert!(!rows[6].ends_with("┤"), "{}", rows[6]);
-    assert_eq!(map_rules(&rows.join("\n")), 1, "{rows:#?}");
     // The header shows no trips: `gt` opens them.
     assert!(!rows.iter().any(|row| row.contains(" out ")), "{rows:#?}");
 }
@@ -219,17 +224,17 @@ fn the_header_the_map_and_the_lines_below_scroll_as_one_column() {
     assert!(text.contains("Tab: both"), "{text}");
     assert!(!text.contains("https://example.org/tour"), "{text}");
     app.apply(Action::Enter);
-    app.apply(Action::Down);
-    app.apply(Action::Down);
+    app.focus(DetailBox::Notes);
     let text = screen(&drawn(&mut app, 100, 34));
     assert!(
         text.contains("Water at the hut. The second spring is dry in summer."),
         "{text}"
     );
-    assert!(text.contains("Protected areas"), "{text}");
+    assert!(text.contains("─ Notes "), "{text}");
     app.apply(Action::Last);
     let text = screen(&drawn(&mut app, 100, 34));
-    assert!(text.contains("Tour  https://example.org/tour"), "{text}");
+    assert!(text.contains("https://example.org/tour"), "{text}");
+    assert!(!text.contains("Tour  https"), "a link shows only its URL");
     assert!(text.contains("Post-trip notes"), "{text}");
     app.apply(Action::First);
     let text = screen(&drawn(&mut app, 100, 34));
@@ -326,11 +331,13 @@ fn the_minimal_layout_has_a_divider_and_no_boxes() {
 }
 
 #[test]
-fn a_short_pane_drops_the_map_before_the_header() {
+fn a_short_pane_keeps_the_header_and_a_small_map_box_in_the_column() {
     let mut app = on_ridge();
-    let text = screen(&drawn(&mut app, 100, 14));
-    assert!(text.contains("Tab: both ▸"), "{text}");
-    assert!(!text.contains("┌──"), "{text}");
+    let rows = rows(&drawn(&mut app, 100, 14));
+    assert!(rows.join("\n").contains("Tab: both ▸"), "{rows:#?}");
+    // The box of the map keeps four rows of dots and scrolls with the column.
+    let (top, bottom) = box_rows(&rows, "Map").unwrap_or_else(|| panic!("{rows:#?}"));
+    assert_eq!(bottom - top, 5, "{rows:#?}");
 }
 
 #[test]
@@ -365,30 +372,34 @@ fn the_map_leaves_the_profile_its_rows() {
     );
     assert_eq!(
         details::map_rows(12, 6, profile),
-        0,
-        "a short pane drops the map"
+        6,
+        "a short pane keeps a map box of four rows and its borders"
     );
 }
 
 #[test]
 fn a_scroll_into_the_map_moves_it_up_one_row() {
     let mut app = on_ridge();
-    drawn(&mut app, 100, 34);
-    // The column has three rows and a rule above the map, so the map starts at its row 4.
-    app.detail_scroll = 4;
-    let whole = screen(&drawn(&mut app, 100, 34));
-    app.detail_scroll = 5;
-    let cut = screen(&drawn(&mut app, 100, 34));
-    assert_eq!(app.detail_scroll, 5);
-    assert_eq!(map_rules(&cut), 1, "{cut}");
-    // The details pane takes the right part of each row.
-    let tail = |row: &str| row.chars().rev().take(60).collect::<String>();
-    let rows = |text: &str| text.lines().map(tail).collect::<Vec<_>>();
-    let (whole, cut) = (rows(&whole), rows(&cut));
-    let rule = whole.iter().position(|row| row.starts_with("│──")).unwrap();
-    assert!(rule > 10);
-    // The rows 1 to 5 are the header with its rule, which does not scroll.
-    for row in 7..rule {
-        assert_eq!(cut[row - 1], whole[row], "row {row}");
+    let whole = rows(&drawn(&mut app, 100, 34));
+    // Below the full header, the column starts with the top border of the map box.
+    app.detail_scroll = 1;
+    let cut = rows(&drawn(&mut app, 100, 34));
+    assert_eq!(app.detail_scroll, 1);
+    let (top, bottom) = box_rows(&whole, "Map").unwrap();
+    assert_eq!(top, 6);
+    assert!(bottom > 15, "{bottom}");
+    assert_eq!(
+        box_rows(&cut, "Map"),
+        None,
+        "the top border of the map is cut"
+    );
+    // The details pane takes the right part of each row. The rows 1 to 5 are the header with
+    // its rule, which does not scroll.
+    let tail = |row: &String| {
+        let cells: Vec<char> = row.chars().collect();
+        cells[cells.len() - 64..].iter().collect::<String>()
+    };
+    for row in top + 1..=bottom {
+        assert_eq!(tail(&cut[row - 1]), tail(&whole[row]), "row {row}");
     }
 }

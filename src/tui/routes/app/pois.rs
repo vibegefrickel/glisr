@@ -1,11 +1,11 @@
 //! The POIs of the selected adventure. The POIs come from the store. A track without POIs asks
-//! the network one time per run, and `r` asks again (`Fetches`). On a POI below the map, Enter
-//! centres the map on it and `og` opens it in Google Maps. Esc and another adventure bring the
-//! map of the whole track back.
+//! the network one time per run, and `r` asks again (`Fetches`). Inside the box `Along the
+//! track`, Enter centres the map on the POI under the cursor and `og` opens it in Google Maps.
+//! `0`, Esc in the details and another adventure bring the map of the whole track back.
 
 use crate::{
     model::{Adventure, AdventureId, Coordinate, Poi, TrackKind},
-    tui::routes::app::{App, Command, Stop},
+    tui::routes::app::{App, Command},
 };
 
 /// The POI in the centre of the map after Enter.
@@ -42,14 +42,6 @@ impl App {
         Some((kind, adventure.track(kind)?.pois.as_slice()))
     }
 
-    /// The POI under the cursor of the details.
-    pub(crate) fn cursor_poi(&self) -> Option<&Poi> {
-        let Some(Stop::Poi(index)) = self.detail_stop() else {
-            return None;
-        };
-        self.shown_pois(self.selected()?)?.1.get(index)
-    }
-
     /// The POI in the centre of the map of `adventure`, if Enter put one there.
     pub(crate) fn focus_of(&self, adventure: AdventureId) -> Option<&PoiFocus> {
         self.poi_focus
@@ -57,16 +49,13 @@ impl App {
             .filter(|focus| focus.adventure == adventure)
     }
 
-    /// Enter on the POI `index`: the map shows it in its centre. The column scrolls to the top,
-    /// so the map shows.
+    /// Enter on the named POI `index`: the map shows it in its centre. The column scrolls to the
+    /// top, so the map shows.
     pub(super) fn focus_poi(&mut self, index: usize) {
         let Some(adventure) = self.selected() else {
             return;
         };
-        let Some(poi) = self
-            .shown_pois(adventure)
-            .and_then(|(_, pois)| pois.get(index))
-        else {
+        let Some(poi) = self.named_pois(adventure).get(index).copied() else {
             return;
         };
         let text = format!(
@@ -95,8 +84,10 @@ impl App {
     /// `og`: opens the POI under the cursor in Google Maps.
     pub(super) fn open_maps_key(&mut self) -> Option<Command> {
         let Some(poi) = self.cursor_poi() else {
-            self.status.error =
-                Some("og opens a POI: move the cursor below the map to a POI first.".to_owned());
+            self.status.error = Some(
+                "og opens a POI: enter the box `Along the track` with i, then pick a POI."
+                    .to_owned(),
+            );
             return None;
         };
         Some(Command::Open(maps_url(poi.at)))

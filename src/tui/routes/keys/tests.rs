@@ -35,7 +35,7 @@ fn the_keys_give_their_actions() {
         (KeyCode::Char('x'), Action::Remove),
         (KeyCode::Char('S'), Action::Split),
         (KeyCode::Char('M'), Action::Merge),
-        (KeyCode::Char('i'), Action::Import),
+        (KeyCode::Char('i'), Action::EnterBox),
         (KeyCode::Char('r'), Action::Fetch),
         (KeyCode::Char('J'), Action::MoveDown),
         (KeyCode::Char('K'), Action::MoveUp),

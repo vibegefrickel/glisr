@@ -26,6 +26,7 @@ mod zoom;
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    ops::ControlFlow,
     path::PathBuf,
 };
 
@@ -44,7 +45,7 @@ use crate::{
     },
 };
 
-pub(crate) use details::Stop;
+pub(crate) use details::{DetailBox, GRID};
 pub(crate) use dialog::{Edit, Prompt, Question};
 pub(crate) use fetches::{Fetches, PAUSE as FETCH_PAUSE, TrackKey};
 pub(crate) use links::{LIST_PICKER_TITLE, ListPicker};
@@ -104,7 +105,7 @@ pub(crate) enum Command {
     Open(String),
     /// `ob` without a track: searches the place name for brouter-web.
     SearchPlace(String),
-    /// `i`: imports the GPX file as the track of the kind into the adventure.
+    /// `:import`: imports the GPX file as the track of the kind into the adventure.
     Import {
         id: AdventureId,
         kind: TrackKind,
@@ -117,6 +118,8 @@ pub(crate) enum Command {
         id: AdventureId,
         kind: TrackKind,
     },
+    /// `i` on a box of the notes: the loop opens the editor of Ctrl-G for the open draft.
+    OpenEditor,
 }
 
 #[expect(
@@ -152,15 +155,22 @@ pub(crate) struct App {
     pub(crate) scroll: usize,
     /// The lines of the list that the last draw had room for.
     pub(crate) rows: usize,
-    /// The first row of the column of the details on the screen: the header, the map and the
-    /// lines below the map scroll together.
+    /// The first row of the column of the details on the screen: the boxes scroll together.
     pub(crate) detail_scroll: usize,
     /// The rows of the details that the last draw had room for, and the rows of the column.
     pub(crate) detail_rows: usize,
     pub(crate) detail_lines: usize,
-    /// The stop of the cursor in the part below the map, an index into `stops`.
-    pub(crate) detail_cursor: usize,
-    /// `true` after a move of the cursor of the details, so the next draw scrolls to show it.
+    /// The box of the details with the focus.
+    pub(crate) detail_box: DetailBox,
+    /// `true` inside the focused box, after `i` or `e`. Esc leaves the box.
+    pub(crate) in_box: bool,
+    /// The inner cursors: an index into `named_pois` and into the links of the adventure.
+    pub(crate) poi_cursor: usize,
+    pub(crate) link_cursor: usize,
+    /// `true` when the last draw put the boxes in a grid of two columns, for the moves of the
+    /// focus. Else the boxes stand in one column.
+    pub(crate) detail_grid: bool,
+    /// `true` after a move of the focus, so the next draw scrolls to show the focused box.
     pub(crate) detail_follow: bool,
     pub(crate) status: Status,
     pub(crate) overlay: Option<Overlay>,
@@ -187,13 +197,13 @@ pub(crate) struct App {
     pub(crate) lists: Vec<PackingList>,
     /// The profile of brouter-web for `ob`, from the config.
     pub(crate) brouter_profile: String,
-    /// The name of the file that `i` imports now. A second `i` waits until the import ends.
+    /// The name of the file that `:import` imports now. A second import waits until it ends.
     pub(crate) importing: Option<String>,
-    /// The home directory for a path with `~` in the prompt of `i`.
+    /// The home directory for a path with `~` in the prompt of `:import`.
     pub(crate) home: Option<PathBuf>,
-    /// `true` when a file picker is available. Else `i` opens the prompt of the path.
+    /// `true` when a file picker is available. Else `:import` opens the prompt of the path.
     pub(crate) file_picker: bool,
-    /// The pick that `i` asks the loop for. The loop lends the terminal to the picker.
+    /// The pick that `:import` asks the loop for. The loop lends the terminal to the picker.
     pub(crate) file_pick: Option<import::FilePick>,
     /// The folder of the last import of this session, where the picker starts.
     pub(crate) import_dir: Option<PathBuf>,
@@ -230,7 +240,11 @@ impl App {
             detail_scroll: 0,
             detail_rows: 1,
             detail_lines: 0,
-            detail_cursor: 0,
+            detail_box: DetailBox::Map,
+            in_box: false,
+            poi_cursor: 0,
+            link_cursor: 0,
+            detail_grid: true,
             detail_follow: false,
             status: Status::default(),
             overlay: None,
@@ -277,6 +291,7 @@ impl App {
     /// The focus goes to the list, and a hidden list shows again.
     pub(crate) const fn focus_adventures(&mut self) {
         self.pane = Pane::Adventures;
+        self.in_box = false;
         self.panes.show_list();
     }
 
@@ -284,6 +299,9 @@ impl App {
     pub(crate) fn apply(&mut self, action: Action) -> Option<Command> {
         if let Some(Overlay::Merge(from)) = self.overlay {
             return self.pick_key(from, action);
+        }
+        if let ControlFlow::Break(command) = self.box_key(action) {
+            return command;
         }
         match action {
             Action::Help => self.overlay = Some(Overlay::Help),
@@ -325,9 +343,11 @@ impl App {
             | Action::ChangeOutdooractive
             | Action::OpenBrouter => return self.edit_key(action),
             Action::Import => self.import_key(),
+            // `i` in the list does nothing: the import is the command `:import`.
+            Action::EnterBox => {}
             _ => match self.pane {
                 Pane::Adventures => self.apply_adventures(action),
-                Pane::Details => return self.apply_details(action),
+                Pane::Details => self.apply_details(action),
             },
         }
         None

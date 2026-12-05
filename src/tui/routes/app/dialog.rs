@@ -84,7 +84,7 @@ pub(crate) enum PromptKind {
     ChangeOutdooractive(AdventureId),
     /// `ob` without a track: a place name or the coordinates of the start in brouter-web.
     Brouter,
-    /// `i`: the path of a GPX file for a track of the kind.
+    /// `:import`: the path of a GPX file for a track of the kind.
     Import(AdventureId, TrackKind),
 }
 
@@ -131,7 +131,7 @@ pub(crate) struct Question {
 pub(crate) enum QuestionKind {
     /// `y` writes the edit, a removal or a split.
     Edit(Edit),
-    /// `i` in the view "both": `p` or `t` picks the kind of the track.
+    /// `:import` in the view "both": `p` or `t` picks the kind of the track.
     ImportKind(AdventureId),
     /// A question of the import: `y` imports, and `n` or Esc imports nothing.
     Import,

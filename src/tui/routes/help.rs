@@ -13,11 +13,9 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             &[
                 ("j k gg G", "next/previous/first/last"),
                 ("l enter", "show the details"),
-                ("h esc", "back to the list"),
                 ("ctrl+d u", "half a page down / up"),
                 ("wheel", "scroll, with ctrl: zoom"),
                 ("click", "select, drag: pan map"),
-                ("= - 0", "zoom the map in/out/fit"),
             ],
         ),
         (
@@ -30,12 +28,14 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             ],
         ),
         (
-            "Links",
+            "Details boxes",
             &[
-                ("p", "copy a packing list"),
-                ("g p", "packing list in Gear"),
-                ("g w  g t", "weather / trips, search"),
-                ("o A", "change Outdooractive url"),
+                ("h j k l", "focus a box, h: the list"),
+                ("i e  esc", "enter a box / leave it"),
+                ("hjkl =-0", "map: pan / zoom / fit"),
+                ("jk enter", "POIs, links: move/open"),
+                ("a e x JK", "add/edit/remove/move link"),
+                ("o g", "POI in Google Maps"),
             ],
         ),
     ],
@@ -48,7 +48,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("e", "notes, tracked: post-trip"),
                 ("D t T", "done / activity / group"),
                 ("x", "remove, a view: its track"),
-                ("i", "import GPX into the view"),
+                (":import", "GPX file into the view"),
                 ("o b  o a", "brouter / Outdooractive"),
                 ("/ esc", "filter name, town / clear"),
                 ("tab", "view both/planned/tracked"),
@@ -59,12 +59,12 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             ],
         ),
         (
-            "Below the map",
+            "Links",
             &[
-                ("j k", "cursor below the map"),
-                ("a e x JK", "add/edit/remove/move link"),
-                ("enter", "open link / centre POI"),
-                ("o g  esc", "POI in Google / whole map"),
+                ("p", "copy a packing list"),
+                ("g p", "packing list in Gear"),
+                ("g w  g t", "weather / trips, search"),
+                ("o A", "change Outdooractive url"),
             ],
         ),
     ],
@@ -117,12 +117,16 @@ mod tests {
         assert!(text.contains("brouter / Outdooractive"), "{text}");
         assert!(text.contains("change Outdooractive url"), "{text}");
         assert!(text.contains("add/edit/remove/move link"), "{text}");
-        assert!(text.contains("POI in Google / whole map"), "{text}");
+        assert!(text.contains("POI in Google Maps"), "{text}");
+        assert!(text.contains("focus a box, h: the list"), "{text}");
+        assert!(text.contains("enter a box / leave it"), "{text}");
+        assert!(text.contains("map: pan / zoom / fit"), "{text}");
+        assert!(text.contains("POIs, links: move/open"), "{text}");
         assert!(text.contains("fetch areas, POIs again"), "{text}");
         assert!(text.contains("D t T"), "{text}");
         assert!(text.contains("done / activity / group"), "{text}");
-        assert!(text.contains("import GPX into the view"), "{text}");
-        assert!(text.contains("zoom the map in/out/fit"), "{text}");
+        assert!(text.contains(":import"), "{text}");
+        assert!(text.contains("GPX file into the view"), "{text}");
         assert!(text.contains("select, drag: pan map"), "{text}");
     }
 }

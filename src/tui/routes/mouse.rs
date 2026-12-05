@@ -1,5 +1,5 @@
 //! The mouse of the Routes tab: the wheel scrolls the pane under the pointer without a change of
-//! the focus, and a click selects an adventure or moves the focus to the details. Over the tile
+//! the focus, and a click selects an adventure or focuses a box of the details. Over the tile
 //! map, Ctrl and the wheel zoom and a left drag pans (`app::zoom`). The draw stores the screen
 //! areas of the last frame, so a position maps to a target.
 
@@ -7,7 +7,7 @@ use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use crate::tui::routes::{
-    app::{App, Pane},
+    app::{App, DetailBox, Pane},
     keys::Action,
 };
 
@@ -20,6 +20,8 @@ pub(crate) struct ScreenLayout {
     pub(crate) details: Rect,
     /// The list index and the rows of each visible entry.
     pub(crate) entries: Vec<(usize, Rect)>,
+    /// The cells of each box of the details that shows.
+    pub(crate) boxes: Vec<(DetailBox, Rect)>,
 }
 
 impl ScreenLayout {
@@ -32,6 +34,14 @@ impl ScreenLayout {
         } else {
             None
         }
+    }
+
+    /// The box of the details under `position`.
+    fn detail_box(&self, position: Position) -> Option<DetailBox> {
+        self.boxes
+            .iter()
+            .find(|(_, rect)| rect.contains(position))
+            .map(|(target, _)| *target)
     }
 
     /// The list index of the entry under `position`.
@@ -87,7 +97,7 @@ impl App {
         if self.merging() && pane != Pane::Adventures {
             return;
         }
-        // The wheel scrolls the lines below the map and leaves the cursor of the details.
+        // The wheel scrolls the column of the boxes and leaves the focus of the details.
         if pane == Pane::Details {
             let last = self.detail_lines.saturating_sub(self.detail_rows);
             self.detail_scroll = if action == Action::Down {
@@ -102,7 +112,8 @@ impl App {
         self.pane = focus;
     }
 
-    /// A click on an entry selects it. A click in the details gives them the focus.
+    /// A click on an entry selects it. A click in the details gives them the focus, and a click
+    /// on a box focuses the box.
     fn click(&mut self, position: Position) {
         // The entries come from the last draw, so the entry must still exist.
         if let Some(index) = self
@@ -116,6 +127,11 @@ impl App {
         } else if let Some(pane) = self.mouse.layout.pane(position).filter(|_| !self.merging()) {
             // The pick of a merge keeps the focus on the list.
             self.pane = pane;
+            if let Some(target) = self.mouse.layout.detail_box(position) {
+                self.focus(target);
+                // The box under the pointer shows already, so the column keeps its scroll.
+                self.detail_follow = false;
+            }
         }
     }
 }

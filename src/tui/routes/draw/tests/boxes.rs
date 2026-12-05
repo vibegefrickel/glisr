@@ -1,0 +1,233 @@
+//! The boxes of the details on the screen: the grid and the one column, the accent border of the
+//! focus, the contents of the transport, the links and the packing list, and the credits after
+//! the last box.
+
+use ratatui::layout::Position;
+
+use super::*;
+use crate::{
+    model::{Grams, ListId},
+    tui::{links::PackingList, transport::app::tests::ridge_transport},
+};
+
+/// The row of each title of a box on the screen, in the order of the rows.
+fn titles(rows: &[String]) -> Vec<(usize, &'static str)> {
+    let mut found: Vec<(usize, &'static str)> = DetailBox::ALL
+        .iter()
+        .filter_map(|target| {
+            let title = target.title();
+            let marker = format!("╭─ {title} ");
+            rows.iter()
+                .position(|row| row.contains(&marker))
+                .map(|row| (row, title))
+        })
+        .collect();
+    found.sort_unstable();
+    found
+}
+
+/// The colour of the top left corner of the box `title` on the screen.
+fn corner_color(terminal: &Terminal<TestBackend>, title: &str) -> Option<Color> {
+    let rows = rows(terminal);
+    let marker = format!("╭─ {title} ");
+    let (y, row) = rows
+        .iter()
+        .enumerate()
+        .find(|(_, row)| row.contains(&marker))?;
+    let x = row.split(&marker).next()?.chars().count();
+    let at = Position::new(u16::try_from(x).ok()?, u16::try_from(y).ok()?);
+    terminal.backend().buffer()[at].fg.into()
+}
+
+#[test]
+fn a_wide_pane_puts_six_boxes_in_a_grid_of_two_columns() {
+    let mut app = on_ridge();
+    let rows = rows(&drawn(&mut app, 220, 140));
+    assert!(app.detail_grid);
+    let titles = titles(&rows);
+    let row_of = |title: &str| titles.iter().find(|(_, each)| *each == title).unwrap().0;
+    for (left, right) in [
+        ("Along the track", "Transport"),
+        ("Protected areas", "Forecast"),
+        ("Links", "Packing list"),
+    ] {
+        assert_eq!(row_of(left), row_of(right), "{left} and {right}: {rows:#?}");
+        let line = &rows[row_of(left)];
+        assert!(line.find(left) < line.find(right), "{line}");
+    }
+    assert!(row_of("Map") < row_of("Elevation"));
+    assert!(row_of("Elevation") < row_of("Along the track"));
+    assert!(row_of("Links") < row_of("Notes"));
+    assert!(
+        row_of("Notes") < row_of("Post-trip notes"),
+        "notes stand under each other"
+    );
+    // The two boxes of a row share the height of the taller one.
+    let bottom = row_of("Along the track")
+        + 1
+        + rows[row_of("Along the track") + 1..]
+            .iter()
+            .position(|row| row.contains("╰─"))
+            .unwrap();
+    assert_eq!(bottom + 1, row_of("Protected areas"));
+    assert_eq!(rows[bottom].matches("╰─").count(), 2, "{}", rows[bottom]);
+    assert!(
+        rows.iter().any(|row| row.contains("No forecast yet")),
+        "{rows:#?}"
+    );
+}
+
+#[test]
+fn a_narrow_pane_stands_the_boxes_in_one_column_in_reading_order() {
+    let mut app = on_ridge();
+    app.pane = Pane::Details;
+    // The column scrolls to the last box, so the column shows its end.
+    app.focus(DetailBox::PostNotes);
+    let first = rows(&drawn(&mut app, 100, 120));
+    assert!(!app.detail_grid);
+    let order: Vec<&str> = titles(&first).into_iter().map(|(_, title)| title).collect();
+    let expected: Vec<&str> = DetailBox::ALL.iter().map(|target| target.title()).collect();
+    let shown = &expected[expected.len() - order.len()..];
+    assert_eq!(order, shown, "{first:#?}");
+    assert!(order.len() >= 6, "{first:#?}");
+}
+
+#[test]
+fn the_focused_box_gets_the_accent_and_the_unfocused_pane_none() {
+    let mut app = on_ridge();
+    let dim = Some(frame::box_color(false));
+    let accent = Some(frame::accent());
+    let terminal = drawn(&mut app, 220, 80);
+    // The list has the focus, so no box shows the accent.
+    for target in DetailBox::ALL {
+        assert_ne!(
+            corner_color(&terminal, target.title()),
+            accent,
+            "{target:?}"
+        );
+    }
+    app.apply(Action::Enter);
+    app.focus(DetailBox::Transport);
+    let terminal = drawn(&mut app, 220, 80);
+    assert_eq!(corner_color(&terminal, "Transport"), accent);
+    assert_eq!(corner_color(&terminal, "Along the track"), dim);
+    assert_eq!(corner_color(&terminal, "Map"), dim);
+    // A click on a box focuses it.
+    let box_at = app
+        .mouse
+        .layout
+        .boxes
+        .iter()
+        .find(|(target, _)| *target == DetailBox::Forecast)
+        .map(|(_, rect)| *rect)
+        .unwrap();
+    app.mouse(crossterm::event::MouseEvent {
+        kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+        column: box_at.x + 2,
+        row: box_at.y + 1,
+        modifiers: crossterm::event::KeyModifiers::NONE,
+    });
+    assert_eq!(app.focused_box(), Some(DetailBox::Forecast));
+}
+
+#[test]
+fn the_transport_the_links_and_the_packing_list_show_their_summary() {
+    let mut app = on_ridge();
+    app.zone = TimeZone::UTC;
+    let text = screen(&drawn(&mut app, 220, 80));
+    assert!(text.contains("No transport"), "{text}");
+    assert!(text.contains("No packing list"), "{text}");
+    app.transports = vec![ridge_transport(true)];
+    app.lists = vec![PackingList {
+        id: ListId(1),
+        name: "Invented Ridge Kit".to_owned(),
+        base: Grams::new(4200),
+        template: false,
+    }];
+    let index = app.order[app.cursor];
+    app.adventures[index].list_id = Some(ListId(1));
+    let text = screen(&drawn(&mut app, 220, 80));
+    assert!(
+        text.contains("there  Mon 18 May 06:12  Ashford Hbf → Fernhill · direct"),
+        "{text}"
+    );
+    assert!(
+        text.contains("back   Wed 20 May 15:00  Fernhill → Ashford Hbf · direct"),
+        "{text}"
+    );
+    assert!(text.contains("Invented Ridge Kit · base 4200 g"), "{text}");
+    assert!(text.contains("https://example.org/tour"), "{text}");
+    assert!(
+        !text.contains("Tour  "),
+        "a link shows only its URL: {text}"
+    );
+    app.transports = vec![ridge_transport(false)];
+    let text = screen(&drawn(&mut app, 220, 80));
+    assert!(text.contains("back   none"), "{text}");
+}
+
+#[test]
+fn the_credit_of_the_bfn_ends_the_column_after_the_last_box() {
+    let mut app = areas::with_areas();
+    app.detail_scroll = usize::MAX;
+    let rows = rows(&drawn(&mut app, 100, 40));
+    let credit = rows
+        .iter()
+        .position(|row| row.contains("© Bundesamt für Naturschutz (BfN)"))
+        .unwrap_or_else(|| panic!("{rows:#?}"));
+    // One free row after the bottom border of the post-trip notes.
+    assert!(rows[credit - 2].contains("╰─"), "{rows:#?}");
+    assert!(!rows[credit - 1].contains('─'), "{rows:#?}");
+    let notes = titles(&rows)
+        .into_iter()
+        .find(|(_, title)| *title == "Post-trip notes")
+        .unwrap()
+        .0;
+    assert!(notes < credit);
+}
+
+#[test]
+fn a_long_way_wraps_its_stops_in_a_box_of_the_narrowest_grid() {
+    let mut app = on_ridge();
+    app.zone = TimeZone::UTC;
+    let mut transport = ridge_transport(false);
+    let ride = &mut transport.there.itinerary.legs[0];
+    "Invented Central Station".clone_into(&mut ride.from.name);
+    "Invented-Valley-Upper-Village".clone_into(&mut ride.to.name);
+    app.transports = vec![transport];
+    // Without the list, the details box of 90 columns holds a pane of 88 cells: two columns of
+    // 44 cells, the narrowest grid.
+    app.apply(Action::ToggleList);
+    let rows = rows(&drawn(&mut app, 90, 140));
+    assert!(app.detail_grid, "{rows:#?}");
+    let text = rows.join("\n");
+    assert!(text.contains("there  Mon 18 May 06:12 · direct"), "{text}");
+    assert!(text.contains("       Invented Central Station →"), "{text}");
+    assert!(
+        text.contains("       Invented-Valley-Upper-Village"),
+        "{text}"
+    );
+    let cut = rows
+        .iter()
+        .any(|row| row.contains("Invented") && row.contains('…'));
+    assert!(!cut, "the box cuts no stop: {text}");
+}
+
+#[test]
+fn a_click_on_a_box_in_view_keeps_the_scroll() {
+    let mut app = on_ridge();
+    app.apply(Action::Enter);
+    drawn(&mut app, 100, 34);
+    app.detail_scroll = 10;
+    drawn(&mut app, 100, 34);
+    let (target, rect) = *app.mouse.layout.boxes.last().unwrap();
+    app.mouse(crossterm::event::MouseEvent {
+        kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+        column: rect.x + 2,
+        row: rect.y,
+        modifiers: crossterm::event::KeyModifiers::NONE,
+    });
+    drawn(&mut app, 100, 34);
+    assert_eq!(app.focused_box(), Some(target));
+    assert_eq!(app.detail_scroll, 10);
+}

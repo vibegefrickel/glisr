@@ -2,6 +2,7 @@
 //! adventure, beside each other, and the status bar and the message row at the bottom.
 
 mod below;
+mod boxes;
 mod details;
 mod list;
 pub(in crate::tui::routes) mod map;
@@ -90,6 +91,7 @@ pub(crate) fn draw(
         adventures: panes.list,
         details: panes.details,
         entries: Vec::new(),
+        boxes: Vec::new(),
     };
     let group_rule = list::draw_list(frame, app, pictures, panes.list);
     let header_rules = details::draw_details(frame, app, pictures, clock, panes.details);

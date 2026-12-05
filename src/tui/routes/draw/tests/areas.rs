@@ -27,7 +27,7 @@ fn section(
 }
 
 /// The ridge with two areas along its tracked track.
-fn with_areas() -> App {
+pub(super) fn with_areas() -> App {
     let mut app = on_ridge();
     let id = app.selected().unwrap().id;
     let adventure = app
@@ -83,9 +83,11 @@ fn the_header_counts_the_areas_and_the_section_lists_them_with_the_mark() {
     assert!(text.contains("2 areas, 6.1 km inside"), "{text}");
     assert!(!text.contains("not suitable for planning"), "{text}");
     let adventure = app.selected().unwrap().clone();
-    let (lines, _) = below::below_lines(&app, &adventure, (80, 20, false));
-    let last = lines.last().unwrap().to_string();
-    assert_eq!(last, "© Bundesamt für Naturschutz (BfN) 2025");
+    assert!(below::bfn_credit(&app, &adventure));
+    assert_eq!(
+        below::bfn_line().to_string(),
+        "© Bundesamt für Naturschutz (BfN) 2025"
+    );
 }
 
 #[test]

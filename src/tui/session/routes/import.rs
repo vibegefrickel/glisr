@@ -1,4 +1,4 @@
-//! `i` runs the steps of `glisr route import`. A task reads the file, asks Open-Meteo for the
+//! `:import` runs the steps of `glisr route import`. A task reads the file, asks Open-Meteo for the
 //! missing elevations and joins the file with the stored track outside the loop. The loop asks
 //! the question of a track of the same kind. A second task calculates the stats and asks
 //! Nominatim for the name of the start. Then the loop writes the track through the store. One
@@ -39,7 +39,7 @@ impl Default for ImportSites {
     }
 }
 
-/// The import of `i` between its steps.
+/// The import of `:import` between its steps.
 pub(super) struct Pending {
     id: AdventureId,
     kind: TrackKind,

@@ -1,10 +1,12 @@
-//! The cursor in the part below the map: it stops on the heading of the protected areas, each
-//! POI, the heading of the notes, the heading of the post-trip notes, the heading of the links
-//! and each link. On the heading `Links` and on a link, `a` `e` `x` `J` `K` and Enter work on
-//! the links. On a POI, Enter centres the map on it. Elsewhere the keys of the adventure work.
+//! The boxes of the details below the header and their focus. `h` `j` `k` `l` move the focus in
+//! the grid of the boxes, `i` or `e` enters the focused box, and Esc leaves it. Inside the map,
+//! `h` `j` `k` `l` pan. Inside the POIs and the links, `j` `k` move an inner cursor. The boxes
+//! with a jump and the notes run their action directly.
+
+use std::ops::ControlFlow;
 
 use crate::{
-    model::{Adventure, AdventureId, Link, LinkId, NoteKind},
+    model::{Adventure, AdventureId, Link, LinkId, NoteKind, Poi},
     tui::{
         routes::{
             app::{
@@ -17,153 +19,311 @@ use crate::{
     },
 };
 
-/// A line of the part below the map that the cursor can reach.
+/// A box of the details below the header.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Stop {
-    /// The heading of the protected areas.
+pub(crate) enum DetailBox {
+    Map,
+    Elevation,
+    Pois,
+    Transport,
     Areas,
-    /// A POI of the track of the view, by its index in `App::shown_pois`.
-    Poi(usize),
-    /// The heading of the notes before the trip or after it.
-    Notes(NoteKind),
-    /// The heading `Links`.
+    Forecast,
     Links,
-    Link(LinkId),
+    PackingList,
+    Notes,
+    PostNotes,
 }
 
-/// The line under the cursor of the details, so the cursor finds it again after the stops
-/// change: a reload with other POIs, or `Tab` with the POIs of the other track. A POI goes by its
-/// OSM id, because its index changes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) enum CursorPlace {
-    Stop(Stop),
-    Poi(String),
-}
+/// The boxes in the grid of two columns. A full-width box fills both cells of its row. The draw
+/// and the moves of the focus both read this table.
+pub(crate) const GRID: [[DetailBox; 2]; 7] = [
+    [DetailBox::Map, DetailBox::Map],
+    [DetailBox::Elevation, DetailBox::Elevation],
+    [DetailBox::Pois, DetailBox::Transport],
+    [DetailBox::Areas, DetailBox::Forecast],
+    [DetailBox::Links, DetailBox::PackingList],
+    [DetailBox::Notes, DetailBox::Notes],
+    [DetailBox::PostNotes, DetailBox::PostNotes],
+];
 
-impl Stop {
-    /// `true` on the heading `Links` and on a link, where the link keys work.
-    const fn on_links(self) -> bool {
-        matches!(self, Self::Links | Self::Link(_))
+impl DetailBox {
+    /// The boxes in reading order: the order of the layout of one column.
+    pub(crate) const ALL: [Self; 10] = [
+        Self::Map,
+        Self::Elevation,
+        Self::Pois,
+        Self::Transport,
+        Self::Areas,
+        Self::Forecast,
+        Self::Links,
+        Self::PackingList,
+        Self::Notes,
+        Self::PostNotes,
+    ];
+
+    /// The title in the top border of the box.
+    pub(crate) const fn title(self) -> &'static str {
+        match self {
+            Self::Map => "Map",
+            Self::Elevation => "Elevation",
+            Self::Pois => "Along the track",
+            Self::Transport => "Transport",
+            Self::Areas => "Protected areas",
+            Self::Forecast => "Forecast",
+            Self::Links => "Links",
+            Self::PackingList => "Packing list",
+            Self::Notes => "Notes",
+            Self::PostNotes => "Post-trip notes",
+        }
     }
+
+    /// `true` for the boxes with a mode inside: `i` `e` enter them, and Esc leaves them.
+    const fn has_inside(self) -> bool {
+        matches!(self, Self::Map | Self::Pois | Self::Areas | Self::Links)
+    }
+
+    /// The row and the column of the box in `GRID`. A full-width box is in column 0.
+    fn cell(self) -> (usize, usize) {
+        GRID.iter()
+            .enumerate()
+            .find_map(|(row, cells)| {
+                cells
+                    .iter()
+                    .position(|&cell| cell == self)
+                    .map(|column| (row, column))
+            })
+            .unwrap_or_default()
+    }
+
+    /// The box after a move of `action` in the grid of two columns, or in the one column of
+    /// `grid == false`. `None` gives the focus to the list.
+    fn moved(self, action: Action, grid: bool) -> Option<Self> {
+        if !grid {
+            let index = Self::ALL
+                .iter()
+                .position(|&each| each == self)
+                .unwrap_or_default();
+            return Some(match action {
+                Action::Down => Self::ALL[(index + 1).min(Self::ALL.len() - 1)],
+                Action::Up => Self::ALL[index.saturating_sub(1)],
+                Action::Left => return None,
+                _ => self,
+            });
+        }
+        let (row, column) = self.cell();
+        let cells = GRID[row];
+        Some(match action {
+            Action::Down => GRID[(row + 1).min(GRID.len() - 1)][column],
+            Action::Up => GRID[row.saturating_sub(1)][column],
+            Action::Left if column == 1 && cells[0] != cells[1] => cells[0],
+            Action::Left => return None,
+            Action::Right => cells[1],
+            _ => self,
+        })
+    }
+}
+
+/// The inner cursors of the POIs and of the links, so they find their line again after a
+/// reload. A POI goes by its OSM id, a link by its id, because their indexes change.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct InnerPlace {
+    poi: Option<String>,
+    link: Option<LinkId>,
 }
 
 impl App {
-    /// The stops of `adventure`, from the top down. The POIs are those of the track of the
-    /// view.
-    pub(crate) fn stops(&self, adventure: &Adventure) -> Vec<Stop> {
-        let pois = self.shown_pois(adventure).map_or(0, |(_, pois)| pois.len());
-        std::iter::once(Stop::Areas)
-            .chain((0..pois).map(Stop::Poi))
-            .chain([
-                Stop::Notes(NoteKind::Before),
-                Stop::Notes(NoteKind::After),
-                Stop::Links,
-            ])
-            .chain(adventure.links.iter().map(|link| Stop::Link(link.id)))
-            .collect()
+    /// The POIs with a name of the track of the view. The box shows only these, and the inner
+    /// cursor counts only these.
+    pub(crate) fn named_pois<'a>(&self, adventure: &'a Adventure) -> Vec<&'a Poi> {
+        self.shown_pois(adventure)
+            .map_or_else(Vec::new, |(_, pois)| {
+                pois.iter().filter(|poi| poi.name.is_some()).collect()
+            })
     }
 
-    /// The line under the cursor of the details, also while the list has the focus.
-    pub(super) fn cursor_place(&self) -> Option<CursorPlace> {
-        let adventure = self.selected()?;
-        let stops = self.stops(adventure);
-        let stop = *stops.get(self.detail_cursor.min(stops.len().saturating_sub(1)))?;
-        Some(match stop {
-            Stop::Poi(index) => {
-                CursorPlace::Poi(self.shown_pois(adventure)?.1.get(index)?.osm_id.clone())
-            }
-            other => CursorPlace::Stop(other),
-        })
+    /// The box with the focus while the details have the focus.
+    pub(crate) fn focused_box(&self) -> Option<DetailBox> {
+        (self.pane == Pane::Details).then_some(self.detail_box)
     }
 
-    /// Puts the cursor on `place` again after the stops changed. A line that went away keeps
-    /// the index of the cursor, within the new stops. A move scrolls to the cursor.
-    pub(super) fn restore_cursor(&mut self, place: Option<CursorPlace>) {
+    /// The box that the user is inside, while the details have the focus.
+    pub(crate) fn inside_box(&self) -> Option<DetailBox> {
+        self.focused_box().filter(|_| self.in_box)
+    }
+
+    /// The details of another adventure start at the top: the map has the focus.
+    pub(super) const fn reset_details(&mut self) {
+        self.detail_scroll = 0;
+        self.detail_box = DetailBox::Map;
+        self.in_box = false;
+        self.poi_cursor = 0;
+        self.link_cursor = 0;
+    }
+
+    /// The lines under the inner cursors, also while the list has the focus.
+    pub(super) fn inner_place(&self) -> InnerPlace {
+        let Some(adventure) = self.selected() else {
+            return InnerPlace::default();
+        };
+        InnerPlace {
+            poi: self
+                .named_pois(adventure)
+                .get(self.poi_cursor)
+                .map(|poi| poi.osm_id.clone()),
+            link: adventure.links.get(self.link_cursor).map(|link| link.id),
+        }
+    }
+
+    /// Puts the inner cursors on `place` again after a reload. A line that went away keeps the
+    /// index of the cursor, within the new lines.
+    pub(super) fn restore_inner(&mut self, place: &InnerPlace) {
         let Some(adventure) = self.selected() else {
             return;
         };
-        let stops = self.stops(adventure);
-        let wanted = match place {
-            Some(CursorPlace::Stop(stop)) => Some(stop),
-            Some(CursorPlace::Poi(osm_id)) => self
-                .shown_pois(adventure)
-                .and_then(|(_, pois)| pois.iter().position(|poi| poi.osm_id == osm_id))
-                .map(Stop::Poi),
-            None => None,
-        };
-        let index = wanted
-            .and_then(|wanted| stops.iter().position(|stop| *stop == wanted))
-            .unwrap_or_else(|| self.detail_cursor.min(stops.len().saturating_sub(1)));
-        if index != self.detail_cursor {
-            self.detail_cursor = index;
-            self.detail_follow = true;
-        }
+        let pois = self.named_pois(adventure);
+        let poi_cursor = place
+            .poi
+            .as_ref()
+            .and_then(|osm_id| pois.iter().position(|poi| &poi.osm_id == osm_id))
+            .unwrap_or_else(|| self.poi_cursor.min(pois.len().saturating_sub(1)));
+        let links = &adventure.links;
+        let link_cursor = place
+            .link
+            .and_then(|id| links.iter().position(|link| link.id == id))
+            .unwrap_or_else(|| self.link_cursor.min(links.len().saturating_sub(1)));
+        (self.poi_cursor, self.link_cursor) = (poi_cursor, link_cursor);
     }
 
-    /// The stop under the cursor of the details. `None` while the list has the focus.
-    pub(crate) fn detail_stop(&self) -> Option<Stop> {
+    /// The keys of the details pane that the boxes take first. `Continue` leaves the action to
+    /// the keys of the adventure.
+    pub(super) fn box_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
         if self.pane != Pane::Details {
-            return None;
+            return ControlFlow::Continue(());
         }
-        let stops = self.stops(self.selected()?);
-        stops
-            .get(self.detail_cursor.min(stops.len().saturating_sub(1)))
-            .copied()
+        if self.in_box {
+            return self.inside_key(action);
+        }
+        match action {
+            Action::Up | Action::Down | Action::Left | Action::Right => self.move_focus(action),
+            Action::First => self.focus(DetailBox::Map),
+            Action::Last => self.focus(DetailBox::PostNotes),
+            Action::EnterBox | Action::Edit => return ControlFlow::Break(self.enter_box()),
+            _ => return ControlFlow::Continue(()),
+        }
+        ControlFlow::Break(None)
     }
 
-    /// Moves the cursor of the details to `index`. The draw then scrolls to show it.
-    pub(super) fn move_detail_cursor(&mut self, index: usize) {
-        let count = self
-            .selected()
-            .map_or(0, |adventure| self.stops(adventure).len());
-        self.detail_cursor = index.min(count.saturating_sub(1));
+    /// Moves the focus to the next box in the direction of `action`, or to the list.
+    fn move_focus(&mut self, action: Action) {
+        match self.detail_box.moved(action, self.detail_grid) {
+            Some(target) => self.focus(target),
+            None => self.focus_adventures(),
+        }
+    }
+
+    /// Gives the focus to `target`. The draw then scrolls to show it.
+    pub(crate) fn focus(&mut self, target: DetailBox) {
+        if target != self.detail_box {
+            self.in_box = false;
+        }
+        self.detail_box = target;
         self.detail_follow = true;
     }
 
-    /// Puts the cursor of the details on the link `id`, if the selected adventure has it.
-    pub(super) fn show_link(&mut self, id: LinkId) {
-        let index = self.selected().and_then(|adventure| {
-            self.stops(adventure)
-                .iter()
-                .position(|stop| *stop == Stop::Link(id))
-        });
-        if let Some(index) = index {
-            self.move_detail_cursor(index);
+    /// `i` or `e` on the focused box: a box with a mode inside takes the keys, a box with a jump
+    /// runs it, and a box of the notes opens the editor of the note.
+    fn enter_box(&mut self) -> Option<Command> {
+        let target = self.detail_box;
+        match target {
+            DetailBox::Transport => return self.open_transport(),
+            DetailBox::Forecast => return self.open_weather(),
+            DetailBox::PackingList => self.open_list_picker(),
+            DetailBox::Notes | DetailBox::PostNotes => {
+                let id = self.selected()?.id;
+                let note = if target == DetailBox::Notes {
+                    NoteKind::Before
+                } else {
+                    NoteKind::After
+                };
+                self.note_prompt(id, note);
+                return Some(Command::OpenEditor);
+            }
+            DetailBox::Elevation => {}
+            _ => {
+                self.in_box = target.has_inside();
+                self.detail_follow = true;
+            }
         }
+        None
     }
 
-    /// `true` when `action` works on the line under the cursor of the details: `e` on the
-    /// heading of the notes, Enter on a POI, and the link keys on a link line.
-    pub(super) fn detail_takes(&self, action: Action) -> bool {
-        match (self.detail_stop(), action) {
-            (Some(Stop::Notes(_)), Action::Edit) | (Some(Stop::Poi(_)), Action::Enter) => true,
+    /// A key inside a box. Esc leaves the box. The moves that the box does not use do nothing,
+    /// and the other keys go on to the keys of the adventure.
+    fn inside_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
+        if action == Action::Back {
+            self.in_box = false;
+            return ControlFlow::Break(None);
+        }
+        match (self.detail_box, action) {
+            (DetailBox::Map, Action::Up | Action::Down | Action::Left | Action::Right) => {
+                self.pan_key(action);
+            }
+            (DetailBox::Pois, Action::Up | Action::Down | Action::First | Action::Last) => {
+                let count = self
+                    .selected()
+                    .map_or(0, |adventure| self.named_pois(adventure).len());
+                self.poi_cursor = inner_move(self.poi_cursor, count, action);
+                self.detail_follow = true;
+            }
+            (DetailBox::Pois, Action::Enter) => self.focus_poi(self.poi_cursor),
+            (DetailBox::Links, Action::Up | Action::Down | Action::First | Action::Last) => {
+                let count = self.selected().map_or(0, |adventure| adventure.links.len());
+                self.link_cursor = inner_move(self.link_cursor, count, action);
+                self.detail_follow = true;
+            }
             (
-                Some(stop),
+                DetailBox::Links,
                 Action::Add
                 | Action::Edit
                 | Action::Remove
                 | Action::MoveDown
                 | Action::MoveUp
                 | Action::Enter,
-            ) => stop.on_links(),
-            _ => false,
+            ) => {
+                let Some(adventure) = self.selected().map(|adventure| adventure.id) else {
+                    return ControlFlow::Break(None);
+                };
+                return ControlFlow::Break(self.link_key(adventure, action));
+            }
+            // `i` and `e` inside a box enter nothing more, so `e` opens no draft of the notes.
+            (
+                _,
+                Action::Up
+                | Action::Down
+                | Action::Left
+                | Action::Right
+                | Action::First
+                | Action::Last
+                | Action::Edit
+                | Action::EnterBox,
+            ) => {}
+            _ => return ControlFlow::Continue(()),
         }
+        ControlFlow::Break(None)
     }
 
-    /// A key on the line under the cursor of the details, after `detail_takes`.
-    pub(super) fn detail_key(&mut self, action: Action) -> Option<Command> {
-        let stop = self.detail_stop()?;
-        let adventure = self.selected()?.id;
-        match stop {
-            Stop::Notes(note) => self.note_prompt(adventure, note),
-            Stop::Poi(index) => self.focus_poi(index),
-            _ => return self.link_key(adventure, action),
+    /// Puts the inner cursor of the links on the link `id`, if the selected adventure has it.
+    pub(super) fn show_link(&mut self, id: LinkId) {
+        if let Some(index) = self
+            .selected()
+            .and_then(|adventure| adventure.links.iter().position(|link| link.id == id))
+        {
+            self.link_cursor = index;
         }
-        None
     }
 
     /// `a` adds a link, `e` edits it, `x` removes it after `y`, `J` `K` move it and Enter opens
-    /// it. On the heading `Links`, only `a` works.
+    /// it. Without a link, only `a` works.
     fn link_key(&mut self, adventure: AdventureId, action: Action) -> Option<Command> {
         if action == Action::Add {
             self.prompt(PromptKind::NewLink(adventure), "");
@@ -185,12 +345,22 @@ impl App {
         None
     }
 
-    /// The link under the cursor of the details.
+    /// The link under the inner cursor, while the user is inside the links.
     pub(crate) fn cursor_link(&self) -> Option<&Link> {
-        let Some(Stop::Link(id)) = self.detail_stop() else {
+        if self.inside_box() != Some(DetailBox::Links) {
             return None;
-        };
-        self.selected()?.links.iter().find(|link| link.id == id)
+        }
+        self.selected()?.links.get(self.link_cursor)
+    }
+
+    /// The POI under the inner cursor, while the user is inside the POIs.
+    pub(crate) fn cursor_poi(&self) -> Option<&Poi> {
+        if self.inside_box() != Some(DetailBox::Pois) {
+            return None;
+        }
+        self.named_pois(self.selected()?)
+            .get(self.poi_cursor)
+            .copied()
     }
 
     /// `J` and `K` move the link one step. At the end, the link stays.
@@ -205,5 +375,16 @@ impl App {
         Some(Command::Edit(Edit::ReorderLink(
             adventure, link.id, position,
         )))
+    }
+}
+
+/// An inner cursor of `count` lines after `j`, `k`, `gg` or `G`.
+fn inner_move(cursor: usize, count: usize, action: Action) -> usize {
+    let last = count.saturating_sub(1);
+    match action {
+        Action::Down => (cursor + 1).min(last),
+        Action::Up => cursor.saturating_sub(1),
+        Action::Last => last,
+        _ => 0,
     }
 }

@@ -29,7 +29,7 @@ pub(super) struct Sources {
 }
 
 impl Sources {
-    /// The BfN with its overlay or its sections in the list below the map, OSM with its
+    /// The BfN with its overlay or its sections in the box of the protected areas, OSM with its
     /// sections in the list. `low_zoom` is `true` when `ga` wants the overlay and the zoom of
     /// the map is below `OVERLAY_MIN_ZOOM`.
     pub(super) fn of(app: &App, adventure: &Adventure, overlay: bool, low_zoom: bool) -> Self {

@@ -19,12 +19,9 @@ use crate::{
 };
 
 impl App {
-    /// A key of an edit or of a planner. In the details, a key on a link line or on the heading
-    /// of the notes works there first.
+    /// A key of an edit or of a planner. Inside the links, the link keys come first
+    /// (`App::box_key`).
     pub(super) fn edit_key(&mut self, action: Action) -> Option<Command> {
-        if self.detail_takes(action) {
-            return self.detail_key(action);
-        }
         if action == Action::Add {
             self.prompt(PromptKind::NewAdventure, "");
             return None;
@@ -159,8 +156,8 @@ impl App {
         added: Option<AdventureId>,
     ) {
         let previous = self.selected().map(|adventure| adventure.id);
-        let place = self.cursor_place();
-        let (detail_cursor, detail_scroll) = (self.detail_cursor, self.detail_scroll);
+        let place = self.inner_place();
+        let kept = (self.detail_box, self.in_box, self.detail_scroll);
         let old_name = edit
             .adventure()
             .and_then(|id| self.adventure_by_id(id))
@@ -185,29 +182,28 @@ impl App {
                 // A new place in the order is still the same adventure, so the details stay.
                 // The cascade of a removed track removes its POIs, so the line goes by its stop.
                 if previous == Some(id) {
-                    self.detail_cursor = detail_cursor;
-                    self.detail_scroll = detail_scroll;
-                    self.restore_cursor(place);
+                    (self.detail_box, self.in_box, self.detail_scroll) = kept;
+                    self.restore_inner(&place);
                 } else {
                     // `select` keeps the details when the index of the cursor stays the same.
-                    self.detail_cursor = 0;
-                    self.detail_scroll = 0;
+                    self.reset_details();
                     self.focus_adventures();
                 }
             }
             _ => {
                 // The removed adventure leaves its row to the next one, or to the one before it.
-                self.detail_cursor = 0;
-                self.detail_scroll = 0;
+                self.reset_details();
                 let cursor = self.cursor;
                 self.select(cursor);
                 self.focus_adventures();
             }
         }
         match *edit {
-            Edit::AddLink(..) => self.move_detail_cursor(usize::MAX),
+            Edit::AddLink(..) => {
+                let count = self.selected().map_or(0, |adventure| adventure.links.len());
+                self.link_cursor = count.saturating_sub(1);
+            }
             Edit::UpdateLink(_, link, _) | Edit::ReorderLink(_, link, _) => self.show_link(link),
-            Edit::RemoveLink(..) => self.move_detail_cursor(self.detail_cursor),
             _ => {}
         }
         self.status.text = self.edit_notice(edit, &old_name, added);

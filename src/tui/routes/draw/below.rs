@@ -1,8 +1,6 @@
-//! The lines below the map: the elevation profile of the track of the view, the protected areas
-//! along it, the POIs, the notes, the post-trip notes, the links and the credit of the BfN. A
-//! wide pane shows the areas and the POIs side by side.
-
-use std::ops::Range;
+//! The contents of the boxes below the map: the elevation profile of the track of the view, the
+//! protected areas along it, the transport, the forecast, the links, the packing list, the notes
+//! and the post-trip notes, and the credit of the BfN.
 
 use ratatui::{
     style::{Modifier, Style},
@@ -12,17 +10,18 @@ use ratatui::{
 use crate::{
     areas::bfn,
     chart::profile,
-    model::{Adventure, AreaSource, TrackKind},
+    model::{Adventure, AreaSource, TrackKind, Trip},
     tui::{
         frame::{self, display_width},
         routes::{
             app::App,
             draw::{
                 map::{LOADING, failure, no_night_color},
-                pois, track_color as color,
+                track_color as color,
             },
             format,
         },
+        transport::format as transport_format,
     },
 };
 
@@ -39,27 +38,9 @@ const AXIS_ROWS: usize = 2;
 /// The stroke before the name of the track, in the colour of its curve.
 const LEGEND_STROKE: &str = "━━ ";
 
-/// The narrowest column of two sections side by side: the areas and the POIs, and the notes and
-/// the post-trip notes. A narrower pane shows the second section under the first.
-const SIDE_MIN_WIDTH: usize = 44;
-
-/// The cells between the two columns.
-const SIDE_GAP: &str = " │ ";
-
-/// A stop of the cursor below the map: its line, and the spans of its column when two sections
-/// share the line. `None` takes the whole line.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Stop {
-    pub(super) line: usize,
-    pub(super) spans: Option<Range<usize>>,
-}
-
-impl Stop {
-    /// The stop of a whole line.
-    const fn line(line: usize) -> Self {
-        Self { line, spans: None }
-    }
-}
+/// The narrowest column of the grid of boxes, with its borders. A narrower pane stands the
+/// boxes of the grid in one column.
+pub(super) const SIDE_MIN_WIDTH: usize = 44;
 
 /// The rows of the elevation curve when `below` rows show below the map without a scroll and
 /// the legend takes `legend` rows: `PROFILE_ROWS`, or fewer, so the profile fits, but
@@ -84,176 +65,124 @@ pub(super) fn profile_reserve(app: &App, adventure: &Adventure, width: usize) ->
     )
 }
 
-/// The lines below the map in `width` columns, with a profile that fits the `below` rows that
-/// show without a scroll, and each stop of the cursor, in the order of `App::stops`: the heading
-/// of the areas, each POI, the heading of the notes, of the post-trip notes and of the links, then
-/// each link. The credit of the BfN, with areas of the BfN, and the empty row of the attribution of
-/// the map, with `map_credit`, end the lines.
-pub(super) fn below_lines(
-    app: &App,
-    adventure: &Adventure,
-    (width, below, map_credit): (usize, usize, bool),
-) -> (Vec<Line<'static>>, Vec<Stop>) {
-    let mut lines = profile_lines(app, adventure, width, below);
-    let mut stops = Vec::new();
-    if !lines.is_empty() {
-        lines.push(Line::default());
-    }
-    let half = width.saturating_sub(display_width(SIDE_GAP)) / 2;
-    let side = half >= SIDE_MIN_WIDTH;
-    let column = if side { half } else { width };
-    let mut areas = vec![Line::from(Span::styled(
-        "Protected areas",
-        frame::heading(),
-    ))];
-    areas.extend(area_lines(app, adventure, column));
-    let mut pois = vec![Line::from(Span::styled(
-        "Along the track",
-        frame::heading(),
-    ))];
-    let (count, poi_rows) = pois::poi_lines(app, adventure, column, text_lines);
-    pois.extend(poi_rows);
-    if side {
-        let start = lines.len();
-        let rows = side_by_side(areas, pois, (half, width - half - display_width(SIDE_GAP)));
-        if let Some((_, left)) = rows.first() {
-            stops.push(Stop {
-                line: start,
-                spans: Some(0..*left),
-            });
-        }
-        stops.extend(
-            rows.iter()
-                .enumerate()
-                .skip(1)
-                .take(count)
-                .map(|(row, (line, left))| Stop {
-                    line: start + row,
-                    spans: Some(left + 1..line.spans.len()),
-                }),
-        );
-        lines.extend(rows.into_iter().map(|(line, _)| line));
-    } else {
-        stops.push(Stop::line(lines.len()));
-        lines.extend(areas);
-        lines.push(Line::default());
-        stops.extend((lines.len() + 1..lines.len() + 1 + count).map(Stop::line));
-        lines.extend(pois);
-    }
-    let notes = [
-        ("Notes", &adventure.notes),
-        ("Post-trip notes", &adventure.post_notes),
-    ]
-    .map(|(title, text)| section(title, text_lines(text, column)));
-    if side {
-        lines.push(Line::default());
-        let start = lines.len();
-        let [left, right] = notes;
-        let rows = side_by_side(left, right, (half, width - half - display_width(SIDE_GAP)));
-        if let Some((line, left)) = rows.first() {
-            stops.push(Stop {
-                line: start,
-                spans: Some(0..*left),
-            });
-            stops.push(Stop {
-                line: start,
-                spans: Some(left + 1..line.spans.len()),
-            });
-        }
-        lines.extend(rows.into_iter().map(|(line, _)| line));
-    } else {
-        for note in notes {
-            lines.push(Line::default());
-            stops.push(Stop::line(lines.len()));
-            lines.extend(note);
-        }
-    }
-    let links: Vec<Line<'static>> = adventure
-        .links
-        .iter()
-        .map(|link| {
-            Line::from(vec![
-                Span::raw(format!("{}  ", link.shown_label())),
-                Span::styled(link.url.clone(), frame::note()),
-            ])
-        })
-        .collect();
-    lines.push(Line::default());
-    stops.push(Stop::line(lines.len()));
-    let link_stops = lines.len() + 1..lines.len() + 1 + links.len();
-    stops.extend(link_stops.map(Stop::line));
-    lines.extend(section("Links", links));
-    // The GeoNutzV of the BfN data asks for the credit.
-    let bfn_areas = app
-        .shown_areas(adventure)
-        .is_some_and(|(_, areas)| areas.iter().any(|area| area.source == AreaSource::Bfn));
-    // The credits end the column after one free row, without a free row between them.
-    if bfn_areas || map_credit {
-        lines.push(Line::default());
-    }
-    if bfn_areas {
-        lines.push(Line::from(Span::styled(bfn::attribution(), frame::note())));
-    }
-    if map_credit {
-        // The map gives its attribution after its draw.
-        lines.push(Line::default());
-    }
-    (lines, stops)
+/// `true` when the column ends with the credit of the BfN: the GeoNutzV of the BfN data asks
+/// for it while areas of the BfN show.
+pub(super) fn bfn_credit(app: &App, adventure: &Adventure) -> bool {
+    app.shown_areas(adventure)
+        .is_some_and(|(_, areas)| areas.iter().any(|area| area.source == AreaSource::Bfn))
 }
 
-/// A section below the map: its heading, then `body`, or "none" for an empty body.
-fn section(title: &'static str, body: Vec<Line<'static>>) -> Vec<Line<'static>> {
-    let mut lines = vec![Line::from(Span::styled(title, frame::heading()))];
-    if body.is_empty() {
-        lines.push(Line::from(Span::styled("none", frame::note())));
-    } else {
-        lines.extend(body);
+/// The line of the credit of the BfN.
+pub(super) fn bfn_line() -> Line<'static> {
+    Line::from(Span::styled(bfn::attribution(), frame::note()))
+}
+
+/// A text of the user in `width` columns, or "none" for an empty text.
+pub(super) fn note_lines(text: &str, width: usize) -> Vec<Line<'static>> {
+    or_none(text_lines(text, width), "none")
+}
+
+/// The URL of each link, without its label. The label stays in the store and in the prompt.
+pub(super) fn link_lines(adventure: &Adventure) -> Vec<Line<'static>> {
+    let urls = adventure
+        .links
+        .iter()
+        .map(|link| Line::from(link.url.clone()))
+        .collect();
+    or_none(urls, "none")
+}
+
+/// The linked packing list with its base weight.
+pub(super) fn packing_lines(app: &App, adventure: &Adventure) -> Vec<Line<'static>> {
+    let Some(list) = app.packing_list(adventure) else {
+        return vec![Line::from(Span::styled("No packing list", frame::note()))];
+    };
+    vec![Line::from(vec![
+        Span::raw(list.name.clone()),
+        Span::styled(format!(" · base {}", list.base), frame::note()),
+    ])]
+}
+
+/// The forecast of the adventure. A stub until the forecast of the Routes tab comes.
+pub(super) fn forecast_lines() -> Vec<Line<'static>> {
+    vec![Line::from(Span::styled("No forecast yet", frame::note()))]
+}
+
+/// The indent of the stops under the departure of a way that does not fit one line.
+const WAY_INDENT: &str = "       ";
+
+/// One line for the way there and one for the way back in `width` cells: the departure, the
+/// first stop, the last stop and the changes. A way that does not fit puts its stops on the
+/// lines below its departure.
+pub(super) fn transport_lines(
+    app: &App,
+    adventure: &Adventure,
+    width: usize,
+) -> Vec<Line<'static>> {
+    let Some(transport) = app.transport(adventure.id) else {
+        return vec![Line::from(Span::styled("No transport", frame::note()))];
+    };
+    let mut lines = way_lines("there", &transport.there, app, width);
+    match &transport.back {
+        Some(trip) => lines.extend(way_lines("back ", trip, app, width)),
+        None => lines.push(Line::from(Span::styled("back   none", frame::note()))),
     }
     lines
 }
 
-/// The lines of `left` and `right` side by side in columns of `widths`, and the number of the
-/// spans of the left column in each line, its padding included. A short column gets empty rows.
-fn side_by_side(
-    left: Vec<Line<'static>>,
-    right: Vec<Line<'static>>,
-    (left_width, right_width): (usize, usize),
-) -> Vec<(Line<'static>, usize)> {
-    let rows = left.len().max(right.len());
-    let mut left = left.into_iter();
-    let mut right = right.into_iter();
-    (0..rows)
-        .map(|_| {
-            let mut spans = own_spans(left.next().unwrap_or_default(), left_width);
-            let used: usize = spans.iter().map(|span| display_width(&span.content)).sum();
-            spans.push(Span::raw(" ".repeat(left_width.saturating_sub(used))));
-            let count = spans.len();
-            spans.push(Span::styled(SIDE_GAP, frame::note()));
-            spans.extend(own_spans(right.next().unwrap_or_default(), right_width));
-            (Line::from(spans), count)
-        })
-        .collect()
+/// One way of a transport: `there  Mon 18 May 06:12  Ashford → Fernhill · 1 transfer`. The
+/// stops are those of the first and the last ride, or the places of the search without a ride.
+/// In fewer than `width` cells, the stops wrap under the departure and the changes.
+fn way_lines(word: &str, trip: &Trip, app: &App, width: usize) -> Vec<Line<'static>> {
+    let itinerary = &trip.itinerary;
+    let first = itinerary
+        .rides()
+        .next()
+        .map_or(trip.origin.as_str(), |leg| leg.from.name.as_str());
+    let last = itinerary
+        .rides()
+        .last()
+        .map_or(trip.destination.as_str(), |leg| leg.to.name.as_str());
+    let departure = format!(
+        "{word}  {}",
+        transport_format::departure(itinerary.departure, &app.zone)
+    );
+    let stops = format!("{first} → {last}");
+    let changes = Span::styled(
+        format!(" · {}", transport_format::transfers(itinerary.transfers)),
+        frame::note(),
+    );
+    let whole =
+        display_width(&departure) + 2 + display_width(&stops) + display_width(&changes.content);
+    if whole <= width {
+        return vec![Line::from(vec![
+            Span::raw(format!("{departure}  ")),
+            Span::raw(stops),
+            changes,
+        ])];
+    }
+    let mut lines = vec![Line::from(vec![Span::raw(departure), changes])];
+    lines.extend(
+        text_lines(&stops, width.saturating_sub(WAY_INDENT.len()))
+            .into_iter()
+            .map(|line| Line::from(format!("{WAY_INDENT}{line}"))),
+    );
+    lines
 }
 
-/// The spans of `line`, cut to `width` cells. Each span takes the style of the line, because
-/// the line of two columns has a style of its own.
-fn own_spans(line: Line<'static>, width: usize) -> Vec<Span<'static>> {
-    let style = line.style;
-    let spans = line
-        .spans
-        .into_iter()
-        .map(|span| {
-            let patched = style.patch(span.style);
-            span.style(patched)
-        })
-        .collect();
-    frame::spread(spans, Vec::new(), width).spans
+/// `lines`, or one line with `none` in the style of a note.
+fn or_none(lines: Vec<Line<'static>>, none: &'static str) -> Vec<Line<'static>> {
+    if lines.is_empty() {
+        vec![Line::from(Span::styled(none, frame::note()))]
+    } else {
+        lines
+    }
 }
 
 /// The sections of the protected areas along the track of the view: the km, the class, the
 /// name and the "no night" mark. The state of the fetch follows: a running fetch, an error or
 /// the note of a part that did not load.
-fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
+pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let Some((kind, areas)) = app.shown_areas(adventure) else {
         let text = "No track, so no areas.";
         return vec![Line::from(Span::styled(text, frame::note()))];
@@ -320,7 +249,7 @@ fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'stati
 /// The profile of the track of the view in `width` columns: the legend, then the curve with the
 /// elevation axis at the left and the distance axis under it. The profile fits the `below`
 /// rows, within the bounds of `profile_rows`.
-fn profile_lines(
+pub(super) fn profile_lines(
     app: &App,
     adventure: &Adventure,
     width: usize,
@@ -407,7 +336,7 @@ fn legend(
 
 /// A text of the user, wrapped at the spaces to `width` columns. A word longer than the width
 /// keeps its own line. An empty text has no lines.
-fn text_lines(text: &str, width: usize) -> Vec<Line<'static>> {
+pub(super) fn text_lines(text: &str, width: usize) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     for paragraph in text.lines() {
         let mut line = String::new();

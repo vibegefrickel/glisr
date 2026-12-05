@@ -17,7 +17,7 @@ use crate::{
         clock::Clock,
         frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
         routes::app::{
-            App, Mode, Overlay, Pane, Stop, merge_answer_count, merge_answers, merge_question,
+            App, DetailBox, Mode, Overlay, merge_answer_count, merge_answers, merge_question,
         },
         tabs::TabBar,
     },
@@ -68,7 +68,7 @@ pub(super) fn draw_bar(
     tabs.take_areas(areas);
 }
 
-/// The note after the tabs while an import of `i` runs, as the fetch of the Weather tab.
+/// The note after the tabs while an import of `:import` runs, as the fetch of the Weather tab.
 fn importing(app: &App) -> Option<Span<'static>> {
     app.importing
         .is_some()
@@ -191,24 +191,15 @@ fn hint(app: &App, width: usize) -> String {
         Status::Planned => "D done",
         Status::Done => "D planned",
     };
-    let keys = match app.detail_stop() {
-        Some(Stop::Links | Stop::Link(_)) => {
-            return "a add link · e edit · x remove · J K move · enter open · ? help".to_owned();
+    let keys = match (app.inside_box(), app.focused_box()) {
+        (Some(inside), _) => return inside_hint(inside).to_owned(),
+        (None, Some(focused)) => {
+            let enter = enter_hint(focused);
+            format!("h j k l boxes{enter} · d dates · {status} · ob brouter-web · oa outdooractive")
         }
-        Some(Stop::Areas) => {
-            return "r fetch the areas again · ga areas on the map · gm layer · ? help".to_owned();
-        }
-        Some(Stop::Poi(_)) => {
-            return "enter centre the map · esc whole track · og google maps · r fetch again · ? help"
-                .to_owned();
-        }
-        Some(Stop::Notes(_)) => {
-            format!("e edit · d dates · {status} · i import · ob brouter-web · oa outdooractive")
-        }
-        None if app.pane == Pane::Adventures => format!(
-            "a add · R rename · d dates · e notes · {status} · i import · x remove · ob brouter-web · oa outdooractive"
+        (None, None) => format!(
+            "a add · R rename · d dates · e notes · {status} · x remove · ob brouter-web · oa outdooractive"
         ),
-        None => String::new(),
     };
     let linked = app.packing_list(adventure).is_some();
     let transport = app
@@ -242,6 +233,30 @@ fn hint(app: &App, width: usize) -> String {
     parts.join(SEPARATOR)
 }
 
+/// The keys inside a box: Esc leaves it.
+const fn inside_hint(inside: DetailBox) -> &'static str {
+    match inside {
+        DetailBox::Map => "h j k l pan · = - zoom · 0 fit · esc leave · ? help",
+        DetailBox::Pois => {
+            "j k move · enter centre the map · og google maps · r fetch again · esc leave · ? help"
+        }
+        DetailBox::Areas => "r fetch the areas again · ga areas on the map · esc leave · ? help",
+        _ => "a add link · e edit · x remove · J K move · enter open · esc leave · ? help",
+    }
+}
+
+/// What `i` does on the focused box, with the separator before it, or nothing.
+const fn enter_hint(focused: DetailBox) -> &'static str {
+    match focused {
+        DetailBox::Elevation => "",
+        DetailBox::Transport => " · i transport",
+        DetailBox::Forecast => " · i weather",
+        DetailBox::PackingList => " · i packing list",
+        DetailBox::Notes | DetailBox::PostNotes => " · i edit",
+        _ => " · i enter",
+    }
+}
+
 /// The parts of a hint and the line between them.
 const SEPARATOR: &str = " · ";
 const HELP_HINT: &str = "? help";
@@ -265,5 +280,6 @@ const fn mode_color(mode: Mode) -> Color {
         Mode::Help => Color::LightCyan,
         Mode::Edit => Color::Green,
         Mode::Command => Color::LightBlue,
+        Mode::Box => Color::Cyan,
     }
 }

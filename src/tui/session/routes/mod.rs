@@ -1,7 +1,7 @@
 //! The session of the Routes tab: the app state, the key map and the store. After each event,
 //! the session starts a task, one at a time, that loads the shapes of the tracks of the selected
 //! adventure, one time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file. After
-//! a draw that missed the map picture, a second task draws it (`map`). The import of `i` runs
+//! a draw that missed the map picture, a second task draws it (`map`). The import of `:import` runs
 //! its network steps in tasks too (`import`).
 
 mod areas;
@@ -66,7 +66,7 @@ pub(crate) struct Session {
     /// Edits a text in the editor of the user. The tests put a function here that starts no
     /// editor.
     pub(super) edit_text: fn(&str, bool) -> Edited,
-    /// The file picker of `i`: `None` opens the prompt of the path.
+    /// The file picker of `:import`: `None` opens the prompt of the path.
     file_picker: Option<FilePicker>,
     /// Runs the file picker. The tests put a function here that starts no picker.
     pub(super) pick_files: fn(&FilePicker, &std::path::Path) -> Result<Vec<PathBuf>, String>,
@@ -261,6 +261,7 @@ impl Session {
             Some(Command::Import { id, kind, file }) => self.start_import(id, kind, file),
             Some(Command::ImportAnswer(yes)) => self.import_answer(yes),
             Some(Command::Fetch { id, kind }) => self.fetch_along(id, kind),
+            Some(Command::OpenEditor) => self.editor_pending = true,
             None => {}
         }
         false

@@ -15,7 +15,7 @@ async fn the_kind_question_imports_a_planned_and_a_tracked_file() {
     let mut bench = Bench::plain().await;
     bench.start(Some('p'), &fixture("planned.gpx"));
     assert_eq!(bench.session.app.importing.as_deref(), Some("planned.gpx"));
-    bench.press('i');
+    bench.import_command();
     assert_eq!(
         bench.session.app.status.text,
         "The import of planned.gpx runs. Wait until it ends."
@@ -60,7 +60,7 @@ async fn the_kind_question_imports_a_planned_and_a_tracked_file() {
 #[tokio::test]
 async fn esc_on_the_kind_question_imports_nothing() {
     let mut bench = Bench::plain().await;
-    bench.press('i');
+    bench.import_command();
     assert_eq!(bench.session.app.mode(), Mode::Confirm);
     bench.session.on_event(&key(KeyCode::Esc));
     assert_eq!(bench.session.app.overlay, None);
@@ -247,7 +247,7 @@ async fn the_file_picker_imports_the_picked_file() {
         FilePicker::from_config("fake {out}", None, chooser).unwrap(),
     ));
     bench.session.pick_files = |_picker, _dir| Ok(vec![PathBuf::from(fixture("planned.gpx"))]);
-    bench.press('i');
+    bench.import_command();
     bench.press('p');
     assert_eq!(bench.session.app.overlay, None, "no prompt opens");
     let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
@@ -268,7 +268,7 @@ async fn a_failed_take_back_after_the_file_picker_keeps_the_picked_file() {
         FilePicker::from_config("fake {out}", None, chooser).unwrap(),
     ));
     bench.session.pick_files = |_picker, _dir| Ok(vec![PathBuf::from(fixture("planned.gpx"))]);
-    bench.press('i');
+    bench.import_command();
     bench.press('p');
     let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
     let mut lend = FailedLend { released: true };
@@ -285,7 +285,7 @@ async fn a_failed_lend_of_the_file_picker_opens_the_prompt() {
     bench.session.use_file_picker(Some(
         FilePicker::from_config("fake {out}", None, chooser).unwrap(),
     ));
-    bench.press('i');
+    bench.import_command();
     bench.press('t');
     let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
     let mut lend = FailedLend { released: false };
@@ -319,7 +319,7 @@ impl<B: Backend> Lend<B> for FailedLend {
 async fn a_pick_without_a_picker_of_the_session_opens_the_prompt() {
     let mut bench = Bench::plain().await;
     bench.session.app.file_picker = true;
-    bench.press('i');
+    bench.import_command();
     bench.press('p');
     let mut terminal = Terminal::new(TestBackend::new(80, 26)).unwrap();
     let mut lend = InPlace::default();
