@@ -37,7 +37,7 @@ struct Along {
 
 /// The distance of each point of each segment from the start in metres. The gap between two
 /// segments adds no distance.
-fn metres_along(lines: &[Vec<Coordinate>]) -> Vec<Vec<f64>> {
+pub(crate) fn metres_along(lines: &[Vec<Coordinate>]) -> Vec<Vec<f64>> {
     let mut metres = 0.0;
     lines
         .iter()
@@ -152,7 +152,7 @@ fn join(mut runs: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
 }
 
 /// A distance as whole metres.
-fn metres(value: f64) -> u32 {
+pub(crate) fn metres(value: f64) -> u32 {
     u32::try_from(tuilibr::cells::trunc_to_i64(value.round())).unwrap_or(0)
 }
 

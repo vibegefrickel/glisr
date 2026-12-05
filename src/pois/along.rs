@@ -6,9 +6,11 @@
 use std::collections::HashSet;
 
 use crate::{
-    areas::corridor::{off_segment, plane, share_on_segment},
+    areas::{
+        corridor::{off_segment, plane, share_on_segment},
+        sections::{metres, metres_along},
+    },
     model::{Coordinate, Poi},
-    tracks::stats::distance,
 };
 
 /// A point of the track with its distance from the start.
@@ -41,21 +43,16 @@ pub(crate) fn place(lines: &[Vec<Coordinate>], found: Vec<Poi>, corridor_m: u32)
     placed
 }
 
-/// The points of each segment with their distance from the start.
+/// The points of each segment with their distance from the start, the one rule of
+/// `areas::sections`.
 fn along(lines: &[Vec<Coordinate>]) -> Vec<Vec<Along>> {
-    let mut metres = 0.0;
     lines
         .iter()
-        .map(|line| {
-            let mut previous: Option<Coordinate> = None;
+        .zip(metres_along(lines))
+        .map(|(line, metres)| {
             line.iter()
-                .map(|&point| {
-                    if let Some(previous) = previous {
-                        metres += distance(previous, point);
-                    }
-                    previous = Some(point);
-                    Along { point, metres }
-                })
+                .zip(metres)
+                .map(|(&point, metres)| Along { point, metres })
                 .collect()
         })
         .collect()
@@ -90,15 +87,11 @@ fn closest(segments: &[Vec<Along>], target: Coordinate) -> Option<(u32, u32)> {
     best.map(|(off, at)| (metres(at), metres(off)))
 }
 
-/// A distance as whole metres.
-fn metres(value: f64) -> u32 {
-    u32::try_from(tuilibr::cells::trunc_to_i64(value.round())).unwrap_or(0)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::PoiCategory;
+    use crate::tracks::stats::distance;
 
     fn at(latitude: f64, longitude: f64) -> Coordinate {
         Coordinate {

@@ -43,9 +43,11 @@ pub(crate) fn bahn_url(itinerary: &Itinerary, zone: &TimeZone) -> String {
     };
     let origin = &first.from.name;
     let destination = &last.to.name;
+    // bahn.de reads `hd` as German time; `zone` is the fallback when the zone database lacks it.
+    let german = TimeZone::get("Europe/Berlin").unwrap_or_else(|_| zone.clone());
     let departure = first
         .departure
-        .to_zoned_datetime(zone.clone())
+        .to_zoned_datetime(german)
         .strftime("%Y-%m-%dT%H:%M:%S");
     format!(
         "{BAHN_SEARCH}#sts=true&so={}&zo={}&kl=2&r=13:16:KLASSENLOS:1&soid={}&zoid={}\
@@ -118,6 +120,18 @@ mod tests {
     }
 
     #[test]
+    fn the_departure_is_german_time_whatever_zone_the_caller_passes() {
+        let trip = itinerary(vec![leg(
+            "HIGHSPEED_RAIL",
+            "Ashford Hbf",
+            "Brookmere Hbf",
+            "2026-07-01T07:12:00Z",
+        )]);
+        let url = bahn_url(&trip, &TimeZone::get("America/New_York").unwrap());
+        assert!(url.contains("hd=2026-07-01T09:12:00&"), "{url}");
+    }
+
+    #[test]
     fn bahn_de_gets_the_trains_by_name_and_the_local_departure() {
         let trip = itinerary(vec![
             leg(
@@ -177,7 +191,7 @@ mod tests {
             url.contains("so=Ashford%2C%20Mill%20Lane&zo=Ashford%2C%20Market"),
             "{url}"
         );
-        assert!(url.contains("hd=2026-05-18T04:10:00&hza=D"), "{url}");
+        assert!(url.contains("hd=2026-05-18T06:10:00&hza=D"), "{url}");
         let walk = itinerary(vec![leg("WALK", "START", "END", "2026-05-18T04:10:00Z")]);
         assert_eq!(bahn_url(&walk, &TimeZone::UTC), BAHN_SEARCH);
     }

@@ -172,19 +172,19 @@ fn od_opens_bahn_de_with_the_result_or_the_selected_way_and_ol_opens_l_de() {
     let Some(Command::Open(url)) = app.apply(Action::OpenBahn) else {
         panic!("no url");
     };
-    assert!(url.contains("hd=2026-05-18T09:12:00"), "{url}");
+    assert!(url.contains("hd=2026-05-18T11:12:00"), "{url}");
     app.select_transport(TransportId(1));
     let Some(Command::Open(url)) = app.apply(Action::OpenBahn) else {
         panic!("no url");
     };
-    assert!(url.contains("hd=2026-05-18T06:12:00"), "{url}");
+    assert!(url.contains("hd=2026-05-18T08:12:00"), "{url}");
     app.apply(Action::Right);
     app.apply(Action::Down);
     assert_eq!(app.way, Direction::Return);
     let Some(Command::Open(url)) = app.apply(Action::OpenBahn) else {
         panic!("no url");
     };
-    assert!(url.contains("hd=2026-05-20T15:00:00"), "{url}");
+    assert!(url.contains("hd=2026-05-20T17:00:00"), "{url}");
     app.apply(Action::Up);
     assert_eq!(app.way, Direction::Outbound);
     app.select_transport(TransportId(3));

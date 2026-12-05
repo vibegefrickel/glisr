@@ -81,16 +81,20 @@ fn stops_first(answer: Vec<StopJson>) -> Vec<Hit> {
 
 /// The distinct stops of `answer`, the nearest to `at` first, at most `MOST_STOPS`.
 fn nearest(answer: Vec<StopJson>, at: Coordinate) -> Vec<Hit> {
-    let mut stops: Vec<(f64, Hit)> = distinct(answer, f64::INFINITY)
-        .into_iter()
-        .map(|stop| (distance(at, point(&stop)), stop))
-        .collect();
-    stops.sort_by(|(first, _), (second, _)| first.total_cmp(second));
-    stops
-        .into_iter()
-        .take(MOST_STOPS)
-        .map(|(_, hit)| hit)
-        .collect()
+    let from = |stop: &StopJson| {
+        distance(
+            at,
+            Coordinate {
+                latitude: stop.lat,
+                longitude: stop.lon,
+            },
+        )
+    };
+    let mut stops = answer;
+    stops.sort_by(|first, second| from(first).total_cmp(&from(second)));
+    let mut hits = distinct(stops, f64::INFINITY);
+    hits.truncate(MOST_STOPS);
+    hits
 }
 
 /// The hits of `answer` in its order. Two feeds can name one stop twice, for example
@@ -180,6 +184,19 @@ mod tests {
             request.contains("place=50.917%2C14.15&type=STOP&language=en"),
             "{request}"
         );
+    }
+
+    #[tokio::test]
+    async fn of_two_stops_with_one_name_the_nearest_stays() {
+        let answer = r#"[
+            {"type":"STOP","name":"Kirche","lat":50.9361,"lon":14.15},
+            {"type":"STOP","name":"Kirche","lat":50.9184,"lon":14.15}
+        ]"#;
+        let server = Server::start(vec![(REVERSE_PATH, Reply::ok(answer))]).await;
+        let client = http::http_client(Duration::from_secs(5)).unwrap();
+        let hits = stops(&client, server.base(), AT).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!((hits[0].latitude - 50.9184).abs() < 1e-9);
     }
 
     const GEOCODE: &str = include_str!("fixtures/geocode.json");

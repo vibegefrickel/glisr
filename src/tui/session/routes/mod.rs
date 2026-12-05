@@ -21,7 +21,7 @@ mod tests;
 pub(crate) use map::MapTiles;
 pub(crate) use picker::FilePicker;
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::Arc};
 
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use jiff::tz::TimeZone;
@@ -113,6 +113,8 @@ impl Session {
                 cap: config.map.cache_bytes(),
                 look: config.map.look(),
                 blocked: Blocked::default(),
+                client: Arc::default(),
+                trimmer: Arc::default(),
             },
             navigation: None,
             open_url: web::open_in_browser,

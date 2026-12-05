@@ -6,6 +6,7 @@
 
 use std::{
     path::PathBuf,
+    sync::{Arc, Mutex, OnceLock, PoisonError},
     time::{Duration, Instant},
 };
 
@@ -50,6 +51,40 @@ pub(crate) struct MapTiles {
     pub(crate) look: Look,
     /// The layers whose server blocked us. The pictures share it, so the wait lasts 10 minutes.
     pub(crate) blocked: Blocked,
+    /// The one client of all pictures, so the connections stay open across zooms and pans.
+    pub(crate) client: Arc<OnceLock<reqwest::Client>>,
+    /// The time of the last trim and whether one runs.
+    pub(crate) trimmer: Arc<Mutex<Trimmer>>,
+}
+
+/// The wait between two trims. A trim scans every file of the cache.
+const TRIM_EVERY: Duration = Duration::from_secs(300);
+
+/// The throttle of the trim: at most one at a time, and one per `TRIM_EVERY`.
+#[derive(Debug, Default)]
+pub(crate) struct Trimmer {
+    last: Option<Instant>,
+    running: bool,
+}
+
+impl Trimmer {
+    /// Whether a trim may start at `now`. The first one of a session may. A `true` marks it as running.
+    pub(crate) fn begin(&mut self, now: Instant) -> bool {
+        let due = !self.running
+            && self
+                .last
+                .is_none_or(|last| now.duration_since(last) >= TRIM_EVERY);
+        if due {
+            self.running = true;
+            self.last = Some(now);
+        }
+        due
+    }
+
+    /// The trim ended.
+    pub(crate) const fn finish(&mut self) {
+        self.running = false;
+    }
 }
 
 impl Session {
@@ -133,9 +168,12 @@ async fn picture(
     spec: &MapSpec,
     mut scene: Scene,
 ) -> (Result<MapPicture, String>, u64) {
-    let client = match http::http_client_with_connect(TIMEOUT, CONNECT_TIMEOUT) {
-        Ok(client) => client,
-        Err(error) => return (Err(format!("{error:#}")), 0),
+    let client = match tiles.client.get() {
+        Some(client) => client.clone(),
+        None => match http::http_client_with_connect(TIMEOUT, CONNECT_TIMEOUT) {
+            Ok(client) => tiles.client.get_or_init(|| client).clone(),
+            Err(error) => return (Err(format!("{error:#}")), 0),
+        },
     };
     let fetch = TileFetch::new(
         client,
@@ -232,7 +270,20 @@ async fn overlays(fetch: &TileFetch, tiles: &[Placed]) -> Overlays {
 
 /// Erases the tiles with the oldest access time until the cache fits its cap.
 async fn trim(tiles: MapTiles) {
+    let begun = tiles
+        .trimmer
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .begin(Instant::now());
+    if !begun {
+        return;
+    }
+    let trimmer = Arc::clone(&tiles.trimmer);
     let trimmed = tokio::task::spawn_blocking(move || cache::trim(&tiles.dir, tiles.cap)).await;
+    trimmer
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .finish();
     match trimmed {
         Ok(Ok(trimmed)) if trimmed.tiles > 0 => tracing::info!(
             tiles = trimmed.tiles,
@@ -242,5 +293,21 @@ async fn trim(tiles: MapTiles) {
         Ok(Ok(_)) => {}
         Ok(Err(error)) => tracing::warn!(%error, "trim the tile cache"),
         Err(error) => tracing::warn!(%error, "the trim of the tile cache stopped"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_trim_runs_first_at_once_then_once_per_wait_and_never_twice() {
+        let start = Instant::now();
+        let mut trimmer = Trimmer::default();
+        assert!(trimmer.begin(start));
+        assert!(!trimmer.begin(start + TRIM_EVERY * 2), "one runs");
+        trimmer.finish();
+        assert!(!trimmer.begin(start + TRIM_EVERY / 2), "too soon");
+        assert!(trimmer.begin(start + TRIM_EVERY));
     }
 }
