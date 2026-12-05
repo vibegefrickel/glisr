@@ -1,7 +1,8 @@
 //! The moment of the search from the spoken time of the line (`tuilibr::time::Spoken`): `around
 //! 11` departs from 10:30, `at 11` departs at 11:00, and `by 18` arrives by 18:00. A line
 //! without a time departs now, a date without a time departs at `LEAVE_AT`, and a time without a
-//! date is today, or tomorrow when it is more than 30 minutes before the clock. Pure.
+//! date is today, or tomorrow when it is more than 30 minutes before the clock. A date or a time
+//! in both fields is a search there and back: `read` gives the way back too. Pure.
 
 use jiff::{
     SignedDuration, Timestamp,
@@ -9,6 +10,8 @@ use jiff::{
     tz::TimeZone,
 };
 use tuilibr::time::{Anchor, Spoken};
+
+use crate::tui::routes::dates;
 
 /// The departure on a day without a time, and of the way there of `gt`.
 pub(crate) const LEAVE_AT: Time = Time::constant(7, 0, 0, 0);
@@ -22,42 +25,62 @@ pub(crate) struct Moment {
     pub(crate) arrive_by: bool,
 }
 
-/// Reads the field of the start and the line at the clock `now` in `zone`. Both fields can
-/// hold the date and the time, as `Berlin, tomorrow around 11`. Gives the start, the line with
-/// the date and the time of both fields, and the moment of the search.
+/// The way back of a search there and back: the date and the time of the line, and its moment.
+pub(crate) type Back = (Spoken, Moment);
+
+/// Reads the field of the start and the line at the clock `now` in `zone`. Each field can hold
+/// a date and a time, as `Berlin, tomorrow around 11`. Gives the line with the date and the time
+/// of the way there, its moment, and the way back.
+///
+/// When both fields hold a date or both hold a time, the start holds the way there and the line
+/// holds the way back. The way back without a date takes the day of the way there, and a way
+/// back before the way there is an error. Else the date and the time of both fields make one
+/// moment, as `Berlin tomorrow` and `Bern by 18`.
 pub(crate) fn read(
     start: &str,
     line: &str,
     now: Timestamp,
     zone: &TimeZone,
-) -> Result<(Spoken, Spoken, Moment), String> {
+) -> Result<(Spoken, Moment, Option<Back>), String> {
     let today = today(now, zone);
     let start = parse(start, today)?;
-    let line = merge(&start, parse(line, today)?)?;
-    let moment = moment(&line, now, zone)?;
-    Ok((start, line, moment))
-}
-
-/// The line with the date and the time of the start. A date or a time in both fields is an
-/// error, because the search has one moment.
-fn merge(start: &Spoken, line: Spoken) -> Result<Spoken, String> {
-    if start.date.is_some() && line.date.is_some() {
-        return Err("the start and the destination both hold a date: remove one".to_owned());
+    let line = parse(line, today)?;
+    let both = (start.date.is_some() && line.date.is_some())
+        || (start.time.is_some() && line.time.is_some());
+    if !both {
+        let (time, anchor) = if start.time.is_some() {
+            (start.time, start.anchor)
+        } else {
+            (line.time, line.anchor)
+        };
+        let line = Spoken {
+            date: start.date.or(line.date),
+            time,
+            anchor,
+            rest: line.rest,
+        };
+        let moment = moment(&line, now, zone)?;
+        return Ok((line, moment, None));
     }
-    if start.time.is_some() && line.time.is_some() {
-        return Err("the start and the destination both hold a time: remove one".to_owned());
-    }
-    let (time, anchor) = if start.time.is_some() {
-        (start.time, start.anchor)
-    } else {
-        (line.time, line.anchor)
-    };
-    Ok(Spoken {
-        date: start.date.or(line.date),
+    let Spoken {
+        date,
         time,
         anchor,
-        rest: line.rest,
-    })
+        rest,
+    } = line;
+    let back = Spoken {
+        date: Some(date.map_or_else(|| day(&start, now, zone), Ok)?),
+        time,
+        anchor,
+        rest: String::new(),
+    };
+    let there = Spoken { rest, ..start };
+    let back_moment = moment(&back, now, zone)?;
+    let moment = moment(&there, now, zone)?;
+    if back_moment.time < moment.time {
+        return Err("the way back is before the way there: change one time".to_owned());
+    }
+    Ok((there, moment, Some((back, back_moment))))
 }
 
 /// The words that can stand before the destination, as in `tomorrow at 9 to Bern`.
@@ -66,7 +89,7 @@ const LEADS: [&str; 2] = ["to", "nach"];
 /// Parses `line` on `today`. A lead word before the destination and a comma after the name, as
 /// in `Berlin, tomorrow`, are no part of the name.
 pub(crate) fn parse(line: &str, today: Date) -> Result<Spoken, String> {
-    let mut spoken = Spoken::parse(line, today)?;
+    let mut spoken = Spoken::parse(&dates::in_days(line, today), today)?;
     spoken.rest = spoken.rest.trim_end_matches([',', ' ']).to_owned();
     if let Some((lead, name)) = spoken.rest.split_once(' ')
         && LEADS.iter().any(|word| lead.eq_ignore_ascii_case(word))
@@ -180,24 +203,78 @@ mod tests {
 
     /// The line with its moment, with an empty start.
     fn read_line(line: &str, now: Timestamp, zone: &TimeZone) -> Result<(Spoken, Moment), String> {
-        read("", line, now, zone).map(|(_, line, moment)| (line, moment))
+        read("", line, now, zone).map(|(line, moment, _)| (line, moment))
     }
 
     #[test]
-    fn the_start_can_hold_the_date_and_the_time_but_not_both_fields() {
+    fn the_start_can_hold_the_date_and_the_time_of_one_moment() {
         let utc = &TimeZone::UTC;
-        let (start, line, moment) =
-            read("Berlin, tomorrow around 11", "Bern", noon(), utc).unwrap();
-        assert_eq!(start.rest, "Berlin");
+        let (line, moment, back) = read("Berlin, tomorrow around 11", "Bern", noon(), utc).unwrap();
         assert_eq!(line.rest, "Bern");
         assert_eq!(moment.time.to_string(), "2026-11-30T10:30:00Z");
-        let (_, _, moment) = read("Berlin tomorrow", "Bern, by 18", noon(), utc).unwrap();
+        assert_eq!(back, None);
+        let (_, moment, back) = read("Berlin tomorrow", "Bern, by 18", noon(), utc).unwrap();
         assert_eq!(moment.time.to_string(), "2026-11-30T18:00:00Z");
         assert!(moment.arrive_by);
-        let error = read("Berlin at 9", "Bern at 11", noon(), utc).unwrap_err();
-        assert!(error.contains("both hold a time"), "{error}");
-        let error = read("Berlin tomorrow", "Bern 4.1.", noon(), utc).unwrap_err();
-        assert!(error.contains("both hold a date"), "{error}");
+        assert_eq!(back, None);
+    }
+
+    /// The moment of the way there and of the way back of the two fields at noon in UTC.
+    fn there_and_back(start: &str, line: &str) -> (String, String) {
+        let (spoken, there, back) = read(start, line, noon(), &TimeZone::UTC).unwrap();
+        assert_eq!(spoken.rest, "Dresden Hbf");
+        let (back, moment) = back.unwrap();
+        assert!(back.rest.is_empty());
+        (there.time.to_string(), moment.time.to_string())
+    }
+
+    #[test]
+    fn a_date_or_a_time_in_both_fields_is_the_way_there_and_the_way_back() {
+        assert_eq!(
+            there_and_back(
+                "Bad Schandau, tomorrow around 13",
+                "Dresden Hbf, in 2 days 16:00"
+            ),
+            (
+                "2026-11-30T12:30:00Z".to_owned(),
+                "2026-12-01T16:00:00Z".to_owned()
+            )
+        );
+        // The way back without a date takes the day of the way there.
+        assert_eq!(
+            there_and_back("Bad Schandau tomorrow at 9", "Dresden Hbf by 18"),
+            (
+                "2026-11-30T09:00:00Z".to_owned(),
+                "2026-11-30T18:00:00Z".to_owned()
+            )
+        );
+        // Both dates without a time leave at `LEAVE_AT`.
+        assert_eq!(
+            there_and_back("Bad Schandau tomorrow", "Dresden Hbf 4.12."),
+            (
+                "2026-11-30T07:00:00Z".to_owned(),
+                "2026-12-04T07:00:00Z".to_owned()
+            )
+        );
+        let error = read(
+            "Bad Schandau, tomorrow at 13",
+            "Dresden Hbf at 9",
+            noon(),
+            &TimeZone::UTC,
+        )
+        .unwrap_err();
+        assert!(
+            error.starts_with("the way back is before the way there"),
+            "{error}"
+        );
+        let (_, _, back) = read(
+            "Bad Schandau",
+            "Dresden Hbf, in 2 days 16:00",
+            noon(),
+            &TimeZone::UTC,
+        )
+        .unwrap();
+        assert_eq!(back, None);
     }
 
     #[test]

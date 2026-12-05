@@ -67,7 +67,7 @@ fn r_without_an_adventure_departs_at_the_first_full_hour_after_the_arrival() {
     assert_eq!(search.way, Some(Way::Back(TransportId(3))));
     assert!(!search.query.arrive_by);
     assert_eq!(search.query.time, at("2026-06-01T10:00:00Z"));
-    assert!(!app.search_back(TransportId(99)));
+    assert!(!app.search_back(TransportId(99), None));
 }
 
 #[test]
@@ -186,7 +186,7 @@ fn a_gone_adventure_drops_the_link_of_the_search_the_results_and_the_running_sea
     assert_eq!(app.results.as_ref().unwrap().search.way, None);
     assert_eq!(app.unlinked, [AdventureId(3)]);
     let (_, way) = match app.apply(Action::Save) {
-        Some(Command::Save(draft, way)) => (draft, way),
+        Some(Command::Save(draft, way, _)) => (draft, way),
         other => panic!("no save: {other:?}"),
     };
     assert_eq!(way, None);

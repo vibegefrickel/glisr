@@ -25,7 +25,7 @@ fn with_results(way: Option<Way>) -> App {
 
 fn saved_draft(command: Option<Command>) -> (TripDraft, Option<Way>) {
     match command {
-        Some(Command::Save(draft, way)) => (*draft, way),
+        Some(Command::Save(draft, way, _)) => (*draft, way),
         other => panic!("no save: {other:?}"),
     }
 }
@@ -189,7 +189,7 @@ fn a_saved_way_there_of_gt_fills_the_search_of_the_way_back() {
     let mut transports = app.transports.clone();
     transports.push(transport(6, "2026-06-14T05:00:00Z", Some(3)));
     app.set_transports(transports);
-    app.saved(Some(Way::There(AdventureId(3))), TransportId(6));
+    app.saved(Some(Way::There(AdventureId(3))), TransportId(6), None);
     assert_eq!(
         app.status.text,
         "saved the way there of \"Valley Walk\": Enter searches the way back"
@@ -197,9 +197,9 @@ fn a_saved_way_there_of_gt_fills_the_search_of_the_way_back() {
     assert_eq!(app.form.from.text(), "Stop 6");
     assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
     assert_eq!(app.way(), Some(Way::Back(TransportId(6))));
-    app.saved(Some(Way::Back(TransportId(6))), TransportId(6));
+    app.saved(Some(Way::Back(TransportId(6))), TransportId(6), None);
     assert_eq!(app.status.text, "saved the way back of \"Valley Walk\"");
-    app.saved(None, TransportId(7));
+    app.saved(None, TransportId(7), None);
     assert_eq!(app.status.text, "saved the transport");
 }
 
@@ -213,7 +213,7 @@ fn valley_with(transport: Option<Transport>) -> App {
 #[test]
 fn a_saved_way_there_outside_the_search_of_gt_fills_nothing() {
     let mut app = valley_with(Some(transport(6, "2026-06-14T05:00:00Z", Some(3))));
-    app.saved(Some(Way::There(AdventureId(3))), TransportId(6));
+    app.saved(Some(Way::There(AdventureId(3))), TransportId(6), None);
     assert_eq!(app.status.text, "saved the way there of \"Valley Walk\"");
     assert_eq!(app.overlay, None);
 }
@@ -224,7 +224,7 @@ fn a_saved_way_back_ends_the_target_so_the_next_search_saves_a_new_transport() {
     app.select_transport(TransportId(3));
     app.apply(Action::SearchBack);
     assert_eq!(app.way(), Some(Way::Back(TransportId(3))));
-    app.saved(Some(Way::Back(TransportId(3))), TransportId(3));
+    app.saved(Some(Way::Back(TransportId(3))), TransportId(3), None);
     assert_eq!(app.form.target, None);
     type_in(&mut app, "Brookmere 18.5.2026 at 8");
     let search = search_of(app.search_key(&key(KeyCode::Enter)));

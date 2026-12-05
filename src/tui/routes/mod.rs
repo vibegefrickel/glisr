@@ -5,7 +5,7 @@
 //! Outdooractive. `:import` and `glisr route import` add the tracks.
 
 pub(crate) mod app;
-mod dates;
+pub(crate) mod dates;
 pub(crate) mod draw;
 mod format;
 mod help;

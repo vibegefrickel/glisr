@@ -206,6 +206,7 @@ pub(crate) fn gt(app: &mut App, id: AdventureId) {
 /// A search from home to Ridge Trail on 18 May.
 pub(crate) fn list_search() -> Search {
     Search {
+        back: None,
         origin: "Ashford".to_owned(),
         destination: "Example Village".to_owned(),
         query: crate::transit::Query {

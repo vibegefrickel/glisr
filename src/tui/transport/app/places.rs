@@ -1,5 +1,5 @@
 //! Enter in the search: the read of the start, the destination and the time, a place name
-//! through the place search of Open-Meteo, the picker of several hits, and the request to
+//! through the geocoder of Transitous, the picker of several hits, and the request to
 //! Transitous.
 
 use crossterm::event::KeyEvent;
@@ -19,7 +19,7 @@ use crate::{
 };
 
 /// The title of the picker of the hits.
-pub(crate) const PLACE_PICKER_TITLE: &str = "Places of Open-Meteo";
+pub(crate) const PLACE_PICKER_TITLE: &str = "Stations and places of Transitous";
 /// The title of the picker of the stops near a track end.
 pub(crate) const STOP_PICKER_TITLE: &str = "Stops of Transitous";
 
@@ -32,7 +32,7 @@ impl App {
             return None;
         }
         let read = self.read_line().and_then(|read| Ok((read, self.start()?)));
-        let ((spoken, moment), start) = match read {
+        let ((spoken, moment, back), start) = match read {
             Ok((read, Some(start))) => (read, start),
             Ok((_, None)) => {
                 let query = self.start_name().unwrap_or_default();
@@ -57,6 +57,12 @@ impl App {
             }
             Err(error) => return self.search_error(error),
         };
+        // The message row says that the search goes there and back.
+        if back.is_some()
+            && let Ok(reading) = self.reading()
+        {
+            self.status.text = reading;
+        }
         Some(Command::Search(Box::new(Search {
             query: Query {
                 from: start.point,
@@ -67,6 +73,7 @@ impl App {
             origin: start.text,
             destination: spoken.rest,
             way: self.way(),
+            back: back.map(|(back, _)| back),
         })))
     }
 
@@ -91,7 +98,7 @@ impl App {
         match result {
             Err(error) => self.lookup_error(format!("the place search failed: {error}")),
             Ok(hits) if hits.is_empty() => self.lookup_error(format!(
-                "no place \"{query}\": type a place of Weather, another place name or lat, lon"
+                "no place or station \"{query}\": type a station, a place of Weather or lat, lon"
             )),
             Ok(mut hits) if hits.len() == 1 => {
                 let hit = hits.remove(0);

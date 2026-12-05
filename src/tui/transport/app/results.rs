@@ -1,6 +1,8 @@
 //! The results of a search in the right pane: the end of the search, the cursor over the
 //! itineraries, and `a`, which saves one as a transport.
 
+use tuilibr::time::Spoken;
+
 use crate::{
     model::{TransportId, TripDraft, Way},
     transit::{Found, Search},
@@ -92,7 +94,7 @@ impl App {
             itinerary: found.itinerary.clone(),
             json: found.json.clone(),
         });
-        let way = search.way;
+        let (way, back) = (search.way, search.back.clone());
         let replaced = match way {
             Some(Way::There(id)) => self.transport_of(id).map(|old| {
                 let name = self.adventure(id).map_or("", |adventure| &adventure.name);
@@ -112,7 +114,7 @@ impl App {
                 }),
             None => None,
         };
-        self.ask_or_run(Command::Save(draft, way), replaced)
+        self.ask_or_run(Command::Save(draft, way, back), replaced)
     }
 
     /// Runs `command` at once without `question`, else asks `question` first.
@@ -131,36 +133,52 @@ impl App {
         None
     }
 
-    /// After a save: the way there of a search that `gt` filled fills the search of the way
-    /// back of the new transport `id`. A saved way back ends the target of `R`.
-    pub(crate) fn saved(&mut self, way: Option<Way>, id: TransportId) {
-        let Some(way) = way else {
-            "saved the transport".clone_into(&mut self.status.text);
-            return;
-        };
-        // The way back is done: the next search of the fields makes a new transport.
-        if matches!(way, Way::Back(_)) {
-            self.form.target = None;
-        }
+    /// After a save: the way there of a search there and back searches the way back of the new
+    /// transport `id` at once, with the date and the time of `back`. The way there of a search
+    /// that `gt` filled fills the search of the way back. A saved way back ends the target of
+    /// `R`.
+    pub(crate) fn saved(
+        &mut self,
+        way: Option<Way>,
+        id: TransportId,
+        back: Option<Spoken>,
+    ) -> Option<Command> {
         let name = self
             .transport(id)
             .and_then(|transport| self.transport_adventure(transport))
             .map_or_else(String::new, |adventure| {
                 format!(" of \"{}\"", adventure.name)
             });
+        if let Some(Way::Back(_)) = way {
+            // The way back is done: the next search of the fields makes a new transport.
+            self.form.target = None;
+            self.status.text = format!("saved the way back{name}");
+            return None;
+        }
         self.status.text = match way {
-            Way::There(_) => format!("saved the way there{name}"),
-            Way::Back(_) => format!("saved the way back{name}"),
+            Some(Way::There(_)) => format!("saved the way there{name}"),
+            _ => "saved the transport".to_owned(),
         };
-        if matches!(way, Way::There(_))
-            && self
-                .form
+        if let Some(back) = back {
+            if !self.search_back(id, Some(&back)) {
+                return None;
+            }
+            let saved = std::mem::take(&mut self.status.text);
+            let command = self.enter_search();
+            if command.is_some() {
+                self.status.text = format!("{saved}: searching the way back");
+            }
+            return command;
+        }
+        if way.is_some_and(|way| {
+            self.form
                 .target
                 .as_ref()
                 .is_some_and(|target| target.way == way)
-            && self.search_back(id)
+        }) && self.search_back(id, None)
         {
             self.status.text = format!("saved the way there{name}: Enter searches the way back");
         }
+        None
     }
 }

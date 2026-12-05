@@ -192,7 +192,7 @@ fn no_hit_or_a_failed_place_search_is_an_error() {
     assert_eq!(app.overlay, Some(Overlay::Search));
     app.overlay = None;
     let error = app.status.error.clone().unwrap();
-    assert!(error.contains("no place \"Nowhere\""), "{error}");
+    assert!(error.contains("no place or station \"Nowhere\""), "{error}");
     assert_eq!(
         enter(&mut app),
         Some(Command::FindPlace("Nowhere".to_owned()))
@@ -305,4 +305,33 @@ fn the_start_can_hold_the_time_and_a_comma_ends_the_name() {
     );
     app.places_found("fernhill", Ok(vec![hit("Fernhill", 50.2)]));
     assert_eq!(app.form.from.text(), "Fernhill at 9");
+}
+
+#[test]
+fn the_example_of_the_maintainer_asks_both_stations_and_searches_there_and_back() {
+    let mut app = app();
+    fill(&mut app, "Dresden HBF, in 2 days 16:00");
+    app.search_key(&key(KeyCode::Tab));
+    type_in(&mut app, "Bad Schandau, tomorrow around 13");
+    assert_eq!(
+        enter(&mut app),
+        Some(Command::FindPlace("Bad Schandau".to_owned()))
+    );
+    assert_eq!(
+        app.places_found("Bad Schandau", Ok(vec![hit("Bad Schandau", 50.9)])),
+        Some(Command::FindPlace("Dresden HBF".to_owned()))
+    );
+    let command = app.places_found("Dresden HBF", Ok(vec![hit("Dresden Hauptbahnhof", 51.0)]));
+    let search = search_of(command);
+    assert_eq!(search.origin, "Bad Schandau");
+    assert_eq!(search.destination, "Dresden Hauptbahnhof");
+    assert_eq!(search.query.time, at("2026-05-11T12:30:00Z"));
+    let back = search.back.unwrap();
+    assert_eq!(back.date, Some(jiff::civil::date(2026, 5, 12)));
+    assert_eq!(back.time, Some(jiff::civil::time(16, 0, 0, 0)));
+    assert!(
+        app.status.text.contains(" · back: Tue 12 May"),
+        "{}",
+        app.status.text
+    );
 }

@@ -13,6 +13,7 @@ pub(crate) mod stops;
 use anyhow::Result;
 use jiff::Timestamp;
 use serde::Deserialize;
+use tuilibr::time::Spoken;
 
 use crate::{
     http,
@@ -47,6 +48,9 @@ pub(crate) struct Search {
     /// The way of a search that `gt` or `R` filled. A save of its result goes there. `None`
     /// saves a new transport without an adventure.
     pub(crate) way: Option<Way>,
+    /// The date and the time of the way back of a search there and back. A save of the way
+    /// there searches the way back at once.
+    pub(crate) back: Option<Spoken>,
 }
 
 /// An itinerary of the answer, and its JSON as received, for the store.

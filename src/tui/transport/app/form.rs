@@ -96,14 +96,7 @@ impl App {
                 self.overlay = None;
                 self.lookup.take_if(|lookup| lookup.stops);
             }
-            KeyCode::Enter => {
-                self.overlay = None;
-                let command = self.run_search();
-                if command.is_none() && self.status.error.is_some() {
-                    self.overlay = Some(Overlay::Search);
-                }
-                return command;
-            }
+            KeyCode::Enter => return self.enter_search(),
             KeyCode::Tab | KeyCode::BackTab => {
                 self.form.focus = match self.form.focus {
                     Field::From => Field::To,
@@ -120,6 +113,17 @@ impl App {
             }
         }
         None
+    }
+
+    /// Enter in the search: the search gives the keys back and runs. An error gives the keys to
+    /// the search again.
+    pub(super) fn enter_search(&mut self) -> Option<Command> {
+        self.overlay = None;
+        let command = self.run_search();
+        if command.is_none() && self.status.error.is_some() {
+            self.overlay = Some(Overlay::Search);
+        }
+        command
     }
 
     /// `↑` and `↓`: the same time on the day after or before, in the field with the date or the
@@ -146,12 +150,11 @@ impl App {
         }
     }
 
-    /// The read of both fields: the destination with the time words of both fields, and the
-    /// moment of the search.
-    pub(crate) fn read_line(&self) -> Result<(Spoken, Moment), String> {
+    /// The read of both fields: the destination with the time words of the way there, the
+    /// moment of the search, and the way back of a search there and back.
+    pub(crate) fn read_line(&self) -> Result<(Spoken, Moment, Option<when::Back>), String> {
         let (start, line) = (self.form.from.text(), self.form.line.text());
-        let (_, line, moment) = when::read(start, line, (self.clock)(), &self.zone)?;
-        Ok((line, moment))
+        when::read(start, line, (self.clock)(), &self.zone)
     }
 
     /// The name of the start without its time words. Empty, the start is home.
@@ -159,10 +162,16 @@ impl App {
         when::parse(self.form.from.text(), self.today()).map(|start| start.rest)
     }
 
-    /// The text of the dim row under the line: the read moment, or the error of the parser.
+    /// The text of the dim row under the line: the read moment, or the moments of the way
+    /// there and of the way back, or the error of the parser.
     pub(crate) fn reading(&self) -> Result<String, String> {
-        let (spoken, moment) = self.read_line()?;
-        Ok(when::describe(&spoken, moment, (self.clock)(), &self.zone))
+        let (spoken, moment, back) = self.read_line()?;
+        let describe = |spoken, moment| when::describe(spoken, moment, (self.clock)(), &self.zone);
+        let there = describe(&spoken, moment);
+        Ok(match back {
+            Some((back, moment)) => format!("there: {there} · back: {}", describe(&back, moment)),
+            None => there,
+        })
     }
 
     /// The field with the keys.
@@ -179,7 +188,7 @@ impl App {
     }
 
     /// The start of the search: home for a field without a name, else the place of its name. `Ok(None)`
-    /// asks the place search of Open-Meteo.
+    /// asks the geocoder of Transitous.
     pub(crate) fn start(&self) -> Result<Option<KnownPlace>, String> {
         let name = self.start_name()?;
         let text = name.as_str();
@@ -226,7 +235,7 @@ impl App {
             Field::From => self.form.from.text(),
             Field::To => self.form.line.text(),
         };
-        let spoken = Spoken::parse(typed, self.today()).ok()?;
+        let spoken = when::parse(typed, self.today()).ok()?;
         if typed.is_empty() || spoken.date.is_some() || spoken.time.is_some() {
             return None;
         }
@@ -255,12 +264,12 @@ impl App {
         starred.chain(self.places.iter().filter(|place| !place.starred))
     }
 
-    /// The point of the destination `rest`. `Ok(None)` asks the place search of Open-Meteo. An
+    /// The point of the destination `rest`. `Ok(None)` asks the geocoder of Transitous. An
     /// empty destination is an error.
     pub(crate) fn destination_point(&self, rest: &str) -> Result<Option<Coordinate>, String> {
         if rest.is_empty() {
             return Err(
-                "type the destination: a place of Weather, a place name or lat, lon, then a time \
+                "type the destination: a station, a place of Weather or lat, lon, then a time \
                  as tomorrow around 11"
                     .to_owned(),
             );
@@ -270,7 +279,7 @@ impl App {
 
     /// The point of the place `rest`: the point of `known` with the same name, `lat, lon`, or a
     /// place of the Weather tab with this name, the starred places first. `Ok(None)` asks the
-    /// place search of Open-Meteo.
+    /// geocoder of Transitous.
     fn point_of(
         &self,
         rest: &str,

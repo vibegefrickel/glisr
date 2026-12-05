@@ -18,7 +18,7 @@ use std::cmp::Reverse;
 use crossterm::event::KeyEvent;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use ratatui::layout::Rect;
-use tuilibr::text_field::TextField;
+use tuilibr::{text_field::TextField, time::Spoken};
 
 pub(crate) use self::{
     form::{Field, KnownPlace, SearchForm, Target},
@@ -53,7 +53,7 @@ pub(crate) enum Pane {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Command {
     Quit,
-    /// A place name of the search: the place search of Open-Meteo in a task.
+    /// A place name of the search: the geocoder of Transitous in a task.
     FindPlace(String),
     /// A track end of `gt`: the stops of Transitous near `at` in a task. The answer comes back
     /// as the hits of `query`.
@@ -64,8 +64,9 @@ pub(crate) enum Command {
     /// Enter in the search: asks Transitous in a task.
     Search(Box<Search>),
     /// `a` on a result: saves it as the way there of a new transport, linked to an adventure or
-    /// alone, or as the way back of a transport.
-    Save(Box<TripDraft>, Option<Way>),
+    /// alone, or as the way back of a transport. The date and the time of a way back come from
+    /// a search there and back: the save of the way there searches it at once.
+    Save(Box<TripDraft>, Option<Way>, Option<Spoken>),
     /// `y` after `x`.
     Remove(TransportId),
     /// `A` with the picker.

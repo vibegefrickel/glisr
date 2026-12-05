@@ -55,7 +55,7 @@ impl App {
         if self
             .transport(transport)
             .is_some_and(|transport| transport.back.is_none())
-            && self.search_back(transport)
+            && self.search_back(transport, None)
         {
             return None;
         }
@@ -71,22 +71,25 @@ impl App {
             "Select a saved transport first: j k move the cursor".clone_into(&mut self.status.text);
             return;
         };
-        self.search_back(id);
+        self.search_back(id, None);
     }
 
     /// Fills the search of the way back of the transport `id`: from the destination of the way
-    /// there to its origin, with the points of the stops at both ends. Both fields stay
-    /// editable, and a save of its result becomes the way back. `false` without the transport.
-    pub(crate) fn search_back(&mut self, id: TransportId) -> bool {
+    /// there to its origin, with the points of the stops at both ends, at the date and the time
+    /// of `back`, else of the adventure or of the arrival. Both fields stay editable, and a save
+    /// of its result becomes the way back. `false` without the transport.
+    pub(crate) fn search_back(&mut self, id: TransportId, back: Option<&Spoken>) -> bool {
         let Some(transport) = self.transport(id) else {
             return false;
         };
         let there = &transport.there;
-        let (date, time, anchor) = if let Some(adventure) = self.transport_adventure(transport) {
-            (last_day(adventure), HOME_BY, Anchor::By)
+        let (date, time, anchor) = if let Some(back) = back {
+            (back.date, back.time, back.anchor)
+        } else if let Some(adventure) = self.transport_adventure(transport) {
+            (last_day(adventure), Some(HOME_BY), Anchor::By)
         } else {
             let (date, time) = hour_after(there.itinerary.arrival, &self.zone);
-            (Some(date), time, Anchor::At)
+            (Some(date), Some(time), Anchor::At)
         };
         let place = |text: &str, point: Option<Coordinate>| {
             point.map(|point| KnownPlace {
@@ -104,7 +107,7 @@ impl App {
         );
         let spoken = Spoken {
             date,
-            time: Some(time),
+            time,
             anchor,
             rest: there.origin.clone(),
         };

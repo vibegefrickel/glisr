@@ -10,10 +10,11 @@ use std::time::Duration;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use jiff::tz::TimeZone;
 use tokio::sync::mpsc;
+use tuilibr::time::Spoken;
 
 use crate::{
     config::Config,
-    geo::search as places,
+    geo::search::Hit,
     http,
     model::{Adventure, AdventureId, Place, TransportId, TripDraft, Way},
     msg::Msg,
@@ -37,7 +38,7 @@ use crate::{
 
 /// A search of Transitous plans a whole day of rides, so it gets more time than a small request.
 const TIMEOUT: Duration = Duration::from_secs(30);
-/// A single small request, as the place search of the Weather tab.
+/// A single small request: the geocoder and the stops near a point.
 const PLACE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The app state plus what the tab needs for the searches and the writes.
@@ -49,10 +50,9 @@ pub(crate) struct Session {
     navigation: Option<Navigate>,
     /// Opens a URL in the browser. The tests put a function here that opens no browser.
     open_url: OpenUrl,
-    /// The server of Transitous. A test points it at its test server.
+    /// The server of Transitous, for the geocoder, the stops and the plan. A test points it at
+    /// its test server.
     pub(crate) site: String,
-    /// The place search of Open-Meteo. A test points it at its test server.
-    pub(crate) place_site: String,
 }
 
 impl Session {
@@ -70,7 +70,6 @@ impl Session {
             navigation: None,
             open_url: web::open_in_browser,
             site: transit::SITE.to_owned(),
-            place_site: places::BASE_URL.to_owned(),
         };
         session.reload_transports();
         session
@@ -179,12 +178,16 @@ impl Session {
     fn run(&mut self, command: Option<Command>) -> bool {
         match command {
             Some(Command::Quit) => return true,
-            Some(Command::FindPlace(query)) => self.start_lookup(
-                query.clone(),
-                self.place_site.clone(),
-                move |client, site| async move { places::search(&client, &site, &query).await },
-                "the loop ended before the place search of a transport",
-            ),
+            Some(Command::FindPlace(query)) => {
+                self.start_lookup(
+                    query.clone(),
+                    self.site.clone(),
+                    move |client, site| async move {
+                        transit::stops::geocode(&client, &site, &query).await
+                    },
+                    "the loop ended before the place search of a transport",
+                );
+            }
             Some(Command::FindStops { query, at }) => self.start_lookup(
                 query,
                 self.site.clone(),
@@ -192,7 +195,7 @@ impl Session {
                 "the loop ended before the stop search of a transport",
             ),
             Some(Command::Search(search)) => self.start_search(*search),
-            Some(Command::Save(draft, way)) => self.save(&draft, way),
+            Some(Command::Save(draft, way, back)) => self.save(&draft, way, back),
             Some(Command::Remove(id)) => {
                 self.write(self.store.remove_transport(id), "removed the transport");
             }
@@ -220,7 +223,7 @@ impl Session {
     fn start_lookup<F, Fut>(&self, query: String, site: String, fetch: F, loop_ended: &'static str)
     where
         F: FnOnce(reqwest::Client, String) -> Fut + Send + 'static,
-        Fut: Future<Output = anyhow::Result<Vec<places::Hit>>> + Send + 'static,
+        Fut: Future<Output = anyhow::Result<Vec<Hit>>> + Send + 'static,
     {
         let tx = self.tx.clone();
         tokio::spawn(async move {
@@ -289,9 +292,9 @@ impl Session {
     }
 
     /// `a` on a result: saves the way, then loads the transports again. A linked transport sets
-    /// the dates of its adventure. The way there of a search of `gt` fills the search of the way
-    /// back.
-    fn save(&mut self, draft: &TripDraft, way: Option<Way>) {
+    /// the dates of its adventure. The way there of a search there and back searches the way
+    /// back, and the way there of a search of `gt` fills its search.
+    fn save(&mut self, draft: &TripDraft, way: Option<Way>, back: Option<Spoken>) {
         let saved = match way {
             Some(Way::Back(id)) => self.store.save_way_back(id, draft).map(|()| id),
             Some(Way::There(adventure)) => self.store.save_transport(draft, Some(adventure)),
@@ -303,7 +306,8 @@ impl Session {
                 if let Some(way) = way {
                     self.date_adventure(way, id, draft);
                 }
-                self.app.saved(way, id);
+                let command = self.app.saved(way, id, back);
+                self.run(command);
             }
             Err(error) => self.app.status.error = Some(format!("{error:#}")),
         }

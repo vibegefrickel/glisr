@@ -74,6 +74,7 @@ async fn the_answer_of_a_search_goes_to_the_transport_tab() {
     let (mut session, _messages) = session_with(&dir, &linked_adventures());
     let search = crate::transit::Search {
         way: None,
+        back: None,
         origin: "Ashford".to_owned(),
         destination: "Example Village".to_owned(),
         query: crate::transit::Query {

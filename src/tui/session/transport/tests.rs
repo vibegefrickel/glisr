@@ -1,6 +1,6 @@
 //! The session of the Transport tab on a temporary store and the test server with the invented
-//! plan of `src/transit/fixtures/plan.json` and invented hits of the place search. No test asks
-//! Transitous or Open-Meteo, and no test opens a browser.
+//! plan of `src/transit/fixtures/plan.json` and invented hits of the geocoder. No test asks
+//! Transitous, and no test opens a browser.
 
 use std::{cell::RefCell, io};
 
@@ -113,30 +113,30 @@ fn type_text(session: &mut Session, text: &str) {
     press(session, text);
 }
 
-/// One hit of the place search: Fernhill.
-const ONE_HIT: &str = r#"{"results": [{"name": "Fernhill", "admin1": "Example Region",
-    "country": "Germany", "country_code": "DE", "latitude": 50.25, "longitude": 11.5}]}"#;
-/// Two hits of the place search.
-const TWO_HITS: &str = r#"{"results": [
-    {"name": "Fernhill", "latitude": 50.25, "longitude": 11.5},
-    {"name": "Fernhill", "admin1": "North", "latitude": 53.5, "longitude": 9.5}]}"#;
+/// One hit of the geocoder: the stop Fernhill.
+const ONE_HIT: &str = r#"[{"type": "STOP", "name": "Fernhill", "lat": 50.25, "lon": 11.5,
+    "areas": [{"name": "Example Region", "default": true}]}]"#;
+/// Two hits of the geocoder: a stop and a place far from it.
+const TWO_HITS: &str = r#"[
+    {"type": "STOP", "name": "Fernhill", "lat": 50.25, "lon": 11.5},
+    {"type": "PLACE", "name": "Fernhill", "lat": 53.5, "lon": 9.5,
+     "areas": [{"name": "North", "default": true}]}]"#;
 
 /// Two stops of Transitous: one near the start of the planned track, one near its end.
 const STOPS: &str = r#"[
     {"name": "Ridge Village Station", "lat": 50.921, "lon": 10.341},
     {"name": "Ridge Foot", "lat": 50.901, "lon": 10.301}]"#;
 
-/// The test server with the plan, the stops and the place search with `hits`, and the session
-/// on it.
+/// The test server with the plan, the stops and the geocoder with `hits`, and the session on
+/// it.
 async fn serve(session: &mut Session, hits: &'static str) -> Server {
     let server = Server::start(vec![
         ("/api/v1/plan", Reply::ok(PLAN)),
         ("/api/v1/reverse-geocode", Reply::ok(STOPS)),
-        ("/v1/search", Reply::ok(hits)),
+        ("/api/v1/geocode", Reply::ok(hits)),
     ])
     .await;
     session.site = server.base().to_owned();
-    session.place_site = server.base().to_owned();
     server
 }
 
@@ -186,7 +186,7 @@ async fn a_free_search_asks_the_place_search_and_transitous_and_a_saves_a_result
     assert!(settle(&mut session, &mut messages).await);
     let requests = server.requests();
     assert!(
-        requests[0].starts_with("/v1/search?name=Fernhill"),
+        requests[0].starts_with("/api/v1/geocode?text=Fernhill"),
         "{requests:?}"
     );
     assert!(
@@ -233,11 +233,14 @@ async fn several_hits_open_the_picker_and_an_unknown_place_is_an_error() {
         53.5
     );
     assert!(settle(&mut session, &mut messages).await);
-    let server = serve(&mut session, "{}").await;
+    let server = serve(&mut session, "[]").await;
     search(&mut session, "Nowhere");
     assert!(settle(&mut session, &mut messages).await);
     let error = session.app.status.error.clone().unwrap();
-    assert!(error.contains("no place \"Nowhere\""), "{error}");
+    assert!(
+        error.starts_with("no place or station \"Nowhere\": type a station"),
+        "{error}"
+    );
     assert_eq!(server.requests().len(), 1);
 }
 
@@ -404,6 +407,7 @@ async fn a_failed_search_and_a_failed_write_show_in_the_message_row() {
             json: "{}".to_owned(),
         }),
         Some(Way::There(id)),
+        None,
     )));
     assert!(
         session
@@ -503,4 +507,85 @@ fn a_click_reaches_the_app_and_a_click_closes_the_help() {
     press(&mut session, "s");
     session.on_event(&click);
     assert_eq!(session.app.mode(), Mode::Edit);
+}
+
+#[tokio::test]
+async fn a_moment_in_both_fields_searches_the_way_there_and_after_a_the_way_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages, _id) = session(&dir);
+    let server = serve(&mut session, ONE_HIT).await;
+    press(&mut session, "s");
+    type_text(&mut session, "Ashford, in 2 days 16:00");
+    session.on_event(&key(KeyCode::BackTab));
+    type_text(&mut session, "Fernhill, tomorrow around 13");
+    assert_eq!(
+        session.app.reading().as_deref(),
+        Ok("there: Mon 11 May, departs from 12:30 · back: Tue 12 May, departs from 16:00")
+    );
+    session.on_event(&key(KeyCode::Enter));
+    assert!(settle(&mut session, &mut messages).await);
+    assert!(
+        session.app.status.text.starts_with("there: Mon 11 May"),
+        "{}",
+        session.app.status.text
+    );
+    assert!(settle(&mut session, &mut messages).await);
+    let requests = server.requests();
+    assert!(
+        requests[0].starts_with("/api/v1/geocode?text=Fernhill"),
+        "{requests:?}"
+    );
+    assert!(
+        requests[1].contains("fromPlace=50.25%2C11.5&toPlace=51.3%2C12.3"),
+        "{requests:?}"
+    );
+    assert!(
+        requests[1].contains("time=2026-05-11T12%3A30%3A00Z"),
+        "{requests:?}"
+    );
+    press(&mut session, "a");
+    assert_eq!(
+        session.app.status.text,
+        "saved the transport: searching the way back"
+    );
+    assert_eq!(stored(&session), [(1, None, false)]);
+    let search = session.app.searching.clone().unwrap();
+    assert_eq!(search.way, Some(Way::Back(TransportId(1))));
+    assert_eq!(
+        (search.origin.as_str(), search.destination.as_str()),
+        ("Ashford", "Fernhill")
+    );
+    assert!(settle(&mut session, &mut messages).await);
+    let requests = server.requests();
+    assert_eq!(requests.len(), 3, "{requests:?}");
+    assert!(
+        requests[2].contains("time=2026-05-12T16%3A00%3A00Z"),
+        "{requests:?}"
+    );
+    press(&mut session, "a");
+    assert_eq!(session.app.status.text, "saved the way back");
+    assert_eq!(stored(&session), [(1, None, true)]);
+}
+
+#[tokio::test]
+async fn a_moment_only_in_the_line_and_known_places_ask_no_geocoder() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages, _id) = session(&dir);
+    let server = serve(&mut session, ONE_HIT).await;
+    press(&mut session, "s");
+    type_text(&mut session, "Ashford, in 2 days 16:00");
+    session.on_event(&key(KeyCode::BackTab));
+    type_text(&mut session, "50.25, 11.5");
+    session.on_event(&key(KeyCode::Enter));
+    assert_eq!(session.app.searching.as_ref().unwrap().back, None);
+    assert!(settle(&mut session, &mut messages).await);
+    let requests = server.requests();
+    assert_eq!(requests.len(), 1, "{requests:?}");
+    assert!(
+        requests[0].contains("time=2026-05-12T16%3A00%3A00Z"),
+        "{requests:?}"
+    );
+    press(&mut session, "a");
+    assert_eq!(session.app.status.text, "saved the transport");
+    assert_eq!(session.app.searching, None);
 }
