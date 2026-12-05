@@ -228,7 +228,7 @@ fn suggestion<'a>(
 ) -> Option<&'a Adventure> {
     let segments = file::segments(gpx);
     let start = segments.iter().flatten().next()?.coordinate;
-    let (first, _) = days(&segments, zone)?;
+    let (first, _) = *days(&segments, zone).first()?;
     let recording = lines(&segments);
     planned_match(adventures, start, first, |adventure| {
         match stored_lines(store, adventure.id, TrackKind::Planned) {

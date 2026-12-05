@@ -4,10 +4,10 @@
 //! text removes the dates. `tuilibr::time::Spoken` reads `in 2 days` itself. Commas separate the
 //! ranges of a trip in parts: `2.5.-3.5.2026, 16.5.-17.5.2026`.
 
-use jiff::civil::Date;
+use jiff::{ToSpan, civil::Date};
 use tuilibr::time::Spoken;
 
-use crate::model::DateRange;
+use crate::model::{DateRange, joined};
 
 /// The example of the errors.
 const EXAMPLE: &str = "write a day as 18.5.2026, 20260518, tomorrow, in 2 days or next sat, or the \
@@ -40,7 +40,8 @@ pub(crate) fn parse(text: &str, today: Date) -> Result<Option<(Date, Date)>, Str
 }
 
 /// The ranges of the typed text on `today`, separated by commas, each in a form of `parse`. The
-/// ranges come sorted. Two ranges that share a day are an error. The empty text gives none.
+/// ranges come sorted, and two ranges that touch join, as in the import. Two ranges that share a
+/// day are an error. The empty text gives none.
 pub(crate) fn parse_ranges(text: &str, today: Date) -> Result<Vec<DateRange>, String> {
     let mut ranges = Vec::new();
     for piece in text.split(',') {
@@ -54,7 +55,7 @@ pub(crate) fn parse_ranges(text: &str, today: Date) -> Result<Vec<DateRange>, St
             text_of(pair[1])
         ));
     }
-    Ok(ranges)
+    Ok(joined(ranges))
 }
 
 /// The text of the ranges for the prompt, the reverse of `parse_ranges`.
@@ -77,11 +78,32 @@ fn range(text: &str, today: Date) -> Option<(Date, Date)> {
     let lower = text.to_lowercase();
     LINKS.iter().find_map(|link| {
         lower.match_indices(link).find_map(|(at, _)| {
-            let first = day(text.get(..at)?, today).ok()?;
+            let start = text.get(..at)?;
+            let first = day(start, today).ok()?;
             let last = day(text.get(at + link.len()..)?, first).ok()?;
-            Some((first, last))
+            Some((before(start, first, last), last))
         })
     })
+}
+
+/// A first day without a year after the last day reads again as the latest such day on or before
+/// the last day, so `2.5.-3.5.2026` of a past trip stays in 2026. The same month and day tell a
+/// date without a year from a word such as `tomorrow`.
+fn before(text: &str, first: Date, last: Date) -> Date {
+    if first <= last {
+        return first;
+    }
+    let Some(reference) = last
+        .checked_sub(1.year())
+        .ok()
+        .and_then(|day| day.tomorrow().ok())
+    else {
+        return first;
+    };
+    day(text, reference)
+        .ok()
+        .filter(|again| (again.month(), again.day()) == (first.month(), first.day()))
+        .unwrap_or(first)
 }
 
 /// One day in spoken words: a date and no time and no other word. Eight digits are a compact
@@ -259,5 +281,29 @@ mod tests {
             Err("the ranges 2.5.2026-9.5.2026 and 5.5.2026 overlap".to_owned())
         );
         parse_ranges("2.5.2026, someday", today()).unwrap_err();
+    }
+
+    #[test]
+    fn two_ranges_that_touch_join() {
+        assert_eq!(
+            parse_ranges("2.5.2026-3.5.2026, 4.5.2026-5.5.2026", today()),
+            Ok(vec![(date(2026, 5, 2), date(2026, 5, 5))])
+        );
+    }
+
+    #[test]
+    fn a_first_day_without_a_year_stays_before_the_last_day() {
+        let today = date(2026, 12, 5);
+        let read = |text| parse(text, today);
+        assert_eq!(
+            read("2.5.-3.5.2026"),
+            Ok(Some((date(2026, 5, 2), date(2026, 5, 3))))
+        );
+        assert_eq!(
+            read("28.12.-2.1.2026"),
+            Ok(Some((date(2025, 12, 28), date(2026, 1, 2))))
+        );
+        read("tomorrow-3.5.2026").unwrap_err();
+        read("4.5.2026-3.5.2026").unwrap_err();
     }
 }

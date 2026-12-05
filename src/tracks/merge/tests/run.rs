@@ -120,6 +120,26 @@ fn both_tracked_join_their_segments_and_their_file_names() {
 }
 
 #[test]
+fn both_tracked_with_a_gap_keep_two_parts() {
+    let bench = Bench::new();
+    let second = bench.save(
+        "Second",
+        &draft("tracked_weekend2.gpx", TRACKED, "second.gpx"),
+    );
+    bench.save(
+        "First",
+        &draft("tracked_weekend1.gpx", TRACKED, "first.gpx"),
+    );
+    let (result, _) = bench.run("First", "Second", "y\n");
+    result.unwrap();
+    let may = |day| date(2026, 5, day);
+    assert_eq!(
+        bench.adventure(second).ranges(),
+        [(may(2), may(3)), (may(16), may(17))]
+    );
+}
+
+#[test]
 fn the_links_of_from_follow_the_links_of_into_one_time_per_url() {
     let bench = Bench::new();
     let mut north = draft("planned.gpx", PLANNED, "north.gpx");

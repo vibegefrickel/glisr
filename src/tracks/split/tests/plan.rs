@@ -89,13 +89,17 @@ fn the_name_drops_the_folder_the_extension_and_the_id() {
 #[test]
 fn a_tracked_split_makes_a_done_adventure_with_its_days() {
     let adventure = ridge("t987654321_ridge-tour.gpx", Some(PAGE));
-    let days = Some((date(2026, 5, 20), date(2026, 5, 21)));
-    let split = plan(&adventure, TrackKind::Tracked, &Moved { days, link: None }).unwrap();
+    let days = vec![(date(2026, 5, 20), date(2026, 5, 21))];
+    let moved = Moved {
+        days: days.clone(),
+        link: None,
+        file_hash: 7,
+    };
+    let split = plan(&adventure, TrackKind::Tracked, &moved).unwrap();
     assert_eq!(split.from, AdventureId(4));
     assert_eq!(split.name, "ridge-tour");
     assert_eq!(split.status, Status::Done);
-    assert_eq!(split.start_date, Some(date(2026, 5, 20)));
-    assert_eq!(split.end_date, Some(date(2026, 5, 21)));
+    assert_eq!((split.ranges, split.file_hash), (days, 7));
     assert_eq!(split.remaining_status, Status::Planned);
     // The page names the planned file, so it stays.
     assert!(!split.moves_page);
@@ -107,7 +111,7 @@ fn a_planned_split_makes_a_planned_adventure_without_dates_and_takes_its_page() 
     let split = plan(&adventure, TrackKind::Planned, &Moved::default()).unwrap();
     assert_eq!(split.name, "ridge-trail");
     assert_eq!(split.status, Status::Planned);
-    assert_eq!((split.start_date, split.end_date), (None, None));
+    assert!(split.ranges.is_empty());
     assert_eq!(split.remaining_status, Status::Done);
     assert!(split.moves_page);
 }
@@ -156,8 +160,8 @@ fn the_link_in_the_moved_file_moves_the_page_without_an_id_in_the_file_name() {
     let mut adventure = ridge("t987654321_ridge-tour.gpx", Some(page));
     adventure.tracks[0].file_names = vec!["ridge plan.gpx".to_owned()];
     let moved = |link: &str| Moved {
-        days: None,
         link: Some(link.to_owned()),
+        ..Moved::default()
     };
     let split = plan(&adventure, TrackKind::Planned, &moved(page)).unwrap();
     assert!(split.moves_page);

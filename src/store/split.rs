@@ -2,10 +2,11 @@
 //! marks of the fetches hang on the track, so they move with it.
 
 use anyhow::{Result, bail};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use super::{
     Store,
+    adventure_edits::write_ranges,
     adventures::{ensure_adventure, insert_adventure},
     now,
     positions::ADVENTURE_LINKS,
@@ -16,7 +17,8 @@ use crate::model::{AdventureId, AdventureSplit};
 impl Store {
     /// Moves the track of `split.kind` into a new adventure in one transaction and returns the
     /// id of the new adventure. The link of the import of the track and a page that names the
-    /// track move with it. The adventure must have both tracks.
+    /// track move with it. The adventure must have both tracks, and the moved track must have
+    /// the GPX file that the plan read.
     pub(crate) fn split_adventure(&self, split: &AdventureSplit) -> Result<AdventureId> {
         self.edit(|connection| {
             let from = split.from;
@@ -33,6 +35,7 @@ impl Store {
                     from.0
                 );
             }
+            ensure_unchanged(connection, split)?;
             let id = insert_adventure(connection, &split.name)?;
             fill_adventure(connection, id, split)?;
             connection.execute(
@@ -57,26 +60,38 @@ impl Store {
     }
 }
 
+/// Stops the split when the moved track differs from the file that the plan read, because
+/// another glisr changed it in the meantime.
+fn ensure_unchanged(connection: &Connection, split: &AdventureSplit) -> Result<()> {
+    let file: Option<Vec<u8>> = connection
+        .query_row(
+            "SELECT gpx FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+            (split.from.0, split.kind.key()),
+            |row| row.get(0),
+        )
+        .optional()?;
+    if file.is_none_or(|file| Store::file_hash(&file) != split.file_hash) {
+        bail!(
+            "the {} track changed after the read of the split, nothing split",
+            split.kind.key()
+        );
+    }
+    Ok(())
+}
+
 /// The status, the dates, the region, the activity and the group of `from`, and the page that
 /// moves.
 fn fill_adventure(connection: &Connection, id: AdventureId, split: &AdventureSplit) -> Result<()> {
     connection.execute(
-        "UPDATE adventures SET status = ?2, start_date = ?3, end_date = ?4,
+        "UPDATE adventures SET status = ?2,
              (region, activity, group_trip) =
-                 (SELECT region, activity, group_trip FROM adventures WHERE id = ?5),
-             outdooractive_url = CASE WHEN ?6
-                 THEN (SELECT outdooractive_url FROM adventures WHERE id = ?5) END
+                 (SELECT region, activity, group_trip FROM adventures WHERE id = ?3),
+             outdooractive_url = CASE WHEN ?4
+                 THEN (SELECT outdooractive_url FROM adventures WHERE id = ?3) END
          WHERE id = ?1",
-        rusqlite::params![
-            id.0,
-            split.status.key(),
-            split.start_date.map(|day| day.to_string()),
-            split.end_date.map(|day| day.to_string()),
-            split.from.0,
-            split.moves_page,
-        ],
+        (id.0, split.status.key(), split.from.0, split.moves_page),
     )?;
-    Ok(())
+    write_ranges(connection, id, &split.ranges)
 }
 
 /// The links with the label of the import of the moved kind go to the new adventure in their

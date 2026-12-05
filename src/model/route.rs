@@ -361,8 +361,8 @@ pub(crate) struct TrackDraft {
     /// The GPX file as the store keeps it.
     pub(crate) gpx: Vec<u8>,
     pub(crate) stats: Stats,
-    /// The first and the last day of a tracked track with timestamps.
-    pub(crate) days: Option<(Date, Date)>,
+    /// The date ranges of a tracked track with timestamps: one per segment, joined.
+    pub(crate) days: Vec<DateRange>,
     /// The closest name of the start. An adventure with a region keeps it.
     pub(crate) region: Option<String>,
     /// The page of the track on outdooractive.com, from the metadata of the file.
@@ -455,8 +455,10 @@ pub(crate) struct AdventureSplit {
     pub(crate) kind: TrackKind,
     pub(crate) name: String,
     pub(crate) status: Status,
-    pub(crate) start_date: Option<Date>,
-    pub(crate) end_date: Option<Date>,
+    /// The date ranges of the new adventure, sorted and joined.
+    pub(crate) ranges: Vec<DateRange>,
+    /// The hash of the GPX file of the moved track at the read of the plan.
+    pub(crate) file_hash: u64,
     /// The status of `from` after the split.
     pub(crate) remaining_status: Status,
     /// The Outdooractive page of `from` names the moved track, so it moves too.

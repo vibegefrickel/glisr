@@ -34,7 +34,7 @@ pub(super) fn draft(kind: TrackKind, distance_m: u32) -> TrackDraft {
         file_names: vec![format!("{}.gpx", kind.key())],
         gpx: format!("<gpx>{distance_m}</gpx>").into_bytes(),
         stats: stats(distance_m),
-        days: None,
+        days: Vec::new(),
         region: Some("Example Village".to_owned()),
         link: None,
     }

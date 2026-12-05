@@ -65,7 +65,7 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>, A
         file_names: vec!["fixture.gpx".to_owned()],
         gpx: PLANNED.as_bytes().to_vec(),
         stats: stats::of_segments(&segments, false).unwrap(),
-        days: None,
+        days: Vec::new(),
         region: Some("Fernhill".to_owned()),
         link: None,
     };

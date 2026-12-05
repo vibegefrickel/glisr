@@ -35,7 +35,11 @@ fn draft(fixture_name: &str, kind: TrackKind, file_name: &str) -> TrackDraft {
         file_names: vec![file_name.to_owned()],
         gpx: bytes,
         stats: stats::of_segments(&segments, timed).unwrap(),
-        days: timed.then(|| days(&segments, &TimeZone::UTC)).flatten(),
+        days: if timed {
+            days(&segments, &TimeZone::UTC)
+        } else {
+            Vec::new()
+        },
         region: Some("Example Village".to_owned()),
         link: None,
     }

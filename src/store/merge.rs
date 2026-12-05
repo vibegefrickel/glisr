@@ -90,7 +90,9 @@ fn ensure_unchanged(connection: &Connection, id: AdventureId, seen: &MergeSeen) 
         },
     )?;
     let (tracks, file_hashes) = stored_tracks(connection, id)?;
-    let parts = read_parts(connection)?.remove(&id).unwrap_or_default();
+    let parts = read_parts(connection, Some(id))?
+        .remove(&id)
+        .unwrap_or_default();
     let date = |text: Option<String>| text.and_then(|text| text.parse().ok());
     let unchanged = Status::from_key(&status).is_some_and(|status| {
         let stored = MergeSeen {

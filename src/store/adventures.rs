@@ -26,7 +26,7 @@ impl Store {
         let connection = self.connect()?;
         let mut tracks = read_tracks(&connection)?;
         let mut links = read_links(&connection, Links::Adventures)?;
-        let mut parts = read_parts(&connection)?;
+        let mut parts = read_parts(&connection, None)?;
         let mut statement = connection.prepare(
             "SELECT id, name, status, start_date, end_date, region, notes, post_notes, map_layer,
                     list_id, outdooractive_url, activity, group_trip
@@ -177,14 +177,17 @@ fn track(row: &Row<'_>) -> Result<Track> {
     })
 }
 
-/// The date ranges of each adventure in parts, sorted by their start.
-pub(super) fn read_parts(connection: &Connection) -> Result<HashMap<AdventureId, Vec<DateRange>>> {
+/// The date ranges of each adventure in parts, or of the adventure `only`, sorted by their start.
+pub(super) fn read_parts(
+    connection: &Connection,
+    only: Option<AdventureId>,
+) -> Result<HashMap<AdventureId, Vec<DateRange>>> {
     let mut statement = connection.prepare(
         "SELECT adventure_id, start_date, end_date FROM adventure_parts
-         ORDER BY adventure_id, start_date",
+         WHERE ?1 IS NULL OR adventure_id = ?1 ORDER BY adventure_id, start_date",
     )?;
     let mut parts: HashMap<AdventureId, Vec<DateRange>> = HashMap::new();
-    let mut cursor = statement.query([])?;
+    let mut cursor = statement.query([only.map(|id| id.0)])?;
     while let Some(row) = cursor.next()? {
         let start: String = row.get(1)?;
         let end: String = row.get(2)?;
@@ -199,7 +202,7 @@ pub(super) fn read_parts(connection: &Connection) -> Result<HashMap<AdventureId,
 
 /// The date ranges of one adventure, as `Adventure::ranges` gives them.
 pub(super) fn read_ranges(connection: &Connection, id: AdventureId) -> Result<Vec<DateRange>> {
-    if let Some(parts) = read_parts(connection)?.remove(&id) {
+    if let Some(parts) = read_parts(connection, Some(id))?.remove(&id) {
         return Ok(parts);
     }
     let (start, end): (Option<String>, Option<String>) = connection.query_row(

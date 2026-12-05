@@ -138,10 +138,10 @@ pub(super) fn update_adventure(
             (id.0, Status::Done.key()),
         )?;
     }
-    if let Some(days) = track.days {
+    if !track.days.is_empty() {
         // Days next to a range widen it, and days after a gap become a new part.
         let mut ranges = read_ranges(connection, id)?;
-        ranges.push(days);
+        ranges.extend_from_slice(&track.days);
         write_ranges(connection, id, &joined(ranges))?;
     }
     connection.execute(

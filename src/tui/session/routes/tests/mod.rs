@@ -42,7 +42,7 @@ fn draft(kind: TrackKind, gpx: &[u8]) -> TrackDraft {
         file_names: vec!["fixture.gpx".to_owned()],
         gpx: gpx.to_vec(),
         stats: stats::of_segments(&segments, kind == TrackKind::Tracked).unwrap(),
-        days: None,
+        days: Vec::new(),
         region: None,
         link: None,
     }

@@ -5,9 +5,8 @@
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use jiff::civil::Date;
 
-use crate::model::{Adventure, AdventureSplit, Status, TrackKind};
+use crate::model::{Adventure, AdventureSplit, DateRange, Status, TrackKind};
 
 /// The reason why no track can move out of `adventure`. `None` when it has both tracks.
 pub(crate) fn refusal(adventure: &Adventure) -> Option<String> {
@@ -25,8 +24,10 @@ pub(crate) fn refusal(adventure: &Adventure) -> Option<String> {
 /// What the GPX file of the moved track gives the split.
 #[derive(Debug, Default)]
 pub(crate) struct Moved {
-    /// The first and the last day of a tracked track.
-    pub(crate) days: Option<(Date, Date)>,
+    /// The date ranges of a tracked track, one per segment, joined.
+    pub(crate) days: Vec<DateRange>,
+    /// The hash of the GPX file, so the store refuses a split of a track that changed.
+    pub(crate) file_hash: u64,
     /// The page of the tour on outdooractive.com from the `<link>` of the file. The import sets
     /// the page of the adventure from it.
     pub(crate) link: Option<String>,
@@ -50,17 +51,17 @@ pub(crate) fn plan(
     let file_names = adventure
         .track(kind)
         .map_or(&[][..], |track| track.file_names.as_slice());
-    let (status, (start_date, end_date), remaining_status) = match kind {
-        TrackKind::Planned => (Status::Planned, (None, None), adventure.status),
-        TrackKind::Tracked => (Status::Done, moved.days.unzip(), Status::Planned),
+    let (status, ranges, remaining_status) = match kind {
+        TrackKind::Planned => (Status::Planned, Vec::new(), adventure.status),
+        TrackKind::Tracked => (Status::Done, moved.days.clone(), Status::Planned),
     };
     Ok(AdventureSplit {
         from: adventure.id,
         kind,
         name: name(adventure, kind),
         status,
-        start_date,
-        end_date,
+        ranges,
+        file_hash: moved.file_hash,
         remaining_status,
         moves_page: adventure
             .outdooractive_url

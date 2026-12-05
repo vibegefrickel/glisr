@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Example Recorder 2.0">
+  <metadata><name>First weekend</name></metadata>
+  <trk>
+    <name>First weekend</name>
+    <trkseg>
+      <trkpt lat="50.9005" lon="10.3005"><ele>301.0</ele><time>2026-05-02T07:00:00Z</time></trkpt>
+      <trkpt lat="50.9050" lon="10.3100"><ele>322.0</ele><time>2026-05-02T07:15:00Z</time></trkpt>
+      <trkpt lat="50.9100" lon="10.3200"><ele>309.0</ele><time>2026-05-02T08:00:00Z</time></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="50.9150" lon="10.3005"><ele>301.0</ele><time>2026-05-03T07:00:00Z</time></trkpt>
+      <trkpt lat="50.9195" lon="10.3100"><ele>322.0</ele><time>2026-05-03T07:15:00Z</time></trkpt>
+      <trkpt lat="50.9245" lon="10.3200"><ele>309.0</ele><time>2026-05-03T08:00:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

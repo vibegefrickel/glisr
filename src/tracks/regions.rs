@@ -126,7 +126,7 @@ mod tests {
             file_names: vec!["planned.gpx".to_owned()],
             stats: stats::of_segments(&file::segments(&gpx), false).unwrap(),
             gpx: bytes,
-            days: None,
+            days: Vec::new(),
             region: Some(region.to_owned()),
             link: None,
         };

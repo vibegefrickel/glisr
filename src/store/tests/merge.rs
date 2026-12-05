@@ -161,7 +161,7 @@ fn a_joined_track_replaces_the_tracked_track_and_sets_done() {
         .unwrap();
     let mut joined = draft(TrackKind::Tracked, 9000);
     joined.file_names = vec!["day2.gpx".to_owned(), "day1.gpx".to_owned()];
-    joined.days = Some((date(2026, 5, 17), date(2026, 5, 20)));
+    joined.days = vec![(date(2026, 5, 17), date(2026, 5, 20))];
     let mut plan = read(&bench, from, into);
     plan.start_date = Some(date(2026, 5, 18));
     plan.end_date = Some(date(2026, 5, 19));

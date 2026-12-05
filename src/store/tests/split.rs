@@ -90,14 +90,25 @@ fn both_tracks(bench: &Bench) -> AdventureId {
     id
 }
 
-fn tracked_split(from: AdventureId, moves_page: bool) -> AdventureSplit {
+/// The hash of the stored track of `kind`, as the plan of a split reads it. No track gives 0.
+fn file_hash(bench: &Bench, from: AdventureId, kind: TrackKind) -> u64 {
+    bench
+        .store
+        .file_hashes(from)
+        .unwrap()
+        .into_iter()
+        .find(|(stored, _)| *stored == kind)
+        .map_or(0, |(_, hash)| hash)
+}
+
+fn tracked_split(bench: &Bench, from: AdventureId, moves_page: bool) -> AdventureSplit {
     AdventureSplit {
         from,
         kind: TrackKind::Tracked,
         name: "ridge-tour".to_owned(),
         status: Status::Done,
-        start_date: Some(date(2026, 5, 18)),
-        end_date: Some(date(2026, 5, 19)),
+        ranges: vec![(date(2026, 5, 18), date(2026, 5, 19))],
+        file_hash: file_hash(bench, from, TrackKind::Tracked),
         remaining_status: Status::Planned,
         moves_page,
     }
@@ -112,7 +123,7 @@ fn the_tracked_track_moves_with_its_pois_areas_marks_link_and_page() {
     let moved = before.track(TrackKind::Tracked).unwrap().clone();
     let added = bench
         .store
-        .split_adventure(&tracked_split(id, true))
+        .split_adventure(&tracked_split(&bench, id, true))
         .unwrap();
     assert_ne!(added, id);
 
@@ -168,8 +179,8 @@ fn the_planned_track_moves_and_a_page_of_another_track_stays() {
         kind: TrackKind::Planned,
         name: "ridge-plan".to_owned(),
         status: Status::Planned,
-        start_date: None,
-        end_date: None,
+        ranges: Vec::new(),
+        file_hash: file_hash(&bench, id, TrackKind::Planned),
         remaining_status: Status::Done,
         moves_page: false,
     };
@@ -198,13 +209,13 @@ fn an_adventure_with_one_track_or_none_refuses_and_nothing_changes() {
         .unwrap();
     let error = bench
         .store
-        .split_adventure(&tracked_split(id, false))
+        .split_adventure(&tracked_split(&bench, id, false))
         .unwrap_err();
     assert!(error.to_string().contains("one track"), "{error:#}");
     assert_eq!(bench.store.adventures().unwrap().len(), 1);
     bench
         .store
-        .split_adventure(&tracked_split(AdventureId(99), false))
+        .split_adventure(&tracked_split(&bench, AdventureId(99), false))
         .unwrap_err();
 }
 
@@ -216,11 +227,50 @@ fn the_new_adventure_takes_the_activity_and_the_group_of_from() {
     bench.store.set_group(id, true).unwrap();
     let new = bench
         .store
-        .split_adventure(&tracked_split(id, false))
+        .split_adventure(&tracked_split(&bench, id, false))
         .unwrap();
     for id in [id, new] {
         let adventure = adventure(&bench, id);
         assert_eq!(adventure.activity, Activity::Fastpack);
         assert!(adventure.group);
     }
+}
+
+#[test]
+fn a_tracked_track_that_changed_after_the_plan_refuses_the_split() {
+    let bench = Bench::new();
+    let id = both_tracks(&bench);
+    let split = tracked_split(&bench, id, false);
+    bench
+        .store
+        .save_track(
+            &crate::model::AdventureTarget::Existing(id),
+            &draft(TrackKind::Tracked, 9700),
+        )
+        .unwrap();
+    let error = bench.store.split_adventure(&split).unwrap_err();
+    assert!(error.to_string().contains("changed"), "{error:#}");
+    assert_eq!(bench.store.adventures().unwrap().len(), 1);
+    assert!(adventure(&bench, id).track(TrackKind::Tracked).is_some());
+}
+
+#[test]
+fn a_split_of_ranges_with_a_gap_gives_the_new_adventure_two_parts() {
+    let bench = Bench::new();
+    let id = both_tracks(&bench);
+    let parts = vec![
+        (date(2026, 5, 2), date(2026, 5, 3)),
+        (date(2026, 5, 16), date(2026, 5, 17)),
+    ];
+    let split = AdventureSplit {
+        ranges: parts.clone(),
+        ..tracked_split(&bench, id, false)
+    };
+    let added = bench.store.split_adventure(&split).unwrap();
+    let new = adventure(&bench, added);
+    assert_eq!(new.ranges(), parts);
+    assert_eq!(
+        (new.start_date, new.end_date),
+        (Some(date(2026, 5, 2)), Some(date(2026, 5, 17)))
+    );
 }

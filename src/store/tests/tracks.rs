@@ -44,13 +44,13 @@ fn a_tracked_track_sets_done_widens_the_dates_and_keeps_the_region() {
         .save_track(&new("Ridge"), &draft(TrackKind::Planned, 5000))
         .unwrap();
     let mut tracked = draft(TrackKind::Tracked, 5200);
-    tracked.days = Some((date(2026, 5, 18), date(2026, 5, 18)));
+    tracked.days = vec![(date(2026, 5, 18), date(2026, 5, 18))];
     tracked.region = Some("Other Village".to_owned());
     bench
         .store
         .save_track(&AdventureTarget::Existing(id), &tracked)
         .unwrap();
-    tracked.days = Some((date(2026, 5, 19), date(2026, 5, 20)));
+    tracked.days = vec![(date(2026, 5, 19), date(2026, 5, 20))];
     bench
         .store
         .save_track(&AdventureTarget::Existing(id), &tracked)

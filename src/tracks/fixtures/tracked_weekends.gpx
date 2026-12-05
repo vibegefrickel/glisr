@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx xmlns="http://www.topografix.com/GPX/1/1" version="1.1" creator="Example Recorder 2.0">
+  <metadata><name>Two weekends</name></metadata>
+  <trk>
+    <name>Two weekends</name>
+    <trkseg>
+      <trkpt lat="50.9005" lon="10.3005"><ele>301.0</ele><time>2026-05-02T07:00:00Z</time></trkpt>
+      <trkpt lat="50.9050" lon="10.3100"><ele>322.0</ele><time>2026-05-02T07:15:00Z</time></trkpt>
+      <trkpt lat="50.9100" lon="10.3200"><ele>309.0</ele><time>2026-05-02T08:00:00Z</time></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="50.9300" lon="10.3005"><ele>301.0</ele><time>2026-05-16T07:00:00Z</time></trkpt>
+      <trkpt lat="50.9345" lon="10.3100"><ele>322.0</ele><time>2026-05-16T07:15:00Z</time></trkpt>
+      <trkpt lat="50.9395" lon="10.3200"><ele>309.0</ele><time>2026-05-16T08:00:00Z</time></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

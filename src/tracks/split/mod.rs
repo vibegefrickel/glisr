@@ -79,10 +79,11 @@ fn prepare(
     let gpx = file::read(&bytes)?;
     let moved = Moved {
         days: match kind {
-            TrackKind::Planned => None,
+            TrackKind::Planned => Vec::new(),
             TrackKind::Tracked => import::days(&file::segments(&gpx), zone),
         },
         link: file::outdooractive_link(&gpx),
+        file_hash: Store::file_hash(&bytes),
     };
     plan::plan(adventure, kind, &moved)
 }

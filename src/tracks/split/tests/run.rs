@@ -168,3 +168,30 @@ fn the_link_in_the_moved_file_moves_the_page_of_a_renamed_file() {
     assert_eq!(new.links.len(), 1);
     assert_eq!(bench.adventure(id).outdooractive_url, None);
 }
+
+#[test]
+fn a_tracked_track_over_a_gap_gives_the_new_adventure_two_parts() {
+    let bench = Bench::new();
+    let planned = draft("planned.gpx", TrackKind::Planned, "plan.gpx");
+    let id = bench
+        .store
+        .save_track(&AdventureTarget::New("Ridge".to_owned()), &planned)
+        .unwrap();
+    let tracked = draft("tracked_weekends.gpx", TrackKind::Tracked, "weekends.gpx");
+    bench
+        .store
+        .save_track(&AdventureTarget::Existing(id), &tracked)
+        .unwrap();
+    let added = split(
+        &bench.store,
+        id,
+        TrackKind::Tracked,
+        &jiff::tz::TimeZone::UTC,
+    )
+    .unwrap();
+    let may = |day| date(2026, 5, day);
+    assert_eq!(
+        bench.adventure(added).ranges(),
+        [(may(2), may(2)), (may(16), may(16))]
+    );
+}

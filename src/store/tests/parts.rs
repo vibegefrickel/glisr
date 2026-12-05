@@ -75,7 +75,7 @@ impl Bench {
     /// Saves a tracked track with `days` into the adventure `id`.
     fn import_days(&self, id: AdventureId, days: DateRange) {
         let tracked = TrackDraft {
-            days: Some(days),
+            days: vec![days],
             ..draft(TrackKind::Tracked, 5100)
         };
         self.store

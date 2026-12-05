@@ -2,12 +2,12 @@
 //! track.
 
 use anyhow::{Context, Result};
-use jiff::{Timestamp, civil::Date, tz::TimeZone};
+use jiff::{Timestamp, tz::TimeZone};
 
 use super::{Prepared, Services};
 use crate::{
     geo::reverse,
-    model::{Adventure, Coordinate, TrackDraft, TrackKind},
+    model::{Adventure, Coordinate, DateRange, TrackDraft, TrackKind, joined},
     tracks::{Point, file, stats},
 };
 
@@ -34,21 +34,33 @@ pub(crate) async fn draft(
         file_names: prepared.file_names,
         gpx: prepared.bytes,
         stats,
-        days: timed.then(|| days(&segments, zone)).flatten(),
+        days: if timed {
+            days(&segments, zone)
+        } else {
+            Vec::new()
+        },
         region,
         link: prepared.link,
     })
 }
 
-/// The first and the last day of the points with a time, in `zone`.
-pub(crate) fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Option<(Date, Date)> {
-    let mut times = segments.iter().flatten().filter_map(|point| point.time);
-    let first = times.next()?;
-    let (earliest, latest) = times.fold((first, first), |(earliest, latest), time| {
-        (earliest.min(time), latest.max(time))
-    });
+/// The date ranges of the points with a time, in `zone`: the first and the last day of each
+/// segment, joined. A gap between two segments keeps the parts of a trip apart.
+pub(crate) fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Vec<DateRange> {
     let day = |time: Timestamp| time.to_zoned_datetime(zone.clone()).date();
-    Some((day(earliest), day(latest)))
+    joined(
+        segments
+            .iter()
+            .filter_map(|segment| {
+                let mut times = segment.iter().filter_map(|point| point.time);
+                let first = times.next()?;
+                let (earliest, latest) = times.fold((first, first), |(earliest, latest), time| {
+                    (earliest.min(time), latest.max(time))
+                });
+                Some((day(earliest), day(latest)))
+            })
+            .collect(),
+    )
 }
 
 /// The closest name of the start from Nominatim. Without an answer, the adventure has no region,

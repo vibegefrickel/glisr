@@ -130,6 +130,19 @@ async fn a_second_tracked_file_adds_its_segments_after_y() {
 }
 
 #[tokio::test]
+async fn a_second_weekend_after_a_gap_keeps_two_parts() {
+    let mut bench = Bench::plain().await;
+    bench.import('t', "tracked_weekend1.gpx").await;
+    bench.import('t', "tracked_weekend2.gpx").await;
+    bench.answer(KeyCode::Char('y')).await;
+    let may = |day| jiff::civil::date(2026, 5, day);
+    assert_eq!(
+        bench.coast().ranges(),
+        [(may(2), may(3)), (may(16), may(17))]
+    );
+}
+
+#[tokio::test]
 async fn n_and_esc_to_the_tracked_question_add_nothing() {
     let mut bench = Bench::plain().await;
     bench.import('t', "tracked_day1.gpx").await;
