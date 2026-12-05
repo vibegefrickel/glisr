@@ -570,7 +570,16 @@ A milestone that adds a module adds its line here.
   `None`. A draw test reads the credit with `end_screen`.
 - The share of `tracks::matching` and the POI distance of `pois::along` use
   `areas::corridor::plane` and `off_segment`. `corridor::encoded_len` measures with
-  `http::form_encoded`, the encoder of the form body.
+  `http::form_encoded`, the encoder of the form body. The km of an area section and of a POI
+  come from one rule, `areas::sections::metres_along`.
+- The map task of Routes keeps one HTTP client for all pictures (`MapTiles`), so the tile
+  servers see reused connections. The trim of the tile cache scans every file, so it runs at most
+  once per 5 minutes and never twice at a time.
+- The bahn.de link writes the departure in Europe/Berlin time, whatever zone the Mac uses,
+  because bahn.de reads `hd` as German time.
+- The order of the adventures is `Adventure::sorted_groups`, for the Routes list, the picker of
+  `A` and `glisr route list`. The km and the hours texts are `tracks::kilometres` and
+  `tracks::hours`. The time texts of Weather and Transport come from `tuilibr::time`.
 - `corridor::near` and `corridor::unwrapped` keep a line across the antimeridian in one piece.
   `Stats` can have a longitude larger than 180. `Fit::pixel` and `MapFrame::pixel` place a point in
   the copy of the world nearest to the centre of the map.
