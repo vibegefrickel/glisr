@@ -131,3 +131,40 @@ fn the_weather_commands_parse() {
     cli(&["weather", "add"]).unwrap_err();
     cli(&["weather"]).unwrap_err();
 }
+
+/// The query of `weather add` for `arguments`.
+fn weather_query(arguments: &[&str]) -> Vec<String> {
+    let Some(Command::Weather {
+        command: WeatherCommand::Add { query },
+    }) = cli(arguments).unwrap().command
+    else {
+        panic!("weather add does not parse");
+    };
+    query
+}
+
+#[test]
+fn weather_add_takes_negative_coordinates_and_keeps_its_help() {
+    assert_eq!(
+        weather_query(&["weather", "add", "-33.85,", "151.21"]),
+        ["-33.85,", "151.21"]
+    );
+    assert_eq!(
+        weather_query(&["weather", "add", "40.7,", "-74.0"]),
+        ["40.7,", "-74.0"]
+    );
+    let help = cli(&["weather", "add", "--help"]).unwrap_err();
+    assert_eq!(help.kind(), clap::error::ErrorKind::DisplayHelp);
+}
+
+#[test]
+fn backup_takes_an_optional_file() {
+    assert!(matches!(
+        cli(&["backup"]).unwrap().command,
+        Some(Command::Backup { file: None })
+    ));
+    assert!(matches!(
+        cli(&["backup", "copy.sqlite3"]).unwrap().command,
+        Some(Command::Backup { file: Some(_) })
+    ));
+}

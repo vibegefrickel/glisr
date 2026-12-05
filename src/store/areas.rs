@@ -5,23 +5,28 @@
 use std::collections::HashMap;
 
 use anyhow::{Context, Result};
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 
 use super::{Store, now};
+use crate::areas::Stamp;
 use crate::model::{AdventureId, AreaClass, AreaSection, AreaSource, AreaWrite, TrackKind};
 
 impl Store {
     /// Writes the sections of the track of `kind` of the adventure `id`: each write replaces
-    /// the sections of its source, and a write with `mark` sets the mark of its source. An
-    /// unknown track is an error, so a track that went away during the fetch keeps no rows.
+    /// the sections of its source, and a write with `mark` sets the mark of its source. When
+    /// the track went away or changed during the fetch, it writes nothing, because the sections
+    /// belong to the track of `stamp`.
     pub(crate) fn replace_areas(
         &self,
         id: AdventureId,
         kind: TrackKind,
+        stamp: &Stamp,
         writes: &[AreaWrite],
     ) -> Result<()> {
         self.edit(|connection| {
-            let track = track_id(connection, id, kind)?;
+            let Some(track) = stamped_track(connection, id, kind, stamp)? else {
+                return Ok(());
+            };
             let fetched_at = now();
             let mut insert = connection.prepare(
                 "INSERT INTO areas (track_id, source, class, name, area_id, from_m, to_m, fetched_at)
@@ -58,15 +63,35 @@ impl Store {
     }
 }
 
-/// The id of the track of `kind` of the adventure `id`.
-pub(super) fn track_id(connection: &Connection, id: AdventureId, kind: TrackKind) -> Result<i64> {
-    connection
+/// The id of the track of `kind` of the adventure `id` while it still has the files and the
+/// distance of `stamp`, so a fetch result never lands on a track that an import replaced.
+pub(super) fn stamped_track(
+    connection: &Connection,
+    id: AdventureId,
+    kind: TrackKind,
+    stamp: &Stamp,
+) -> Result<Option<i64>> {
+    let track = connection
         .query_row(
-            "SELECT id FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
-            (id.0, kind.key()),
+            "SELECT id FROM tracks
+             WHERE adventure_id = ?1 AND kind = ?2 AND file_names = ?3 AND distance_m = ?4",
+            (
+                id.0,
+                kind.key(),
+                stamp.file_names.join("\n"),
+                stamp.distance_m,
+            ),
             |row| row.get(0),
         )
-        .with_context(|| format!("the {} track of the adventure {}", kind.key(), id.0))
+        .optional()?;
+    if track.is_none() {
+        tracing::debug!(
+            adventure = id.0,
+            kind = kind.key(),
+            "the track changed during the fetch, its result drops"
+        );
+    }
+    Ok(track)
 }
 
 /// The sections of each track, by the id of the track, each by the metre of its start. An
@@ -109,4 +134,25 @@ pub(super) fn read_area_marks(connection: &Connection) -> Result<HashMap<i64, Ve
         );
     }
     Ok(marks)
+}
+
+#[cfg(test)]
+impl Store {
+    /// The stamp of the track of `kind` of the adventure `id` as it loads, or an empty stamp
+    /// without that track, so a test can write a fetch result as the session does.
+    pub(crate) fn stamp(&self, id: AdventureId, kind: TrackKind) -> Stamp {
+        self.adventures()
+            .ok()
+            .and_then(|adventures| {
+                adventures
+                    .iter()
+                    .find(|adventure| adventure.id == id)
+                    .and_then(|adventure| adventure.track(kind))
+                    .map(Stamp::of)
+            })
+            .unwrap_or(Stamp {
+                file_names: Vec::new(),
+                distance_m: 0,
+            })
+    }
 }

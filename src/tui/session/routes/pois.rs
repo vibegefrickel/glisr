@@ -191,7 +191,7 @@ impl Session {
         }
         let stored = self
             .store
-            .replace_pois(id, kind, &fetched.pois)
+            .replace_pois(id, kind, stamp, &fetched.pois)
             .and_then(|()| self.store.adventures());
         match stored {
             Ok(adventures) => {

@@ -169,7 +169,12 @@ fn store_sections(session: &mut Session) {
     ];
     session
         .store
-        .replace_areas(id, TrackKind::Tracked, &writes)
+        .replace_areas(
+            id,
+            TrackKind::Tracked,
+            &session.store.stamp(id, TrackKind::Tracked),
+            &writes,
+        )
         .unwrap();
     session
         .app

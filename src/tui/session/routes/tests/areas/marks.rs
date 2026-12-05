@@ -122,6 +122,7 @@ async fn a_complete_bfn_stays_with_its_mark_when_overpass_fails_and_the_next_run
         .replace_areas(
             border,
             TrackKind::Planned,
+            &session.store.stamp(border, TrackKind::Planned),
             &[AreaWrite {
                 source: AreaSource::Osm,
                 sections: Vec::new(),

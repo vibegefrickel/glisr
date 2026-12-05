@@ -6,21 +6,26 @@ use std::collections::HashMap;
 use anyhow::Result;
 use rusqlite::Connection;
 
-use super::areas::track_id;
+use super::areas::stamped_track;
 use super::{Store, now};
+use crate::areas::Stamp;
 use crate::model::{AdventureId, Coordinate, Poi, PoiCategory, TrackKind};
 
 impl Store {
-    /// Replaces the POIs of the track of `kind` of the adventure `id`. An unknown track is an
-    /// error, so a track that went away during the fetch keeps no rows.
+    /// Replaces the POIs of the track of `kind` of the adventure `id`. When the track went away
+    /// or changed during the fetch, it writes nothing, because the POIs belong to the track of
+    /// `stamp`.
     pub(crate) fn replace_pois(
         &self,
         id: AdventureId,
         kind: TrackKind,
+        stamp: &Stamp,
         pois: &[Poi],
     ) -> Result<()> {
         self.edit(|connection| {
-            let track = track_id(connection, id, kind)?;
+            let Some(track) = stamped_track(connection, id, kind, stamp)? else {
+                return Ok(());
+            };
             connection.execute("DELETE FROM pois WHERE track_id = ?1", [track])?;
             let fetched_at = now();
             let mut insert = connection.prepare(

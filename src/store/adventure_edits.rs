@@ -26,11 +26,6 @@ impl Store {
         self.edit(|connection| insert_adventure(connection, name))
     }
 
-    /// `glisr route regions`: the region of the adventure, or none.
-    pub(crate) fn set_region(&self, id: AdventureId, region: Option<&str>) -> Result<()> {
-        self.edit(|connection| set(connection, id, "region = ?2", region))
-    }
-
     /// `R`: the new name of the adventure.
     pub(crate) fn rename_adventure(&self, id: AdventureId, name: &str) -> Result<()> {
         self.edit(|connection| set(connection, id, "name = ?2", name))

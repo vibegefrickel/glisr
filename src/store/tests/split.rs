@@ -50,7 +50,12 @@ fn both_tracks(bench: &Bench) -> AdventureId {
         opening_hours: None,
     };
     store
-        .replace_pois(id, TrackKind::Tracked, std::slice::from_ref(&poi))
+        .replace_pois(
+            id,
+            TrackKind::Tracked,
+            &store.stamp(id, TrackKind::Tracked),
+            std::slice::from_ref(&poi),
+        )
         .unwrap();
     let section = AreaSection {
         source: AreaSource::Bfn,
@@ -66,7 +71,12 @@ fn both_tracks(bench: &Bench) -> AdventureId {
         mark: true,
     };
     store
-        .replace_areas(id, TrackKind::Tracked, &[write])
+        .replace_areas(
+            id,
+            TrackKind::Tracked,
+            &store.stamp(id, TrackKind::Tracked),
+            &[write],
+        )
         .unwrap();
     for (label, url) in [
         ("Outdooractive planned", "https://example.com/planned"),

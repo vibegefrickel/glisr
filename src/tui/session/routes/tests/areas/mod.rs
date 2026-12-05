@@ -75,7 +75,12 @@ fn store_complete(session: &mut Session, id: AdventureId, sections: &[AreaSectio
     });
     session
         .store
-        .replace_areas(id, TrackKind::Tracked, &writes)
+        .replace_areas(
+            id,
+            TrackKind::Tracked,
+            &session.store.stamp(id, TrackKind::Tracked),
+            &writes,
+        )
         .unwrap();
     session
         .app

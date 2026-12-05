@@ -17,6 +17,7 @@ mod packing;
 mod parts;
 mod places;
 mod pois;
+mod regions;
 mod round_trip;
 mod rows;
 mod split;

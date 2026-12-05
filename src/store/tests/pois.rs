@@ -50,12 +50,22 @@ fn a_fetch_replaces_the_pois_of_its_track_and_they_load_by_their_metre() {
     };
     bench
         .store
-        .replace_pois(id, TrackKind::Planned, &[later.clone(), first.clone()])
+        .replace_pois(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &[later.clone(), first.clone()],
+        )
         .unwrap();
     assert_eq!(pois_of(&bench, id), [first, later.clone()]);
     bench
         .store
-        .replace_pois(id, TrackKind::Planned, std::slice::from_ref(&later))
+        .replace_pois(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            std::slice::from_ref(&later),
+        )
         .unwrap();
     assert_eq!(pois_of(&bench, id), [later]);
     assert_eq!(bench.count("pois"), 1);
@@ -65,11 +75,34 @@ fn a_fetch_replaces_the_pois_of_its_track_and_they_load_by_their_metre() {
 fn a_track_that_is_gone_keeps_no_pois() {
     let bench = Bench::new();
     let id = with_track(&bench);
-    let error = bench
+    bench
         .store
-        .replace_pois(id, TrackKind::Tracked, &[poi("node/1", 0, None)])
-        .unwrap_err();
-    assert!(format!("{error:#}").contains("tracked track"), "{error:#}");
+        .replace_pois(
+            id,
+            TrackKind::Tracked,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &[poi("node/1", 0, None)],
+        )
+        .unwrap();
+    assert_eq!(bench.count("pois"), 0);
+}
+
+#[test]
+fn a_track_that_an_import_replaced_during_the_fetch_keeps_no_pois() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let stamp = bench.store.stamp(id, TrackKind::Planned);
+    bench
+        .store
+        .save_track(
+            &AdventureTarget::Existing(id),
+            &draft(TrackKind::Planned, 9100),
+        )
+        .unwrap();
+    bench
+        .store
+        .replace_pois(id, TrackKind::Planned, &stamp, &[poi("node/1", 0, None)])
+        .unwrap();
     assert_eq!(bench.count("pois"), 0);
 }
 
@@ -82,6 +115,7 @@ fn a_new_import_drops_the_pois_and_an_unknown_category_drops_on_the_load() {
         .replace_pois(
             id,
             TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
             &[poi("node/1", 0, None), poi("node/2", 10, None)],
         )
         .unwrap();
@@ -116,6 +150,7 @@ fn a_row_with_an_old_key_loads_next_to_a_new_category() {
         .replace_pois(
             id,
             TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
             &[poi("node/1", 0, None), tree.clone()],
         )
         .unwrap();

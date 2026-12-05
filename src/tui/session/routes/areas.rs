@@ -153,7 +153,7 @@ impl Session {
         if !writes.is_empty() {
             let saved = self
                 .store
-                .replace_areas(id, kind, &writes)
+                .replace_areas(id, kind, stamp, &writes)
                 .and_then(|()| self.store.adventures());
             match saved {
                 Ok(adventures) => self.app.areas_stored(adventures),

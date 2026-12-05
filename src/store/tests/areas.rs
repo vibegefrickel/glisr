@@ -71,6 +71,7 @@ fn a_fetch_replaces_the_sections_of_its_track_and_they_load_in_order() {
         .replace_areas(
             id,
             TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
             &bfn(&[later.clone(), first.clone()]),
         )
         .unwrap();
@@ -80,7 +81,12 @@ fn a_fetch_replaces_the_sections_of_its_track_and_they_load_in_order() {
     );
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &bfn(std::slice::from_ref(&later)))
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &bfn(std::slice::from_ref(&later)),
+        )
         .unwrap();
     assert_eq!(areas_of(&bench, id, TrackKind::Planned), [later]);
     assert_eq!(bench.count("areas"), 1);
@@ -90,16 +96,41 @@ fn a_fetch_replaces_the_sections_of_its_track_and_they_load_in_order() {
 fn a_track_that_is_gone_keeps_no_sections() {
     let bench = Bench::new();
     let id = with_track(&bench);
-    let error = bench
+    bench
         .store
         .replace_areas(
             id,
             TrackKind::Tracked,
+            &bench.store.stamp(id, TrackKind::Planned),
             &bfn(&[section("Invented Moor", 0, 10)]),
         )
-        .unwrap_err();
-    assert!(format!("{error:#}").contains("tracked track"), "{error:#}");
+        .unwrap();
     assert_eq!(bench.count("areas"), 0);
+}
+
+#[test]
+fn a_track_that_an_import_replaced_during_the_fetch_keeps_no_sections() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let stamp = bench.store.stamp(id, TrackKind::Planned);
+    bench
+        .store
+        .save_track(
+            &AdventureTarget::Existing(id),
+            &draft(TrackKind::Planned, 9100),
+        )
+        .unwrap();
+    bench
+        .store
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &stamp,
+            &bfn(&[section("Invented Moor", 0, 10)]),
+        )
+        .unwrap();
+    assert_eq!(bench.count("areas"), 0);
+    assert!(marks_of(&bench.store, id, TrackKind::Planned).is_empty());
 }
 
 #[test]
@@ -111,6 +142,7 @@ fn a_new_import_of_the_track_drops_its_sections_and_an_unknown_class_reads_as_an
         .replace_areas(
             id,
             TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
             &bfn(&[section("Invented Moor", 0, 10)]),
         )
         .unwrap();
@@ -138,7 +170,12 @@ fn a_version_9_file_keeps_its_sections_with_an_empty_area_id() {
     let id = with_track(&bench);
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &bfn(&[section("Moor", 100, 900)]))
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &bfn(&[section("Moor", 100, 900)]),
+        )
         .unwrap();
     rusqlite::Connection::open(&bench.path)
         .unwrap()
@@ -167,7 +204,12 @@ fn a_write_replaces_only_its_source_and_sets_only_its_mark() {
     };
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &bfn(std::slice::from_ref(&moor)))
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &bfn(std::slice::from_ref(&moor)),
+        )
         .unwrap();
     let osm = AreaWrite {
         source: AreaSource::Osm,
@@ -176,7 +218,12 @@ fn a_write_replaces_only_its_source_and_sets_only_its_mark() {
     };
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, std::slice::from_ref(&osm))
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            std::slice::from_ref(&osm),
+        )
         .unwrap();
     assert_eq!(
         areas_of(&bench, id, TrackKind::Planned),
@@ -189,11 +236,21 @@ fn a_write_replaces_only_its_source_and_sets_only_its_mark() {
     // A second complete BfN write replaces the BfN rows and keeps the OSM rows.
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &bfn(&[]))
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &bfn(&[]),
+        )
         .unwrap();
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &[AreaWrite { mark: true, ..osm }])
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &[AreaWrite { mark: true, ..osm }],
+        )
         .unwrap();
     assert_eq!(areas_of(&bench, id, TrackKind::Planned), [marsh]);
     assert_eq!(
@@ -210,7 +267,12 @@ fn a_new_import_of_the_track_drops_its_marks() {
     let id = with_track(&bench);
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &bfn(&[]))
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &bfn(&[]),
+        )
         .unwrap();
     assert_eq!(bench.count("area_fetches"), 1);
     bench
@@ -240,6 +302,7 @@ fn a_version_10_file_marks_both_sources_of_each_track_with_sections() {
         .replace_areas(
             with_rows,
             TrackKind::Planned,
+            &bench.store.stamp(with_rows, TrackKind::Planned),
             &bfn(&[
                 section("Invented Moor", 0, 10),
                 section("Invented Fen", 20, 30),
@@ -266,7 +329,12 @@ fn a_stored_source_that_is_unknown_is_an_error_for_an_area_and_for_a_mark() {
     let id = with_track(&bench);
     bench
         .store
-        .replace_areas(id, TrackKind::Planned, &bfn(&[section("Moor", 100, 900)]))
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &bfn(&[section("Moor", 100, 900)]),
+        )
         .unwrap();
     let connection = rusqlite::Connection::open(&bench.path).unwrap();
     connection

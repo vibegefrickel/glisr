@@ -74,10 +74,16 @@ pub(crate) async fn run(
     }
     let backup = store.backup("regions")?;
     writeln!(output, "The backup is {}.", backup.display())?;
-    for change in &changes {
-        store.set_region(change.id, Some(&change.new))?;
+    let regions: Vec<_> = changes
+        .iter()
+        .map(|change| (change.id, change.name.as_str(), change.new.as_str()))
+        .collect();
+    let written = store.set_regions(&regions)?;
+    writeln!(output, "Changed {written} regions.")?;
+    let skipped = changes.len() - written;
+    if skipped > 0 {
+        writeln!(output, "Skipped {skipped} adventures that are gone.")?;
     }
-    writeln!(output, "Changed {} regions.", changes.len())?;
     Ok(())
 }
 
@@ -134,6 +140,15 @@ mod tests {
     /// Runs the command against `reply` with the typed `answer`. Returns the output and the
     /// requests of the server.
     async fn run_with(store: &Store, reply: Reply, answer: &str) -> (String, Vec<String>) {
+        run_reading(store, reply, &mut answer.as_bytes()).await
+    }
+
+    /// Runs the command against `reply` with the answer from `input`.
+    async fn run_reading(
+        store: &Store,
+        reply: Reply,
+        input: &mut impl BufRead,
+    ) -> (String, Vec<String>) {
         let server = Server::start(vec![("/reverse", reply)]).await;
         let client = crate::http::http_client(Duration::from_secs(5)).unwrap();
         let services = Services {
@@ -143,9 +158,7 @@ mod tests {
             pause: Duration::ZERO,
         };
         let mut output = Vec::new();
-        run(&services, store, &mut answer.as_bytes(), &mut output)
-            .await
-            .unwrap();
+        run(&services, store, input, &mut output).await.unwrap();
         (String::from_utf8(output).unwrap(), server.requests())
     }
 
@@ -175,6 +188,54 @@ mod tests {
                 }
             })
             .collect()
+    }
+
+    /// Types `y` and first removes the adventure `id`, as the TUI can during the lookups.
+    struct RemovesFirst<'a> {
+        store: &'a Store,
+        id: Option<AdventureId>,
+        answer: &'static [u8],
+    }
+
+    impl std::io::Read for RemovesFirst<'_> {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let count = self.fill_buf()?.len().min(buf.len());
+            buf[..count].copy_from_slice(&self.answer[..count]);
+            self.consume(count);
+            Ok(count)
+        }
+    }
+
+    impl BufRead for RemovesFirst<'_> {
+        fn fill_buf(&mut self) -> std::io::Result<&[u8]> {
+            if let Some(id) = self.id.take() {
+                self.store
+                    .remove_adventure(id)
+                    .map_err(std::io::Error::other)?;
+            }
+            Ok(self.answer)
+        }
+
+        fn consume(&mut self, amount: usize) {
+            self.answer = &self.answer[amount..];
+        }
+    }
+
+    #[tokio::test]
+    async fn an_adventure_that_is_gone_before_the_write_is_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, id) = store_with(&dir, "Grimma");
+        let mut input = RemovesFirst {
+            store: &store,
+            id: Some(id),
+            answer: b"y\n",
+        };
+        let (output, _) = run_reading(&store, Reply::ok(HOPFGARTEN), &mut input).await;
+        assert!(output.contains("Changed 0 regions."), "{output}");
+        assert!(
+            output.contains("Skipped 1 adventures that are gone."),
+            "{output}"
+        );
     }
 
     #[tokio::test]

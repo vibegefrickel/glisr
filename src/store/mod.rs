@@ -22,6 +22,7 @@ mod merge;
 mod places;
 mod pois;
 mod positions;
+mod regions;
 mod rows;
 mod schema;
 mod split;
@@ -61,17 +62,29 @@ impl Store {
     /// Writes a copy of the database next to it, before a command that changes many rows. The
     /// name holds `label` and the UTC time: `glisr-before-regions-2026-12-05-143000.sqlite3`.
     pub(crate) fn backup(&self, label: &str) -> Result<PathBuf> {
+        let path = self.beside(&format!("before-{label}"));
+        self.backup_to(&path)?;
+        Ok(path)
+    }
+
+    /// The file `glisr-<name>-<UTC time>.sqlite3` next to the database, so the copies sort by
+    /// their time.
+    pub(crate) fn beside(&self, name: &str) -> PathBuf {
         let stamp = jiff::Timestamp::now().strftime("%Y-%m-%d-%H%M%S");
-        let path = self
-            .path
-            .with_file_name(format!("glisr-before-{label}-{stamp}.sqlite3"));
+        self.path
+            .with_file_name(format!("glisr-{name}-{stamp}.sqlite3"))
+    }
+
+    /// Writes a consistent copy of the database to `path` with `VACUUM INTO`, which refuses a
+    /// file that exists.
+    pub(crate) fn backup_to(&self, path: &Path) -> Result<()> {
         let target = path
             .to_str()
             .with_context(|| format!("{} is not UTF-8", path.display()))?;
         self.connect()?
             .execute("VACUUM INTO ?1", [target])
             .with_context(|| format!("cannot write the backup {target}"))?;
-        Ok(path)
+        Ok(())
     }
 
     /// Opens a connection with foreign keys on, because SQLite sets this per connection.

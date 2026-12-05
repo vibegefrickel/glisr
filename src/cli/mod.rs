@@ -50,6 +50,12 @@ pub(super) enum Command {
     },
     /// Show the lists with their rows and weights.
     List,
+    /// Copy the whole database: the gear, the lists, the adventures and the places.
+    Backup {
+        /// The file for the copy. The default is `glisr-backup-<UTC time>.sqlite3` next to the
+        /// database.
+        file: Option<PathBuf>,
+    },
     /// The places of the Weather tab.
     Weather {
         #[command(subcommand)]
@@ -147,7 +153,7 @@ pub(super) enum WeatherCommand {
     /// Add a place by its name or by its coordinates, for example `51.3396, 12.3713`.
     Add {
         /// The name to search, or two numbers with a comma.
-        #[arg(required = true)]
+        #[arg(required = true, allow_hyphen_values = true)]
         query: Vec<String>,
     },
 }
@@ -224,6 +230,13 @@ pub(super) fn run_with(
             &mut out,
         ),
         Command::List => import::list(&open_store(paths)?, &mut out),
+        Command::Backup { file } => {
+            let store = open_store(paths)?;
+            let path = file.clone().unwrap_or_else(|| store.beside("backup"));
+            store.backup_to(&path)?;
+            writeln!(out, "{}", path.display())?;
+            Ok(())
+        }
         Command::Weather {
             command: WeatherCommand::List,
         } => geo::list::list(&open_store(paths)?, &mut out),

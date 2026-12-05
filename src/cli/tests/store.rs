@@ -66,3 +66,26 @@ fn the_route_commands_report_a_missing_adventure() {
     assert!(result.unwrap_err().to_string().contains(missing));
     assert!(output.is_empty());
 }
+
+#[test]
+fn backup_copies_the_database_next_to_it_or_to_the_file() {
+    let bench = Bench::offline();
+    bench.store().add_adventure("Ridge").unwrap();
+    let (result, output) = bench.run(&["backup"], "");
+    result.unwrap();
+    let copy = Path::new(output.trim());
+    assert_eq!(copy.parent(), bench.paths.database_file().parent());
+    let name = copy.file_name().unwrap().to_string_lossy();
+    assert!(name.starts_with("glisr-backup-"), "{name}");
+    assert!(name.ends_with(".sqlite3"), "{name}");
+    let adventures = Store::open(copy).unwrap().adventures().unwrap();
+    assert_eq!(adventures[0].name, "Ridge");
+
+    let file = bench.paths.database_file().with_file_name("copy.sqlite3");
+    let file = file.to_str().unwrap();
+    let (result, output) = bench.run(&["backup", file], "");
+    result.unwrap();
+    assert_eq!(output.trim(), file);
+    // A second copy to the same file refuses to overwrite it.
+    bench.run(&["backup", file], "").0.unwrap_err();
+}

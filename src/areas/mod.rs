@@ -166,8 +166,8 @@ impl Fetched {
 /// distance, and the result of the fetch belongs to the old track.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Stamp {
-    file_names: Vec<String>,
-    distance_m: u32,
+    pub(crate) file_names: Vec<String>,
+    pub(crate) distance_m: u32,
 }
 
 impl Stamp {
