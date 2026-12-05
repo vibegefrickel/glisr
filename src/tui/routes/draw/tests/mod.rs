@@ -143,14 +143,15 @@ fn the_header_holds_the_adventure_its_facets_and_its_tracks_and_the_map_follows(
     let terminal = drawn(&mut app, 100, 34);
     let rows = rows(&terminal);
     assert!(
-        rows[1].contains("│    Ridge Trail · hike · multi-day · solo "),
+        rows[1].contains("│    Ridge Trail · 18–20 May 2026 · Example Village "),
         "{}",
         rows[1]
     );
-    assert!(rows[1].ends_with(" done │"), "{}", rows[1]);
+    // The status shows nowhere: the list groups the adventures by it.
+    assert!(!rows[1].contains("done"), "{}", rows[1]);
     // Without pictures, the glyph of the activity stands on the second row of the header.
     assert!(
-        rows[2].contains("│ \u{f0d7f}  18–20 May 2026 · Example Village "),
+        rows[2].contains("│ \u{f0d7f}  hike · multi-day · solo "),
         "{}",
         rows[2]
     );
@@ -174,20 +175,17 @@ fn the_header_holds_the_adventure_its_facets_and_its_tracks_and_the_map_follows(
 }
 
 #[test]
-fn a_low_pane_gets_the_short_header_and_the_dates_and_tracks_in_the_column() {
+fn a_low_pane_gets_the_short_header_and_the_facets_and_tracks_in_the_column() {
     let mut app = on_ridge();
     // The pane has 7 rows, one row fewer than the full header needs.
     let rows = rows(&drawn(&mut app, 100, 11));
     assert!(
-        rows[1].contains("│ Ridge Trail · hike · multi-day · solo "),
+        rows[1].contains("│ Ridge Trail · 18–20 May 2026 · Example Village "),
         "{rows:#?}"
     );
-    assert!(rows[1].ends_with(" done │"), "{}", rows[1]);
+    assert!(!rows[1].contains("done"), "{}", rows[1]);
     assert!(rows[2].ends_with("┤"), "{}", rows[2]);
-    assert!(
-        rows[3].contains("│ 18–20 May 2026 · Example Village "),
-        "{rows:#?}"
-    );
+    assert!(rows[3].contains("│ hike · multi-day · solo "), "{rows:#?}");
     assert!(rows[4].contains("│ ━ planned  60.0 km"), "{rows:#?}");
     assert!(rows[5].contains("│ ━ tracked  62.1 km"), "{rows:#?}");
     assert!(!rows[3].contains("Tab"), "{rows:#?}");

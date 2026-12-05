@@ -752,17 +752,18 @@ an adventure becomes a one-way transport. The trips keep their ids.
 
 Each entry of the list and the details header show the Phosphor icon of the activity, in the
 picture and the colour of the matching list kind (2026-11-29). The header holds the name with the
-facets (`hike · overnighter · winter · solo`) and the status, the dates line and one row per track
-(2026-12-04). It does not scroll. A low pane gets a short header, and the dates line and the rows
-of the tracks move into the column. The migration to schema 14 guessed the activity once from the name (`rad` only at a
+dates and the region, the facets (`hike · overnighter · winter · solo`) and one row per track
+(2026-12-05). It shows no status, because the list groups the adventures by it, and nothing at
+the right edge. It does not scroll. A low pane gets a short header with the name line, and the
+facets and the rows of the tracks move into the column. The migration to schema 14 guessed the activity once from the name (`rad` only at a
 word start) and the speed of the tracked track.
 
 The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks: the tracked
 track in red on top of the dimmed planned track.
 
 ```
- Planned                      2 ⎸ Rennsteig, May 2026 · hike · multi-day · solo       done
-   Frankenweg · 14 Jun          ⎸ 18–20 May 2026 · Hörschel
+ Planned                      2 ⎸ Rennsteig, May 2026 · 18–20 May 2026 · Hörschel
+   Frankenweg · 14 Jun          ⎸ hike · multi-day · solo
    Kelten II · no date          ⎸ ━ planned 169.3 km ↑3420 m ↓3180 m · 2 areas, 6.1 km
 ────────────────────────────────⎸ ━ tracked 174.8 km ↑3611 m ↓3390 m · 41:20 h, moving 33:05 h
  Done                        11 ⎸──────────────────────────────────────────────────────────

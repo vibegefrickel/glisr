@@ -393,9 +393,10 @@ A milestone that adds a module adds its line here.
   `ListKind`, and `kind_icon` and `kind_color` of the Gear tab give the picture. The nights and
   the season of a trip are pure functions of `tui/routes/format`, and the store keeps neither.
 - The details header of Routes does not scroll, because Kitty cannot clip its picture. Its 4
-  rows hold the name with the facets, the dates, and one row per track.
-  The map follows the header without a second rule. The short header moves the dates line and
-  the rows of the tracks into the column. A cut list entry shows no picture.
+  rows hold the name with the dates and the region, the facets, and one row per track. The
+  status shows nowhere, because the list groups the adventures by it. The map follows the header
+  without a second rule. The short header holds only the name line and moves the facets and the
+  rows of the tracks into the column. A cut list entry shows no picture.
 - Below the header, the details are framed boxes: Map, Elevation, then a grid of two columns. Its
   last row holds Notes left and Post-trip notes right. The draw and the moves of the focus read one table, `GRID`. When a grid
   column gets fewer than `SIDE_MIN_WIDTH` cells, the grid becomes one column in the order of

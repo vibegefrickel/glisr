@@ -93,7 +93,7 @@ fn text_area(area: Rect) -> Rect {
 }
 
 /// Draws the header of the adventure as the header of a Gear list: the icon of the activity,
-/// the name with the status, the dates, the facets and the trips. A low or narrow pane gets the
+/// the name with the dates and the region, the facets and the tracks. A low or narrow pane gets the
 /// short header of one row. Returns the row of the rule under it, the area below the rule, and
 /// `true` for the full header.
 fn draw_header(
@@ -110,7 +110,7 @@ fn draw_header(
         if let Some(areas) = areas
             && !areas.single_row
         {
-            // The status keeps one cell to the border, as the legend in the column does.
+            // The text keeps one cell to the border, as the legend in the column does.
             let text = Rect {
                 width: areas.text.width.saturating_sub(1),
                 ..areas.text
@@ -123,8 +123,8 @@ fn draw_header(
     draw_short_header(frame, adventure, area).map(|(rule, below)| (rule, below, false))
 }
 
-/// The header of one row: the name and the facets, the status at the right edge, and the rule
-/// under it. `None` when the pane has no room for the rule.
+/// The header of one row: the name with the dates and the region, and the rule under it. `None`
+/// when the pane has no room for the rule.
 fn draw_short_header(
     frame: &mut Frame<'_>,
     adventure: &Adventure,
@@ -134,12 +134,7 @@ fn draw_short_header(
         return None;
     }
     let text = text_area(Rect { height: 1, ..area });
-    let left = vec![
-        Span::styled(adventure.name.clone(), bold()),
-        Span::styled(format!(" · {}", format::facets(adventure)), frame::note()),
-    ];
-    let right = vec![Span::raw(adventure.status.key())];
-    let line = spread(left, right, usize::from(text.width));
+    let line = spread(name_line(adventure), Vec::new(), usize::from(text.width));
     frame.render_widget(Paragraph::new(line), text);
     let rule_y = area.y + 1;
     rule(
@@ -160,32 +155,34 @@ fn draw_short_header(
     ))
 }
 
-/// The rows of the full header: the name with the facets and the status, the dates line, and
-/// one row per track. The 4 rows of the header hold them, so the map follows the header directly.
+/// The rows of the full header: the name with the dates and the region, the facets, and one row
+/// per track. The 4 rows of the header hold them, so the map follows the header directly. The
+/// status shows nowhere, because the list groups the adventures by it.
 fn title_lines(adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let mut lines = vec![
-        spread(
-            vec![
-                Span::styled(adventure.name.clone(), bold()),
-                Span::styled(format!(" · {}", format::facets(adventure)), frame::note()),
-            ],
-            vec![Span::raw(adventure.status.key())],
-            width,
-        ),
-        dates_line(adventure),
+        spread(name_line(adventure), Vec::new(), width),
+        facets_line(adventure),
     ];
     lines.extend(track_lines(adventure, width));
     lines
 }
 
-/// The dates and the region of the adventure.
-fn dates_line(adventure: &Adventure) -> Line<'static> {
+/// The name, then the dates and the region of the adventure.
+fn name_line(adventure: &Adventure) -> Vec<Span<'static>> {
     let region = adventure
         .region
         .as_ref()
         .map_or_else(String::new, |region| format!(" · {region}"));
     let dates = format::dates(adventure.start_date, adventure.end_date);
-    Line::from(Span::styled(format!("{dates}{region}"), frame::note()))
+    vec![
+        Span::styled(adventure.name.clone(), bold()),
+        Span::styled(format!(" · {dates}{region}"), frame::note()),
+    ]
+}
+
+/// The facets of the adventure: the activity, the length, the season and the group.
+fn facets_line(adventure: &Adventure) -> Line<'static> {
+    Line::from(Span::styled(format::facets(adventure), frame::note()))
 }
 
 /// The style of the name.
@@ -193,7 +190,7 @@ const fn bold() -> Style {
     Style::new().add_modifier(Modifier::BOLD)
 }
 
-/// Draws the column below the header: below the short header the dates line and the rows of
+/// Draws the column below the header: below the short header the facets and the rows of
 /// the tracks, then the boxes. The credit of the BfN and the attribution of the map end the
 /// column after one free row, and they scroll with it. Kitty cannot clip a picture, so the map
 /// draws its rows in view into the frame of its box after the rest.
@@ -421,12 +418,12 @@ fn draw_lines(buffer: &mut Buffer, lines: &[Line<'static>], skip: usize, area: R
 }
 
 /// The top of the column. The full header holds these rows, so the column starts with the map.
-/// Below the short header, the dates line and the rows of the tracks come first.
+/// Below the short header, the facets and the rows of the tracks come first.
 fn header_lines(adventure: &Adventure, width: usize, full_header: bool) -> Vec<Line<'static>> {
     if full_header {
         return Vec::new();
     }
-    std::iter::once(dates_line(adventure))
+    std::iter::once(facets_line(adventure))
         .chain(track_lines(adventure, width))
         .collect()
 }
