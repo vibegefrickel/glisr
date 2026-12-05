@@ -98,12 +98,8 @@ impl App {
         &self,
         picker: &AdventurePicker,
     ) -> Vec<PickerChoice<AdventureId>> {
-        let (mut planned, mut done): (Vec<_>, Vec<_>) = self
-            .adventures
-            .iter()
-            .partition(|adventure| adventure.status == crate::model::Status::Planned);
-        planned.sort_by_key(|adventure| (adventure.start_date.is_none(), adventure.start_date));
-        done.sort_by_key(|adventure| std::cmp::Reverse(adventure.start_date));
+        let (planned, done) =
+            crate::model::Adventure::sorted_groups(&self.adventures, |&adventure| adventure);
         planned
             .into_iter()
             .chain(done)

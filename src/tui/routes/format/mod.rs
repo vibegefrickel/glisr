@@ -142,8 +142,8 @@ pub(crate) fn second_row(adventure: &Adventure) -> String {
         .map(|track| {
             let stats = &track.stats;
             format!(
-                "{:.1} km · ↑{} m",
-                f64::from(stats.distance_m) / 1000.0,
+                "{} · ↑{} m",
+                crate::tracks::kilometres(stats.distance_m),
                 stats.ascent_m
             )
         });
@@ -176,12 +176,7 @@ pub(crate) fn track_row(kind: TrackKind, adventure: &Adventure) -> Option<String
 pub(crate) fn area_stats(areas: &[AreaSection]) -> Option<String> {
     let (count, inside_m) = sections::summary(areas);
     let noun = if count == 1 { "area" } else { "areas" };
-    (count > 0).then(|| format!("{count} {noun}, {}", kilometres(inside_m)))
-}
-
-/// Metres as km with one decimal: `6.1 km`.
-pub(crate) fn kilometres(metres: u32) -> String {
-    format!("{:.1} km", f64::from(metres) / 1000.0)
+    (count > 0).then(|| format!("{count} {noun}, {}", crate::tracks::kilometres(inside_m)))
 }
 
 #[cfg(test)]

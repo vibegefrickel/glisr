@@ -95,7 +95,7 @@ pub(crate) fn find_adventure<'a>(
 /// The stats in one line: `169.3 km · ↑3420 m ↓3180 m · 210–970 m · 41:20 h, moving 33:05 h`.
 pub(crate) fn summary(stats: &Stats) -> String {
     let mut parts = vec![
-        format!("{:.1} km", f64::from(stats.distance_m) / 1000.0),
+        kilometres(stats.distance_m),
         format!("↑{} m ↓{} m", stats.ascent_m, stats.descent_m),
     ];
     if let (Some(lowest), Some(highest)) = (stats.lowest_m, stats.highest_m) {
@@ -107,8 +107,13 @@ pub(crate) fn summary(stats: &Stats) -> String {
     parts.join(" · ")
 }
 
+/// Metres as km with one decimal: `6.1 km`.
+pub(crate) fn kilometres(metres: u32) -> String {
+    format!("{:.1} km", f64::from(metres) / 1000.0)
+}
+
 /// Seconds as hours and minutes: `41:20 h`.
-fn hours(seconds: u32) -> String {
+pub(crate) fn hours(seconds: u32) -> String {
     let minutes = seconds / 60;
     format!("{}:{:02} h", minutes / 60, minutes % 60)
 }

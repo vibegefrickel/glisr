@@ -184,6 +184,23 @@ pub(crate) struct Adventure {
 pub(crate) type DateRange = (Date, Date);
 
 impl Adventure {
+    /// The one order of the adventure lists: the planned ones by the start date (no date last), then
+    /// the done ones, the latest first. `adventure` reads the adventure of an item.
+    pub(crate) fn sorted_groups<'a, T>(
+        items: impl IntoIterator<Item = T>,
+        adventure: impl Fn(&T) -> &'a Self,
+    ) -> (Vec<T>, Vec<T>) {
+        let (mut planned, mut done): (Vec<T>, Vec<T>) = items
+            .into_iter()
+            .partition(|item| adventure(item).status == Status::Planned);
+        planned.sort_by_key(|item| {
+            let start = adventure(item).start_date;
+            (start.is_none(), start)
+        });
+        done.sort_by_key(|item| std::cmp::Reverse(adventure(item).start_date));
+        (planned, done)
+    }
+
     /// The track of `kind`, if the adventure has one.
     pub(crate) fn track(&self, kind: TrackKind) -> Option<&Track> {
         self.tracks.iter().find(|track| track.kind == kind)

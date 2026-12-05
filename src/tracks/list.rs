@@ -1,15 +1,12 @@
 //! `glisr route list`: the adventures in the order of the Routes tab, with their activity and the
 //! stats of their tracks.
 
-use std::{cmp::Reverse, io::Write};
+use std::io::Write;
 
 use anyhow::Result;
 
 use super::summary;
-use crate::{
-    model::{Adventure, Status},
-    store::Store,
-};
+use crate::{model::Adventure, store::Store};
 
 /// Writes the lines of the adventures to `output`.
 pub(crate) fn list(store: &Store, output: &mut impl Write) -> Result<()> {
@@ -31,11 +28,7 @@ pub(crate) fn list(store: &Store, output: &mut impl Write) -> Result<()> {
 /// The planned adventures first, the earliest first and the ones without a date last. Then the
 /// done adventures, the latest first.
 fn ordered(adventures: &[Adventure]) -> Vec<&Adventure> {
-    let (mut planned, mut done): (Vec<&Adventure>, Vec<&Adventure>) = adventures
-        .iter()
-        .partition(|adventure| adventure.status == Status::Planned);
-    planned.sort_by_key(|adventure| (adventure.start_date.is_none(), adventure.start_date));
-    done.sort_by_key(|adventure| Reverse(adventure.start_date));
+    let (planned, done) = Adventure::sorted_groups(adventures, |&adventure| adventure);
     planned.into_iter().chain(done).collect()
 }
 

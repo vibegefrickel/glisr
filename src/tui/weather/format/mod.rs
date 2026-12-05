@@ -246,10 +246,7 @@ pub(crate) fn date(date: Date) -> String {
 
 /// The time of day of `instant` in `zone`: `07:34`.
 pub(crate) fn clock(instant: Timestamp, zone: &TimeZone) -> String {
-    instant
-        .to_zoned_datetime(zone.clone())
-        .strftime("%H:%M")
-        .to_string()
+    tuilibr::time::clock(&instant.to_zoned_datetime(zone.clone()), false)
 }
 
 /// The zone of a forecast. An unknown name falls back to the offset of the fetch.

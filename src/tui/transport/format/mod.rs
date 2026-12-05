@@ -23,16 +23,12 @@ pub(crate) struct LegRow {
 
 /// `06:12` in `zone`.
 pub(crate) fn clock(at: Timestamp, zone: &TimeZone) -> String {
-    at.to_zoned_datetime(zone.clone())
-        .strftime("%H:%M")
-        .to_string()
+    tuilibr::time::clock(&at.to_zoned_datetime(zone.clone()), false)
 }
 
 /// `Mon 18 May` in `zone`.
 pub(crate) fn day(at: Timestamp, zone: &TimeZone) -> String {
-    at.to_zoned_datetime(zone.clone())
-        .strftime("%a %-d %b")
-        .to_string()
+    tuilibr::time::bar_date(&at.to_zoned_datetime(zone.clone()))
 }
 
 /// The date of `at` in `zone`.
@@ -42,8 +38,7 @@ pub(crate) fn date(at: Timestamp, zone: &TimeZone) -> Date {
 
 /// `2:30 h`.
 pub(crate) fn duration(time: SignedDuration) -> String {
-    let minutes = time.as_mins().max(0);
-    format!("{}:{:02} h", minutes / 60, minutes % 60)
+    crate::tracks::hours(u32::try_from(time.as_secs().max(0)).unwrap_or(u32::MAX))
 }
 
 /// `1 transfer`, `2 transfers` or `direct`.
@@ -57,7 +52,7 @@ pub(crate) fn transfers(count: u32) -> String {
 
 /// `Mon 18 May 06:12` in `zone`.
 pub(crate) fn departure(at: Timestamp, zone: &TimeZone) -> String {
-    format!("{} {}", day(at, zone), clock(at, zone))
+    tuilibr::time::bar_time(&at.to_zoned_datetime(zone.clone()))
 }
 
 /// The places of one way: `Ashford → Fernhill`.

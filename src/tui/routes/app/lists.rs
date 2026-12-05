@@ -2,8 +2,6 @@
 //! under a rule. The planned adventures sort by the start date, the earliest first and the ones
 //! without a date last. The done adventures sort by the start date, the latest first.
 
-use std::cmp::Reverse;
-
 use crate::{
     model::{Adventure, Status},
     tui::routes::app::App,
@@ -32,12 +30,10 @@ impl App {
                     .as_ref()
                     .is_some_and(|region| region.to_lowercase().contains(&filter))
         };
-        let (mut planned, mut done): (Vec<usize>, Vec<usize>) = (0..self.adventures.len())
-            .filter(|&index| matches(&self.adventures[index]))
-            .partition(|&index| self.adventures[index].status == Status::Planned);
-        let start = |index: &usize| self.adventures[*index].start_date;
-        planned.sort_by_key(|index| (start(index).is_none(), start(index)));
-        done.sort_by_key(|index| Reverse(start(index)));
+        let (planned, done) = Adventure::sorted_groups(
+            (0..self.adventures.len()).filter(|&index| matches(&self.adventures[index])),
+            |&index| &self.adventures[index],
+        );
         self.planned = planned.len();
         self.order = planned.into_iter().chain(done).collect();
         self.cursor = self.cursor.min(self.order.len().saturating_sub(1));
