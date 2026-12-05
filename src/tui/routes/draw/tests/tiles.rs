@@ -61,7 +61,6 @@ fn until_the_picture_comes_the_braille_map_shows_and_the_app_asks_for_it() {
     let mut app = on_ridge();
     let mut pictures = kitty();
     let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
-    assert!(screen(&terminal).contains("Loading the OSM Standard tiles…"));
     let spec = app.map.wanted.clone().unwrap();
     let cells = Rect::new(0, 0, 100, 34);
     assert!(has_dots(&terminal, cells));
@@ -71,6 +70,38 @@ fn until_the_picture_comes_the_braille_map_shows_and_the_app_asks_for_it() {
     assert!(last.bright && last.marked);
     assert_eq!(app.map.next_load(Instant::now()), Some(&spec));
     assert_eq!(pictures.placed_map(), None);
+    let text = end_screen(&mut app, &mut pictures);
+    assert!(text.contains("Loading the OSM Standard tiles…"), "{text}");
+}
+
+/// The braille cells of the box of the map, row by row.
+fn map_dots(app: &mut App, pictures: &mut PictureCache) -> Vec<String> {
+    let terminal = drawn_with(app, pictures, 100, 34);
+    let drawn = app.map_view.drawn.unwrap().visible;
+    let buffer = terminal.backend().buffer();
+    drawn
+        .rows()
+        .map(|row| row.positions().map(|cell| buffer[cell].symbol()).collect())
+        .collect()
+}
+
+#[test]
+fn until_the_zoomed_picture_comes_the_braille_map_shows_the_zoomed_box() {
+    let mut app = on_ridge();
+    app.pane = Pane::Details;
+    let mut pictures = kitty();
+    let fit = map_dots(&mut app, &mut pictures);
+    app.apply(Action::ZoomIn);
+    app.apply(Action::ZoomIn);
+    let zoomed = map_dots(&mut app, &mut pictures);
+    assert_ne!(zoomed, fit);
+    // The zoomed track runs past the top and the bottom of the box. The fit keeps a padding.
+    let dots = |row: &String| {
+        row.chars()
+            .any(|character| ('\u{2801}'..='\u{28ff}').contains(&character))
+    };
+    let ends = |rows: &[String]| dots(&rows[0]) && dots(&rows[rows.len() - 1]);
+    assert!(ends(&zoomed) && !ends(&fit), "{fit:#?}\n{zoomed:#?}");
 }
 
 #[test]
@@ -100,16 +131,18 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
         cells.height * 16
     );
     assert!(placement(&mut pictures).contains(&crop), "{crop}");
-    let text = screen(&terminal);
-    // The ridge lies in Germany, so the overlay of the BfN shows and names its source.
+    assert!(!has_dots(&terminal, cells));
+    assert_eq!(app.map.wanted.as_ref(), Some(&spec));
+    assert_eq!(app.map.next_load(Instant::now()), None);
+    // The ridge lies in Germany, so the overlay of the BfN shows and names its source. The
+    // attribution ends the column, also when the map scrolled out of view.
     assert!(spec.overlay);
+    let text = end_screen(&mut app, &mut pictures);
     assert!(
         text.contains("© OSM contributors · © Bundesamt für Naturschutz (BfN) 2025"),
         "{text}"
     );
-    assert!(!has_dots(&terminal, cells));
-    assert_eq!(app.map.wanted.as_ref(), Some(&spec));
-    assert_eq!(app.map.next_load(Instant::now()), None);
+    assert_eq!(app.map_view.drawn, None);
     // Another view is another picture, so the braille map shows until it comes.
     app.apply(Action::NextView);
     pictures.flush(&mut Vec::new()).unwrap();
@@ -130,16 +163,19 @@ fn g_a_hides_the_overlay_and_its_attribution() {
     assert!(!spec.overlay);
     rendered(&mut app, &mut pictures, &spec);
     pictures.flush(&mut Vec::new()).unwrap();
-    let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    let text = end_screen(&mut app, &mut pictures);
     assert!(!text.contains("BfN"), "{text}");
-    // The attribution stays in the last row of the pane, above its bottom border.
+    // The attribution is the last line of the column, after a free row. It does not stick to
+    // the bottom of the pane while the column scrolls.
     let rows: Vec<&str> = text.lines().collect();
     let credit = rows
         .iter()
         .position(|row| row.contains("© OpenStreetMap contributors"))
         .unwrap();
     assert!(rows[credit + 1].ends_with('╯'), "{text}");
-    assert!(rows[credit - 1].contains("km"), "{text}");
+    assert_eq!(rows[credit - 1].trim_matches(['│', ' ']), "", "{text}");
+    let top = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    assert!(!top.contains("© OpenStreetMap contributors"), "{top}");
     app.apply(Action::ToggleAreas);
     assert_eq!(app.status.text, "protected areas: shown on the map");
 }
@@ -170,7 +206,7 @@ fn below_zoom_8_the_overlay_stays_out_and_the_attribution_says_from_which_zoom()
     assert!(!spec.overlay);
     rendered(&mut app, &mut pictures, &spec);
     pictures.flush(&mut Vec::new()).unwrap();
-    let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    let text = end_screen(&mut app, &mut pictures);
     assert!(
         text.contains("© OpenStreetMap contributors · BfN areas from zoom 8"),
         "{text}"
@@ -180,7 +216,7 @@ fn below_zoom_8_the_overlay_stays_out_and_the_attribution_says_from_which_zoom()
     let spec = wanted(&mut app, &mut pictures);
     rendered(&mut app, &mut pictures, &spec);
     pictures.flush(&mut Vec::new()).unwrap();
-    let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    let text = end_screen(&mut app, &mut pictures);
     assert!(text.contains("© OpenStreetMap contributors"), "{text}");
     assert!(!text.contains("zoom"), "{text}");
 }
@@ -199,7 +235,7 @@ fn basemap_de_names_the_bkg_with_the_year_of_the_clock() {
     assert_eq!(spec.layer, MapLayer::BasemapDe);
     rendered(&mut app, &mut pictures, &spec);
     pictures.flush(&mut Vec::new()).unwrap();
-    let text = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
+    let text = end_screen(&mut app, &mut pictures);
     assert!(
         text.contains("© GeoBasis-DE / BKG (1970) CC BY 4.0, modified"),
         "{text}"
@@ -219,12 +255,12 @@ fn a_failed_picture_says_why_and_keeps_the_braille_map() {
     );
     assert_eq!(app.map.loading, None);
     let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
-    let text = screen(&terminal);
+    assert!(!dot_colors(&terminal).is_empty());
+    let text = end_screen(&mut app, &mut pictures);
     assert!(
         text.contains("The OSM Standard tiles do not load: request a tile"),
         "{text}"
     );
-    assert!(!dot_colors(&terminal).is_empty());
     assert_eq!(app.map.next_load(Instant::now()), None);
 }
 

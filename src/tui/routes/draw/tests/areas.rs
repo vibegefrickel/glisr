@@ -4,7 +4,8 @@
 
 use super::*;
 use crate::{
-    map::render::{AREA_COLOR, NO_NIGHT_COLOR},
+    areas::bfn,
+    map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR},
     model::{AdventureId, AreaClass, AreaSection, AreaSource},
 };
 
@@ -82,7 +83,7 @@ fn the_header_counts_the_areas_and_the_section_lists_them_with_the_mark() {
     assert!(text.contains("2 areas, 6.1 km inside"), "{text}");
     assert!(!text.contains("not suitable for planning"), "{text}");
     let adventure = app.selected().unwrap().clone();
-    let (lines, _) = below::below_lines(&app, &adventure, (80, 20));
+    let (lines, _) = below::below_lines(&app, &adventure, (80, 20, false));
     let last = lines.last().unwrap().to_string();
     assert_eq!(last, "© Bundesamt für Naturschutz (BfN) 2025");
 }
@@ -144,7 +145,7 @@ fn the_braille_map_keeps_the_colour_of_the_track_along_the_sections() {
         "{colors:?}"
     );
     assert!(!colors.contains(&rgb(NO_NIGHT_COLOR)), "{colors:?}");
-    assert!(!colors.contains(&rgb(AREA_COLOR)), "{colors:?}");
+    assert!(!colors.contains(&rgb(NATIONAL_PARK_COLOR)), "{colors:?}");
 }
 
 #[test]
@@ -222,4 +223,21 @@ fn a_view_without_its_track_draws_the_other_track_and_no_sections() {
     );
     assert!(text.contains("No track, so no areas."), "{text}");
     assert!(!dot_colors(&terminal).is_empty(), "{text}");
+}
+
+#[test]
+fn the_credit_of_the_bfn_and_the_attribution_of_the_map_end_the_column_without_a_free_row() {
+    let mut app = with_areas();
+    let mut pictures = tiles::kitty();
+    let spec = tiles::wanted(&mut app, &mut pictures);
+    tiles::rendered(&mut app, &mut pictures, &spec);
+    pictures.flush(&mut Vec::new()).unwrap();
+    let text = end_screen(&mut app, &mut pictures);
+    let rows: Vec<&str> = text.lines().collect();
+    let bfn = rows
+        .iter()
+        .position(|row| row.trim_matches(['│', ' ']) == bfn::attribution())
+        .unwrap_or_else(|| panic!("{text}"));
+    assert_eq!(rows[bfn - 1].trim_matches(['│', ' ']), "", "{text}");
+    assert!(rows[bfn + 1].contains("© OSM contributors"), "{text}");
 }

@@ -236,6 +236,17 @@ impl MapFrame {
         ((x - self.left) * self.scale, (y - self.top) * self.scale)
     }
 
+    /// The point under the pixel `(x, y)` of the picture: the inverse of `pixel`. The braille
+    /// map takes the corners of the zoomed box from it.
+    pub(crate) fn coordinate_at(&self, pixel: (f64, f64)) -> Coordinate {
+        let (x, y) = self.share_at(pixel);
+        let north = std::f64::consts::PI * (1.0 - 2.0 * y);
+        Coordinate {
+            latitude: north.sinh().atan().to_degrees(),
+            longitude: x * 360.0 - 180.0,
+        }
+    }
+
     /// The box of a tile in Web Mercator metres, `(west, south, east, north)`, for a WMS.
     pub(crate) fn tile_metres(tile: TileId) -> (f64, f64, f64, f64) {
         let half = std::f64::consts::PI * 6_378_137.0;

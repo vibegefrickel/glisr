@@ -56,6 +56,15 @@ fn screen(terminal: &Terminal<TestBackend>) -> String {
     rows(terminal).join("\n")
 }
 
+/// The screen of 100 x 34 cells with the column scrolled to its end, where the attribution of
+/// the map stands. The scroll goes back to the top.
+fn end_screen(app: &mut App, pictures: &mut PictureCache) -> String {
+    app.detail_scroll = usize::MAX;
+    let text = screen(&drawn_with(app, pictures, 100, 34));
+    app.detail_scroll = 0;
+    text
+}
+
 /// The rows of the rule under the map. The border of the pane ends it with `│`, and the rule
 /// under the header ends with `┤`.
 fn map_rules(text: &str) -> usize {

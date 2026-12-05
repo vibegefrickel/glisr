@@ -118,8 +118,8 @@ async fn the_map_task_fetches_the_tiles_one_time_and_the_picture_goes_into_the_s
         .count();
     assert_eq!(overlay, 2 * spec.frame.tiles().len());
     assert!(dir.path().join("tiles/osm").is_dir());
-    assert!(dir.path().join("tiles/bfn-no-night").is_dir());
-    assert!(dir.path().join("tiles/bfn-areas").is_dir());
+    assert!(dir.path().join("tiles/bfn-nature-reserves").is_dir());
+    assert!(dir.path().join("tiles/bfn-national-parks").is_dir());
     // The same picture again takes every tile from the cache.
     session.app.map.shown = None;
     draw_and_load(&mut session, &mut pictures);

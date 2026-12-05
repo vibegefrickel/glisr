@@ -233,9 +233,8 @@ const fn bold() -> Style {
 
 /// Draws the column below the header: the rows of the tracks and the legend, a rule, the map and
 /// the lines below the map. Below the short header, the column starts with the dates line and
-/// has the trips row too. With pictures, the last row of the pane holds the attribution of the
-/// map, so it stays in place while the column scrolls. Returns the row of the rule above the map,
-/// if it shows.
+/// has the trips row too. With pictures, the attribution of the map ends the column after a free
+/// row, and it scrolls with the column. Returns the row of the rule above the map, if it shows.
 fn draw_column(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -244,15 +243,6 @@ fn draw_column(
     adventure: &Adventure,
     (area, full_header): (Rect, bool),
 ) -> Option<u16> {
-    let credit_row = (pictures.shows_pictures() && area.height > 0).then(|| Rect {
-        y: area.bottom() - 1,
-        height: 1,
-        ..area
-    });
-    let area = Rect {
-        height: area.height - u16::from(credit_row.is_some()),
-        ..area
-    };
     let text_area = text_area(area);
     let header = header_lines(app, adventure, usize::from(text_area.width), full_header);
     let header_rows = tuilibr::cells::to_u16(header.len()).min(area.height);
@@ -266,11 +256,18 @@ fn draw_column(
         rest,
         (tuilibr::cells::to_u16(full), tuilibr::cells::to_u16(least)),
     );
+    let map_credit = pictures.shows_pictures();
     let (below, stops) = below::below_lines(
         app,
         adventure,
-        (width, usize::from(rest.saturating_sub(map_rows))),
+        (
+            width,
+            usize::from(rest.saturating_sub(map_rows)),
+            map_credit,
+        ),
     );
+    // The last line is the row of the attribution, which the map gives after its draw.
+    let credit_line = map_credit.then(|| below.len() - 1);
     let column = Column {
         header,
         map_rows: usize::from(map_rows),
@@ -297,17 +294,19 @@ fn draw_column(
     let map = column.map();
     app.map_view.drawn = None;
     let shown = map.start.max(scroll)..map.end.min(scroll + usize::from(area.height));
-    if !shown.is_empty() {
+    let mut credit = None;
+    // A map out of view still gives the attribution at the end of the column, without a row.
+    if !shown.is_empty() || credit_line.is_some() {
         let window = map::Window {
             rows: tuilibr::cells::to_u16(column.map_rows),
-            cut: tuilibr::cells::to_u16(shown.start - map.start),
+            cut: tuilibr::cells::to_u16(shown.start.min(map.end) - map.start),
             area: Rect {
-                y: area.y + tuilibr::cells::to_u16(shown.start - scroll),
+                y: area.y + tuilibr::cells::to_u16(shown.start - scroll).min(area.height),
                 height: tuilibr::cells::to_u16(shown.len()),
                 ..area
             },
         };
-        let credit = map::draw_map(
+        credit = map::draw_map(
             frame,
             app,
             pictures,
@@ -315,8 +314,9 @@ fn draw_column(
             window,
             clock.zone.to_datetime(clock.now).year(),
         );
-        if let (Some(credit), Some(row)) = (credit, credit_row) {
-            credit.draw(frame, row);
+        if shown.is_empty() {
+            // `=` and `-` act only on a map in view.
+            app.map_view.drawn = None;
         }
     }
     let mut below = column.below;
@@ -345,6 +345,16 @@ fn draw_column(
             ..text_area
         },
     );
+    if let (Some(credit), Some(y)) = (credit, credit_line.and_then(|line| row_of(map.end + line))) {
+        credit.draw(
+            frame,
+            Rect {
+                y,
+                height: 1,
+                ..area
+            },
+        );
+    }
     rule_y
 }
 

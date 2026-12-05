@@ -13,7 +13,7 @@ use ratatui::{
 };
 
 use crate::{
-    map::render::{AREA_COLOR, NO_NIGHT_COLOR, POI_COLOR},
+    map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, POI_COLOR},
     tui::frame::display_width,
 };
 
@@ -32,8 +32,8 @@ impl Legend {
             entries.push(("●", POI_COLOR, "POI"));
         }
         if shown && areas {
-            entries.push(("■", NO_NIGHT_COLOR, "No night"));
-            entries.push(("■", AREA_COLOR, "Other areas"));
+            entries.push(("■", NO_NIGHT_COLOR, "Nature reserve"));
+            entries.push(("■", NATIONAL_PARK_COLOR, "National park"));
         }
         Self(entries)
     }

@@ -185,6 +185,8 @@ fn draw_whole(
     let Some(shapes) = app.shapes.get(&adventure.id) else {
         return credit;
     };
+    // While the tiles load, the braille map shows the box of the zoom and the pan.
+    let (south_west, north_east) = zoomed_box(app).unwrap_or((south_west, north_east));
     let Some(viewport) = Viewport::fit(
         south_west,
         north_east,
@@ -237,6 +239,21 @@ fn view_frame(
         margin,
     });
     MapFrame::around(centre, zoom, fitted.scale, map::picture_size(grown, cell))
+}
+
+/// The south-west and the north-east corner of the box of the tile map after a zoom or a pan.
+/// `None` for the fit of the tracks and without a tile map.
+fn zoomed_box(app: &App) -> Option<(Coordinate, Coordinate)> {
+    let view = &app.map_view;
+    if view.steps == 0 && view.centre.is_none() {
+        return None;
+    }
+    let frame = &view.drawn.as_ref()?.frame;
+    let (width, height) = (f64::from(frame.width), f64::from(frame.height));
+    Some((
+        frame.coordinate_at((0.0, height)),
+        frame.coordinate_at((width, 0.0)),
+    ))
 }
 
 /// The POIs of the track of the view on the map.

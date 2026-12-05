@@ -191,8 +191,8 @@ fn the_wait_is_per_server_and_not_per_layer() {
     blocked.block(&server);
     assert!(blocked.blocks(&sources.server(MapLayer::CyclOsm)));
     assert!(blocked.blocks("https://tile-cyclosm.openstreetmap.fr/x"));
-    let wms_server = sources.server(TileLayer::NoNight);
-    assert_eq!(wms_server, sources.server(TileLayer::OtherAreas));
+    let wms_server = sources.server(TileLayer::NatureReserves);
+    assert_eq!(wms_server, sources.server(TileLayer::NationalParks));
     assert!(!blocked.blocks(elsewhere));
     // A port makes another server.
     assert!(!blocked.blocks("https://geodienste.bfn.de:8443/x"));

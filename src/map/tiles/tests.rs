@@ -338,3 +338,12 @@ fn an_axis_whose_tiles_double_with_one_cell_gets_no_margin() {
     assert_eq!(capped, (crate::map::margin_cells(cells, (8, 16)).0, 0));
     assert!(grown_tiles(&boxed, cells) <= 4);
 }
+
+#[test]
+fn the_coordinate_of_a_pixel_is_the_inverse_of_the_pixel_of_a_coordinate() {
+    let frame = MapFrame::around((0.5378, 0.3360), 13, 1.0, (800, 600));
+    let point = at(51.20, 12.75);
+    let back = frame.coordinate_at(frame.pixel(point));
+    assert!((back.latitude - point.latitude).abs() < 1e-9, "{back:?}");
+    assert!((back.longitude - point.longitude).abs() < 1e-9, "{back:?}");
+}

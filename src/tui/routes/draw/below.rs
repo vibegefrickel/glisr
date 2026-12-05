@@ -39,15 +39,15 @@ const AXIS_ROWS: usize = 2;
 /// The stroke before the name of the track, in the colour of its curve.
 const LEGEND_STROKE: &str = "━━ ";
 
-/// The narrowest column of the areas and of the POIs side by side. A narrower pane shows the
-/// POIs under the areas.
+/// The narrowest column of two sections side by side: the areas and the POIs, and the notes and
+/// the post-trip notes. A narrower pane shows the second section under the first.
 const SIDE_MIN_WIDTH: usize = 44;
 
-/// The cells between the column of the areas and the column of the POIs.
+/// The cells between the two columns.
 const SIDE_GAP: &str = " │ ";
 
-/// A stop of the cursor below the map: its line, and the spans of its column when the areas
-/// and the POIs share the line. `None` takes the whole line.
+/// A stop of the cursor below the map: its line, and the spans of its column when two sections
+/// share the line. `None` takes the whole line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Stop {
     pub(super) line: usize,
@@ -87,11 +87,12 @@ pub(super) fn profile_reserve(app: &App, adventure: &Adventure, width: usize) ->
 /// The lines below the map in `width` columns, with a profile that fits the `below` rows that
 /// show without a scroll, and each stop of the cursor, in the order of `App::stops`: the heading
 /// of the areas, each POI, the heading of the notes, of the post-trip notes and of the links, then
-/// each link. With areas of the BfN, the credit of the BfN ends the lines.
+/// each link. The credit of the BfN, with areas of the BfN, and the empty row of the attribution of
+/// the map, with `map_credit`, end the lines.
 pub(super) fn below_lines(
     app: &App,
     adventure: &Adventure,
-    (width, below): (usize, usize),
+    (width, below, map_credit): (usize, usize, bool),
 ) -> (Vec<Line<'static>>, Vec<Stop>) {
     let mut lines = profile_lines(app, adventure, width, below);
     let mut stops = Vec::new();
@@ -139,6 +140,34 @@ pub(super) fn below_lines(
         stops.extend((lines.len() + 1..lines.len() + 1 + count).map(Stop::line));
         lines.extend(pois);
     }
+    let notes = [
+        ("Notes", &adventure.notes),
+        ("Post-trip notes", &adventure.post_notes),
+    ]
+    .map(|(title, text)| section(title, text_lines(text, column)));
+    if side {
+        lines.push(Line::default());
+        let start = lines.len();
+        let [left, right] = notes;
+        let rows = side_by_side(left, right, (half, width - half - display_width(SIDE_GAP)));
+        if let Some((line, left)) = rows.first() {
+            stops.push(Stop {
+                line: start,
+                spans: Some(0..*left),
+            });
+            stops.push(Stop {
+                line: start,
+                spans: Some(left + 1..line.spans.len()),
+            });
+        }
+        lines.extend(rows.into_iter().map(|(line, _)| line));
+    } else {
+        for note in notes {
+            lines.push(Line::default());
+            stops.push(Stop::line(lines.len()));
+            lines.extend(note);
+        }
+    }
     let links: Vec<Line<'static>> = adventure
         .links
         .iter()
@@ -149,39 +178,38 @@ pub(super) fn below_lines(
             ])
         })
         .collect();
-    let sections = [
-        ("Notes", text_lines(&adventure.notes, width), false),
-        (
-            "Post-trip notes",
-            text_lines(&adventure.post_notes, width),
-            false,
-        ),
-        ("Links", links, true),
-    ];
-    for (title, body, each_line_stops) in sections {
-        if !lines.is_empty() {
-            lines.push(Line::default());
-        }
-        stops.push(Stop::line(lines.len()));
-        lines.push(Line::from(Span::styled(title, frame::heading())));
-        if body.is_empty() {
-            lines.push(Line::from(Span::styled("none", frame::note())));
-            continue;
-        }
-        if each_line_stops {
-            stops.extend((lines.len()..lines.len() + body.len()).map(Stop::line));
-        }
-        lines.extend(body);
-    }
+    lines.push(Line::default());
+    stops.push(Stop::line(lines.len()));
+    let link_stops = lines.len() + 1..lines.len() + 1 + links.len();
+    stops.extend(link_stops.map(Stop::line));
+    lines.extend(section("Links", links));
     // The GeoNutzV of the BfN data asks for the credit.
     let bfn_areas = app
         .shown_areas(adventure)
         .is_some_and(|(_, areas)| areas.iter().any(|area| area.source == AreaSource::Bfn));
-    if bfn_areas {
+    // The credits end the column after one free row, without a free row between them.
+    if bfn_areas || map_credit {
         lines.push(Line::default());
+    }
+    if bfn_areas {
         lines.push(Line::from(Span::styled(bfn::attribution(), frame::note())));
     }
+    if map_credit {
+        // The map gives its attribution after its draw.
+        lines.push(Line::default());
+    }
     (lines, stops)
+}
+
+/// A section below the map: its heading, then `body`, or "none" for an empty body.
+fn section(title: &'static str, body: Vec<Line<'static>>) -> Vec<Line<'static>> {
+    let mut lines = vec![Line::from(Span::styled(title, frame::heading()))];
+    if body.is_empty() {
+        lines.push(Line::from(Span::styled("none", frame::note())));
+    } else {
+        lines.extend(body);
+    }
+    lines
 }
 
 /// The lines of `left` and `right` side by side in columns of `widths`, and the number of the

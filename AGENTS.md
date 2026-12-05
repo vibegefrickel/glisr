@@ -380,8 +380,8 @@ A milestone that adds a module adds its line here.
   the rows of the tracks into the column, with a rule above the map. A cut list entry shows no
   picture.
 - The areas and the POIs below the map stand side by side when each column gets
-  `SIDE_MIN_WIDTH` cells. A `below::Stop` then holds the spans of its column, and the cursor
-  marks only those spans.
+  `SIDE_MIN_WIDTH` cells, and so do the notes and the post-trip notes. A `below::Stop` then
+  holds the spans of its column, and the cursor marks only those spans.
 - A transport stands alone: the way there and an optional way back. The removal of an adventure
   keeps its transport without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
@@ -466,8 +466,10 @@ A milestone that adds a module adds its line here.
 - The legend of `gl` is one row, never over the picture: right of the attribution on the tile map,
   in the last map row of the braille map. It draws only when the cells hold it, so the
   attribution never shrinks. The area entries need the overlay in the picture. The attribution
-  row is the last row of the details pane, not a row of the map: `draw_map` returns its
-  `Credit`, and `draw_column` draws it there.
+  is the last line of the column, after a free row, and it scrolls with the column. `draw_map`
+  returns its `Credit`, and `draw_column` draws it at that line. A map out of view still gets a
+  `draw_map` call without rows, so the credit stays, and `map_view.drawn` then goes back to
+  `None`. A draw test reads the credit with `end_screen`.
 - The share of `tracks::matching` and the POI distance of `pois::along` use
   `areas::corridor::plane` and `off_segment`. `corridor::encoded_len` measures with
   `http::form_encoded`, the encoder of the form body.

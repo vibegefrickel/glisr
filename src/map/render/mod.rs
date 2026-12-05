@@ -24,11 +24,12 @@ const BACKGROUND: [u8; 3] = [0xe8, 0xe6, 0xe1];
 /// The white of the edges and the marks.
 const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
 
-/// The colour of the overlay of the four classes of the "no night" mark.
+/// The colour of the "no night" mark in the list of the areas and of the Naturschutzgebiete on
+/// the map.
 pub(crate) const NO_NIGHT_COLOR: [u8; 3] = [0xd6, 0x1f, 0x3c];
 
-/// The colour of the overlay of the other protected areas.
-pub(crate) const AREA_COLOR: [u8; 3] = [0x2e, 0x9e, 0x5b];
+/// The colour of the Nationalparke on the map.
+pub(crate) const NATIONAL_PARK_COLOR: [u8; 3] = [0x7b, 0x3f, 0xbf];
 
 /// The widths of the lines in pixels of the picture.
 const EDGE_WIDTH: f32 = 6.0;

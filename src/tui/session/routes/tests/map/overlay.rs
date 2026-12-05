@@ -5,7 +5,7 @@ use tuilibr::pictures::shape::copies::Bitmap;
 
 use super::*;
 use crate::{
-    map::{cache::TileFiles, layer::TileLayer, render::AREA_COLOR},
+    map::{cache::TileFiles, layer::TileLayer, render::NATIONAL_PARK_COLOR},
     model::{AreaClass, AreaSection, AreaSource, AreaWrite},
     tui::routes::app::OVERLAY_PAUSE,
 };
@@ -43,7 +43,7 @@ async fn a_failing_overlay_asks_one_tile_and_then_waits() {
 #[tokio::test]
 async fn a_half_of_the_overlay_that_loads_stays_and_starts_no_pause() {
     let dir = tempfile::tempdir().unwrap();
-    // Only the layers of the "no night" half answer.
+    // Only the layer of the Naturschutzgebiete answers.
     let server = Server::start(vec![
         ("/osm/", Reply::ok(tile())),
         ("LAYERS=Naturschutzgebiete", Reply::ok(tile())),
@@ -57,17 +57,17 @@ async fn a_half_of_the_overlay_that_loads_stays_and_starts_no_pause() {
     assert!(spec.overlay);
     let tiles = spec.frame.tiles().len();
     let requests = server.requests();
-    let other = requests
+    let parks = requests
         .iter()
-        .filter(|request| request.contains("LAYERS=Naturparke"))
+        .filter(|request| request.contains("LAYERS=Nationalparke"))
         .count();
-    let no_night = requests
+    let reserves = requests
         .iter()
         .filter(|request| request.contains("LAYERS=Naturschutzgebiete"))
         .count();
-    assert_eq!((other, no_night), (1, tiles));
-    assert!(dir.path().join("tiles/bfn-no-night").is_dir());
-    assert!(!dir.path().join("tiles/bfn-areas").exists());
+    assert_eq!((parks, reserves), (1, tiles));
+    assert!(dir.path().join("tiles/bfn-nature-reserves").is_dir());
+    assert!(!dir.path().join("tiles/bfn-national-parks").exists());
     // The half that loaded stays: the overlay does not pause, and the next picture keeps it.
     assert!(!session.app.map.overlay_waits(Instant::now()));
     session.app.map.shown = None;
@@ -93,7 +93,7 @@ async fn a_half_with_its_first_tile_in_the_cache_stays_when_its_other_tiles_fail
     let tiles = spec.frame.tiles();
     assert!(tiles.len() > 1, "{tiles:?}");
     // Only the first tile of each half stays in the cache, and the WMS fails from now on.
-    for layer in [TileLayer::OtherAreas, TileLayer::NoNight] {
+    for layer in [TileLayer::NationalParks, TileLayer::NatureReserves] {
         for placed in &tiles[1..] {
             std::fs::remove_file(TileFiles::of(&session.tiles.dir, layer, placed.tile).picture)
                 .unwrap();
@@ -208,7 +208,7 @@ async fn the_stored_sections_draw_no_band_along_the_track() {
     assert!(
         !with_sections
             .pixels()
-            .any(|pixel| near(pixel.0, AREA_COLOR)),
+            .any(|pixel| near(pixel.0, NATIONAL_PARK_COLOR)),
         "the green of the areas lies along the track"
     );
 }

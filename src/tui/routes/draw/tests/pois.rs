@@ -2,7 +2,10 @@
 //! a fetch, the marks on the braille map and the map after Enter.
 
 use super::*;
-use crate::model::{AdventureId, Coordinate, Poi, PoiCategory};
+use crate::{
+    model::{AdventureId, Coordinate, NoteKind, Poi, PoiCategory},
+    tui::routes::app::Stop,
+};
 
 fn poi(osm_id: &str, category: PoiCategory, at_m: u32, offset: f64) -> Poi {
     Poi {
@@ -187,4 +190,57 @@ fn a_wide_pane_shows_the_areas_and_the_pois_side_by_side_and_the_cursor_takes_on
     // The column of the areas in the same row keeps its ground.
     let left = column(headings, "Protected areas");
     assert_ne!(buffer[(left, y)].bg, selected);
+}
+
+#[test]
+fn a_wide_pane_shows_the_notes_and_the_post_trip_notes_side_by_side_and_a_narrow_one_stacks_them() {
+    let mut app = on_ridge();
+    let id = app.selected().unwrap().id;
+    let ridge = app
+        .adventures
+        .iter_mut()
+        .find(|adventure| adventure.id == id)
+        .unwrap();
+    ridge.notes = "Invented plan text".to_owned();
+    ridge.post_notes = "Invented memory text".to_owned();
+    app.pane = Pane::Details;
+    let adventure = app.selected().unwrap().clone();
+    app.detail_cursor = app
+        .stops(&adventure)
+        .iter()
+        .position(|stop| *stop == Stop::Notes(NoteKind::After))
+        .unwrap();
+    // The notes stand near the end of the column.
+    app.detail_scroll = usize::MAX;
+    let terminal = drawn(&mut app, 220, 60);
+    let wide = rows(&terminal);
+    let headings = wide
+        .iter()
+        .position(|row| row.contains("Notes") && row.contains(" │ Post-trip notes"))
+        .unwrap_or_else(|| panic!("{wide:#?}"));
+    let texts = &wide[headings + 1];
+    assert!(texts.contains("Invented plan text"), "{texts}");
+    assert!(texts.contains(" │ Invented memory text"), "{texts}");
+    // The cursor marks only the column of the post-trip notes.
+    let column = |text: &str| {
+        let before = wide[headings].split(text).next().unwrap();
+        u16::try_from(before.chars().count()).unwrap()
+    };
+    let buffer = terminal.backend().buffer();
+    let y = u16::try_from(headings).unwrap();
+    let selected = frame::selection().bg.unwrap();
+    assert_eq!(buffer[(column("Post-trip notes"), y)].bg, selected);
+    assert_ne!(buffer[(column("Notes"), y)].bg, selected);
+    // A narrow pane puts the post-trip notes under the notes.
+    app.detail_scroll = usize::MAX;
+    let narrow = rows(&drawn(&mut app, 100, 34));
+    let heading = narrow
+        .iter()
+        .position(|row| row.contains("Post-trip notes"))
+        .unwrap_or_else(|| panic!("{narrow:#?}"));
+    assert!(!narrow[heading].contains(" │ "), "{}", narrow[heading]);
+    assert!(
+        narrow[heading + 1].contains("Invented memory text"),
+        "{narrow:#?}"
+    );
 }

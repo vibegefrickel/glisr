@@ -4,7 +4,7 @@
 use tuilibr::{frame::CellSize, pictures::shape::copies::Bitmap};
 
 use super::{pois::with_pois, *};
-use crate::map::render::{AREA_COLOR, NO_NIGHT_COLOR, POI_COLOR};
+use crate::map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, POI_COLOR};
 use crate::model::{Coordinate, MapLayer};
 
 const CELL: CellSize = CellSize {
@@ -17,7 +17,7 @@ fn with_picture(app: &mut App) -> Terminal<TestBackend> {
     with_picture_of(app, 200)
 }
 
-/// The same on a screen of `width` cells.
+/// The same on a screen of `width` cells, with the column scrolled to its end.
 fn with_picture_of(app: &mut App, width: u16) -> Terminal<TestBackend> {
     let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
     drawn_with(app, &mut pictures, width, 34);
@@ -28,6 +28,8 @@ fn with_picture_of(app: &mut App, width: u16) -> Terminal<TestBackend> {
     )));
     app.map.rendered(spec, Ok(0), std::time::Instant::now());
     pictures.flush(&mut Vec::new()).unwrap();
+    // The attribution and the legend end the column.
+    app.detail_scroll = usize::MAX;
     drawn_with(app, &mut pictures, width, 34)
 }
 
@@ -59,7 +61,7 @@ fn the_braille_map_names_the_pois_only() {
     let terminal = drawn(&mut app, 120, 34);
     let text = screen(&terminal);
     assert!(text.contains("● POI"), "{text}");
-    assert!(!text.contains("No night"), "{text}");
+    assert!(!text.contains("Nature reserve"), "{text}");
     assert_eq!(color_of(&terminal, "●"), Some(rgb(POI_COLOR)));
 }
 
@@ -69,7 +71,10 @@ fn the_tile_map_names_the_pois_and_the_overlay_below_the_picture() {
     app.apply(Action::ToggleLegend);
     let terminal = with_picture(&mut app);
     let text = screen(&terminal);
-    assert!(text.contains("● POI  ■ No night  ■ Other areas"), "{text}");
+    assert!(
+        text.contains("● POI  ■ Nature reserve  ■ National park"),
+        "{text}"
+    );
     assert!(text.contains("© "), "the attribution stays: {text}");
     assert_eq!(color_of(&terminal, "●"), Some(rgb(POI_COLOR)));
     let squares: Vec<_> = terminal
@@ -80,7 +85,7 @@ fn the_tile_map_names_the_pois_and_the_overlay_below_the_picture() {
         .filter(|cell| cell.symbol() == "■")
         .filter_map(|cell| cell.style().fg)
         .collect();
-    assert_eq!(squares, [rgb(NO_NIGHT_COLOR), rgb(AREA_COLOR)]);
+    assert_eq!(squares, [rgb(NO_NIGHT_COLOR), rgb(NATIONAL_PARK_COLOR)]);
 }
 
 #[test]
@@ -88,14 +93,14 @@ fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
     let mut app = on_ridge();
     app.apply(Action::ToggleLegend);
     let text = screen(&with_picture(&mut app));
-    assert!(text.contains("■ No night  ■ Other areas"), "{text}");
+    assert!(text.contains("■ Nature reserve  ■ National park"), "{text}");
     assert!(!text.contains("● POI"), "{text}");
     let mut app = with_pois();
     app.apply(Action::ToggleLegend);
     app.apply(Action::ToggleAreas);
     let text = screen(&with_picture(&mut app));
     assert!(text.contains("● POI"), "{text}");
-    assert!(!text.contains("No night"), "{text}");
+    assert!(!text.contains("Nature reserve"), "{text}");
 }
 
 #[test]
@@ -141,7 +146,7 @@ fn below_zoom_8_the_legend_names_no_overlay_colour() {
     let text = screen(&with_picture(&mut app));
     assert!(text.contains("areas from zoom 8"), "{text}");
     assert!(text.contains("● POI"), "{text}");
-    assert!(!text.contains("No night"), "{text}");
+    assert!(!text.contains("Nature reserve"), "{text}");
 }
 
 #[test]

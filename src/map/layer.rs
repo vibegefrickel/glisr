@@ -20,8 +20,8 @@
 use super::tiles::{MapFrame, TileId};
 use crate::{areas::bfn, model::MapLayer};
 
-/// The smallest zoom of the overlay of the BfN. One tile with the five layers of `OtherAreas`
-/// took 7.5 s to 15 s at zoom 5, 6.0 s at zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at
+/// The smallest zoom of the overlay of the BfN. One tile with the five layers of the former
+/// green overlay took 7.5 s to 15 s at zoom 5, 6.0 s at zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at
 /// zoom 9 and 0.2 s at zoom 12 (measured 2026-11-27). The map waits 10 s for a tile.
 pub(crate) const OVERLAY_MIN_ZOOM: u8 = 8;
 
@@ -29,10 +29,11 @@ pub(crate) const OVERLAY_MIN_ZOOM: u8 = 8;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum TileLayer {
     Map(MapLayer),
-    /// Naturschutzgebiete, Nationalparke and Nationale Naturmonumente.
-    NoNight,
-    /// The zones of the Biosphaerenreservate, FFH, Vogelschutz, Landschaftsschutz, Naturparke.
-    OtherAreas,
+    /// Naturschutzgebiete, red.
+    NatureReserves,
+    /// Nationalparke, purple. The other classes of the BfN stay off the map, because their
+    /// hatchings and dots hide the map (2026-12-05).
+    NationalParks,
 }
 
 impl From<MapLayer> for TileLayer {
@@ -46,8 +47,8 @@ impl TileLayer {
     pub(crate) const fn key(self) -> &'static str {
         match self {
             Self::Map(layer) => layer.key(),
-            Self::NoNight => "bfn-no-night",
-            Self::OtherAreas => "bfn-areas",
+            Self::NatureReserves => "bfn-nature-reserves",
+            Self::NationalParks => "bfn-national-parks",
         }
     }
 
@@ -55,10 +56,8 @@ impl TileLayer {
     const fn wms_layers(self) -> Option<&'static str> {
         match self {
             Self::Map(_) => None,
-            Self::NoNight => Some("Naturschutzgebiete,Nationalparke,Nationale_Naturmonumente"),
-            Self::OtherAreas => Some(
-                "Naturparke,Landschaftsschutzgebiete,Vogelschutzgebiete,Fauna_Flora_Habitat_Gebiete,Biosphaerenreservate_Zonierung",
-            ),
+            Self::NatureReserves => Some("Naturschutzgebiete"),
+            Self::NationalParks => Some("Nationalparke"),
         }
     }
 }
@@ -168,7 +167,7 @@ impl Sources {
             TileLayer::Map(MapLayer::OsmStandard) => &self.osm_standard,
             TileLayer::Map(MapLayer::BasemapDe) => &self.basemap_de,
             TileLayer::Map(MapLayer::CyclOsm) => &self.cyclosm,
-            TileLayer::NoNight | TileLayer::OtherAreas => &self.wms,
+            TileLayer::NatureReserves | TileLayer::NationalParks => &self.wms,
         }
         .replace("{s}.", "")
     }
@@ -230,7 +229,7 @@ mod tests {
     fn the_overlay_asks_the_wms_for_the_box_of_the_tile() {
         let sources = Sources::default();
         let url = sources.url(
-            TileLayer::NoNight,
+            TileLayer::NatureReserves,
             TileId {
                 zoom: 1,
                 x: 1,
@@ -240,14 +239,17 @@ mod tests {
         assert!(url.starts_with(
             "https://geodienste.bfn.de/ogc/wms/schutzgebiet?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&"
         ));
-        assert!(url.contains("LAYERS=Naturschutzgebiete,Nationalparke,Nationale_Naturmonumente"));
+        assert!(url.contains("LAYERS=Naturschutzgebiete&"));
         assert!(url.contains("CRS=EPSG:3857&BBOX=0.000,0.000,20037508.343,20037508.343"));
         assert!(url.contains("FORMAT=image/png&TRANSPARENT=TRUE"));
-        let other = Sources::below("http://127.0.0.1:9").url(TileLayer::OtherAreas, TILE);
+        let other = Sources::below("http://127.0.0.1:9").url(TileLayer::NationalParks, TILE);
         assert!(other.starts_with("http://127.0.0.1:9/wms?"));
-        assert!(other.contains("Biosphaerenreservate_Zonierung"));
+        assert!(other.contains("LAYERS=Nationalparke&"));
         assert_eq!(TileLayer::from(MapLayer::CyclOsm).key(), "cyclosm");
-        assert_ne!(TileLayer::NoNight.key(), TileLayer::OtherAreas.key());
+        assert_ne!(
+            TileLayer::NatureReserves.key(),
+            TileLayer::NationalParks.key()
+        );
     }
 
     #[test]
@@ -286,6 +288,6 @@ mod tests {
     #[test]
     fn a_map_layer_has_no_wms_layers() {
         assert_eq!(TileLayer::Map(MapLayer::OsmStandard).wms_layers(), None);
-        assert!(TileLayer::NoNight.wms_layers().is_some());
+        assert!(TileLayer::NatureReserves.wms_layers().is_some());
     }
 }

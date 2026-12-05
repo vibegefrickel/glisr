@@ -394,10 +394,11 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   - On a dense screen (a cell height of 28 px or more), the picture takes half the pixels.
   - The map picture does not dim with the inactive pane.
   - On a narrow row, the attribution takes a shorter form, and the names and the licence stay.
-  - The attribution and the legend of `gl` stay in the last row of the right pane, not directly
-    under the map (2026-12-04). The row does not scroll.
+  - The attribution and the legend of `gl` are the last line of the right pane, after a free
+    row, not directly under the map (2026-12-04). The line scrolls with the column.
 - **The braille map.** It is the fallback for a terminal without Kitty graphics and for a
-  missing network.
+  missing network. While the picture of a zoom or a pan loads, the braille map shows the
+  same box (`zoomed_box`, 2026-12-04).
 
 ### The protected areas and the POIs
 
@@ -408,9 +409,12 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   outline of Germany from Natural Earth (public domain) decides that. glisr shows the class of
   each area. The maintainer decides where a night is allowed.
 - **The "no night" mark.** Four classes get the mark: Naturschutzgebiet, Nationalpark, Nationales
-  Naturmonument and the core zone of a Biosphaerenreservat. The overlay of the BfN draws them in a
-  strong colour, and the list shows a mark. The other classes show without a mark. The mark is no
-  legal advice.
+  Naturmonument and the core zone of a Biosphaerenreservat. The list shows a mark. The other
+  classes show without a mark. The mark is no legal advice.
+- **The overlay of the map** (2026-12-05). The overlay of the BfN shows only the
+  Naturschutzgebiete in red and the Nationalparke in purple. The WMS has only its default style,
+  and the hatchings and the dots of the other classes hid the map. The list below the map keeps
+  all classes.
 - **No band along the track** (2026-11-27). The map draws no section of an area along the
   track, in no view. `ga` shows or hides the overlay of the BfN only. The section list below the
   map, the header count and the "no night" mark stay.
@@ -767,7 +771,7 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
 - **Below the map.** The elevation profile, the protected areas, the POIs, the notes, the
   post-trip notes and the links.
   - When each column gets 44 cells or more, the areas and the POIs stand side by side
-    (2026-12-04). A narrower pane shows the POIs under the areas. The cursor on a line of two
+    (2026-12-04), and so do the notes and the post-trip notes. A narrower pane stacks them. The cursor on a line of two
     columns marks only its column.
   - The legend of the profile takes the ascent, the descent and the heights from the stats,
     because the samples of the curve can miss a peak.

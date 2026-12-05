@@ -19,7 +19,7 @@ use crate::{
         MapPicture, MapSpec, cache,
         fetch::{Blocked, TileFetch},
         layer::{Sources, TileLayer},
-        render::{self, AREA_COLOR, Look, NO_NIGHT_COLOR, Overlay, Scene, TrackLine},
+        render::{self, Look, NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, Overlay, Scene, TrackLine},
         tiles::Placed,
     },
     msg::Msg,
@@ -197,8 +197,8 @@ async fn overlays(fetch: &TileFetch, tiles: &[Placed]) -> Overlays {
         return overlays;
     };
     for (layer, color, strength) in [
-        (TileLayer::OtherAreas, AREA_COLOR, 0.30),
-        (TileLayer::NoNight, NO_NIGHT_COLOR, 0.55),
+        (TileLayer::NationalParks, NATIONAL_PARK_COLOR, 0.38),
+        (TileLayer::NatureReserves, NO_NIGHT_COLOR, 0.38),
     ] {
         let head = fetch.all(layer, &[*first], Timestamp::now()).await;
         overlays.downloaded += head.downloaded;
