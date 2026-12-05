@@ -10,7 +10,7 @@ use tuilibr::text_field::editor::{Edited, EditorError};
 
 use super::{LineCommand, key, run_command, session};
 use crate::{
-    model::{Activity, Adventure, AdventureId, Status, TrackKind},
+    model::{Activity, Adventure, AdventureId, NoteKind, Status, TrackKind},
     tui::{
         routes::app::{Mode, Overlay},
         session::{
@@ -96,8 +96,9 @@ async fn an_empty_name_and_esc_add_nothing() {
         session.app.status.error.as_deref(),
         Some("the name is empty")
     );
-    assert_eq!(session.app.overlay, None);
-    type_text(&mut session, "aCoast");
+    assert_eq!(prompt_text(&session), "   ");
+    clear_prompt(&mut session);
+    type_text(&mut session, "Coast");
     // The wheel over the list during the prompt keeps the selection.
     let area = ratatui::layout::Rect::new(0, 0, 30, 30);
     session.app.mouse.layout.screen = area;
@@ -186,7 +187,8 @@ async fn d_with_two_ranges_stores_two_parts_and_one_range_removes_them() {
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("overlap"), "{error}");
     assert_eq!(stored(&session, broken).unwrap().parts, vec![first, second]);
-    type_text(&mut session, "d");
+    // The prompt stays open with the typed ranges.
+    assert_eq!(prompt_text(&session), "2.5.2026-4.5.2026, 4.5.2026");
     clear_prompt(&mut session);
     answer(&mut session, "2.5.2026-3.5.2026");
     let adventure = stored(&session, broken).unwrap();
@@ -206,7 +208,8 @@ async fn d_with_a_bad_text_or_a_reversed_range_shows_the_error_and_writes_nothin
     answer(&mut session, "tomorrow at 9");
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("is no date"), "{error}");
-    type_text(&mut session, "d");
+    assert_eq!(prompt_text(&session), "tomorrow at 9");
+    clear_prompt(&mut session);
     answer(&mut session, "20.5.2026-18.5.2026");
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("comes before"), "{error}");
@@ -224,6 +227,43 @@ async fn e_drafts_the_notes_and_x_y_removes_the_adventure() {
     answer(&mut session, "at the hut");
     assert_eq!(stored(&session, ridge).unwrap().notes, "Water\nat the hut");
     assert_eq!(session.app.status.text, "notes saved");
+}
+
+#[tokio::test]
+async fn notes_that_changed_outside_keep_the_draft_and_the_stored_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    type_text(&mut session, "eDay 1");
+    // `glisr route merge` in another terminal appends notes while the draft is open.
+    session
+        .store
+        .set_notes(ridge, NoteKind::Before, "", "Water at the hut")
+        .unwrap();
+    session.on_event(&key(KeyCode::Enter));
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("changed outside"), "{error}");
+    // The prompt holds the new stored text, a blank line and the draft.
+    assert_eq!(prompt_text(&session), "Water at the hut\n\nDay 1");
+    assert_eq!(stored(&session, ridge).unwrap().notes, "Water at the hut");
+    // The prompt now stands over the new stored text, so a second Enter writes both texts.
+    session.on_event(&key(KeyCode::Enter));
+    assert_eq!(
+        stored(&session, ridge).unwrap().notes,
+        "Water at the hut\n\nDay 1"
+    );
+    assert_eq!(session.app.overlay, None);
+}
+
+#[tokio::test]
+async fn the_notes_of_a_removed_adventure_keep_the_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    type_text(&mut session, "eDay 1");
+    session.store.remove_adventure(ridge).unwrap();
+    session.on_event(&key(KeyCode::Enter));
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("does not exist"), "{error}");
+    assert_eq!(prompt_text(&session), "Day 1");
 }
 
 thread_local! {

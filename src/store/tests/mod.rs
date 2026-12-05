@@ -12,6 +12,7 @@ mod links;
 mod lists;
 mod merge;
 mod migration;
+mod notes;
 mod open;
 mod packing;
 mod parts;

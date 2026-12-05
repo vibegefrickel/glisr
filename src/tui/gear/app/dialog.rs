@@ -2,17 +2,20 @@
 //! description, and the question before a removal. The picker and the item form have their own
 //! modules.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tuilibr::text_field::{Edit as TextEdit, TextField, edit_for_key, line_edit_for_key};
+use crossterm::event::{KeyCode, KeyEvent};
+use tuilibr::text_field::TextField;
 
 use crate::{
     model::{CategoryId, ClosetCategoryId, LinkId, ListId},
-    tui::gear::{
-        app::{
-            App, Command, Overlay,
-            edit::{Edit, LinkDraft},
+    tui::{
+        gear::{
+            app::{
+                App, Command, Overlay,
+                edit::{Edit, LinkDraft},
+            },
+            frame::{Choice, question_answer},
         },
-        frame::{Choice, QuestionView, question_answer},
+        prompt::{breaks_line, prompt_edit, remove_question},
     },
 };
 
@@ -90,15 +93,6 @@ pub(crate) struct Question {
     pub(crate) edit: Edit,
 }
 
-/// The answers of every question of glisr, for the draw and for the key.
-pub(crate) const fn remove_question(text: &str) -> QuestionView<'_> {
-    QuestionView {
-        text,
-        answers: &[('y', "remove")],
-        cancel: "keep",
-    }
-}
-
 impl App {
     /// Opens a prompt with `text` in the field and the cursor at its end.
     pub(crate) fn prompt(&mut self, kind: PromptKind, text: &str) {
@@ -126,12 +120,12 @@ impl App {
     }
 
     /// Enter writes the text, Esc closes the prompt, and the other keys edit the text. In the
-    /// description, Alt-Enter and Shift-Enter break the line. An empty name or a closet category
-    /// name that exists closes the prompt with an error.
+    /// description, Alt-Enter and Shift-Enter break the line. An empty name, a closet category
+    /// name that exists or a bad link shows an error and keeps the prompt open with its text.
     fn prompt_key(&mut self, mut prompt: Prompt, key: &KeyEvent) -> Option<Command> {
         match key.code {
             KeyCode::Esc => None,
-            KeyCode::Enter if !breaks_line(prompt.kind, key) => {
+            KeyCode::Enter if !breaks_line(prompt.kind.multi_line(), key) => {
                 let checked = prompt
                     .kind
                     .edit(prompt.field.text())
@@ -141,12 +135,13 @@ impl App {
                     Ok(edit) => Some(Command::Edit(edit)),
                     Err(error) => {
                         self.status.error = Some(error);
+                        self.overlay = Some(Overlay::Prompt(prompt));
                         None
                     }
                 }
             }
             _ => {
-                if let Some(edit) = prompt_edit(prompt.kind, key) {
+                if let Some(edit) = prompt_edit(prompt.kind.multi_line(), key) {
                     prompt.field.edit_text(edit);
                 }
                 self.overlay = Some(Overlay::Prompt(prompt));
@@ -167,27 +162,6 @@ impl App {
             }
         }
     }
-}
-
-/// `true` when `key` is Enter with Alt or Shift in a multi-line prompt.
-fn breaks_line(kind: PromptKind, key: &KeyEvent) -> bool {
-    kind.multi_line()
-        && key.code == KeyCode::Enter
-        && key
-            .modifiers
-            .intersects(KeyModifiers::ALT | KeyModifiers::SHIFT)
-}
-
-/// The edit of the text that `key` means. A multi-line prompt also takes the line break, Up and
-/// Down. glisr has no editor for Ctrl-G yet.
-fn prompt_edit(kind: PromptKind, key: &KeyEvent) -> Option<TextEdit> {
-    if breaks_line(kind, key) {
-        return Some(TextEdit::Newline);
-    }
-    if kind.multi_line() {
-        return edit_for_key(key).filter(|edit| *edit != TextEdit::OpenEditor);
-    }
-    line_edit_for_key(key)
 }
 
 #[cfg(test)]

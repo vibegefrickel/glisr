@@ -11,6 +11,7 @@ pub(crate) use tuilibr::frame;
 mod picker;
 pub(crate) mod pictures;
 mod prefix;
+mod prompt;
 mod routes;
 pub(crate) mod session;
 mod sources;

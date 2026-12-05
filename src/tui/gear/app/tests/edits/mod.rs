@@ -206,6 +206,14 @@ impl Fixture {
         self.app().status.error.as_deref()
     }
 
+    /// The text of the open prompt.
+    pub(crate) fn prompt_text(&self) -> Option<&str> {
+        match &self.app().overlay {
+            Some(Overlay::Prompt(prompt)) => Some(prompt.field.text()),
+            _ => None,
+        }
+    }
+
     /// `true` while no dialog is open.
     pub(crate) fn closed(&self) -> bool {
         !matches!(

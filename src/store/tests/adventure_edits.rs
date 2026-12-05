@@ -95,12 +95,12 @@ fn the_fields_change_and_each_edit_stamps_updated_at() {
     assert!(bench.touched(id));
     bench
         .store
-        .set_notes(id, NoteKind::Before, "Water at km 12.")
+        .set_notes(id, NoteKind::Before, "", "Water at km 12.")
         .unwrap();
     assert!(bench.touched(id));
     bench
         .store
-        .set_notes(id, NoteKind::After, "Windy.\nGood.")
+        .set_notes(id, NoteKind::After, "", "Windy.\nGood.")
         .unwrap();
     assert!(bench.touched(id));
     bench.store.set_status(id, Status::Done).unwrap();

@@ -65,7 +65,7 @@ fn an_empty_name_is_an_error_and_writes_nothing() {
     fixture.keys("a   ");
     fixture.press(KeyCode::Enter);
     assert_eq!(fixture.error(), Some("the name is empty"));
-    assert!(fixture.closed());
+    assert_eq!(fixture.prompt_text(), Some("   "));
     assert_eq!(fixture.stored().lists.len(), 3);
 }
 

@@ -95,14 +95,31 @@ impl App {
 
     /// Opens the draft of the notes before or after the trip with the stored text.
     pub(super) fn note_prompt(&mut self, id: AdventureId, note: NoteKind) {
-        let Some(adventure) = self.adventure_by_id(id) else {
-            return;
+        if let Some(stored) = self.stored_notes(id, note) {
+            self.prompt(PromptKind::Notes(id, note), &stored);
+        }
+    }
+
+    /// A failed write of the notes opens the prompt again over the text in the store now. The
+    /// field holds that text, a blank line and the draft, so Enter loses neither. A gone
+    /// adventure keeps the draft too, for a copy through Ctrl-G.
+    pub(crate) fn notes_failed(&mut self, id: AdventureId, note: NoteKind, draft: &str) {
+        let stored = self.stored_notes(id, note).unwrap_or_default();
+        let text = if stored.is_empty() || stored == draft {
+            draft.to_owned()
+        } else {
+            format!("{stored}\n\n{draft}")
         };
-        let text = match note {
+        self.prompt_over(PromptKind::Notes(id, note), &text, stored);
+    }
+
+    /// The stored notes of the adventure before or after the trip.
+    fn stored_notes(&self, id: AdventureId, note: NoteKind) -> Option<String> {
+        let adventure = self.adventure_by_id(id)?;
+        Some(match note {
             NoteKind::Before => adventure.notes.clone(),
             NoteKind::After => adventure.post_notes.clone(),
-        };
-        self.prompt(PromptKind::Notes(id, note), &text);
+        })
     }
 
     /// `x`: `y` removes the adventure, `p` or `t` one of its tracks. The question offers only
@@ -261,8 +278,8 @@ impl App {
                 });
                 format!("dates: {dates}")
             }
-            Edit::Notes(_, NoteKind::Before, _) => "notes saved".to_owned(),
-            Edit::Notes(_, NoteKind::After, _) => "post-trip notes saved".to_owned(),
+            Edit::Notes(_, NoteKind::Before, ..) => "notes saved".to_owned(),
+            Edit::Notes(_, NoteKind::After, ..) => "post-trip notes saved".to_owned(),
             Edit::Status(id, status) => format!("\"{}\" is {}", name(*id), status.key()),
             Edit::Activity(id, activity) => {
                 format!("\"{}\" is a {} trip", name(*id), activity.key())

@@ -16,7 +16,7 @@ use crate::{
     tui::{
         clock::Clock,
         frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
-        prefix,
+        prefix, prompt,
         routes::app::{
             App, DetailBox, Mode, Overlay, merge_answer_count, merge_answers, merge_question,
         },
@@ -157,7 +157,7 @@ pub(super) fn message_rows(app: &App, width: u16) -> u16 {
 }
 
 /// What the message row shows outside a merge, in this order: the command line, the filter, a
-/// draft or a prompt, a question, an error, a notice, else `hint`.
+/// draft or a prompt with its error, a question, an error, a notice, else `hint`.
 fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
     let status = |text, tone| OmniboxView::Status {
         text,
@@ -173,12 +173,12 @@ fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
             cursor: true,
         },
         Some(Overlay::Prompt(prompt)) if prompt.kind.multi_line() => OmniboxView::Draft {
-            prompt: Span::raw(DRAFT_PROMPT),
+            prompt: prompt::label(DRAFT_PROMPT, app.status.error.as_deref()),
             field: &prompt.field,
             cursor: true,
         },
         Some(Overlay::Prompt(prompt)) => OmniboxView::Typed {
-            prompt: Span::raw(prompt.kind.label()),
+            prompt: prompt::label(prompt.kind.label(), app.status.error.as_deref()),
             field: &prompt.field,
             right: Some(Span::raw(PROMPT_KEYS)),
             cursor: true,

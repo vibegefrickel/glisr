@@ -2,14 +2,15 @@
 //! of the notes, and the questions before a removal and of the import. Each prompt becomes one
 //! edit, one URL or one import.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use tuilibr::text_field::{Edit as TextEdit, TextField, edit_for_key, line_edit_for_key};
+use crossterm::event::{KeyCode, KeyEvent};
+use tuilibr::text_field::TextField;
 
 use crate::{
     model::{Activity, AdventureId, DateRange, LinkId, NoteKind, Status, TrackKind},
     tracks::file::outdooractive_url,
     tui::{
         frame::{Choice, QuestionView, question_answer},
+        prompt::{breaks_line, prompt_edit},
         routes::{
             app::{App, Command, Overlay},
             dates, path,
@@ -26,7 +27,9 @@ pub(crate) enum Edit {
     Rename(AdventureId, String),
     /// The sorted ranges, none to remove the dates.
     Dates(AdventureId, Vec<DateRange>),
-    Notes(AdventureId, NoteKind, String),
+    /// The stored text that the edit started from, then the new text. The store refuses the
+    /// write when its text differs.
+    Notes(AdventureId, NoteKind, String, String),
     Status(AdventureId, Status),
     Activity(AdventureId, Activity),
     /// `true` makes the adventure a group trip, `false` a solo trip.
@@ -120,6 +123,8 @@ impl PromptKind {
 pub(crate) struct Prompt {
     pub(crate) kind: PromptKind,
     pub(crate) field: TextField,
+    /// The stored text under the field. Only the notes use it, for the check of the store.
+    pub(crate) stored: String,
 }
 
 /// A question in the message row.
@@ -177,9 +182,15 @@ impl Question {
 impl App {
     /// Opens a prompt with `text` in the field and the cursor at its end.
     pub(crate) fn prompt(&mut self, kind: PromptKind, text: &str) {
+        self.prompt_over(kind, text, text.to_owned());
+    }
+
+    /// Opens a prompt with `text` in the field over `stored`, the text in the store.
+    pub(super) fn prompt_over(&mut self, kind: PromptKind, text: &str, stored: String) {
         self.overlay = Some(Overlay::Prompt(Prompt {
             kind,
             field: TextField::from(text),
+            stored,
         }));
     }
 
@@ -210,22 +221,23 @@ impl App {
     }
 
     /// Enter writes the text, Esc closes the prompt, and the other keys edit the text. In the
-    /// notes, Alt-Enter and Shift-Enter break the line. A bad text closes the prompt with an
-    /// error.
+    /// notes, Alt-Enter and Shift-Enter break the line. A bad text shows an error and keeps the
+    /// prompt open with its text.
     fn prompt_key(&mut self, mut prompt: Prompt, key: &KeyEvent) -> Option<Command> {
         match key.code {
             KeyCode::Esc => None,
-            KeyCode::Enter if !breaks_line(prompt.kind, key) => {
-                match self.prompt_command(prompt.kind, prompt.field.text()) {
+            KeyCode::Enter if !breaks_line(prompt.kind.multi_line(), key) => {
+                match self.prompt_command(&prompt) {
                     Ok(command) => Some(command),
                     Err(error) => {
                         self.status.error = Some(error);
+                        self.overlay = Some(Overlay::Prompt(prompt));
                         None
                     }
                 }
             }
             _ => {
-                if let Some(edit) = prompt_edit(prompt.kind, key) {
+                if let Some(edit) = prompt_edit(prompt.kind.multi_line(), key) {
                     prompt.field.edit_text(edit);
                 }
                 self.overlay = Some(Overlay::Prompt(prompt));
@@ -235,7 +247,8 @@ impl App {
     }
 
     /// The command of the typed text: an edit, the URL of brouter-web or a place search.
-    fn prompt_command(&self, kind: PromptKind, typed: &str) -> Result<Command, String> {
+    fn prompt_command(&self, prompt: &Prompt) -> Result<Command, String> {
+        let typed = prompt.field.text();
         let text = typed.trim();
         let name = || {
             if text.is_empty() {
@@ -244,11 +257,13 @@ impl App {
                 Ok(text.to_owned())
             }
         };
-        let edit = match kind {
+        let edit = match prompt.kind {
             PromptKind::NewAdventure => Edit::AddAdventure(name()?),
             PromptKind::Rename(id) => Edit::Rename(id, name()?),
             PromptKind::Dates(id) => Edit::Dates(id, dates::parse_ranges(text, self.today())?),
-            PromptKind::Notes(id, note) => Edit::Notes(id, note, text.to_owned()),
+            PromptKind::Notes(id, note) => {
+                Edit::Notes(id, note, prompt.stored.clone(), text.to_owned())
+            }
             PromptKind::NewLink(id) => Edit::AddLink(id, LinkDraft::parse(text)?),
             PromptKind::EditLink(id, link) => Edit::UpdateLink(id, link, LinkDraft::parse(text)?),
             PromptKind::Outdooractive(id) => Edit::Outdooractive(id, outdooractive_page(text)?),
@@ -321,25 +336,4 @@ impl App {
 fn outdooractive_page(text: &str) -> Result<String, String> {
     outdooractive_url(text)
         .ok_or_else(|| "the link must be an http or https page on outdooractive.com".to_owned())
-}
-
-/// `true` when `key` is Enter with Alt or Shift in a multi-line prompt.
-fn breaks_line(kind: PromptKind, key: &KeyEvent) -> bool {
-    kind.multi_line()
-        && key.code == KeyCode::Enter
-        && key
-            .modifiers
-            .intersects(KeyModifiers::ALT | KeyModifiers::SHIFT)
-}
-
-/// The edit of the text that `key` means. A multi-line prompt also takes the line break, Up and
-/// Down. Ctrl-G goes to the session, which opens the editor.
-fn prompt_edit(kind: PromptKind, key: &KeyEvent) -> Option<TextEdit> {
-    if breaks_line(kind, key) {
-        return Some(TextEdit::Newline);
-    }
-    if kind.multi_line() {
-        return edit_for_key(key).filter(|edit| *edit != TextEdit::OpenEditor);
-    }
-    line_edit_for_key(key)
 }

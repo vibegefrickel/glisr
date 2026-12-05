@@ -10,20 +10,11 @@ use crate::{
     geo::reverse::ClosestName,
     model::{Place, PlaceId},
     tui::weather::{
-        app::{App, Command, Overlay, filter::edit_text},
-        frame::{Choice, QuestionView, question_answer},
+        app::{App, Command, Overlay, filter::edit_text, remove_question},
+        frame::{Choice, question_answer},
         keys::Action,
     },
 };
-
-/// The answers of the question of `x`, for the draw and for the key.
-pub(crate) const fn remove_question(text: &str) -> QuestionView<'_> {
-    QuestionView {
-        text,
-        answers: &[('y', "remove")],
-        cancel: "keep",
-    }
-}
 
 impl App {
     /// The one entry of the edit keys.

@@ -77,13 +77,13 @@ fn the_answer_of_the_kind_opens_the_prompt_of_its_kind() {
 }
 
 #[test]
-fn an_empty_path_closes_the_prompt_with_an_error() {
+fn an_empty_path_keeps_the_prompt_with_an_error() {
     let mut app = app();
     app.apply(Action::Import);
     press(&mut app, KeyCode::Char('p'));
     assert_eq!(press(&mut app, KeyCode::Enter), None);
     assert_eq!(app.status.error.as_deref(), Some("the path is empty"));
-    assert_eq!(app.overlay, None);
+    assert!(matches!(app.overlay, Some(Overlay::Prompt(_))));
 }
 
 #[test]

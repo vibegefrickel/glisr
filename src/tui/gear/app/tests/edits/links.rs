@@ -123,6 +123,8 @@ fn a_link_needs_exactly_one_web_url() {
         fixture.press(KeyCode::Char('a'));
         fixture.keys(typed);
         assert!(fixture.error().is_some(), "{typed:?}");
+        assert_eq!(fixture.prompt_text(), Some(typed.trim_end()));
+        fixture.press(KeyCode::Esc);
         assert!(fixture.closed());
     }
     assert!(links(&fixture).is_empty());

@@ -43,13 +43,32 @@ impl Store {
         self.edit(|connection| write_ranges(connection, id, ranges))
     }
 
-    /// `e`: the notes before or after the trip.
-    pub(crate) fn set_notes(&self, id: AdventureId, kind: NoteKind, text: &str) -> Result<()> {
+    /// `e`: the notes before or after the trip. `old` is the stored text that the edit started
+    /// from. When the stored text differs, for example after `glisr route merge` in another
+    /// terminal, the write fails and keeps the stored text.
+    pub(crate) fn set_notes(
+        &self,
+        id: AdventureId,
+        kind: NoteKind,
+        old: &str,
+        text: &str,
+    ) -> Result<()> {
         let column = match kind {
-            NoteKind::Before => "notes = ?2",
-            NoteKind::After => "post_notes = ?2",
+            NoteKind::Before => "notes",
+            NoteKind::After => "post_notes",
         };
-        self.edit(|connection| set(connection, id, column, text))
+        self.edit(|connection| {
+            ensure_adventure(connection, id)?;
+            let changed = connection.execute(
+                &format!(
+                    "UPDATE adventures SET {column} = ?2, updated_at = ?4
+                     WHERE id = ?1 AND {column} = ?3"
+                ),
+                (id.0, text, old, now()),
+            )?;
+            anyhow::ensure!(changed == 1, "the notes changed outside this editor");
+            Ok(())
+        })
     }
 
     /// `D`: `planned` or `done`.
@@ -94,7 +113,6 @@ impl Store {
         })
     }
 
-    /// `x` with `p` or `t`: removes that track. The adventure keeps its other track.
     /// `:kind`: the only track of the adventure gets `kind`. An adventure with both tracks is an
     /// error, because the two kinds are unique per adventure.
     pub(crate) fn set_track_kind(&self, id: AdventureId, kind: TrackKind) -> Result<()> {
@@ -118,6 +136,7 @@ impl Store {
         })
     }
 
+    /// `x` with `p` or `t`: removes that track. The adventure keeps its other track.
     pub(crate) fn remove_track(&self, id: AdventureId, kind: TrackKind) -> Result<()> {
         self.edit(|connection| {
             ensure_adventure(connection, id)?;

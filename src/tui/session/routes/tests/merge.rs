@@ -183,7 +183,12 @@ async fn a_merge_of_changed_rows_fails_and_the_next_merge_merges() {
     let ridge = session.app.adventures[0].id;
     session
         .store
-        .set_notes(ridge, crate::model::NoteKind::Before, "Water at the hut")
+        .set_notes(
+            ridge,
+            crate::model::NoteKind::Before,
+            "",
+            "Water at the hut",
+        )
         .unwrap();
     let merge_keys = |session: &mut Session| {
         run_command(session, LineCommand::Merge);

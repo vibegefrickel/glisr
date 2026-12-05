@@ -25,7 +25,7 @@ fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<Adventure
         Edit::Split(id, kind) => return split::split(store, *id, *kind, zone).map(Some),
         Edit::Rename(id, name) => store.rename_adventure(*id, name)?,
         Edit::Dates(id, ranges) => store.set_ranges(*id, ranges)?,
-        Edit::Notes(id, kind, text) => store.set_notes(*id, *kind, text)?,
+        Edit::Notes(id, kind, stored, text) => store.set_notes(*id, *kind, stored, text)?,
         Edit::Status(id, status) => store.set_status(*id, *status)?,
         Edit::Activity(id, activity) => store.set_activity(*id, *activity)?,
         Edit::Group(id, group) => store.set_group(*id, *group)?,
@@ -50,7 +50,8 @@ fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<Adventure
 
 impl Session {
     /// Writes the edit, then loads the adventures again. An error shows in the message row and
-    /// changes nothing. A stored Outdooractive page opens at once.
+    /// changes nothing. A failed write of the notes opens their prompt again with the draft. A
+    /// stored Outdooractive page opens at once.
     pub(super) fn edit(&mut self, edit: &Edit) {
         let written = write(&self.store, edit, &self.zone);
         if written.is_ok()
@@ -80,7 +81,14 @@ impl Session {
             }
             Err(error) => {
                 tracing::warn!(error = %error, "edit an adventure");
-                self.app.status.error = Some(format!("The edit failed: {error:#}"));
+                let mut message = format!("The edit failed: {error:#}");
+                if let Edit::Notes(id, kind, _, draft) = edit {
+                    // The prompt gets the text that the store holds now.
+                    self.reload_adventures();
+                    self.app.notes_failed(*id, *kind, draft);
+                    message.push_str(". Your text stays in the prompt.");
+                }
+                self.app.status.error = Some(message);
             }
         }
     }

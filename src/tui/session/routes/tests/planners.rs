@@ -47,12 +47,13 @@ async fn o_a_asks_for_the_page_checks_it_stores_it_and_opens_it() {
     answer(&mut session, "https://example.org/tour");
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("outdooractive.com"), "{error}");
-    type_text(&mut session, "oa");
+    assert_eq!(prompt_text(&session), "https://example.org/tour");
+    clear_prompt(&mut session);
     answer(&mut session, "ftp://www.outdooractive.com/x");
     assert!(session.app.status.error.is_some());
     assert_eq!(stored(&session, ridge).unwrap().outdooractive_url, None);
     let url = "https://www.outdooractive.com/en/route/hiking/ridge/1234/";
-    type_text(&mut session, "oa");
+    clear_prompt(&mut session);
     answer(&mut session, url);
     assert_eq!(
         stored(&session, ridge)
@@ -106,12 +107,12 @@ async fn o_b_without_a_track_takes_coordinates_and_the_profile_comes_from_the_co
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("place name"), "{error}");
     // Two numbers with one comma are coordinates, so a value out of range is no search.
-    type_text(&mut session, "ob");
+    clear_prompt(&mut session);
     answer(&mut session, "95, 12");
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("latitude"), "{error}");
     assert_eq!(session.app.place_search, None);
-    type_text(&mut session, "ob");
+    clear_prompt(&mut session);
     answer(&mut session, "51.3396, 12.3713");
     assert_eq!(
         opened(),

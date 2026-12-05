@@ -30,8 +30,8 @@ use crate::{
     },
 };
 
+pub(crate) use crate::tui::prompt::remove_question;
 pub(crate) use content::ContentLine;
-pub(crate) use dialog::remove_question;
 pub(crate) use edit::{Buffer, Edit, Target};
 pub(crate) use form::{FormField, ItemForm};
 pub(crate) use order::RowOrder;

@@ -25,8 +25,8 @@ use crate::{
     },
 };
 
+pub(crate) use crate::tui::prompt::remove_question;
 pub(crate) use add::Search;
-pub(crate) use places::remove_question;
 pub(crate) use status::{Mode, Overlay, Status};
 
 /// The days of one band of the weather pane. A narrow pane shows fewer, a wide pane up to 5.

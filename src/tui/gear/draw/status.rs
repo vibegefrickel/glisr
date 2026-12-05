@@ -22,7 +22,7 @@ use crate::{
         keys::PREFIXES,
         tabs::TabBar,
     },
-    tui::prefix,
+    tui::{prefix, prompt},
 };
 
 /// The prompt of the first row of a draft and the indent of the rows below it, as in schnattr.
@@ -146,8 +146,8 @@ pub(super) fn draw_message(frame: &mut Frame<'_>, app: &App, area: Rect) {
     frame::draw_omnibox(frame, inset, &message_view(app, &hint));
 }
 
-/// What the message row shows, in this order: the command line, the filter, a draft or a prompt,
-/// a question, an error, a notice, else `hint`.
+/// What the message row shows, in this order: the command line, the filter, a draft or a prompt
+/// with its error, a question, an error, a notice, else `hint`.
 fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
     if let Some(Overlay::Command(line)) = &app.overlay {
         line.view()
@@ -162,13 +162,13 @@ fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
         && prompt.kind.multi_line()
     {
         OmniboxView::Draft {
-            prompt: Span::raw(DRAFT_PROMPT),
+            prompt: prompt::label(DRAFT_PROMPT, app.status.error.as_deref()),
             field: &prompt.field,
             cursor: true,
         }
     } else if let Some(Overlay::Prompt(prompt)) = &app.overlay {
         OmniboxView::Typed {
-            prompt: Span::raw(prompt.kind.label()),
+            prompt: prompt::label(prompt.kind.label(), app.status.error.as_deref()),
             field: &prompt.field,
             right: Some(Span::raw("enter save · ^g editor · esc cancel")),
             cursor: true,

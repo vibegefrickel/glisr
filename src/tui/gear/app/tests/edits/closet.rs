@@ -209,6 +209,8 @@ fn a_closet_category_name_that_exists_is_an_error_before_the_store() {
     fixture.keys("kitchen");
     fixture.press(KeyCode::Enter);
     assert_eq!(fixture.error(), Some("the closet category kitchen exists"));
+    assert_eq!(fixture.prompt_text(), Some("kitchen"));
+    fixture.press(KeyCode::Esc);
     assert!(fixture.closed());
     fixture.keys("ACLOTHING");
     fixture.press(KeyCode::Enter);

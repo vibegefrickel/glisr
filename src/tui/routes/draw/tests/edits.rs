@@ -153,6 +153,30 @@ fn a_prompt_shows_its_label_its_text_and_its_keys() {
 }
 
 #[test]
+fn the_error_of_a_prompt_that_stays_open_takes_the_place_of_the_label() {
+    let mut app = on_ridge();
+    app.apply(Action::Dates);
+    app.take_editor_text("someday".to_owned());
+    let enter = crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Enter);
+    assert_eq!(app.dialog_key(&enter), None);
+    let row = last_row(&drawn(&mut app, 140, 30));
+    assert!(row.contains("\"someday\" is no date"), "{row}");
+    assert!(!row.contains("dates ("), "{row}");
+    assert!(matches!(app.overlay, Some(Overlay::Prompt(_))));
+    // The draft of the notes shows the error in place of its prompt.
+    app.status.error = None;
+    app.overlay = None;
+    app.apply(Action::Edit);
+    app.status.error = Some("the notes changed outside this editor".to_owned());
+    let row = last_row(&drawn(&mut app, 140, 30));
+    assert!(
+        row.contains("the notes changed outside this editor: "),
+        "{row}"
+    );
+    assert!(!row.contains('❯'), "{row}");
+}
+
+#[test]
 fn the_draft_of_the_notes_grows_and_the_bar_shows_its_keys() {
     let mut app = on_ridge();
     app.apply(Action::Edit);

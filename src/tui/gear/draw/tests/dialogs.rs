@@ -233,6 +233,18 @@ fn a_prompt_shows_its_label_and_its_text_in_the_message_row() {
 }
 
 #[test]
+fn the_error_of_a_prompt_that_stays_open_takes_the_place_of_the_label() {
+    let mut app = app_on(Selection::Lists);
+    app.apply(Action::Add);
+    type_text(&mut app, "  ");
+    press(&mut app, KeyCode::Enter);
+    let terminal = drawn(&mut app, 80, 26);
+    let message = row_of(&terminal, 25);
+    assert!(message.contains("the name is empty: "), "{message}");
+    assert!(!message.contains("new list: "), "{message}");
+}
+
+#[test]
 fn a_question_shows_its_text_and_its_answers_in_the_message_row() {
     let mut app = app_on(Selection::List(ListId(1)));
     app.apply(Action::Remove);

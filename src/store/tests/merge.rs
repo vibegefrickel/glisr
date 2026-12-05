@@ -238,7 +238,7 @@ fn a_track_or_a_note_that_changed_after_the_read_stops_the_merge() {
     for kind in [NoteKind::Before, NoteKind::After] {
         bench
             .store
-            .set_notes(from, kind, "Water at the hut")
+            .set_notes(from, kind, "", "Water at the hut")
             .unwrap();
         bench.store.merge_adventures(&plan).unwrap_err();
         plan = read(&bench, from, into);
