@@ -459,6 +459,22 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 ### The edits of the Routes tab
 
+- **The boxes of the details** (2026-12-05). Below the header, the details are framed boxes with
+  a focus: the map, the elevation, a grid of two columns (Along the track and Transport,
+  Protected areas and Forecast, Links and Packing list), the notes and the post-trip notes. Below
+  44 cells per column, the grid has one column. `h` `j` `k` `l` move the focus, `i` or `e`
+  enters a box, and Esc leaves it. The Map, Along the track, Protected areas and Links boxes have
+  an inner mode. Transport, Forecast, Packing list and the notes act at once on `i` or `e`. The
+  box of the POIs shows only the named POIs, and the Links box shows only the URLs. The box
+  frame replaces the rule under the map. This replaces the cursor below the map and the side by
+  side layout of the notes.
+- **The import has no key** (2026-12-05). `:import` and `glisr route import` import a GPX file.
+  `i` enters a box.
+- **The forecast of an adventure** (2026-12-05). The Forecast box shows the daily forecast of
+  Open-Meteo at the first point of the planned track, else of the tracked track, for the days of
+  the adventure in the next 16 days. The forecast stays in memory only. It stays fresh for 1
+  hour, and an error for 30 s. An adventure without a track shows "No track for a forecast".
+
 - **Links.** On the heading `Links` and on a link, `a` `e` `x` `J` `K` and Enter work on the
   links. On the heading, only `a` acts, so a stray `x` there cannot remove the adventure. On
   every other line and in the list, the adventure keys work. `R`, `d`, `D`, `oa` and `ob` work
@@ -469,7 +485,7 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   one of the two dates can hold a typo. A year needs 4 digits. The empty text removes the dates.
 - **Status and removal.** `D` writes at once, without a question. After a removal, the cursor
   stays on the same row.
-- **`i`.** The path takes `~`, quotes and backslashes, as Finder pastes it. A question of `i`
+- **`:import`.** The path takes `~`, quotes and backslashes, as Finder pastes it. A question of `:import`
   that another key closes opens again. The save refuses a track that a removal or a merge
   changed during the import.
 - **Hints.** When the row has room, the Routes hints name `p` and `g p`.

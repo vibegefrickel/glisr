@@ -11,18 +11,28 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   `U` unpacks the list.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
   The tab shows the stats, the tracks on a map and the elevation profile.
+  - Below the header, the details are boxes: the map, the elevation, then a grid with Along the
+    track, Transport, Protected areas, Forecast, Links and Packing list, then the notes and the
+    post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
+    between the boxes, and `h` in the left column moves the focus to the list. `i` or `e` enters
+    a box, and Esc leaves it. Inside the map, `h` `j` `k` `l` pan. On Transport, Forecast and
+    Packing list, `i` or `e` opens the tab or the picker. On the notes, `i` or `e` opens the
+    editor.
+  - The Forecast box shows the daily forecast at the start of the track for the days of the
+    adventure in the next 16 days.
   - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `g m` changes the
     layer. Without Kitty graphics, the map is in braille.
-  - `glisr route import` or `i` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
+  - `glisr route import` or `:import` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
     renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`), `e`
     edits the notes, `D` toggles planned and done, `t` changes the activity (hike, bike, fastpack),
     `T` switches between a solo and a group trip, `S` splits the track of the view into a new
     adventure, and `x` removes it or one track.
-  - The links below the map take the keys of the list links of Gear. `oa` opens the
+  - The Links box shows only the URLs. Inside the box, the links take the keys of the list links
+    of Gear. `oa` opens the
     Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
     or at a place that you name. `gt` opens the transports of the adventure in Transport, or
     fills the search of a missing direction.
-  - The section `Protected areas` lists the parts of each track inside a protected area, from the
+  - The box `Protected areas` lists the parts of each track inside a protected area, from the
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
     "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
     planning. The overlay of the map shows the Naturschutzgebiete in red and the Nationalparke in
@@ -30,7 +40,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     the POIs and the overlay. In the details pane, `=` and `-` zoom the tile map one level, and
     `0` fits the tracks again. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
-  - The section `Along the track` lists the shops, the water, the stations and the shelters
+  - The box `Along the track` lists the named shops, the water, the stations and the shelters
     within 1 km of the track from OpenStreetMap, with the km and the tag `opening_hours`. `Enter`
     centres the map on one, `og` opens it in Google Maps, and `r` fetches the areas and the POIs
     again.
@@ -115,8 +125,8 @@ install into another prefix. `just uninstall` removes the binary.
 - `glisr weather add <name or coordinates>` adds a place, for example
   `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
 - `glisr route import <file.gpx>... --planned|--tracked [--to ADVENTURE] [--name NAME]` imports
-  GPX files as tracks, one after the other. In the Routes tab, `i` does the same for one file.
-  - `i` imports a GPX file into the selected adventure. In the view "both", `p` or `t` gives the
+  GPX files as tracks, one after the other. In the Routes tab, `:import` does the same for one file.
+  - `:import` imports a GPX file into the selected adventure. In the view "both", `p` or `t` gives the
     kind. The file picker (yazi) opens in the folder of the last import, else in the home
     folder. Pick one file. Without a picker, or after a failed picker, a prompt takes the path.
   - Between two files, glisr waits 1.1 s, because Nominatim allows one request a second. Give all

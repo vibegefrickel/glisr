@@ -132,7 +132,8 @@ src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the searches
                    and the names of the Weather tab, `ShapesLoaded`, `MapRendered`, `ImportLoaded`,
                    `ImportDrafted` and `PlacesFound` of the Routes tab, `TripsFound` and
-                   `TransportPlacesFound` of the Transport tab, `AreasFetched` and `PoisFetched`
+                   `TransportPlacesFound` of the Transport tab, `AreasFetched`, `PoisFetched` and
+                   `RouteForecastFetched`
 src/totals/        the weight totals of a list and of a category, pure (mod.rs), tests.rs
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a Library
                    (load.rs), the edits (items.rs, rows.rs, lists.rs with the template rule, the
@@ -163,7 +164,8 @@ src/geo/           the place search of Open-Meteo (search.rs), the reverse looku
 src/meteo/         the forecast request (forecast/mod.rs) and the parse of its answer
                    (forecast/answer.rs), the WMO code table (codes.rs), the Phosphor icon and tint
                    map (pictures.rs), the fetch with the cache (update.rs), the forecast cache files
-                   (cache.rs)
+                   (cache.rs), the daily forecast at the start of the track of an adventure with
+                   its `Stamp`, the 16-day range and the fetch of one point (route.rs)
 src/tracks/        the GPX file: the read, the points, the elevations, the append and the write
                    (file/), the stats (stats/, pure), the Elevation API of Open-Meteo
                    (elevation.rs), the match with a planned adventure and the share of the recording
@@ -225,9 +227,10 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    `spawn_blocking`, one task at a time, map.rs: the task of the map with the fetch,
                    the render and the trim, edit.rs: the edits, the layer of `gm`, the packing list
                    of `p` and the merge of `M` through the store, editor.rs: Ctrl-G, import.rs: the
-                   two tasks of `i` and the save, picker.rs: the file picker of `i` through the
-                   lend, places.rs: the place search of `ob`, pois.rs: the
-                   task of the POIs and `r`), gear/, weather/ and routes/ (one tab each)
+                   two tasks of `:import` and the save, picker.rs: the file picker of `:import`
+                   through the lend, places.rs: the place search of `ob`, pois.rs: the
+                   task of the POIs and `r`, forecast.rs: the task of the forecast of the
+                   selected adventure), gear/, weather/ and routes/ (one tab each)
 src/tui/command/   the command line of `:`: the commands of each tab, the parse with `!`, the
                    completion of Tab, the line and its view (mod.rs, pure), the box of `:help`
                    (help.rs), tests.rs
@@ -250,17 +253,21 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    `/` filter, merge.rs for the pick and the question of `M`, map.rs for the state
                    of the map picture, links.rs for the picker of `p`, `gp`, `gw` and the open of
                    `gr`, dialog.rs for the prompts, the draft of the notes and the questions,
-                   details.rs for the cursor below the map and the link keys, edits.rs for the
+                   details.rs for the boxes of the details (`DetailBox`, `GRID`), the focus, `i`
+                   `e` Esc and the inner cursors of the POIs and the links, edits.rs for the
                    adventure keys and the reload after an edit, editor.rs for Ctrl-G, import.rs for
-                   `i`, places.rs for the place search and the picker of `ob`, fetches.rs for the
+                   `:import`, forecast.rs for the forecasts of the adventures in memory and
+                   `App::forecast`, places.rs for the place search and the picker of `ob`, fetches.rs for the
                    fetches of the areas and the POIs, pois.rs for the shown POIs, `Enter`, Esc and
                    `og`), zoom.rs for the zoom, the pan and the margin of the tile map (`MapView`,
                    `Drawn`), draw/pois.rs for `Along the track`, draw/ (list, details with the
                    header, map/ with the tiles and the attribution (tiles.rs), the braille map
-                   (braille.rs) and the legend of `gl` (legend.rs), below.rs with the profile, its
-                   legend and its reserve of rows, the areas, the notes and the links, status),
+                   (braille.rs) and the legend of `gl` (legend.rs), below.rs with the contents of
+                   the boxes: the profile, its legend and its reserve of rows, the areas, the
+                   transport, the links, the packing list and the notes, boxes.rs with the layout
+                   of the boxes, forecast.rs with the lines of the Forecast box, status),
                    mouse, keys/, format, help, dates.rs (the dates of `d`, pure), path.rs (the path
-                   of `i` with `~`, quotes and backslashes, pure)
+                   of `:import` with `~`, quotes and backslashes, pure)
 src/tui/transport/ app/ (the state: the search at the top: the field of the start (no place:
                    home) and the line, both with spoken times, Tab, the completion and the keys (form.rs), the read of the
                    places, the place search and its picker (places.rs), the results, `a` with the
@@ -377,11 +384,20 @@ A milestone that adds a module adds its line here.
 - The details header of Routes does not scroll, because Kitty cannot clip its picture. Its 4
   rows hold the name with the facets, the dates with the view of `Tab`, and one row per track.
   The map follows the header without a second rule. The short header moves the dates line and
-  the rows of the tracks into the column, with a rule above the map. A cut list entry shows no
-  picture.
-- The areas and the POIs below the map stand side by side when each column gets
-  `SIDE_MIN_WIDTH` cells, and so do the notes and the post-trip notes. A `below::Stop` then
-  holds the spans of its column, and the cursor marks only those spans.
+  the rows of the tracks into the column. A cut list entry shows no picture.
+- Below the header, the details are framed boxes: Map, Elevation, a grid of two columns, Notes
+  and Post-trip notes. The draw and the moves of the focus read one table, `GRID`. When a grid
+  column gets fewer than `SIDE_MIN_WIDTH` cells, the grid becomes one column in the order of
+  `DetailBox::ALL`. The draw writes `App::detail_grid` for the moves of the focus and
+  `ScreenLayout::boxes` for the clicks. A click focuses a box and keeps the scroll. The column
+  draws into a buffer of its own, and the map then draws its rows in view into the frame of its
+  box.
+- The inner cursors of the POIs and the links keep their line after a reload through
+  `inner_place` and `restore_inner`. A POI goes by its OSM id, a link by its id. The box of the
+  POIs shows and counts only the POIs with a name (`App::named_pois`).
+- `i` has no import. In the details, `i` and `e` enter the focused box. In the list, `i` does
+  nothing. Only `:import` and `glisr route import` import a GPX file. A routes session test runs
+  the import with `Session::import` and `after_command`.
 - A transport stands alone: the way there and an optional way back. The removal of an adventure
   keeps its transport without the link.
   The Routes session records each removed or merged adventure in `removed`, and `share_links`
@@ -401,7 +417,7 @@ A milestone that adds a module adds its line here.
   adventures of the Routes tab again from the store (`share_links`), so a session test that
   builds invented adventures writes them into the tempdir store. A list removal in the Gear tab
   removes its links from `gear.app.adventures` at once. A removal or a merge of the adventure of
-  a pending `i` ends the import (`adventure_gone`). The join of `i` runs outside the loop
+  a pending `:import` ends the import (`adventure_gone`). The join of `:import` runs outside the loop
   (`tracks::import::loaded`).
 - The view of `Tab` belongs to one adventure. Only `App::follow_selection` resets it. The session
   calls it after each event and each message. A new path that changes the selection outside
@@ -411,12 +427,20 @@ A milestone that adds a module adds its line here.
   a picture.
 - The loop lends the terminal through `session::Lend`. A loop test uses the fake
   `gear::tests::InPlace`, and `lent` counts the lends. The session tests build with
-  `file_picker = "none"`. A test of the picker of `i` calls `use_file_picker` and sets
+  `file_picker = "none"`. A test of the picker of `:import` calls `use_file_picker` and sets
   `Session::pick_files`. No test starts yazi. The picker comes from `tuilibr::programs::picker`.
-- `i` runs one import at a time. Its network steps run in tasks, and the store write happens in
+- `:import` runs one import at a time. Its network steps run in tasks, and the store write happens in
   the loop. Before the save, the session makes sure that the stored track still has the files
   and the GPX file that the read saw. A test sets `Session::import_sites` to the test server and
   `Session::zone` to UTC.
+- No test asks Open-Meteo for the forecast of an adventure. The session tests of Routes and the
+  hub builders `session_on` and `session_with` set `Session::forecast_site` to `None`. A
+  forecast test sets it to the test server. `routes::Session::new` already calls
+  `follow_selection`, so give invented adventures no dates, or dates outside today to today +
+  15. One forecast fetch runs at a time. A forecast stays fresh for 1 hour (`FRESH`), an error
+  for `FETCH_PAUSE`. A result with another `meteo::route::Stamp` (days and start point) drops.
+  `ForecastState::NoTrack` ("No track for a forecast") is a dated adventure without a track. The
+  forecast keeps no cache file.
 - The tab group takes 16 cells of the status bar: one Nerd Font glyph per tab, `" <glyph>  "`,
   with a slot of 2 cells. On a narrow screen, the bar hides its right
   groups first. A test of a right group draws a screen of 140 cells or more.
@@ -461,8 +485,8 @@ A milestone that adds a module adds its line here.
   `CommandTab::after_command`: a waiting question or waiting results open only there, never in
   `close_command_line`. Else the `y` of `:delete!` can answer another question.
 - The map draws no band along the sections of the areas. `ga` toggles the overlay of the BfN
-  only. The profile gets its rows before the map (`details::map_rows`). The map has no frame,
-  only a rule under it. A draw test finds that rule with `map_rules`: the row ends with `──│`.
+  only. The profile gets its rows before the map (`details::map_rows`). The map draws inside
+  the frame of its box. A draw test finds a box with `box_rows(rows, title)`.
 - The legend of `gl` is one row, never over the picture: right of the attribution on the tile map,
   in the last map row of the braille map. It draws only when the cells hold it, so the
   attribution never shrinks. The area entries need the overlay in the picture. The attribution
