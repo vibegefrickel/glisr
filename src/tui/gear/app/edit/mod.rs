@@ -110,7 +110,7 @@ impl App {
         }
         let put = matches!(action, Action::PutAfter | Action::PutBefore);
         if action.needs_order() && self.order_blocks(put) {
-            "J K p P need the stored order of the rows, o cycles it back"
+            "J K p P need the stored order of the rows, zo cycles it back"
                 .clone_into(&mut self.status.text);
             return None;
         }

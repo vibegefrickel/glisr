@@ -120,12 +120,12 @@ async fn r_waits_for_the_pause_and_then_fetches_again() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert!(session.app.areas.loading.is_some());
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(session.app.status.text, "The protected areas load already.");
     settle(&mut session, &mut messages).await;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert!(
         session.app.status.text.contains("less than 30 s ago"),
         "{}",
@@ -133,7 +133,7 @@ async fn r_waits_for_the_pause_and_then_fetches_again() {
     );
     let requests = server.requests().len();
     session.app.areas.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     settle(&mut session, &mut messages).await;
     assert_eq!(server.requests().len(), 2 * requests);
     assert_eq!(ridge_areas(&session).len(), 1);
@@ -144,7 +144,7 @@ async fn a_result_for_a_changed_track_drops_and_an_error_shows_in_the_section() 
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     // A new import changes the files of the track while the task runs.
     let id = session.app.selected().unwrap().id;
     for adventure in &mut session.app.adventures {
@@ -158,7 +158,7 @@ async fn a_result_for_a_changed_track_drops_and_an_error_shows_in_the_section() 
     // Both services fail: the error stays for the section, and nothing goes into the store.
     session.area_sites = Some(AreaSites::below("http://127.0.0.1:9"));
     session.app.areas.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     settle(&mut session, &mut messages).await;
     let error = session
         .app
@@ -205,14 +205,14 @@ async fn r_on_stored_areas_shows_the_fetch_and_its_error_and_a_note_stays() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(session.app.status.text, "Fetching the protected areas…");
     settle(&mut session, &mut messages).await;
     assert_eq!(ridge_areas(&session).len(), 1);
     // Without a network, the stored areas stay and the error shows.
     session.area_sites = Some(AreaSites::below("http://127.0.0.1:9"));
     session.app.areas.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     settle(&mut session, &mut messages).await;
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("The areas do not load: "), "{error}");
@@ -245,7 +245,7 @@ async fn a_layer_that_does_not_answer_keeps_the_stored_areas_and_leaves_a_note()
         to_m: 900,
     };
     store_complete(&mut session, id, std::slice::from_ref(&stored));
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     settle(&mut session, &mut messages).await;
     let note = session.app.areas.note_of((id, TrackKind::Tracked)).unwrap();
     assert_eq!(
@@ -274,7 +274,7 @@ async fn a_failed_fetch_out_of_view_stays_out_of_the_status_and_the_view_fetches
     let server = Server::start(Vec::new()).await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     let id = session.app.selected().unwrap().id;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(session.app.areas.loading, Some((id, TrackKind::Tracked)));
     // `Tab` shows the planned track while the fetch of the tracked track runs.
     session.on_event(&key(KeyCode::Tab));
@@ -295,7 +295,7 @@ async fn a_stored_fetch_clears_only_the_error_of_the_areas() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     let poi_error = "The POIs do not load: no network".to_owned();
     session
         .app
@@ -305,7 +305,7 @@ async fn a_stored_fetch_clears_only_the_error_of_the_areas() {
     assert_eq!(ridge_areas(&session).len(), 1);
     assert_eq!(session.app.status.error, Some(poi_error));
     session.app.areas.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     session.app.areas.show(
         &mut session.app.status.error,
         "The areas do not load: no network".to_owned(),

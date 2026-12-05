@@ -1,4 +1,5 @@
-//! The packing: the mark `packed` of a row, the template of a list, and the copy of `p`.
+//! The packing: the mark `packed` of a row, the template of a list, and the copy of the Packing
+//! list box.
 
 use rusqlite::Connection;
 

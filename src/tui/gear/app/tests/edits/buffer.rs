@@ -3,6 +3,7 @@
 use crossterm::event::KeyCode;
 
 use super::{Fixture, category_named, list_named};
+use crate::tui::command::Command;
 use crate::{
     model::{Flags, ItemId},
     tui::gear::app::{Buffer, ContentLine, Selection},
@@ -178,7 +179,8 @@ fn dd_and_yy_on_a_heading_keep_the_buffer_empty() {
 fn a_question_takes_y_before_the_key_map() {
     let mut fixture = Fixture::new();
     cursor_on_heading(&mut fixture, "Kitchen");
-    fixture.keys("yx");
+    // The first `x` after `y` only drops the pair, and the second `x` asks.
+    fixture.keys("yxx");
     assert!(!fixture.closed());
     fixture.press(KeyCode::Char('y'));
     assert!(fixture.closed());
@@ -194,7 +196,8 @@ fn a_merge_or_a_removal_of_the_item_empties_the_buffer() {
     let socks = fixture.item("Wool socks").id;
     fixture.cursor_on(ContentLine::Item(socks));
     fixture.keys("yy");
-    fixture.keys("Mstove");
+    fixture.command(Command::Merge);
+    fixture.keys("stove");
     fixture.press(KeyCode::Enter);
     assert!(fixture.app().library.item(socks).is_none());
     assert_eq!(fixture.app().buffer, None);

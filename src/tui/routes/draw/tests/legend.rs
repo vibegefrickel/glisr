@@ -1,4 +1,4 @@
-//! The legend of the map colours: `gl` with POIs, with the overlay and with neither, on the tile
+//! The legend of the map colours: `zl` with POIs, with the overlay and with neither, on the tile
 //! map and on the braille map.
 
 use tuilibr::{frame::CellSize, pictures::shape::copies::Bitmap};

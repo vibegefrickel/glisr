@@ -6,7 +6,10 @@ use super::*;
 use crate::{
     http::server::{Reply, Server},
     model::ListKind,
-    tui::gear::app::{Command as GearCommand, Edit as GearEdit, Mode as GearMode, Selection},
+    tui::{
+        gear::app::{Command as GearCommand, Edit as GearEdit, Mode as GearMode, Selection},
+        routes::app::{DetailBox, Pane as RoutesPane},
+    },
 };
 
 #[tokio::test]
@@ -46,12 +49,12 @@ async fn g_p_changes_to_the_gear_tab_and_selects_the_list() {
     session.routes.app.select(1);
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Routes);
-    assert!(drawn(&mut session).contains("No packing list. p links one."));
+    assert!(drawn(&mut session).contains("No packing list. The Packing list box links one."));
     // A list that the Gear tab removed counts as no link, also with the old id in this tab.
     session.routes.app.adventures[1].list_id = Some(ListId(99));
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Routes);
-    assert!(drawn(&mut session).contains("No packing list. p links one."));
+    assert!(drawn(&mut session).contains("No packing list. The Packing list box links one."));
 }
 
 #[tokio::test]
@@ -174,7 +177,7 @@ async fn a_new_list_with_the_id_of_a_removed_linked_list_shows_as_no_link() {
     assert!(session.gear.app.adventures.is_empty());
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Routes);
-    assert!(drawn(&mut session).contains("No packing list. p links one."));
+    assert!(drawn(&mut session).contains("No packing list. The Packing list box links one."));
 }
 
 #[tokio::test]
@@ -203,7 +206,7 @@ async fn t_reloads_a_linked_trip_list_at_the_next_gear_tab_change() {
 }
 
 #[tokio::test]
-async fn the_copy_of_p_reaches_the_gear_tab_with_the_next_tab_change() {
+async fn the_copy_of_the_packing_list_box_reaches_the_gear_tab_with_the_next_tab_change() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session_with(&dir, &linked_adventures());
     // The invented library of the Gear tab is not in the store, so the template goes there.
@@ -213,7 +216,9 @@ async fn the_copy_of_p_reaches_the_gear_tab_with_the_next_tab_change() {
     session.gear.load_library();
     assert_eq!(session.gear.app.library.lists.len(), 1);
     session.change_tab(Tab::Routes);
-    press(&mut session, "p");
+    session.routes.app.pane = RoutesPane::Details;
+    session.routes.app.focus(DetailBox::PackingList);
+    press(&mut session, "i");
     session.on_event(&key(KeyCode::Enter));
     let copy = session.routes.app.selected().unwrap().list_id.unwrap();
     assert_ne!(copy, template);

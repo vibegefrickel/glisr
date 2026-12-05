@@ -16,9 +16,11 @@ use crate::{
     tui::{
         clock::Clock,
         frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
+        prefix,
         routes::app::{
             App, DetailBox, Mode, Overlay, merge_answer_count, merge_answers, merge_question,
         },
+        routes::keys::PREFIXES,
         tabs::TabBar,
     },
 };
@@ -58,7 +60,7 @@ pub(super) fn draw_bar(
                 keep_end: false,
             }]
         } else {
-            Vec::new()
+            prefix_hint(app).into_iter().collect()
         },
         right,
         time: time::bar_time(&clock.now.to_zoned_datetime(clock.zone.clone())),
@@ -66,6 +68,17 @@ pub(super) fn draw_bar(
     };
     let areas = frame::draw_bar(frame, view, area, tabs.current.index());
     tabs.take_areas(areas);
+}
+
+/// The keys after a pending prefix, in the normal mode. Inside a box, only the `z` keys work, so
+/// only their hint shows.
+fn prefix_hint(app: &App) -> Option<BarText> {
+    let pending = app.keys.pending().filter(|&prefix| match app.mode() {
+        Mode::Normal => true,
+        Mode::Box => prefix == "z",
+        _ => false,
+    });
+    prefix::hint(&PREFIXES, pending)
 }
 
 /// The note after the tabs while an import of `:import` runs, as the fetch of the Weather tab.
@@ -181,7 +194,7 @@ fn message_view<'a>(app: &'a App, hint: &'a str) -> OmniboxView<'a> {
 }
 
 /// The main keys of the pane with the focus and the line under the cursor. `?` shows every key.
-/// On an adventure line, `p` and `g p` join before `? help` while the row of `width` cells has
+/// On an adventure line, `g p` and `g t` join before `? help` while the row of `width` cells has
 /// room, so a narrow row never cuts `? help`.
 fn hint(app: &App, width: usize) -> String {
     let Some(adventure) = app.selected() else {
@@ -195,7 +208,10 @@ fn hint(app: &App, width: usize) -> String {
         (Some(inside), _) => return inside_hint(inside).to_owned(),
         (None, Some(focused)) => {
             let enter = enter_hint(focused);
-            format!("h j k l boxes{enter} · d dates · {status} · ob brouter-web · oa outdooractive")
+            let keys = box_hint(focused);
+            format!(
+                "h j k l boxes{enter}{keys} · d dates · {status} · ob brouter-web · oa outdooractive"
+            )
         }
         (None, None) => format!(
             "a add · R rename · d dates · e notes · {status} · x remove · ob brouter-web · oa outdooractive"
@@ -210,11 +226,7 @@ fn hint(app: &App, width: usize) -> String {
     } else {
         ADD_TRANSPORT_HINT
     };
-    let extras = [
-        Some(PICKER_HINT),
-        linked.then_some(GEAR_HINT),
-        Some(transport_hint),
-    ];
+    let extras = [linked.then_some(GEAR_HINT), Some(transport_hint)];
     let mut parts: Vec<&str> = Vec::new();
     if !keys.is_empty() {
         parts.push(&keys);
@@ -236,12 +248,22 @@ fn hint(app: &App, width: usize) -> String {
 /// The keys inside a box: Esc leaves it.
 const fn inside_hint(inside: DetailBox) -> &'static str {
     match inside {
-        DetailBox::Map => "h j k l pan · = - zoom · 0 fit · esc leave · ? help",
+        DetailBox::Map => "h j k l pan · = - zoom · 0 fit · m layer · a areas · esc leave · ? help",
         DetailBox::Pois => {
             "j k move · enter centre the map · og google maps · r fetch again · esc leave · ? help"
         }
-        DetailBox::Areas => "r fetch the areas again · ga areas on the map · esc leave · ? help",
+        DetailBox::Areas => "r fetch the areas again · za areas on the map · esc leave · ? help",
         _ => "a add link · e edit · x remove · J K move · enter open · esc leave · ? help",
+    }
+}
+
+/// The keys of the focused box that work without `i`, with the separator before them.
+const fn box_hint(focused: DetailBox) -> &'static str {
+    match focused {
+        DetailBox::Map => " · = - zoom · 0 fit",
+        DetailBox::Pois | DetailBox::Areas => " · r fetch again",
+        DetailBox::Links => " · a add link",
+        _ => "",
     }
 }
 
@@ -260,8 +282,6 @@ const fn enter_hint(focused: DetailBox) -> &'static str {
 /// The parts of a hint and the line between them.
 const SEPARATOR: &str = " · ";
 const HELP_HINT: &str = "? help";
-/// The hint of `p`, the picker of the packing list.
-const PICKER_HINT: &str = "p packing list";
 /// The hint of `gp`, for an adventure with a packing list.
 const GEAR_HINT: &str = "g p gear";
 /// The hint of `gt`, for an adventure with an outbound and a return transport.

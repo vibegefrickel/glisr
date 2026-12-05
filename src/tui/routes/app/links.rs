@@ -1,6 +1,7 @@
-//! The links of the Routes tab to the other tabs: the picker of `p`, which links a copy of a
-//! template as the packing list of the adventure, and the requests of `gp`, `gw` and `gt`. The loop hands in the packing lists of the
-//! Gear tab, and the session hands a request to the loop.
+//! The links of the Routes tab to the other tabs: the picker of the Packing list box, which links a
+//! copy of a template as the packing list of the adventure, and the requests of `gp`, `gw` and
+//! `gt`. The loop hands in the packing lists of the Gear tab, and the session hands a request to
+//! the loop.
 
 use crossterm::event::KeyEvent;
 use tuilibr::text_field::TextField;
@@ -14,10 +15,10 @@ use crate::{
     },
 };
 
-/// The title of the picker of `p`.
+/// The title of the picker of the Packing list box.
 pub(crate) const LIST_PICKER_TITLE: &str = "Packing list";
 
-/// One choice of the picker of `p`.
+/// One choice of the picker of the Packing list box.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ListPick {
     List(ListId),
@@ -25,7 +26,7 @@ pub(crate) enum ListPick {
     Unlink,
 }
 
-/// The open picker of `p` for the packing list of `adventure`.
+/// The open picker of the Packing list box for the packing list of `adventure`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ListPicker {
     pub(crate) adventure: AdventureId,
@@ -42,7 +43,7 @@ impl App {
         self.lists.iter().find(|list| list.id == id)
     }
 
-    /// The open picker of `p`.
+    /// The open picker of the Packing list box.
     pub(crate) const fn list_picker(&self) -> Option<&ListPicker> {
         match &self.overlay {
             Some(Overlay::ListPicker(picker)) => Some(picker),
@@ -50,8 +51,9 @@ impl App {
         }
     }
 
-    /// `p`: opens the picker of the templates. Without a template and without a link, a message
-    /// shows. A linked adventure always gets the picker, so `No packing list` stays in reach.
+    /// `i` on the Packing list box: opens the picker of the templates. Without a template and
+    /// without a link, a message shows. A linked adventure always gets the picker, so `No packing
+    /// list` stays in reach.
     pub(super) fn open_list_picker(&mut self) {
         let Some(adventure) = self.selected() else {
             return;
@@ -91,8 +93,8 @@ impl App {
         choices
     }
 
-    /// A key of the picker of `p`. Enter asks the session to link a copy of the template, or to
-    /// remove the link. Esc closes.
+    /// A key of the picker of the Packing list box. Enter asks the session to link a copy of the
+    /// template, or to remove the link. Esc closes.
     pub(crate) fn list_picker_key(&mut self, key: &KeyEvent) -> Option<Command> {
         let Some(Overlay::ListPicker(picker)) = &self.overlay else {
             return None;
@@ -151,7 +153,7 @@ impl App {
         }
     }
 
-    /// The name of the copy of `p`: the adventure name and its start date, as
+    /// The name of the copy of the Packing list box: the adventure name and its start date, as
     /// `Elbe Valley, 1.12.2026`, or the adventure name alone without a date.
     pub(crate) fn copy_name(adventure: &Adventure) -> String {
         adventure.start_date.map_or_else(
@@ -168,7 +170,7 @@ impl App {
     pub(super) fn open_list(&mut self) -> Option<Command> {
         let adventure = self.selected()?;
         let Some(list) = self.packing_list(adventure).map(|list| list.id) else {
-            "No packing list. p links one.".clone_into(&mut self.status.text);
+            "No packing list. The Packing list box links one.".clone_into(&mut self.status.text);
             return None;
         };
         Some(Command::OpenList(list))

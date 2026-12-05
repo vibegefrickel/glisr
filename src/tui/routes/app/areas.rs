@@ -1,5 +1,5 @@
 //! The protected areas of the selected adventure. The areas come from the store. A track
-//! without areas asks the network one time per run, and `r` asks again (`Fetches`). `ga` shows
+//! without areas asks the network one time per run, and `r` asks again (`Fetches`). `za` shows
 //! or hides the areas on the map.
 
 use crate::{
@@ -12,7 +12,7 @@ use crate::{
 };
 
 impl App {
-    /// `ga`: shows or hides the areas on the map.
+    /// `za`: shows or hides the areas on the map.
     pub(crate) fn toggle_areas(&mut self) {
         self.area_overlay = !self.area_overlay;
         let text = if self.area_overlay {
@@ -23,7 +23,7 @@ impl App {
         text.clone_into(&mut self.status.text);
     }
 
-    /// `gl`: shows or hides the legend. The note says when the map has no colour to name.
+    /// `zl`: shows or hides the legend. The note says when the map has no colour to name.
     pub(crate) fn toggle_legend(&mut self) {
         self.legend = !self.legend;
         let pois = self
@@ -40,7 +40,7 @@ impl App {
         text.clone_into(&mut self.status.text);
     }
 
-    /// `true` when `ga` is on and the track of the adventure can have areas on the map.
+    /// `true` when `za` is on and the track of the adventure can have areas on the map.
     fn area_overlay_shown(&self) -> bool {
         self.area_overlay
             && self

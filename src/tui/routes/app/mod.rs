@@ -42,7 +42,10 @@ use crate::{
     tui::{
         frame::{Layout, Panes},
         links::PackingList,
-        routes::{keys::Action, mouse::MouseState},
+        routes::{
+            keys::{Action, KeyMap},
+            mouse::MouseState,
+        },
     },
 };
 
@@ -85,12 +88,13 @@ pub(crate) enum Command {
         into: AdventureId,
         keep: KeepPlanned,
     },
-    /// `gm`: stores `layer` as the tile layer of `id`.
+    /// `zm`: stores `layer` as the tile layer of `id`.
     SetLayer {
         id: AdventureId,
         layer: MapLayer,
     },
-    /// `p`: links a copy of the template `list` to `id`, or removes the link with `None`.
+    /// The Packing list box: links a copy of the template `list` to `id`, or removes the link with
+    /// `None`.
     SetList {
         id: AdventureId,
         list: Option<ListId>,
@@ -129,6 +133,8 @@ pub(crate) enum Command {
     reason = "each flag is a separate setting of the tab, not a state of one machine"
 )]
 pub(crate) struct App {
+    /// The key map with the first key of a pair, for the hint in the status bar.
+    pub(crate) keys: KeyMap,
     /// The adventures in the order of their ids, as the store gives them.
     pub(crate) adventures: Vec<Adventure>,
     /// The shapes of the tracks of the last `SHAPE_CACHE` adventures that the user selected.
@@ -185,9 +191,9 @@ pub(crate) struct App {
     pub(crate) map: MapState,
     /// The fetches of the protected areas.
     pub(crate) areas: Fetches,
-    /// `ga`: the areas show on the map. On at the start.
+    /// `za`: the areas show on the map. On at the start.
     pub(crate) area_overlay: bool,
-    /// `gl`: the legend of the map colours shows. Off at the start.
+    /// `zl`: the legend of the map colours shows. Off at the start.
     pub(crate) legend: bool,
     /// The fetches of the POIs.
     pub(crate) pois: Fetches,
@@ -228,6 +234,7 @@ impl App {
     /// Starts on the first adventure of the list.
     pub(crate) fn new(adventures: Vec<Adventure>, layout: Layout) -> Self {
         let mut app = Self {
+            keys: KeyMap::default(),
             adventures,
             shapes: HashMap::new(),
             shape_order: VecDeque::new(),
@@ -327,9 +334,11 @@ impl App {
             Action::NextLayer => return self.next_layer(),
             Action::ToggleAreas => self.toggle_areas(),
             Action::ToggleLegend => self.toggle_legend(),
-            Action::Fetch => return self.fetch_key(),
             Action::OpenMaps => return self.open_maps_key(),
-            Action::PackingList => self.open_list_picker(),
+            Action::Merge => {
+                self.focus_adventures();
+                self.start_merge();
+            }
             Action::OpenList => return self.open_list(),
             Action::OpenWeather => return self.open_weather(),
             Action::OpenTransport => return self.open_transport(),

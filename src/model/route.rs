@@ -165,13 +165,14 @@ pub(crate) struct Adventure {
     pub(crate) outdooractive_url: Option<String>,
     /// The planned track first, then the tracked track.
     pub(crate) tracks: Vec<Track>,
-    /// The tile layer of the map. `gm` cycles it.
+    /// The tile layer of the map. `zm` cycles it.
     pub(crate) map_layer: MapLayer,
-    /// The packing list of the trip. `p` links it. One list can serve several adventures.
+    /// The packing list of the trip. The Packing list box links it. One list can serve several
+    /// adventures.
     pub(crate) list_id: Option<ListId>,
     /// How the trip moves. `t` cycles it.
     pub(crate) activity: Activity,
-    /// `true` for a trip with other people, `false` for a solo trip. `T` toggles it.
+    /// `true` for a trip with other people, `false` for a solo trip. `:group` toggles it.
     pub(crate) group: bool,
 }
 
@@ -232,7 +233,7 @@ pub(crate) enum MapLayer {
 }
 
 impl MapLayer {
-    /// Every layer, in the order of `gm`.
+    /// Every layer, in the order of `zm`.
     pub(crate) const ALL: [Self; 3] = [Self::OsmStandard, Self::BasemapDe, Self::CyclOsm];
 
     /// The keys of the layers that glisr does not show anymore. The store reads such a key as
@@ -265,7 +266,7 @@ impl MapLayer {
         }
     }
 
-    /// `gm`: the next layer, then the first one again.
+    /// `zm`: the next layer, then the first one again.
     pub(crate) const fn next(self) -> Self {
         match self {
             Self::OsmStandard => Self::BasemapDe,

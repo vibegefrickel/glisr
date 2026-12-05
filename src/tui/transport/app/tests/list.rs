@@ -97,7 +97,10 @@ fn the_help_quit_and_the_modes() {
     assert!(app.takes_letters());
     for (overlay, mode) in [
         (Overlay::Commands, Mode::Help),
-        (Overlay::Command(CommandLine::default()), Mode::Command),
+        (
+            Overlay::Command(CommandLine::new(crate::tui::tabs::Tab::Transport)),
+            Mode::Command,
+        ),
         (Overlay::Search, Mode::Edit),
     ] {
         app.overlay = Some(overlay);

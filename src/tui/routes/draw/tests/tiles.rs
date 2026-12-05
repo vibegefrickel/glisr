@@ -154,7 +154,7 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
 }
 
 #[test]
-fn g_a_hides_the_overlay_and_its_attribution() {
+fn z_a_hides_the_overlay_and_its_attribution() {
     let mut app = on_ridge();
     app.apply(Action::ToggleAreas);
     assert_eq!(app.status.text, "protected areas: hidden on the map");
@@ -211,7 +211,7 @@ fn below_zoom_8_the_overlay_stays_out_and_the_attribution_says_from_which_zoom()
         text.contains("© OpenStreetMap contributors · BfN areas from zoom 8"),
         "{text}"
     );
-    // Without `ga`, the map says nothing about the zoom.
+    // Without `za`, the map says nothing about the zoom.
     app.apply(Action::ToggleAreas);
     let spec = wanted(&mut app, &mut pictures);
     rendered(&mut app, &mut pictures, &spec);

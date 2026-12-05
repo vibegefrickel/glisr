@@ -1,11 +1,11 @@
-//! `S` and the split through the store, and the share of the recording in the question of `M`.
+//! `:split` and the split through the store, and the share of the recording in the question of `:merge`.
 
 use jiff::civil::date;
 
 use super::*;
 use crate::{model::Status, tui::routes::app::Overlay};
 
-/// Moves the cursor of the pick of `M` to the adventure `id`.
+/// Moves the cursor of the pick of `:merge` to the adventure `id`.
 fn pick(session: &mut Session, id: AdventureId) {
     press(session, "gg");
     while session.app.selected().unwrap().id != id {
@@ -28,10 +28,10 @@ async fn on_ridge_tracked(
 }
 
 #[tokio::test]
-async fn s_and_y_move_the_tracked_track_into_a_new_adventure_with_the_cursor() {
+async fn split_and_y_move_the_tracked_track_into_a_new_adventure_with_the_cursor() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, ridge) = on_ridge_tracked(&dir).await;
-    press(&mut session, "S");
+    run_command(&mut session, LineCommand::Split);
     assert_eq!(session.app.mode(), Mode::Confirm);
     session.on_event(&key(KeyCode::Char('y')));
     assert_eq!(session.app.status.error, None);
@@ -54,8 +54,8 @@ async fn s_and_y_move_the_tracked_track_into_a_new_adventure_with_the_cursor() {
     assert_eq!(session.app.view, crate::tui::routes::app::View::Both);
     settle(&mut session, &mut messages).await;
 
-    // `M` of the new adventure into "Ridge" pairs the plan with the recording.
-    press(&mut session, "M");
+    // `:merge` of the new adventure into "Ridge" pairs the plan with the recording.
+    run_command(&mut session, LineCommand::Merge);
     pick(&mut session, ridge);
     session.on_event(&key(KeyCode::Enter));
     let Some(Overlay::MergeAsk(ask)) = session.app.overlay else {
@@ -70,7 +70,7 @@ async fn a_failed_split_shows_its_error_and_keeps_the_adventure() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages, ridge) = on_ridge_tracked(&dir).await;
     refuse_inserts(&dir, "adventures");
-    press(&mut session, "S");
+    run_command(&mut session, LineCommand::Split);
     session.on_event(&key(KeyCode::Char('y')));
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("The edit failed:"), "{error}");
@@ -84,7 +84,9 @@ async fn an_unreadable_plan_leaves_the_merge_question_without_an_overlap() {
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
     // "Ridge" goes into "Broken", whose planned file does not parse.
-    press(&mut session, "jMk");
+    press(&mut session, "j");
+    run_command(&mut session, LineCommand::Merge);
+    press(&mut session, "k");
     session.on_event(&key(KeyCode::Enter));
     let Some(Overlay::MergeAsk(ask)) = session.app.overlay else {
         panic!("no question");

@@ -1,9 +1,16 @@
-//! The state of the protected areas: `r` and `ga`, the fetches of this run, the pause and the
+//! The state of the protected areas: `r` and `za`, the fetches of this run, the pause and the
 //! reload after the store write.
 
 use std::time::{Duration, Instant};
 
 use super::*;
+
+/// `r` with the focus on the box `target` of the details.
+fn fetch_in(app: &mut App, target: DetailBox) -> Option<Command> {
+    app.pane = Pane::Details;
+    app.focus(target);
+    app.apply(Action::Fetch)
+}
 
 #[test]
 fn r_asks_for_the_track_of_the_view() {
@@ -11,7 +18,7 @@ fn r_asks_for_the_track_of_the_view() {
     app.select(2);
     let id = app.selected().unwrap().id;
     assert_eq!(
-        app.apply(Action::Fetch),
+        fetch_in(&mut app, DetailBox::Areas),
         Some(Command::Fetch {
             id,
             kind: TrackKind::Tracked
@@ -19,7 +26,7 @@ fn r_asks_for_the_track_of_the_view() {
     );
     app.view = View::Planned;
     assert_eq!(
-        app.apply(Action::Fetch),
+        fetch_in(&mut app, DetailBox::Pois),
         Some(Command::Fetch {
             id,
             kind: TrackKind::Planned
@@ -28,12 +35,35 @@ fn r_asks_for_the_track_of_the_view() {
     // A planned adventure has no tracked track.
     app.select(0);
     app.view = View::Tracked;
-    assert_eq!(app.apply(Action::Fetch), None);
+    assert_eq!(fetch_in(&mut app, DetailBox::Areas), None);
     let error = app.status.error.clone().unwrap();
     assert!(
         error.starts_with("No tracked track, so no areas and no POIs."),
         "{error}"
     );
+}
+
+#[test]
+fn r_works_only_in_the_boxes_of_the_areas_and_of_the_pois() {
+    let mut app = app();
+    app.select(2);
+    let id = app.selected().unwrap().id;
+    let fetch = Some(Command::Fetch {
+        id,
+        kind: TrackKind::Tracked,
+    });
+    inside(&mut app, DetailBox::Pois);
+    assert_eq!(app.apply(Action::Fetch), fetch);
+    inside(&mut app, DetailBox::Areas);
+    assert_eq!(app.apply(Action::Fetch), fetch);
+    for target in [DetailBox::Map, DetailBox::Links, DetailBox::Notes] {
+        assert_eq!(fetch_in(&mut app, target), None, "{target:?}");
+    }
+    inside(&mut app, DetailBox::Map);
+    assert_eq!(app.apply(Action::Fetch), None);
+    app.focus_adventures();
+    assert_eq!(app.apply(Action::Fetch), None);
+    assert_eq!(app.status.error, None);
 }
 
 #[test]
@@ -85,7 +115,7 @@ fn the_reload_after_the_store_write_keeps_the_selection_and_the_details() {
 }
 
 #[test]
-fn g_l_shows_the_legend_and_says_when_the_map_has_nothing_to_name() {
+fn z_l_shows_the_legend_and_says_when_the_map_has_nothing_to_name() {
     let mut app = app();
     assert!(!app.legend);
     app.apply(Action::ToggleLegend);
@@ -105,7 +135,7 @@ fn g_l_shows_the_legend_and_says_when_the_map_has_nothing_to_name() {
 }
 
 #[test]
-fn g_l_says_so_for_a_track_abroad() {
+fn z_l_says_so_for_a_track_abroad() {
     let mut app = app();
     let id = app.selected().unwrap().id;
     for adventure in app

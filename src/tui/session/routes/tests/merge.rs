@@ -1,4 +1,4 @@
-//! `M` and the merge through the store, and the trips in memory after a merge or a removal.
+//! `:merge` and the merge through the store, and the trips in memory after a merge or a removal.
 
 use super::*;
 use crate::tracks::merge;
@@ -6,12 +6,13 @@ use crate::tracks::merge;
 /// The session on the list "Broken" (planned, no tracks that load), "Ridge" (both tracks).
 /// Both have a planned track, so the question has two answers.
 #[tokio::test]
-async fn m_merges_the_selected_adventure_and_keeps_the_cursor_on_the_target() {
+async fn merge_merges_the_selected_adventure_and_keeps_the_cursor_on_the_target() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
     let broken = session.app.selected().unwrap().id;
-    press(&mut session, "Mj");
+    run_command(&mut session, LineCommand::Merge);
+    press(&mut session, "j");
     assert_eq!(session.app.mode(), Mode::Merge);
     assert!(session.takes_letters());
     session.on_event(&key(KeyCode::Enter));
@@ -62,7 +63,8 @@ async fn a_merge_moves_the_transport_in_memory_without_a_change_of_the_tab() {
         .unwrap();
     session.reload_transports();
     assert_eq!(session.app.transports.len(), 1);
-    press(&mut session, "Mj");
+    run_command(&mut session, LineCommand::Merge);
+    press(&mut session, "j");
     session.on_event(&key(KeyCode::Enter));
     session.on_event(&key(KeyCode::Char('y')));
     assert_eq!(session.app.status.error, None);
@@ -98,7 +100,8 @@ async fn o_keeps_the_planned_track_of_the_adventure_that_goes_away() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
-    press(&mut session, "Mj");
+    run_command(&mut session, LineCommand::Merge);
+    press(&mut session, "j");
     session.on_event(&key(KeyCode::Enter));
     session.on_event(&key(KeyCode::Char('o')));
     assert_eq!(session.app.status.error, None);
@@ -118,10 +121,11 @@ async fn a_cancel_at_each_step_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
-    press(&mut session, "M");
+    run_command(&mut session, LineCommand::Merge);
     session.on_event(&key(KeyCode::Esc));
     assert_eq!(session.app.mode(), Mode::Normal);
-    press(&mut session, "Mj");
+    run_command(&mut session, LineCommand::Merge);
+    press(&mut session, "j");
     session.on_event(&key(KeyCode::Enter));
     assert!(session.app.merge_asks());
     // A key without a meaning keeps the question.
@@ -132,7 +136,7 @@ async fn a_cancel_at_each_step_changes_nothing() {
     assert_eq!(session.app.adventures.len(), 2);
     assert_eq!(session.store.adventures().unwrap().len(), 2);
     // Enter on the adventure itself does nothing.
-    press(&mut session, "M");
+    run_command(&mut session, LineCommand::Merge);
     session.on_event(&key(KeyCode::Enter));
     assert!(session.app.merging() && !session.app.merge_asks());
 }
@@ -157,7 +161,8 @@ async fn a_merge_error_shows_in_red_and_changes_nothing() {
         &TimeZone::UTC,
     )
     .unwrap();
-    press(&mut session, "Mj");
+    run_command(&mut session, LineCommand::Merge);
+    press(&mut session, "j");
     session.on_event(&key(KeyCode::Enter));
     session.on_event(&key(KeyCode::Char('y')));
     let error = session.app.status.error.clone().unwrap();
@@ -168,10 +173,10 @@ async fn a_merge_error_shows_in_red_and_changes_nothing() {
     assert_eq!(session.app.mode(), Mode::Normal);
 }
 
-/// Another glisr writes a note of "Ridge" after the load of the list. The first `M` fails and
-/// loads the adventures again, so the second `M` merges.
+/// Another glisr writes a note of "Ridge" after the load of the list. The first `:merge` fails and
+/// loads the adventures again, so the second `:merge` merges.
 #[tokio::test]
-async fn a_merge_of_changed_rows_fails_and_the_next_m_merges() {
+async fn a_merge_of_changed_rows_fails_and_the_next_merge_merges() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
@@ -181,7 +186,8 @@ async fn a_merge_of_changed_rows_fails_and_the_next_m_merges() {
         .set_notes(ridge, crate::model::NoteKind::Before, "Water at the hut")
         .unwrap();
     let merge_keys = |session: &mut Session| {
-        press(session, "Mj");
+        run_command(session, LineCommand::Merge);
+        press(session, "j");
         session.on_event(&key(KeyCode::Enter));
         session.on_event(&key(KeyCode::Char('y')));
     };
@@ -197,7 +203,7 @@ async fn a_merge_of_changed_rows_fails_and_the_next_m_merges() {
         session.app.adventure_by_id(ridge).unwrap().notes,
         "Water at the hut"
     );
-    // The pick of `M` left the cursor on "Ridge".
+    // The pick of `:merge` left the cursor on "Ridge".
     press(&mut session, "k");
     assert_eq!(session.app.selected().unwrap().name, "Broken");
     merge_keys(&mut session);
@@ -240,7 +246,7 @@ async fn the_wheel_over_the_details_does_not_move_the_pick() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
-    press(&mut session, "M");
+    run_command(&mut session, LineCommand::Merge);
     session.app.mouse.layout.screen = ratatui::layout::Rect::new(0, 0, 100, 40);
     session.app.mouse.layout.details = ratatui::layout::Rect::new(50, 0, 40, 30);
     session.app.mouse.layout.adventures = ratatui::layout::Rect::new(0, 0, 40, 30);

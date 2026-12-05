@@ -15,10 +15,6 @@ use crate::{
 };
 
 /// The lines of the forecast of `adventure`, each cut to `width` cells.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the Forecast box of details-boxes")
-)]
 pub(super) fn forecast_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let note = |text: String| {
         vec![Line::from(Span::styled(

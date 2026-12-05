@@ -1,5 +1,5 @@
 //! `glisr route merge`: the merge of two adventures. The tracks move or join, the links, the
-//! notes and the dates combine, and the adventure `from` goes away. The command and the key `M`
+//! notes and the dates combine, and the adventure `from` goes away. The command and `:merge`
 //! of the Routes tab both call `merge`.
 
 mod plan;
@@ -34,8 +34,8 @@ pub(crate) struct Overlaps {
     pub(crate) keep_from: Option<u32>,
 }
 
-/// The question of `M` and of `glisr route merge`. The share of the recording on the plan shows
-/// a doubtful pair before `y`. When both adventures have a planned track, the question names
+/// The question of `:merge` and of `glisr route merge`. The share of the recording on the plan
+/// shows a doubtful pair before `y`. When both adventures have a planned track, the question names
 /// the plan of each choice.
 pub(crate) fn question(from: &str, into: &str, both_planned: bool, overlaps: Overlaps) -> String {
     let near = matching::NEAR_LINE_M;

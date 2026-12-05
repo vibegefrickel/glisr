@@ -57,7 +57,7 @@ fn a_key_clears_the_error_and_the_notice() {
 }
 
 #[test]
-fn o_hands_the_url_to_the_browser_and_reports_it() {
+fn o_o_hands_the_url_to_the_browser_and_reports_it() {
     let dir = tempfile::tempdir().unwrap();
     let log = dir.path().join("arguments");
     let (mut session, _messages) = wired(dir.path(), places());
@@ -67,6 +67,8 @@ fn o_hands_the_url_to_the_browser_and_reports_it() {
         &format!("echo \"$2\" > {}", log.display()),
     );
     session.on_event(&key(KeyCode::Char('o')));
+    assert!(!log.exists(), "a lone o waits");
+    session.on_event(&key(KeyCode::Char('o')));
     let url = std::fs::read_to_string(&log).unwrap();
     assert!(url.starts_with("https://www.openstreetmap.org/"), "{url}");
     assert_eq!(
@@ -75,9 +77,11 @@ fn o_hands_the_url_to_the_browser_and_reports_it() {
     );
     session.open_program = script(dir.path(), "open", "exit 1");
     session.on_event(&key(KeyCode::Char('o')));
+    session.on_event(&key(KeyCode::Char('o')));
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("exited with status 1"), "{error}");
     session.open_program = dir.path().join("none").display().to_string();
+    session.on_event(&key(KeyCode::Char('o')));
     session.on_event(&key(KeyCode::Char('o')));
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("start "), "{error}");

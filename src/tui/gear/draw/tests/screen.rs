@@ -96,7 +96,7 @@ fn the_hint_names_the_main_keys_of_each_pane() {
         (
             Selection::Closet,
             Pane::Content,
-            "a add · e edit · c category · M merge · x remove · ? help",
+            "a add · e edit · c category · :merge · x remove · ? help",
         ),
         (
             Selection::Lists,

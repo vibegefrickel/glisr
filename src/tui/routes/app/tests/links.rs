@@ -1,8 +1,9 @@
-//! The links to the other tabs: the picker of `p`, and the requests of `gp` and `gw`.
+//! The links to the other tabs: the picker of the Packing list box, and the requests of `gp` and
+//! `gw`.
 
 use crossterm::event::{KeyCode, KeyEvent};
 
-use super::app;
+use super::{app, pick_list};
 use crate::{
     model::{AdventureId, Grams, ListId},
     tui::{
@@ -53,10 +54,10 @@ fn labels(app: &App) -> Vec<String> {
 }
 
 #[test]
-fn p_opens_the_picker_with_the_lists_and_their_base_weights() {
+fn the_packing_list_box_opens_the_picker_with_the_lists_and_their_base_weights() {
     let mut app = linked_app();
     assert_eq!(app.selected().unwrap().id, AdventureId(3));
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     assert_eq!(app.mode(), Mode::Pick);
     assert_eq!(Mode::Pick.name(), "PICK");
     assert_eq!(labels(&app), ["Summer Hike", "Winter Tour"]);
@@ -73,7 +74,7 @@ fn p_opens_the_picker_with_the_lists_and_their_base_weights() {
 #[test]
 fn the_filter_narrows_the_lists_and_enter_asks_for_the_store() {
     let mut app = linked_app();
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     for character in "WIN".chars() {
         assert_eq!(key(&mut app, KeyCode::Char(character)), None);
     }
@@ -87,7 +88,7 @@ fn the_filter_narrows_the_lists_and_enter_asks_for_the_store() {
     );
     assert_eq!(app.overlay, None);
     // Enter without a match takes nothing.
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     for character in "zzz".chars() {
         key(&mut app, KeyCode::Char(character));
     }
@@ -106,7 +107,7 @@ fn the_picker_shows_only_the_templates_and_offers_the_unlink_last() {
         template: false,
     });
     app.adventures[2].list_id = Some(ListId(3));
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     assert_eq!(
         labels(&app),
         ["Summer Hike", "Winter Tour", "No packing list"]
@@ -129,12 +130,12 @@ fn p_without_a_template_gives_a_message() {
     for list in &mut app.lists {
         list.template = false;
     }
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     assert_eq!(app.overlay, None);
     assert!(app.status.text.contains("No templates yet"));
     // A linked adventure gets the picker, so the link can go.
     app.adventures[2].list_id = Some(ListId(1));
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     assert_eq!(labels(&app), ["No packing list"]);
     assert_eq!(
         key(&mut app, KeyCode::Enter),
@@ -159,16 +160,16 @@ fn the_copy_takes_the_adventure_name_and_its_start_date() {
 #[test]
 fn p_without_lists_and_without_a_link_gives_a_message() {
     let mut app = app();
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     assert_eq!(app.overlay, None);
     assert!(app.status.text.contains("No templates yet"));
     // A key of the picker without the picker does nothing.
     assert_eq!(key(&mut app, KeyCode::Enter), None);
     assert_eq!(app.overlay, None);
-    // Without an adventure, `p` does nothing.
+    // Without an adventure, the Packing list box does nothing.
     app.status.clear();
     app.set_filter("nothing matches");
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     assert!(app.status.text.is_empty() && app.overlay.is_none());
 }
 
@@ -193,7 +194,10 @@ fn the_stored_list_shows_in_the_message_and_the_cursor_stays() {
 fn g_p_asks_for_the_gear_tab_only_with_a_link() {
     let mut app = linked_app();
     assert_eq!(app.apply(Action::OpenList), None);
-    assert_eq!(app.status.text, "No packing list. p links one.");
+    assert_eq!(
+        app.status.text,
+        "No packing list. The Packing list box links one."
+    );
     app.adventures[2].list_id = Some(ListId(1));
     assert_eq!(
         app.apply(Action::OpenList),
@@ -208,8 +212,11 @@ fn a_link_to_a_list_that_the_gear_tab_removed_counts_as_no_link() {
     app.adventures[2].list_id = Some(ListId(9));
     assert_eq!(app.packing_list(app.selected().unwrap()), None);
     assert_eq!(app.apply(Action::OpenList), None);
-    assert_eq!(app.status.text, "No packing list. p links one.");
-    app.apply(Action::PackingList);
+    assert_eq!(
+        app.status.text,
+        "No packing list. The Packing list box links one."
+    );
+    pick_list(&mut app);
     assert_eq!(labels(&app), ["Summer Hike", "Winter Tour"]);
     assert_eq!(app.list_picker().unwrap().cursor, 0);
 }

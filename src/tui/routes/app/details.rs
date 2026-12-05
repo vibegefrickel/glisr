@@ -195,7 +195,7 @@ impl App {
     }
 
     /// The keys of the details pane that the boxes take first. `Continue` leaves the action to
-    /// the keys of the adventure.
+    /// the keys of the adventure. A key of one box works only while that box has the focus.
     pub(super) fn box_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
         if self.pane != Pane::Details {
             return ControlFlow::Continue(());
@@ -203,11 +203,34 @@ impl App {
         if self.in_box {
             return self.inside_key(action);
         }
+        let target = self.detail_box;
         match action {
             Action::Up | Action::Down | Action::Left | Action::Right => self.move_focus(action),
             Action::First => self.focus(DetailBox::Map),
             Action::Last => self.focus(DetailBox::PostNotes),
             Action::EnterBox | Action::Edit => return ControlFlow::Break(self.enter_box()),
+            // The link keys enter the Links box, so the cursor shows the link that they change.
+            Action::Add | Action::Remove | Action::MoveDown | Action::MoveUp
+                if target == DetailBox::Links =>
+            {
+                self.in_box = true;
+                return self.inside_key(action);
+            }
+            Action::ZoomIn | Action::ZoomOut | Action::FitMap if target == DetailBox::Map => {
+                self.zoom_key(action);
+            }
+            Action::Fetch if matches!(target, DetailBox::Pois | DetailBox::Areas) => {
+                return ControlFlow::Break(self.fetch_key());
+            }
+            Action::Add
+            | Action::Remove
+            | Action::MoveDown
+            | Action::MoveUp
+            | Action::ZoomIn
+            | Action::ZoomOut
+            | Action::FitMap
+            | Action::Fetch
+            | Action::MapLayer => {}
             _ => return ControlFlow::Continue(()),
         }
         ControlFlow::Break(None)
@@ -257,16 +280,25 @@ impl App {
         None
     }
 
-    /// A key inside a box. Esc leaves the box. The moves that the box does not use do nothing,
-    /// and the other keys go on to the keys of the adventure.
+    /// A key inside a box. Esc leaves the box. A key that the box does not use does nothing.
+    /// Only `?`, the view keys of `z` and the commands go on to the keys of the tab.
     fn inside_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
-        if action == Action::Back {
-            self.in_box = false;
-            return ControlFlow::Break(None);
-        }
         match (self.detail_box, action) {
+            (_, Action::Back) => self.in_box = false,
+            (_, Action::Help | Action::NextLayer | Action::ToggleAreas | Action::ToggleLegend) => {
+                return ControlFlow::Continue(());
+            }
+            (_, action) if action.is_command_only() => return ControlFlow::Continue(()),
             (DetailBox::Map, Action::Up | Action::Down | Action::Left | Action::Right) => {
                 self.pan_key(action);
+            }
+            (DetailBox::Map, Action::ZoomIn | Action::ZoomOut | Action::FitMap) => {
+                self.zoom_key(action);
+            }
+            (DetailBox::Map, Action::MapLayer) => return ControlFlow::Break(self.next_layer()),
+            (DetailBox::Map, Action::Add) => self.toggle_areas(),
+            (DetailBox::Pois | DetailBox::Areas, Action::Fetch) => {
+                return ControlFlow::Break(self.fetch_key());
             }
             (DetailBox::Pois, Action::Up | Action::Down | Action::First | Action::Last) => {
                 let count = self
@@ -276,6 +308,7 @@ impl App {
                 self.detail_follow = true;
             }
             (DetailBox::Pois, Action::Enter) => self.focus_poi(self.poi_cursor),
+            (DetailBox::Pois, Action::OpenMaps) => return ControlFlow::Break(self.open_maps_key()),
             (DetailBox::Links, Action::Up | Action::Down | Action::First | Action::Last) => {
                 let count = self.selected().map_or(0, |adventure| adventure.links.len());
                 self.link_cursor = inner_move(self.link_cursor, count, action);
@@ -295,19 +328,7 @@ impl App {
                 };
                 return ControlFlow::Break(self.link_key(adventure, action));
             }
-            // `i` and `e` inside a box enter nothing more, so `e` opens no draft of the notes.
-            (
-                _,
-                Action::Up
-                | Action::Down
-                | Action::Left
-                | Action::Right
-                | Action::First
-                | Action::Last
-                | Action::Edit
-                | Action::EnterBox,
-            ) => {}
-            _ => return ControlFlow::Continue(()),
+            _ => {}
         }
         ControlFlow::Break(None)
     }
@@ -320,6 +341,17 @@ impl App {
         {
             self.link_cursor = index;
         }
+    }
+
+    /// `:delete`: on the Links box, the link under the cursor, and the box takes the keys. Else
+    /// `x` of the list: the adventure or the track of the view.
+    pub(crate) fn delete_command(&mut self) -> Option<Command> {
+        if self.focused_box() != Some(DetailBox::Links) {
+            return self.edit_key(Action::Remove);
+        }
+        self.in_box = true;
+        let adventure = self.selected()?.id;
+        self.link_key(adventure, Action::Remove)
     }
 
     /// `a` adds a link, `e` edits it, `x` removes it after `y`, `J` `K` move it and Enter opens

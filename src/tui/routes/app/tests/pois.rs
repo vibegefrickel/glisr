@@ -60,12 +60,17 @@ fn the_inner_cursor_moves_over_the_named_pois_of_the_track_of_the_view() {
     // `h` inside the box moves nothing, and the focus stays.
     app.apply(Action::Left);
     assert_eq!((app.pane, app.detail_box), (Pane::Details, DetailBox::Pois));
-    // The planned track has no POIs, so the view "planned" has no POI under the cursor.
+    // Tab inside the box does nothing.
     app.apply(Action::NextView);
+    assert_eq!(app.view, View::Both);
+    // The planned track has no POIs, so the view "planned" has no POI under the cursor.
+    app.apply(Action::Back);
+    app.apply(Action::NextView);
+    app.apply(Action::EnterBox);
     assert_eq!(app.cursor_poi(), None);
     // Outside the box, no POI is under the cursor.
-    app.apply(Action::NextView);
     app.apply(Action::Back);
+    app.apply(Action::NextView);
     assert_eq!(app.cursor_poi(), None);
 }
 
@@ -168,11 +173,26 @@ fn tab_keeps_the_inner_cursor_and_ends_the_focus() {
     app.poi_cursor = 1;
     app.apply(Action::Enter);
     assert!(app.poi_focus.is_some());
+    app.apply(Action::Back);
     app.apply(Action::NextView);
     assert_eq!(app.poi_focus, None);
     // The planned track has no POIs, so the cursor keeps its index.
     assert_eq!(app.poi_cursor, 0);
     app.apply(Action::NextView);
     assert_eq!(app.view, View::Tracked);
+    app.apply(Action::EnterBox);
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/1");
+}
+
+#[test]
+fn zero_ends_the_poi_focus_only_in_the_map_box() {
+    let mut app = on_ridge();
+    app.apply(Action::Enter);
+    assert!(app.poi_focus.is_some());
+    app.apply(Action::FitMap);
+    assert!(app.poi_focus.is_some(), "0 inside the POIs does nothing");
+    app.apply(Action::Back);
+    app.focus(DetailBox::Map);
+    app.apply(Action::FitMap);
+    assert_eq!(app.poi_focus, None);
 }

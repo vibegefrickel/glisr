@@ -5,6 +5,7 @@
 mod command;
 mod event_loop;
 mod links;
+mod prefix;
 mod tabs;
 mod transport_links;
 mod wakes;

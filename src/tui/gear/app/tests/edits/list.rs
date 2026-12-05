@@ -3,6 +3,7 @@
 use crossterm::event::KeyCode;
 
 use super::{Fixture, category_named, item_named, list_named};
+use crate::tui::command::Command;
 use crate::{
     model::{CategoryId, Flags, List, ListId, ListKind, RowPlace},
     tui::gear::app::{ContentLine, Mode, Overlay, Selection, edit::row_place},
@@ -282,7 +283,7 @@ fn the_keys_of_a_row_do_nothing_on_a_heading() {
     let mut fixture = on_heading("Shelter");
     let before = fixture.stored();
     fixture.keys("ec+-w");
-    fixture.press(KeyCode::Char('M'));
+    fixture.command(Command::Merge);
     assert!(fixture.closed());
     assert_eq!(fixture.stored(), before);
 }
@@ -298,7 +299,7 @@ fn x_on_the_last_row_of_a_category_steps_over_the_empty_line() {
 #[test]
 fn an_item_edit_in_a_sorted_list_keeps_the_cursor_on_its_row() {
     let mut fixture = on_row("Shelter", "Tarp");
-    fixture.press(KeyCode::Char('o'));
+    fixture.keys("zo");
     let line = fixture.line();
     let index = fixture.app().content_cursor;
     fixture.press(KeyCode::Char('e'));

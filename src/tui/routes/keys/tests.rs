@@ -6,6 +6,17 @@ fn press(map: &mut KeyMap, code: KeyCode, modifiers: KeyModifiers) -> Option<Act
     map.action(KeyEvent::new(code, modifiers))
 }
 
+/// The action of the plain keys `first` and `second`, one after the other.
+fn pair_of(map: &mut KeyMap, first: char, second: char) -> Option<Action> {
+    assert_eq!(
+        press(map, KeyCode::Char(first), KeyModifiers::NONE),
+        None,
+        "{first} waits"
+    );
+    assert_eq!(map.pending(), Some(first.to_string().as_str()));
+    press(map, KeyCode::Char(second), KeyModifiers::NONE)
+}
+
 #[test]
 fn the_keys_give_their_actions() {
     let mut map = KeyMap::default();
@@ -31,12 +42,10 @@ fn the_keys_give_their_actions() {
         (KeyCode::Char('e'), Action::Edit),
         (KeyCode::Char('D'), Action::ToggleStatus),
         (KeyCode::Char('t'), Action::NextActivity),
-        (KeyCode::Char('T'), Action::ToggleGroup),
         (KeyCode::Char('x'), Action::Remove),
-        (KeyCode::Char('S'), Action::Split),
-        (KeyCode::Char('M'), Action::Merge),
         (KeyCode::Char('i'), Action::EnterBox),
         (KeyCode::Char('r'), Action::Fetch),
+        (KeyCode::Char('m'), Action::MapLayer),
         (KeyCode::Char('J'), Action::MoveDown),
         (KeyCode::Char('K'), Action::MoveUp),
         (KeyCode::Char('='), Action::ZoomIn),
@@ -49,122 +58,71 @@ fn the_keys_give_their_actions() {
             "{code:?}"
         );
     }
-    assert_eq!(
-        press(&mut map, KeyCode::Char('z'), KeyModifiers::NONE),
-        None
-    );
 }
 
 #[test]
-fn g_g_goes_to_the_first_entry_and_a_reset_drops_the_first_g() {
+fn the_keys_of_the_commands_and_of_the_old_packing_list_give_nothing() {
     let mut map = KeyMap::default();
-    assert_eq!(
-        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
-        None
-    );
-    assert_eq!(
-        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
-        Some(Action::First)
-    );
-    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
-    map.reset();
-    assert_eq!(
-        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
-        None
-    );
+    for character in ['M', 'S', 'T', 'p'] {
+        assert_eq!(
+            press(&mut map, KeyCode::Char(character), KeyModifiers::NONE),
+            None,
+            "{character}"
+        );
+    }
 }
 
 #[test]
-fn g_m_gives_the_next_layer_and_a_lone_m_gives_nothing() {
+fn g_goes_to_the_top_and_to_the_other_tabs_and_nothing_else() {
     let mut map = KeyMap::default();
-    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
-    assert_eq!(
-        press(&mut map, KeyCode::Char('m'), KeyModifiers::NONE),
-        Some(Action::NextLayer)
-    );
-    assert_eq!(
-        press(&mut map, KeyCode::Char('m'), KeyModifiers::NONE),
-        None
-    );
+    assert_eq!(pair_of(&mut map, 'g', 'g'), Some(Action::First));
+    assert_eq!(pair_of(&mut map, 'g', 'p'), Some(Action::OpenList));
+    assert_eq!(pair_of(&mut map, 'g', 'w'), Some(Action::OpenWeather));
+    assert_eq!(pair_of(&mut map, 'g', 't'), Some(Action::OpenTransport));
+    for old in ['m', 'a', 'l'] {
+        assert_eq!(pair_of(&mut map, 'g', old), None, "g{old}");
+    }
 }
 
 #[test]
-fn g_a_toggles_the_areas_and_a_lone_a_adds() {
+fn o_opens_outside_glisr() {
     let mut map = KeyMap::default();
-    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+    assert_eq!(pair_of(&mut map, 'o', 'a'), Some(Action::OpenOutdooractive));
     assert_eq!(
-        press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
-        Some(Action::ToggleAreas)
-    );
-    assert_eq!(
-        press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
-        Some(Action::Add)
-    );
-}
-
-#[test]
-fn g_p_g_w_and_g_t_open_the_other_tabs_and_a_lone_p_opens_the_picker() {
-    let mut map = KeyMap::default();
-    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
-    assert_eq!(
-        press(&mut map, KeyCode::Char('p'), KeyModifiers::NONE),
-        Some(Action::OpenList)
-    );
-    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
-    assert_eq!(
-        press(&mut map, KeyCode::Char('w'), KeyModifiers::NONE),
-        Some(Action::OpenWeather)
-    );
-    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
-    assert_eq!(
-        press(&mut map, KeyCode::Char('t'), KeyModifiers::NONE),
-        Some(Action::OpenTransport)
-    );
-    assert_eq!(
-        press(&mut map, KeyCode::Char('p'), KeyModifiers::NONE),
-        Some(Action::PackingList)
-    );
-    assert_eq!(
-        press(&mut map, KeyCode::Char('w'), KeyModifiers::NONE),
-        None
-    );
-}
-
-#[test]
-fn o_a_o_capital_a_o_b_and_o_g_open_the_planners_and_another_second_key_keeps_its_meaning() {
-    let mut map = KeyMap::default();
-    assert_eq!(
-        press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE),
-        None
-    );
-    assert_eq!(
-        press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
-        Some(Action::OpenOutdooractive)
-    );
-    press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
-    assert_eq!(
-        press(&mut map, KeyCode::Char('A'), KeyModifiers::SHIFT),
+        pair_of(&mut map, 'o', 'A'),
         Some(Action::ChangeOutdooractive)
     );
-    press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
-    assert_eq!(
-        press(&mut map, KeyCode::Char('b'), KeyModifiers::NONE),
-        Some(Action::OpenBrouter)
-    );
-    press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
-    assert_eq!(
-        press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE),
-        Some(Action::OpenMaps)
-    );
-    press(&mut map, KeyCode::Char('o'), KeyModifiers::NONE);
+    assert_eq!(pair_of(&mut map, 'o', 'b'), Some(Action::OpenBrouter));
+    assert_eq!(pair_of(&mut map, 'o', 'g'), Some(Action::OpenMaps));
+}
+
+#[test]
+fn z_changes_the_view_of_the_map() {
+    let mut map = KeyMap::default();
+    assert_eq!(pair_of(&mut map, 'z', 'm'), Some(Action::NextLayer));
+    assert_eq!(pair_of(&mut map, 'z', 'a'), Some(Action::ToggleAreas));
+    assert_eq!(pair_of(&mut map, 'z', 'l'), Some(Action::ToggleLegend));
+}
+
+#[test]
+fn a_second_key_that_does_not_complete_the_pair_only_drops_it() {
+    let mut map = KeyMap::default();
+    assert_eq!(pair_of(&mut map, 'g', 'x'), None);
+    assert_eq!(map.pending(), None);
     assert_eq!(
         press(&mut map, KeyCode::Char('j'), KeyModifiers::NONE),
         Some(Action::Down)
     );
+    // A Ctrl key drops the pair too, and keeps its own meaning.
+    press(&mut map, KeyCode::Char('z'), KeyModifiers::NONE);
     assert_eq!(
-        press(&mut map, KeyCode::Char('a'), KeyModifiers::NONE),
-        Some(Action::Add)
+        press(&mut map, KeyCode::Char('d'), KeyModifiers::CONTROL),
+        Some(Action::HalfPageDown)
     );
+    assert_eq!(map.pending(), None);
+    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
+    map.reset();
+    assert_eq!(map.pending(), None);
 }
 
 #[test]
@@ -193,18 +151,4 @@ fn the_control_keys_and_a_release() {
     let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
     release.kind = KeyEventKind::Release;
     assert_eq!(map.action(release), None);
-}
-
-#[test]
-fn g_l_toggles_the_legend() {
-    let mut map = KeyMap::default();
-    press(&mut map, KeyCode::Char('g'), KeyModifiers::NONE);
-    assert_eq!(
-        press(&mut map, KeyCode::Char('l'), KeyModifiers::NONE),
-        Some(Action::ToggleLegend)
-    );
-    assert_eq!(
-        press(&mut map, KeyCode::Char('l'), KeyModifiers::NONE),
-        Some(Action::Right)
-    );
 }

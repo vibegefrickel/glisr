@@ -246,16 +246,16 @@ fn the_link_keys_work_inside_the_links_and_the_cursor_keeps_its_link() {
         url: "https://example.org/hut".to_owned(),
         position: 1,
     });
-    // Outside the box, `a` adds an adventure.
+    // On the focused box, `a` enters the box and adds a link.
     app.focus(DetailBox::Links);
+    assert_eq!(app.cursor_link(), None);
     app.apply(Action::Add);
     let Some(Overlay::Prompt(prompt)) = &app.overlay else {
         panic!("no prompt");
     };
-    assert_eq!(prompt.kind, PromptKind::NewAdventure);
+    assert_eq!(prompt.kind, PromptKind::NewLink(AdventureId(1)));
+    assert_eq!(app.inside_box(), Some(DetailBox::Links));
     app.overlay = None;
-    assert_eq!(app.cursor_link(), None);
-    app.apply(Action::EnterBox);
     assert_eq!(app.cursor_link().unwrap().id, LinkId(1));
     app.apply(Action::Down);
     assert_eq!(app.cursor_link().unwrap().id, LinkId(2));
@@ -286,4 +286,133 @@ fn the_link_keys_work_inside_the_links_and_the_cursor_keeps_its_link() {
     app.overlay = None;
     app.apply(Action::Remove);
     assert!(app.in_dialog(), "x asks before it removes the link");
+}
+
+/// The boxes that a box-local key must leave alone.
+const OTHER_BOXES: [DetailBox; 4] = [
+    DetailBox::Elevation,
+    DetailBox::Pois,
+    DetailBox::Links,
+    DetailBox::Notes,
+];
+
+#[test]
+fn the_zoom_keys_work_only_in_the_map_box() {
+    let mut app = on_ridge();
+    // Without the tile map in view, `=` in the map box says so.
+    app.apply(Action::ZoomIn);
+    assert!(app.status.error.is_some(), "the focused map box zooms");
+    inside(&mut app, DetailBox::Map);
+    app.status.error = None;
+    app.apply(Action::ZoomOut);
+    assert!(app.status.error.is_some(), "the map box zooms inside too");
+    app.status.error = None;
+    for target in OTHER_BOXES {
+        app.pane = Pane::Details;
+        app.focus(target);
+        for action in [Action::ZoomIn, Action::ZoomOut, Action::FitMap] {
+            assert_eq!(app.apply(action), None);
+        }
+        assert_eq!(app.status.error, None, "{target:?}");
+        assert_eq!(app.focused_box(), Some(target));
+    }
+    app.focus_adventures();
+    app.apply(Action::ZoomIn);
+    assert_eq!(app.status.error, None, "the list zooms nothing");
+}
+
+#[test]
+fn the_link_keys_work_only_in_the_links_box() {
+    let mut app = on_ridge();
+    for target in [DetailBox::Map, DetailBox::Pois, DetailBox::Notes] {
+        app.focus(target);
+        for action in [
+            Action::Add,
+            Action::Remove,
+            Action::MoveDown,
+            Action::MoveUp,
+        ] {
+            assert_eq!(app.apply(action), None, "{target:?} {action:?}");
+            assert_eq!(app.overlay, None, "{target:?} {action:?}");
+        }
+    }
+    // On the focused Links box, `x` enters the box and asks for the link under the cursor.
+    app.focus(DetailBox::Links);
+    app.apply(Action::Remove);
+    assert_eq!(app.inside_box(), Some(DetailBox::Links));
+    assert!(app.in_dialog(), "x asks for the link");
+    // In the list, `a` adds an adventure.
+    app.overlay = None;
+    app.focus_adventures();
+    app.apply(Action::Add);
+    let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+        panic!("no prompt");
+    };
+    assert_eq!(prompt.kind, PromptKind::NewAdventure);
+}
+
+#[test]
+fn inside_a_box_a_key_that_the_box_does_not_use_does_nothing() {
+    let mut app = on_ridge();
+    app.adventures[0].links.clear();
+    inside(&mut app, DetailBox::Links);
+    // Without a link, `x` asks nothing, so the adventure stays.
+    for action in [
+        Action::Remove,
+        Action::Rename,
+        Action::Dates,
+        Action::ToggleStatus,
+        Action::NextView,
+        Action::Filter,
+        Action::Quit,
+        Action::OpenList,
+    ] {
+        assert_eq!(app.apply(action), None, "{action:?}");
+        assert_eq!(app.overlay, None, "{action:?}");
+        assert_eq!(app.inside_box(), Some(DetailBox::Links), "{action:?}");
+    }
+    assert_eq!(app.view, View::Both);
+    // `?` and the view keys of `z` stay.
+    app.apply(Action::ToggleLegend);
+    assert!(app.legend);
+    app.apply(Action::Help);
+    assert_eq!(app.overlay, Some(Overlay::Help));
+}
+
+#[test]
+fn inside_the_map_box_m_and_a_change_the_layer_and_the_areas() {
+    let mut app = on_ridge();
+    let id = app.selected().unwrap().id;
+    let shown = app.area_overlay;
+    // Outside the map box, `m` does nothing.
+    app.focus(DetailBox::Map);
+    assert_eq!(app.apply(Action::MapLayer), None);
+    app.focus_adventures();
+    assert_eq!(app.apply(Action::MapLayer), None);
+    inside(&mut app, DetailBox::Map);
+    assert!(matches!(
+        app.apply(Action::MapLayer),
+        Some(Command::SetLayer { id: layer_id, .. }) if layer_id == id
+    ));
+    app.apply(Action::Add);
+    assert_eq!(app.area_overlay, !shown);
+    assert_eq!(app.overlay, None, "a adds no adventure inside the map");
+}
+
+#[test]
+fn the_z_keys_work_in_the_list_in_a_box_and_inside_a_box() {
+    let mut app = on_ridge();
+    let id = app.selected().unwrap().id;
+    let set_layer = |command: Option<Command>| matches!(command, Some(Command::SetLayer { id: layer_id, .. }) if layer_id == id);
+    app.focus_adventures();
+    assert!(set_layer(app.apply(Action::NextLayer)));
+    app.pane = Pane::Details;
+    app.focus(DetailBox::Notes);
+    assert!(set_layer(app.apply(Action::NextLayer)));
+    inside(&mut app, DetailBox::Pois);
+    assert!(set_layer(app.apply(Action::NextLayer)));
+    let shown = app.area_overlay;
+    app.apply(Action::ToggleAreas);
+    assert_eq!(app.area_overlay, !shown);
+    assert_eq!(app.inside_box(), Some(DetailBox::Pois));
 }

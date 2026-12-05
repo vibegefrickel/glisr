@@ -220,7 +220,8 @@ impl App {
             return None;
         };
         let Some(list) = self.packing_list(adventure).map(|list| list.id) else {
-            "No packing list. p in Routes links one.".clone_into(&mut self.status.text);
+            "No packing list. The Packing list box in Routes links one."
+                .clone_into(&mut self.status.text);
             return None;
         };
         Some(Command::Navigate(Navigate::Gear(list)))

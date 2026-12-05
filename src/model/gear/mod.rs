@@ -151,7 +151,7 @@ pub(crate) struct List {
     pub(crate) name: String,
     pub(crate) description: String,
     pub(crate) starred: bool,
-    /// A template is a generic list that `p` of the Routes tab copies for a trip.
+    /// A template is a generic list that the Packing list box of the Routes tab copies for a trip.
     pub(crate) template: bool,
     pub(crate) kind: ListKind,
     pub(crate) position: u32,

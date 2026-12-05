@@ -29,7 +29,7 @@ pub(crate) struct PackingList {
     pub(crate) id: ListId,
     pub(crate) name: String,
     pub(crate) base: Grams,
-    /// Only a template shows in the picker of `p`, which links a copy of it.
+    /// Only a template shows in the picker of the Packing list box, which links a copy of it.
     pub(crate) template: bool,
 }
 
@@ -42,8 +42,8 @@ pub(crate) struct LinkedAdventure {
     pub(crate) list: ListId,
 }
 
-/// The lists of the library in their order, each with its base weight, for the picker of `p`
-/// and the header of the Routes tab.
+/// The lists of the library in their order, each with its base weight, for the picker of the
+/// Packing list box and the header of the Routes tab.
 pub(crate) fn packing_lists(library: &Library) -> Vec<PackingList> {
     library
         .lists

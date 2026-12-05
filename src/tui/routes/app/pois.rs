@@ -1,7 +1,7 @@
-//! The POIs of the selected adventure. The POIs come from the store. A track without POIs asks
-//! the network one time per run, and `r` asks again (`Fetches`). Inside the box `Along the
-//! track`, Enter centres the map on the POI under the cursor and `og` opens it in Google Maps.
-//! `0`, Esc in the details and another adventure bring the map of the whole track back.
+//! The POIs of the selected adventure. The POIs come from the store. A track without POIs asks the
+//! network one time per run, and `r` asks again (`Fetches`). Inside the box `Along the track`,
+//! Enter centres the map on the POI under the cursor and `og` opens it in Google Maps. `0` in the
+//! Map box, Esc in the details and another adventure bring the map of the whole track back.
 
 use crate::{
     model::{Adventure, AdventureId, Coordinate, Poi, TrackKind},

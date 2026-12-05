@@ -26,9 +26,10 @@ use crate::{
             command::{CommandTab, NOTHING_SELECTED, yes},
             mouse_acts,
         },
+        tabs::Tab,
         transport::{
             app::{App, Command, Mode, Overlay},
-            keys::{Action, KeyMap},
+            keys::Action,
         },
         web::{self, OpenUrl},
     },
@@ -44,7 +45,6 @@ pub(crate) struct Session {
     store: Store,
     tx: mpsc::UnboundedSender<Msg>,
     pub(crate) app: App,
-    keys: KeyMap,
     /// `gr` and `gp` ask the loop for another tab. The loop takes the request after the key.
     navigation: Option<Navigate>,
     /// Opens a URL in the browser. The tests put a function here that opens no browser.
@@ -67,7 +67,6 @@ impl Session {
             store,
             tx,
             app: App::new(adventures, config.layout, TimeZone::system()),
-            keys: KeyMap::default(),
             navigation: None,
             open_url: web::open_in_browser,
             site: transit::SITE.to_owned(),
@@ -96,7 +95,7 @@ impl Session {
 
     /// The tab goes away: a pending first key of a pair drops.
     pub(crate) fn left_tab(&mut self) {
-        self.keys.reset();
+        self.app.keys.reset();
     }
 
     /// Another tab shows: the search gives the keys back and keeps its texts.
@@ -123,6 +122,12 @@ impl Session {
 
     /// When the user quits, the result is `true`.
     pub(crate) fn on_event(&mut self, event: &Event) -> bool {
+        // A click or the wheel drops the first key of a pair.
+        if let Event::Mouse(mouse) = event
+            && mouse_acts(mouse.kind)
+        {
+            self.app.keys.reset();
+        }
         let key = match event {
             Event::Key(key) => key,
             Event::Mouse(mouse) if mouse_acts(mouse.kind) && !self.app.takes_letters() => {
@@ -154,7 +159,7 @@ impl Session {
             Mode::Edit => self.app.search_key(key),
             Mode::Confirm => self.app.question_key(key),
             Mode::Normal | Mode::Command => {
-                let Some(action) = self.keys.action(*key) else {
+                let Some(action) = self.app.keys.action(*key) else {
                     return false;
                 };
                 self.app.apply(action)
@@ -392,9 +397,9 @@ impl CommandTab for Session {
         if self.app.overlay.is_some() {
             return false;
         }
-        self.keys.reset();
+        self.app.keys.reset();
         self.app.status.clear();
-        self.app.overlay = Some(Overlay::Command(CommandLine::default()));
+        self.app.overlay = Some(Overlay::Command(CommandLine::new(Tab::Transport)));
         true
     }
 

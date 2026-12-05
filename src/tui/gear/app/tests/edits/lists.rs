@@ -4,6 +4,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{Fixture, list_named};
+use crate::tui::command::Command;
 use crate::{
     model::ListKind,
     tui::gear::app::{
@@ -302,7 +303,7 @@ fn i_on_the_closet_or_the_lists_entry_opens_no_picker() {
 }
 
 #[test]
-fn t_marks_a_trip_list_and_the_lists_table_shows_the_templates_first_under_a_rule() {
+fn template_marks_a_trip_list_and_the_lists_table_shows_the_templates_first_under_a_rule() {
     let mut fixture = Fixture::new();
     fixture.open(Selection::Lists);
     let ids =
@@ -314,7 +315,7 @@ fn t_marks_a_trip_list_and_the_lists_table_shows_the_templates_first_under_a_rul
     );
     assert_eq!(fixture.app().content_lines(), ids.map(ContentLine::List));
     fixture.cursor_on(ContentLine::List(forest));
-    fixture.press(KeyCode::Char('T'));
+    fixture.command(Command::Template);
     assert!(!list_named(&fixture.stored(), "Bavarian Forest").template);
     assert_eq!(
         fixture.app().content_lines(),
@@ -330,11 +331,11 @@ fn t_marks_a_trip_list_and_the_lists_table_shows_the_templates_first_under_a_rul
         Some(ContentLine::List(forest)),
         "the cursor follows"
     );
-    fixture.press(KeyCode::Char('T'));
+    fixture.command(Command::Template);
     assert!(fixture.list("Bavarian Forest").template);
     assert_eq!(fixture.app().content_lines(), ids.map(ContentLine::List));
-    // `T` in the left pane marks the selected list too.
+    // `:template` in the left pane marks the selected list too.
     let mut fixture = on_entry("Winter overnighter");
-    fixture.press(KeyCode::Char('T'));
+    fixture.command(Command::Template);
     assert!(!fixture.list("Winter overnighter").template);
 }

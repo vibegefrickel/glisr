@@ -115,7 +115,9 @@ async fn g_p_of_the_transport_tab_opens_the_packing_list_in_the_gear_tab() {
     session.transport.app.select_transport(TransportId(2));
     press(&mut session, "gp");
     assert_eq!(session.bar.current, Tab::Transport);
-    assert!(drawn(&mut session).contains("No packing list. p in Routes links one."));
+    assert!(
+        drawn(&mut session).contains("No packing list. The Packing list box in Routes links one.")
+    );
 }
 
 #[tokio::test]

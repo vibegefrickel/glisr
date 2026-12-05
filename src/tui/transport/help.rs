@@ -1,15 +1,15 @@
-//! The help screen of the Transport tab (`?`): every key in two columns of sections. Any key or
-//! click closes it.
+//! The help screen of the Transport tab (`?`): every key in two columns of sections, grouped by
+//! the keys, the prefixes and the commands. Any key or click closes it.
 
 use ratatui::Frame;
 
 use crate::tui::frame::{self, HelpView, Section};
 
-/// Two columns of sections.
+/// Two columns of sections in the three tiers: the keys, the prefixes and the commands.
 const COLUMNS: [&[Section<'static>]; 2] = [
     &[
         (
-            "Move",
+            "Keys: move",
             &[
                 ("j k", "next / previous, way"),
                 ("l tab", "results, ways"),
@@ -20,7 +20,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             ],
         ),
         (
-            "Search",
+            "Keys: search",
             &[
                 ("s enter", "edit the search"),
                 ("tab", "from / to, empty: home"),
@@ -35,21 +35,26 @@ const COLUMNS: [&[Section<'static>]; 2] = [
     ],
     &[
         (
-            "Transport",
+            "Keys: transport",
             &[
                 ("a enter", "save the result"),
                 ("R", "search the way back"),
                 ("x", "remove both ways"),
                 ("A", "link / unlink adventure"),
-                ("o d", "bahn.de with the way"),
-                ("o l", "trip planner of l.de"),
-                ("g r", "adventure in Routes"),
-                ("g p", "packing list in Gear"),
                 ("data", "transitous.org/sources"),
             ],
         ),
         (
-            "glisr",
+            "Prefixes",
+            &[
+                ("g r  g p", "adventure / packing list"),
+                ("o d", "bahn.de with the way"),
+                ("o l", "trip planner of l.de"),
+            ],
+        ),
+        ("Commands", &[(":delete!", "remove without a question")]),
+        (
+            "Keys: glisr",
             &[
                 ("H L", "previous / next tab"),
                 ("B ctrl+b", "layout / hide the list"),

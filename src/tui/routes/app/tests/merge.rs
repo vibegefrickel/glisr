@@ -9,7 +9,7 @@ fn press(app: &mut App, character: char) -> Option<Command> {
     app.merge_key(&KeyEvent::from(KeyCode::Char(character)))
 }
 
-/// The cursor is on "Valley Walk" (planned track), and `M` starts the pick.
+/// The cursor is on "Valley Walk" (planned track), and `:merge` starts the pick.
 fn picking() -> App {
     let mut app = app();
     app.apply(Action::Merge);
@@ -17,7 +17,7 @@ fn picking() -> App {
 }
 
 #[test]
-fn m_starts_the_pick_for_the_selected_adventure() {
+fn merge_starts_the_pick_for_the_selected_adventure() {
     let app = picking();
     assert_eq!(app.overlay, Some(Overlay::Merge(AdventureId(3))));
     assert_eq!(app.mode(), Mode::Merge);
@@ -28,15 +28,17 @@ fn m_starts_the_pick_for_the_selected_adventure() {
 }
 
 #[test]
-fn m_does_nothing_without_an_adventure_or_in_the_details() {
+fn merge_does_nothing_without_an_adventure_and_starts_from_inside_a_box() {
     let mut app = app();
     app.set_filter("no such adventure");
     app.apply(Action::Merge);
     assert_eq!(app.overlay, None);
     app.set_filter("");
-    app.pane = Pane::Details;
+    inside(&mut app, DetailBox::Links);
+    let selected = app.selected().unwrap().id;
     app.apply(Action::Merge);
-    assert_eq!(app.overlay, None);
+    assert_eq!(app.overlay, Some(Overlay::Merge(selected)));
+    assert_eq!(app.pane, Pane::Adventures, "the pick moves in the list");
 }
 
 #[test]

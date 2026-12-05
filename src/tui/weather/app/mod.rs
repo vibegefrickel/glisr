@@ -20,7 +20,7 @@ use crate::{
     model::{Forecast, Place, PlaceId},
     tui::weather::{
         frame::{Layout, Panes},
-        keys::Action,
+        keys::{Action, KeyMap},
         mouse::MouseState,
     },
 };
@@ -42,7 +42,7 @@ pub(crate) enum Pane {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Command {
     Quit,
-    /// `o`: the URL for the browser.
+    /// `oo`: the URL for the browser.
     Browse(String),
     /// The places changed: save them in the store.
     Save,
@@ -70,6 +70,8 @@ pub(crate) enum PlaceList {
 }
 
 pub(crate) struct App {
+    /// The key map with the first key of a pair, for the hint in the status bar.
+    pub(crate) keys: KeyMap,
     /// The places in the order of the store.
     pub(crate) places: Vec<Place>,
     /// The last forecast of each place: from the cache at the start, then from the fetch.
@@ -119,6 +121,7 @@ impl App {
     /// Starts on the first place in the place pane, because the list shows every place at once.
     pub(crate) fn new(places: Vec<Place>, layout: Layout) -> Self {
         let mut app = Self {
+            keys: KeyMap::default(),
             places,
             forecasts: HashMap::new(),
             pane: Pane::Places,
@@ -164,7 +167,7 @@ impl App {
         self.panes.show_list();
     }
 
-    /// The URL for `o`: the place on openstreetmap.org in the place pane, the forecast on
+    /// The URL for `oo`: the place on openstreetmap.org in the place pane, the forecast on
     /// open-meteo.com in the weather pane.
     fn browse_url(&self) -> Option<String> {
         let place = self.selected_place()?;

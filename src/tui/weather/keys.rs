@@ -3,7 +3,10 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::tui::weather::frame;
+use crate::tui::{
+    prefix::{self, Pair, pair},
+    weather::frame,
+};
 
 /// What a key asks for, before the pane gives it a meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,7 +28,7 @@ pub(crate) enum Action {
     ToggleLayout,
     /// `Ctrl-B`: hides the place list in the minimal layout, or shows it again.
     ToggleList,
-    /// `o`: opens the place on openstreetmap.org or the forecast on open-meteo.com.
+    /// `oo`: opens the place on openstreetmap.org or the forecast on open-meteo.com.
     OpenInBrowser,
     /// `a`: searches a city or takes coordinates, then adds the place.
     Add,
@@ -47,36 +50,50 @@ pub(crate) enum Action {
     Quit,
 }
 
-/// Holds the first `g` of `g g`, because one key event alone cannot tell it.
+/// The keys after a prefix, for the key handler and for the hint in the status bar.
+pub(crate) const PREFIXES: [Pair<Action>; 2] = [
+    pair("g", "g", "top", Action::First),
+    pair("o", "o", "browser", Action::OpenInBrowser),
+];
+
+/// Holds the first key of a pair, because one key event alone cannot tell it.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
-    pending_g: bool,
+    pending: Option<&'static str>,
 }
 
 impl KeyMap {
-    /// Drops the first key of a pair, so a key on another tab cannot complete it.
+    /// Drops the first key of a pair, so a key on another tab or a click cannot complete it.
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }
 
-    /// `None` for a key without a meaning and for the first `g`.
+    /// The prefix that waits for its second key, for the hint in the status bar.
+    pub(crate) const fn pending(&self) -> Option<&'static str> {
+        self.pending
+    }
+
+    /// `None` for a key without a meaning and for the first key of a pair. A second key that
+    /// does not complete the pair only drops it.
     pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
         if key.kind == KeyEventKind::Release {
             return None;
         }
-        let pending_g = std::mem::take(&mut self.pending_g);
+        let pending = self.pending.take();
         if frame::is_list_key(&key) {
             return Some(Action::ToggleList);
         }
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return control_action(key.code);
         }
+        if let Some(prefix) = pending {
+            return prefix::action(&PREFIXES, prefix, key.code);
+        }
+        if let Some(prefix) = prefix::start(&PREFIXES, key.code) {
+            self.pending = Some(prefix);
+            return None;
+        }
         let action = match key.code {
-            KeyCode::Char('g') if pending_g => Action::First,
-            KeyCode::Char('g') => {
-                self.pending_g = true;
-                return None;
-            }
             KeyCode::Char('j') | KeyCode::Down => Action::Down,
             KeyCode::Char('k') | KeyCode::Up => Action::Up,
             KeyCode::Char('h') | KeyCode::Left => Action::Left,
@@ -89,7 +106,6 @@ impl KeyMap {
             KeyCode::Char('/') => Action::Filter,
             KeyCode::Char('?') => Action::Help,
             KeyCode::Char('B') => Action::ToggleLayout,
-            KeyCode::Char('o') => Action::OpenInBrowser,
             KeyCode::Char('a') => Action::Add,
             KeyCode::Char('R') => Action::Rename,
             KeyCode::Char('x') => Action::Remove,
@@ -149,7 +165,6 @@ mod tests {
             (KeyCode::Char('/'), Action::Filter),
             (KeyCode::Char('?'), Action::Help),
             (KeyCode::Char('B'), Action::ToggleLayout),
-            (KeyCode::Char('o'), Action::OpenInBrowser),
             (KeyCode::Char('a'), Action::Add),
             (KeyCode::Char('R'), Action::Rename),
             (KeyCode::Char('x'), Action::Remove),
@@ -169,17 +184,34 @@ mod tests {
     fn the_g_prefix_goes_first() {
         let mut keys = KeyMap::default();
         assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+        assert_eq!(keys.pending(), Some("g"));
         assert_eq!(keys.action(press(KeyCode::Char('g'))), Some(Action::First));
         assert_eq!(keys.action(press(KeyCode::Char('f'))), None);
         assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+        assert_eq!(keys.action(press(KeyCode::Char('j'))), None);
         assert_eq!(keys.action(press(KeyCode::Char('j'))), Some(Action::Down));
+    }
+
+    #[test]
+    fn o_o_opens_the_browser_and_a_lone_o_waits() {
+        let mut keys = KeyMap::default();
+        assert_eq!(keys.action(press(KeyCode::Char('o'))), None);
+        assert_eq!(keys.pending(), Some("o"));
+        assert_eq!(
+            keys.action(press(KeyCode::Char('o'))),
+            Some(Action::OpenInBrowser)
+        );
+        keys.action(press(KeyCode::Char('o')));
+        keys.reset();
+        assert_eq!(keys.pending(), None);
     }
 
     #[test]
     fn another_key_after_g_drops_the_prefix() {
         let mut keys = KeyMap::default();
         assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
-        assert_eq!(keys.action(press(KeyCode::Char('q'))), Some(Action::Quit));
+        assert_eq!(keys.action(press(KeyCode::Char('q'))), None);
+        assert_eq!(keys.pending(), None);
         assert_eq!(keys.action(press(KeyCode::Char('j'))), Some(Action::Down));
     }
 

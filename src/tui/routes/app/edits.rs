@@ -1,9 +1,9 @@
-//! The edits of an adventure: `a` adds one, `R` renames it, `d` sets its dates, `e` drafts its
-//! notes, `D` toggles its status, `t` cycles its activity, `T` toggles its group, `x` removes it
-//! or the track of the view after `y`, and `S` moves the track of the view into a new adventure
-//! after `y`. `oa` and `ob` open the planners, and `oA` changes the page on Outdooractive. After
-//! the store writes an edit, the app takes the new adventures and puts the cursor on the edited
-//! one, or on the new one of a split.
+//! The edits of an adventure: `a` adds one, `R` or `:rename` renames it, `d` sets its dates, `e`
+//! drafts its notes, `D` toggles its status, `t` cycles its activity, `:group` toggles its group,
+//! `x` removes it or the track of the view after `y`, and `:split` moves the track of the view
+//! into a new adventure after `y`. `oa` and `ob` open the planners, and `oA` changes the page on
+//! Outdooractive. After the store writes an edit, the app takes the new adventures and puts the
+//! cursor on the edited one, or on the new one of a split.
 
 use crate::{
     model::{Adventure, AdventureId, NoteKind, Status, TrackKind},
@@ -66,6 +66,16 @@ impl App {
         None
     }
 
+    /// `:rename`: the new name renames the selected adventure at once. Without a name, the
+    /// prompt of `R` opens.
+    pub(crate) fn rename_command(&mut self, name: &str) -> Option<Command> {
+        if name.is_empty() {
+            return self.edit_key(Action::Rename);
+        }
+        let id = self.selected()?.id;
+        Some(Command::Edit(Edit::Rename(id, name.to_owned())))
+    }
+
     /// Opens the draft of the notes before or after the trip with the stored text.
     pub(super) fn note_prompt(&mut self, id: AdventureId, note: NoteKind) {
         let Some(adventure) = self.adventure_by_id(id) else {
@@ -104,7 +114,7 @@ impl App {
         );
     }
 
-    /// `S`: the view of one track moves that track into a new adventure. The view "both" names
+    /// `:split`: the view of one track moves that track into a new adventure. The view "both" names
     /// no track, and an adventure with one track has nothing to split.
     fn ask_split(&mut self, adventure: &Adventure) {
         let kind = match self.view {

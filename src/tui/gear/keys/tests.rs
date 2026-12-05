@@ -32,7 +32,6 @@ fn vim_keys_and_arrows_map_to_the_same_action() {
         (KeyCode::Char('?'), Action::Help),
         (KeyCode::Char('B'), Action::ToggleLayout),
         (KeyCode::Char('t'), Action::NextMeasure),
-        (KeyCode::Char('o'), Action::NextOrder),
         (KeyCode::Esc, Action::Back),
         (KeyCode::Char('q'), Action::Quit),
     ] {
@@ -49,7 +48,6 @@ fn the_edit_keys_map_to_their_actions() {
         ('e', Action::Edit),
         ('R', Action::Rename),
         ('c', Action::ChangeCategory),
-        ('M', Action::Merge),
         ('x', Action::Remove),
         ('s', Action::Star),
         ('i', Action::Kind),
@@ -64,7 +62,6 @@ fn the_edit_keys_map_to_their_actions() {
         ('v', Action::Toggle(Flag::Review)),
         (' ', Action::Pack),
         ('U', Action::Unpack),
-        ('T', Action::Template),
         ('J', Action::MoveDown),
         ('K', Action::MoveUp),
         ('p', Action::PutAfter),
@@ -81,9 +78,23 @@ fn the_edit_keys_map_to_their_actions() {
 fn the_g_prefix_goes_to_the_first_entry() {
     let mut keys = KeyMap::default();
     assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+    assert_eq!(keys.pending(), Some("g"));
     assert_eq!(keys.action(press(KeyCode::Char('g'))), Some(Action::First));
-    assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+    assert_eq!(keys.pending(), None);
     assert_eq!(keys.action(press(KeyCode::Char('j'))), Some(Action::Down));
+}
+
+#[test]
+fn z_o_gives_the_next_order_and_the_old_keys_give_nothing() {
+    let mut keys = KeyMap::default();
+    assert_eq!(keys.action(press(KeyCode::Char('z'))), None);
+    assert_eq!(
+        keys.action(press(KeyCode::Char('o'))),
+        Some(Action::NextOrder)
+    );
+    for old in ['o', 'M', 'T'] {
+        assert_eq!(keys.action(press(KeyCode::Char(old))), None, "{old}");
+    }
 }
 
 #[test]
@@ -102,13 +113,16 @@ fn g_r_opens_the_adventure_and_a_lone_r_keeps_its_edit() {
 }
 
 #[test]
-fn another_key_after_g_drops_the_prefix() {
+fn another_key_after_g_only_drops_the_prefix() {
     let mut keys = KeyMap::default();
     assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
-    assert_eq!(keys.action(press(KeyCode::Char('q'))), Some(Action::Quit));
+    assert_eq!(keys.action(press(KeyCode::Char('q'))), None);
+    assert_eq!(keys.pending(), None);
     assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
     assert_eq!(keys.action(control('c')), Some(Action::Quit));
     assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+    keys.reset();
+    assert_eq!(keys.pending(), None);
 }
 
 #[test]
@@ -128,15 +142,10 @@ fn a_pending_key_drops_after_another_key() {
     let mut keys = KeyMap::default();
     assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
     assert_eq!(keys.action(press(KeyCode::Char('y'))), None);
-    assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
-    assert_eq!(keys.action(press(KeyCode::Char('g'))), None);
+    assert_eq!(keys.pending(), None);
     assert_eq!(keys.action(press(KeyCode::Char('y'))), None);
+    assert_eq!(keys.action(press(KeyCode::Char('J'))), None);
     assert_eq!(keys.action(press(KeyCode::Char('j'))), Some(Action::Down));
-    assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
-    assert_eq!(
-        keys.action(press(KeyCode::Char('J'))),
-        Some(Action::MoveDown)
-    );
     assert_eq!(keys.action(press(KeyCode::Char('d'))), None);
     assert_eq!(keys.action(press(KeyCode::Char('d'))), Some(Action::Cut));
 }

@@ -35,7 +35,8 @@ impl Store {
         })
     }
 
-    /// Sets or clears the star of a list, so the lists that the maintainer uses most stay easy to find.
+    /// Sets or clears the star of a list, so the lists that the maintainer uses most stay easy to
+    /// find.
     pub(crate) fn star_list(&self, id: ListId, starred: bool) -> Result<()> {
         self.edit(|connection| {
             let changed = connection.execute(
@@ -57,7 +58,7 @@ impl Store {
         })
     }
 
-    /// Marks a list as a template for `p` of the Routes tab, or as a trip list.
+    /// Marks a list as a template for the Packing list box of the Routes tab, or as a trip list.
     pub(crate) fn set_template(&self, id: ListId, template: bool) -> Result<()> {
         self.edit(|connection| {
             let changed = connection.execute(
@@ -82,10 +83,10 @@ impl Store {
         })
     }
 
-    /// `p` of the Routes tab: copies a list with its description, categories and rows under `name`,
-    /// and links the copy to the adventure. The copy takes its kind from the activity of the
-    /// adventure. The copy has no star, is no template, and has no packed row. The links of the
-    /// list stay with the original.
+    /// The Packing list box of the Routes tab: copies a list with its description, categories and
+    /// rows under `name`, and links the copy to the adventure. The copy takes its kind from the
+    /// activity of the adventure. The copy has no star, is no template, and has no packed row. The
+    /// links of the list stay with the original.
     pub(crate) fn copy_list_to_adventure(
         &self,
         list: ListId,

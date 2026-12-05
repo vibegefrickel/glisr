@@ -1,4 +1,4 @@
-//! The split key `S`: the view of one track asks, `y` returns the edit, and the cursor goes to
+//! The split command `:split`: the view of one track asks, `y` returns the edit, and the cursor goes to
 //! the new adventure after the store wrote it.
 
 use super::*;

@@ -23,7 +23,7 @@ use crate::{
     tui::{
         gear::{
             frame::{Layout, Panes},
-            keys::Action,
+            keys::{Action, KeyMap},
             mouse::MouseState,
         },
         links::LinkedAdventure,
@@ -104,6 +104,8 @@ pub(crate) enum EntryList {
 
 #[derive(Debug)]
 pub(crate) struct App {
+    /// The key map with the first key of a pair, for the hint in the status bar.
+    pub(crate) keys: KeyMap,
     /// The closet and the lists, as the store loaded them.
     pub(crate) library: Library,
     pub(crate) pane: Pane,
@@ -132,7 +134,7 @@ pub(crate) struct App {
     pub(crate) list_view: ListView,
     /// What the chart of a list shows. `t` cycles it.
     pub(crate) measure: Measure,
-    /// The order of the rows inside each category of a list. `o` cycles it.
+    /// The order of the rows inside each category of a list. `zo` cycles it.
     pub(crate) order: RowOrder,
     pub(crate) status: Status,
     /// What takes the keys before the panes. `None` while the panes take them.
@@ -155,6 +157,7 @@ impl App {
     /// Starts on the closet in the left pane, because the closet exists also without a list.
     pub(crate) fn new(library: Library, layout: Layout) -> Self {
         let mut app = Self {
+            keys: KeyMap::default(),
             library,
             pane: Pane::Lists,
             entries: Vec::new(),

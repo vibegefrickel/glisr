@@ -4,7 +4,7 @@
 //! event goes to the session of the current tab. The keys `gp`, `gr` and `gw` of a tab ask the
 //! loop for another tab (`links::Navigate`).
 
-mod command;
+pub(crate) mod command;
 mod editor;
 mod event_loop;
 pub(crate) mod gear;

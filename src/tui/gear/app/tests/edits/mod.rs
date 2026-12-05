@@ -9,8 +9,9 @@ use crate::{
     model::{Category, ClosetCategory, ClosetPlace, Item, ItemDraft, Library, List, Row, RowPlace},
     store::Store,
     tui::{
+        command::Command,
         gear::app::{App, ContentLine, Overlay, Pane, Selection},
-        session::gear::Session,
+        session::{command::CommandTab, gear::Session},
     },
 };
 
@@ -90,6 +91,11 @@ impl Fixture {
     pub(crate) fn key(&mut self, key: KeyEvent) {
         let flow = self.session.on_input(&Event::Key(key));
         assert!(flow.is_continue(), "no key of an edit test quits");
+    }
+
+    /// A command of the tab without arguments, as `:merge`.
+    pub(crate) fn command(&mut self, command: Command) {
+        self.session.tab_command(command, "");
     }
 
     /// Each character as one key. A tab is the Tab key.

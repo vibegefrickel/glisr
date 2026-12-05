@@ -8,9 +8,9 @@ async fn r_while_the_pois_load_starts_no_second_fetch() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(session.app.status.text, "Fetching the POIs…");
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(session.app.status.text, "The POIs load already.");
     settle(&mut session, &mut messages).await;
     assert_eq!(session.app.pois.loading, None);
@@ -31,7 +31,7 @@ async fn a_remark_out_of_view_keeps_its_note_out_of_the_status() {
     let busy = Server::start(vec![("/overpass", Reply::ok(timed_out.to_string()))]).await;
     session.poi_site = Some(Interpreter::below(busy.base()));
     session.app.pois.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     let tracked = (session.app.selected().unwrap().id, TrackKind::Tracked);
     assert_eq!(session.app.pois.loading, Some(tracked));
     // Tab shows the planned track before the answer comes.
@@ -47,7 +47,7 @@ async fn pois_that_do_not_save_leave_the_error_of_the_track() {
     let server = services().await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     refuse_inserts(&dir, "pois");
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     let key = (session.app.selected().unwrap().id, TrackKind::Tracked);
     settle(&mut session, &mut messages).await;
     assert_eq!(session.app.pois.loading, None);

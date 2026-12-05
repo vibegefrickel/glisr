@@ -1,69 +1,78 @@
-//! The help screen (`?`): every key in two columns of sections. Any key or click closes it.
+//! The help screen (`?`): every key in two columns of sections, grouped by the keys, the prefixes
+//! and the commands. Any key or click closes it.
 
 use ratatui::Frame;
 
 use crate::tui::gear::frame::{self, HelpView, Section};
 
-/// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it, and
-/// the bar under the box stays in view.
+/// Two columns of sections in the three tiers: the keys, the prefixes and the commands. The
+/// whole help fits the box that an 80x26 terminal gives it, and the bar under the box stays in
+/// view.
 const COLUMNS: [&[Section<'static>]; 2] = [
     &[
         (
-            "Move",
+            "Keys: move",
             &[
                 ("j k", "next / previous"),
-                ("g g  G", "first / last"),
+                ("G  t", "last / chart measure"),
                 ("h l esc", "left / right pane"),
                 ("tab", "pane / list details"),
                 ("enter", "open the entry or link"),
-                ("g r", "list: adventure in Routes"),
                 ("/ esc", "filter the pane / clear"),
-                ("t o", "next measure / row order"),
                 ("J K", "move the entry down / up"),
             ],
         ),
         (
-            "Dialogs",
+            "Keys: dialogs",
             &[
                 ("y esc", "answer / cancel"),
                 ("↑↓ ^j ^k", "picker: next / previous"),
-                ("enter", "take / next field"),
+                ("enter ^s", "take, next field / save"),
                 ("tab ⇧tab", "form: next / previous"),
-                ("^s", "form: save"),
+            ],
+        ),
+        (
+            "Prefixes",
+            &[
+                ("g g  g r", "top / adventure, Routes"),
+                ("dd yy z o", "cut / copy / row order"),
             ],
         ),
     ],
     &[
         (
-            "Edit",
+            "Keys: edit",
             &[
                 ("a A", "add an entry / category"),
-                ("e R", "edit or describe / rename"),
+                ("e R", "edit, describe / rename"),
                 ("c i", "pick a category / kind"),
-                ("M", "merge into another item"),
-                ("x s T", "remove / star / template"),
-                ("+ -", "quantity up / down"),
+                ("x s + -", "remove / star / quantity"),
                 ("w C %", "worn consumable partner"),
                 ("u ! $", "undecided reweigh luxury"),
                 ("v", "review: look at it again"),
-                ("space U", "pack the row / unpack all"),
-                ("dd yy", "cut / copy to the buffer"),
+                ("space U", "pack row / unpack all"),
                 ("p P", "put after / before"),
             ],
         ),
         (
-            "glisr",
+            "Keys: glisr",
             &[
                 ("B ^b :", "boxes, hide lists, :help"),
                 ("H L q ^c", "tab left / right, quit"),
-                ("mouse", "wheel scroll, click focus"),
+            ],
+        ),
+        (
+            "Commands",
+            &[
+                (":merge", "merge into another item"),
+                (":template", "template / trip list"),
             ],
         ),
     ],
 ];
 /// The column of the keys, then of the descriptions.
-const KEY_WIDTH: u16 = 9;
-const TEXT_WIDTH: u16 = 25;
+const KEY_WIDTH: u16 = 10;
+const TEXT_WIDTH: u16 = 24;
 /// The help box keeps a margin of 4 columns, so on 80 columns it has 76 cells.
 const COLUMNS_ON_80X26: u16 = 80 - 4;
 // Both columns, the gap, the padding and the border fit the box on 80 columns.
@@ -118,13 +127,13 @@ mod tests {
 
     #[test]
     fn a_narrow_screen_gets_one_column() {
-        let text = rows(50, 42).join("\n");
+        let text = rows(50, 48).join("\n");
         for line in [
             "left / right pane",
-            "next measure / row order",
-            "click focus",
+            "cut / copy / row order",
+            "template / trip list",
             "merge into another item",
-            "form: save",
+            "next field / save",
         ] {
             assert!(text.contains(line), "{line} is cut in\n{text}");
         }

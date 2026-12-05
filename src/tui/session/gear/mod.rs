@@ -17,10 +17,10 @@ use crate::{
     model::Library,
     store::Store,
     tui::{
-        command::CommandLine,
+        command::{self as line, CommandLine},
         gear::{
             app::{App, Command, Edit, Overlay, Target},
-            keys::{Action, KeyMap},
+            keys::Action,
         },
         links::Navigate,
         session::{
@@ -28,6 +28,7 @@ use crate::{
             editor::open_url,
             mouse_acts,
         },
+        tabs::Tab,
         web::{self, OpenUrl},
     },
 };
@@ -36,7 +37,6 @@ use crate::{
 #[derive(Debug)]
 pub(crate) struct Session {
     pub(crate) app: App,
-    keys: KeyMap,
     store: Store,
     /// Opens the URL of a link. The tests put a function here that opens no browser.
     open_url: OpenUrl,
@@ -54,7 +54,6 @@ impl Session {
     pub(crate) fn new(config: &Config, library: Library, store: Store) -> Self {
         Self {
             app: App::new(library, config.layout),
-            keys: KeyMap::default(),
             store,
             open_url: web::open_in_browser,
             editor_pending: false,
@@ -81,11 +80,17 @@ impl Session {
 
     /// The tab goes away: a pending first key of a pair drops.
     pub(crate) fn left_tab(&mut self) {
-        self.keys.reset();
+        self.app.keys.reset();
     }
 
     /// When the user quits, the result is `true`.
     pub(crate) fn on_event(&mut self, event: &Event) -> bool {
+        // A click or the wheel drops the first key of a pair.
+        if let Event::Mouse(mouse) = event
+            && mouse_acts(mouse.kind)
+        {
+            self.app.keys.reset();
+        }
         let key = match event {
             Event::Key(key) => key,
             // A pointer move carries no action and keeps the text on the screen.
@@ -123,7 +128,7 @@ impl Session {
             self.app.overlay = None;
             return false;
         }
-        let Some(action) = self.keys.action(*key) else {
+        let Some(action) = self.app.keys.action(*key) else {
             return false;
         };
         let command = self.app.apply(action);
@@ -162,8 +167,8 @@ impl Session {
         }
     }
 
-    /// Loads the library again after another tab wrote a list, for example the copy of `p` in
-    /// the Routes tab. The cursor keeps its place.
+    /// Loads the library again after another tab wrote a list, for example the copy of the
+    /// Packing list box of the Routes tab. The cursor keeps its place.
     pub(crate) fn load_library(&mut self) {
         let result = self.store.load().map(|library| (library, Target::Stay));
         self.app.edited(result);
@@ -188,9 +193,9 @@ impl CommandTab for Session {
         if self.app.overlay.is_some() {
             return false;
         }
-        self.keys.reset();
+        self.app.keys.reset();
         self.app.status.clear();
-        self.app.overlay = Some(Overlay::Command(CommandLine::default()));
+        self.app.overlay = Some(Overlay::Command(CommandLine::new(Tab::Gear)));
         true
     }
 
@@ -216,6 +221,18 @@ impl CommandTab for Session {
             let command = self.app.dialog_key(yes());
             self.run(command);
         }
+    }
+
+    /// `:merge` and `:template` run the action that has no key.
+    fn tab_command(&mut self, command: line::Command, _args: &str) {
+        let action = match command {
+            line::Command::Merge => Action::Merge,
+            line::Command::Template => Action::Template,
+            _ => return,
+        };
+        self.app.status.clear();
+        let command = self.app.apply(action);
+        self.run(command);
     }
 
     fn command_error(&mut self, text: String) {

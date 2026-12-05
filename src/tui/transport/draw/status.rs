@@ -9,14 +9,25 @@ use crate::{
     transit::SOURCES,
     tui::{
         clock::Clock,
-        frame::{self, BarView, ModeView, OmniboxView, Tone, truncate_width},
+        frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
+        prefix,
         tabs::TabBar,
-        transport::app::{App, Mode, Overlay, Pane},
+        transport::{
+            app::{App, Mode, Overlay, Pane},
+            keys::PREFIXES,
+        },
     },
 };
 
 /// How many cells of the name the right edge shows.
 const NAME_CELLS: usize = 30;
+
+/// The keys after a pending prefix, only in the normal mode.
+fn prefix_hint(app: &App) -> Option<BarText> {
+    (app.mode() == Mode::Normal)
+        .then(|| prefix::hint(&PREFIXES, app.keys.pending()))
+        .flatten()
+}
 
 /// The bar, left to right: the mode block, the tabs, a note while a search runs, the name of the
 /// adventure of the selected transport and the attribution of Transitous. The name drops first
@@ -45,7 +56,7 @@ pub(super) fn draw_bar(
             color: mode_color(mode),
         },
         left: tabs.spans().into_iter().chain(searching).collect(),
-        middle: Vec::new(),
+        middle: prefix_hint(app).into_iter().collect(),
         right,
         time: time::bar_time(&clock.now.to_zoned_datetime(clock.zone.clone())),
         icons: Vec::new(),

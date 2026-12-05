@@ -8,7 +8,7 @@
 //!
 //! The map draws the track of the view on top. In the views "planned" and "tracked", the other
 //! track is dim. The view "both" draws both tracks in their colours. Each track keeps its colour
-//! along its whole length. After `ga`, the picture gets the overlay of the BfN with the
+//! along its whole length. After `za`, the picture gets the overlay of the BfN with the
 //! protected areas from zoom `OVERLAY_MIN_ZOOM` on. Below it, the attribution says so. The POIs
 //! of the track of the view show as small dots. After Enter on a POI, the map shows the box of
 //! `FOCUS_M` around it, with the POI in the centre. The zoom and the pan of `app::zoom` change

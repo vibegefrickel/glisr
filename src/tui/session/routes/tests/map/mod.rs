@@ -1,4 +1,4 @@
-//! The map task against the local test server and a temporary tile cache, and `gm` through the
+//! The map task against the local test server and a temporary tile cache, and `zm` through the
 //! store. No test asks a real tile server.
 
 use std::{io::Cursor, time::Instant};
@@ -129,6 +129,42 @@ async fn the_map_task_fetches_the_tiles_one_time_and_the_picture_goes_into_the_s
 }
 
 #[tokio::test]
+async fn the_hint_of_a_prefix_renders_no_map_and_writes_no_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![
+        ("/osm/", Reply::ok(tile())),
+        ("/wms?", Reply::ok(tile())),
+    ])
+    .await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    draw_and_load(&mut session, &mut pictures);
+    map_result(&mut session, &mut messages, &mut pictures)
+        .await
+        .1
+        .unwrap();
+    draw_and_load(&mut session, &mut pictures);
+    let mut out = Vec::new();
+    pictures.flush(&mut out).unwrap();
+    assert!(!out.is_empty(), "the first flush places the map");
+    // The second frame drops the placements of the first frame that it does not draw again.
+    draw_and_load(&mut session, &mut pictures);
+    pictures.flush(&mut Vec::new()).unwrap();
+    let requests = server.requests().len();
+    // `z` starts the hint, and `x` ends it: only the status bar changes.
+    for (character, pending) in [('z', Some("z")), ('x', None)] {
+        session.on_event(&key(KeyCode::Char(character)));
+        assert_eq!(session.app.keys.pending(), pending);
+        draw_and_load(&mut session, &mut pictures);
+        assert_eq!(session.app.map.loading, None, "{character} renders no map");
+        let mut out = Vec::new();
+        pictures.flush(&mut out).unwrap();
+        assert!(out.is_empty(), "{character} writes no picture: {out:?}");
+    }
+    assert_eq!(server.requests().len(), requests);
+}
+
+#[tokio::test]
 async fn without_a_tile_the_map_keeps_the_braille_dots_and_the_error() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(Vec::new()).await;
@@ -193,12 +229,12 @@ async fn without_the_shapes_of_the_adventure_the_map_starts_no_task() {
 }
 
 #[tokio::test]
-async fn gm_stores_the_next_layer_and_keeps_the_cursor() {
+async fn zm_stores_the_next_layer_and_keeps_the_cursor() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(Vec::new()).await;
     let (mut session, _messages) = on_ridge(&dir, &server).await;
     let ridge = session.app.selected().unwrap().id;
-    session.on_event(&key(KeyCode::Char('g')));
+    session.on_event(&key(KeyCode::Char('z')));
     session.on_event(&key(KeyCode::Char('m')));
     assert_eq!(session.app.selected().unwrap().id, ridge);
     assert_eq!(
@@ -213,7 +249,7 @@ async fn gm_stores_the_next_layer_and_keeps_the_cursor() {
         .unwrap();
     assert_eq!(stored.map_layer, MapLayer::BasemapDe);
     for next in [MapLayer::CyclOsm, MapLayer::OsmStandard] {
-        session.on_event(&key(KeyCode::Char('g')));
+        session.on_event(&key(KeyCode::Char('z')));
         session.on_event(&key(KeyCode::Char('m')));
         assert_eq!(session.app.selected().unwrap().map_layer, next);
     }
@@ -222,7 +258,7 @@ async fn gm_stores_the_next_layer_and_keeps_the_cursor() {
         .unwrap()
         .execute("DELETE FROM adventures WHERE id = ?1", [ridge.0])
         .unwrap();
-    session.on_event(&key(KeyCode::Char('g')));
+    session.on_event(&key(KeyCode::Char('z')));
     session.on_event(&key(KeyCode::Char('m')));
     let error = session.app.status.error.clone().unwrap();
     assert!(

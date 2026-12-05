@@ -41,10 +41,7 @@ use crate::{
     store::Store,
     tui::{
         links::{Navigate, weather_request},
-        routes::{
-            app::{App, Command},
-            keys::KeyMap,
-        },
+        routes::app::{App, Command},
         session::{mouse_acts, mouse_drags},
         web::{self, OpenUrl},
     },
@@ -55,7 +52,6 @@ pub(crate) struct Session {
     store: Store,
     tx: mpsc::UnboundedSender<Msg>,
     pub(crate) app: App,
-    keys: KeyMap,
     /// The servers and the cache of the map tiles.
     tiles: MapTiles,
     /// `gp`, `gw` and `gt` ask the loop for another tab. The loop takes the request after the key.
@@ -93,7 +89,7 @@ pub(crate) struct Session {
     /// The adventures that a removal or a merge took away since the last change of the tab.
     /// The loop hands them to the Transport tab, so a link to a reused id cannot match.
     pub(crate) removed: Vec<AdventureId>,
-    /// `true` after `p` or `t` changes a list. The loop then loads the library of the Gear tab again.
+    /// `true` after the Packing list box or `t` changes a list. The loop then loads the library of the Gear tab again.
     pub(crate) gear_stale: bool,
 }
 
@@ -111,7 +107,6 @@ impl Session {
             store,
             tx,
             app: App::new(adventures, config.layout),
-            keys: KeyMap::default(),
             tiles: MapTiles {
                 sources: Sources::default(),
                 dir: tiles_dir,
@@ -175,7 +170,7 @@ impl Session {
 
     /// The tab goes away: a pending first key of a pair drops.
     pub(crate) fn left_tab(&mut self) {
-        self.keys.reset();
+        self.app.keys.reset();
     }
 
     /// When the user quits, the result is `true`.
@@ -187,6 +182,12 @@ impl Session {
     }
 
     fn handle(&mut self, event: &Event) -> bool {
+        // A click or the wheel drops the first key of a pair.
+        if let Event::Mouse(mouse) = event
+            && mouse_acts(mouse.kind)
+        {
+            self.app.keys.reset();
+        }
         let key = match event {
             Event::Key(key) => key,
             // A pointer move carries no action and keeps the text on the screen. The picker and
@@ -224,7 +225,7 @@ impl Session {
             self.app.overlay = None;
             return false;
         }
-        // The picker of `p` or of the places of `ob` takes every key: the letters go into its
+        // The picker of the Packing list box or of the places of `ob` takes every key: the letters go into its
         // filter.
         if self.app.picking() {
             let command = self.app.picker_key(key);
@@ -240,7 +241,7 @@ impl Session {
             let command = self.app.merge_key(key);
             return self.run(command);
         }
-        let Some(action) = self.keys.action(*key) else {
+        let Some(action) = self.app.keys.action(*key) else {
             return false;
         };
         let command = self.app.apply(action);

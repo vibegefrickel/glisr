@@ -311,11 +311,7 @@ fn the_adventures_of_the_list_show_under_their_heading() {
     let terminal = drawn(&mut app, 120, 40);
     let text = screen(&terminal);
     assert!(text.contains("Routes"), "{}", shown(&terminal));
-    assert!(
-        text.contains("p in Routes links one"),
-        "{}",
-        shown(&terminal)
-    );
+    assert!(text.contains("link it in Routes"), "{}", shown(&terminal));
     app.adventures = vec![
         crate::tui::links::LinkedAdventure {
             id: crate::model::AdventureId(1),

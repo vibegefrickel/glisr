@@ -164,7 +164,7 @@ impl App {
             .collect()
     }
 
-    /// The categories of `list` with their rows in the order of `o`. A row matches through its
+    /// The categories of `list` with their rows in the order of `zo`. A row matches through its
     /// item. The details show the note.
     fn row_lines(&self, list: &List) -> Vec<ContentLine> {
         let filtering = !self.content_filter.is_empty();

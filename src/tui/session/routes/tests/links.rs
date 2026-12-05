@@ -1,7 +1,7 @@
-//! The keys `p`, `gp`, `gw` and `gt`: the store write of the packing list, and the requests for
+//! The Packing list box and the keys `gp`, `gw` and `gt`: the store write of the packing list, and the requests for
 //! the other tabs.
 
-use super::{key, session};
+use super::{key, pick_list, session};
 use crate::{
     model::{AdventureId, ListId},
     tui::{
@@ -26,12 +26,12 @@ fn press(session: &mut Session, keys: &str) {
 }
 
 #[tokio::test]
-async fn p_and_enter_link_a_copy_of_the_template_and_the_header_has_it() {
+async fn the_packing_list_box_and_enter_link_a_copy_of_the_template_and_the_header_has_it() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, template) = with_list(&dir);
     let broken = session.app.selected().unwrap().id;
     let name = session.app.selected().unwrap().name.clone();
-    press(&mut session, "p");
+    pick_list(&mut session);
     assert!(session.takes_letters(), "the picker keeps H and L");
     // The letters go into the filter of the picker, not to the key map.
     press(&mut session, "summer");
@@ -56,14 +56,14 @@ async fn p_and_enter_link_a_copy_of_the_template_and_the_header_has_it() {
     assert_eq!(copied.name, name, "the adventure has no date");
     assert!(!copied.template);
     assert!(session.app.lists.iter().any(|list| list.id == copy));
-    // A second `p` links a new copy and keeps the old one.
-    press(&mut session, "p");
+    // A second pick links a new copy and keeps the old one.
+    pick_list(&mut session);
     session.on_event(&key(KeyCode::Enter));
     let second = session.app.selected().unwrap().list_id.unwrap();
     assert_ne!(second, copy);
     assert!(session.store.load().unwrap().list(copy).is_some());
-    // `p` again and the last choice remove the link.
-    press(&mut session, "p");
+    // The picker again and the last choice remove the link.
+    pick_list(&mut session);
     session.on_event(&key(KeyCode::Down));
     session.on_event(&key(KeyCode::Enter));
     assert_eq!(session.app.selected().unwrap().list_id, None);
@@ -77,7 +77,7 @@ async fn a_failed_store_write_shows_its_error_and_changes_nothing() {
     let (mut session, _list) = with_list(&dir);
     // The view knows a list that the store does not have.
     session.app.lists[0].id = ListId(99);
-    press(&mut session, "p");
+    pick_list(&mut session);
     session.on_event(&key(KeyCode::Enter));
     let error = session.app.status.error.clone().unwrap();
     assert!(
@@ -94,8 +94,11 @@ async fn g_p_asks_the_loop_for_the_gear_tab_and_without_a_link_gives_a_message()
     let (mut session, list) = with_list(&dir);
     press(&mut session, "gp");
     assert_eq!(session.take_navigation(), None);
-    assert_eq!(session.app.status.text, "No packing list. p links one.");
-    press(&mut session, "p");
+    assert_eq!(
+        session.app.status.text,
+        "No packing list. The Packing list box links one."
+    );
+    pick_list(&mut session);
     session.on_event(&key(KeyCode::Enter));
     press(&mut session, "gp");
     let copy = session.app.selected().unwrap().list_id.unwrap();

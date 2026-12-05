@@ -125,7 +125,7 @@ impl MapState {
 }
 
 impl App {
-    /// `gm`: asks the session to store the next layer of the selected adventure.
+    /// `zm`: asks the session to store the next layer of the selected adventure.
     pub(crate) fn next_layer(&self) -> Option<Command> {
         let adventure = self.selected()?;
         Some(Command::SetLayer {

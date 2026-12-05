@@ -1,17 +1,18 @@
-//! The help screen of the Routes tab (`?`): every key in two columns of sections. Any key or
-//! click closes it.
+//! The help screen of the Routes tab (`?`): every key in two columns of sections, grouped by the
+//! keys, the prefixes and the commands. Any key or click closes it.
 
 use ratatui::Frame;
 
 use crate::tui::frame::{self, HelpView, Section};
 
-/// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
+/// Two columns of sections in the three tiers: the keys, the prefixes and the commands. The
+/// whole help fits the box that an 80x26 terminal gives it.
 const COLUMNS: [&[Section<'static>]; 2] = [
     &[
         (
-            "Move",
+            "Keys: move",
             &[
-                ("j k gg G", "next/previous/first/last"),
+                ("j k G", "next / previous / last"),
                 ("l enter", "show the details"),
                 ("ctrl+d u", "half a page down / up"),
                 ("wheel", "scroll, with ctrl: zoom"),
@@ -19,52 +20,55 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             ],
         ),
         (
-            "glisr",
-            &[
-                ("H L", "previous / next tab"),
-                ("B ctrl+b", "layout / hide the list"),
-                ("? :", "this help / commands"),
-                ("q ctrl+c", "quit"),
-            ],
-        ),
-        (
-            "Details boxes",
+            "Keys: details boxes",
             &[
                 ("h j k l", "focus a box, h: the list"),
                 ("i e  esc", "enter a box / leave it"),
                 ("hjkl =-0", "map: pan / zoom / fit"),
+                ("m a", "in the map: layer / areas"),
                 ("jk enter", "POIs, links: move/open"),
-                ("a e x JK", "add/edit/remove/move link"),
-                ("o g", "POI in Google Maps"),
+                ("a e x JK", "link add/edit/remove/move"),
+                ("r", "POIs, areas: fetch again"),
+            ],
+        ),
+        (
+            "Keys: glisr",
+            &[
+                ("H L", "previous / next tab"),
+                ("B ctrl+b", "layout / hide the list"),
+                ("? : q", "help / commands / quit"),
             ],
         ),
     ],
     &[
         (
-            "Routes",
+            "Keys: adventure",
             &[
                 ("a R", "add / rename"),
-                ("d", "dates: sat to mon"),
-                ("e", "notes, tracked: post-trip"),
-                ("D t T", "done / activity / group"),
+                ("d e", "dates / notes, post-trip"),
+                ("D t", "done / activity"),
                 ("x", "remove, a view: its track"),
-                (":import", "GPX file into the view"),
-                ("o b  o a", "brouter / Outdooractive"),
                 ("/ esc", "filter name, town / clear"),
                 ("tab", "view both/planned/tracked"),
-                ("M S", "merge / split view track"),
-                ("g m", "map: OSM/basemap/CyclOSM"),
-                ("g a  g l", "areas / legend on the map"),
-                ("r", "fetch areas, POIs again"),
             ],
         ),
         (
-            "Links",
+            "Prefixes",
             &[
-                ("p", "copy a packing list"),
-                ("g p", "packing list in Gear"),
+                ("g g  g p", "top / packing list, Gear"),
                 ("g w  g t", "weather / trips, search"),
-                ("o A", "change Outdooractive url"),
+                ("o b  o a", "brouter / Outdooractive"),
+                ("o A  o g", "Outdooractive url / Maps"),
+                ("zm za zl", "map layer/areas/legend"),
+            ],
+        ),
+        (
+            "Commands",
+            &[
+                (":import", "GPX file into the view"),
+                (":merge", "into another adventure"),
+                (":split", "the view track out"),
+                (":group", "solo / group trip"),
             ],
         ),
     ],
@@ -104,29 +108,35 @@ mod tests {
     }
 
     #[test]
-    fn the_help_names_the_view_key() {
+    fn the_help_groups_the_keys_the_prefixes_and_the_commands() {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
         terminal.draw(draw).unwrap();
         let text = frame::buffer::joined(terminal.backend().buffer());
-        assert!(text.contains("Routes keys"), "{text}");
-        assert!(text.contains("view both/planned/tracked"), "{text}");
-        assert!(text.contains("map: OSM/basemap/CyclOSM"), "{text}");
-        assert!(text.contains("copy a packing list"), "{text}");
-        assert!(text.contains("weather / trips, search"), "{text}");
-        assert!(text.contains("brouter / Outdooractive"), "{text}");
-        assert!(text.contains("change Outdooractive url"), "{text}");
-        assert!(text.contains("add/edit/remove/move link"), "{text}");
-        assert!(text.contains("POI in Google Maps"), "{text}");
-        assert!(text.contains("focus a box, h: the list"), "{text}");
-        assert!(text.contains("enter a box / leave it"), "{text}");
-        assert!(text.contains("map: pan / zoom / fit"), "{text}");
-        assert!(text.contains("POIs, links: move/open"), "{text}");
-        assert!(text.contains("fetch areas, POIs again"), "{text}");
-        assert!(text.contains("D t T"), "{text}");
-        assert!(text.contains("done / activity / group"), "{text}");
-        assert!(text.contains(":import"), "{text}");
-        assert!(text.contains("GPX file into the view"), "{text}");
-        assert!(text.contains("select, drag: pan map"), "{text}");
+        for line in [
+            "Routes keys",
+            "Keys: details boxes",
+            "Prefixes",
+            "Commands",
+            "view both/planned/tracked",
+            "map: pan / zoom / fit",
+            "in the map: layer / areas",
+            "link add/edit/remove/move",
+            "POIs, areas: fetch again",
+            "map layer/areas/legend",
+            "weather / trips, search",
+            "brouter / Outdooractive",
+            "Outdooractive url / Maps",
+            ":import",
+            ":merge",
+            ":split",
+            ":group",
+            "select, drag: pan map",
+        ] {
+            assert!(text.contains(line), "{line}: {text}");
+        }
+        for old in ["g m", "M S", "D t T"] {
+            assert!(!text.contains(old), "{old}: {text}");
+        }
     }
 }

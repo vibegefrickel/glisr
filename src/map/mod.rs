@@ -38,7 +38,7 @@ pub(crate) struct MapSpec {
     pub(crate) frame: MapFrame,
     /// The tracks in the order of the draw, the track of the view last.
     pub(crate) strokes: Vec<Stroke>,
-    /// `ga` over a box in Germany: the overlay of the BfN.
+    /// `za` over a box in Germany: the overlay of the BfN.
     pub(crate) overlay: bool,
     /// The POIs along the track of the view.
     pub(crate) pins: Vec<Pin>,

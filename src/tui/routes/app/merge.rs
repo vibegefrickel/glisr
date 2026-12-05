@@ -1,7 +1,7 @@
-//! The merge of the selected adventure into another one (`M`). The user picks the target in the
-//! list, then answers a question in the message row. The app has no disk access: the pick
-//! returns `Command::MergeOverlap` for the overlap of the lines in the question, an answer
-//! returns `Command::Merge`, and the session runs both.
+//! The merge of the selected adventure into another one (`:merge`). The user picks the target in
+//! the list, then answers a question in the message row. The app has no disk access: the pick
+//! returns `Command::MergeOverlap` for the overlap of the lines in the question, an answer returns
+//! `Command::Merge`, and the session runs both.
 
 use crossterm::event::KeyEvent;
 
@@ -81,7 +81,7 @@ impl App {
         self.adventures.iter().find(|adventure| adventure.id == id)
     }
 
-    /// `M`: the selected adventure goes away into the one that the user picks next.
+    /// `:merge`: the selected adventure goes away into the one that the user picks next.
     pub(super) fn start_merge(&mut self) {
         let Some(from) = self.selected().map(|adventure| adventure.id) else {
             return;

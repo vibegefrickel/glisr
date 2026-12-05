@@ -1,6 +1,6 @@
 //! `glisr route split`: one track of an adventure with both tracks moves into a new adventure.
-//! The POIs, the areas and their marks belong to the track and move with it. The command and the
-//! key `S` of the Routes tab both call `split`.
+//! The POIs, the areas and their marks belong to the track and move with it. The command and
+//! `:split` of the Routes tab both call `split`.
 
 mod plan;
 
@@ -33,7 +33,7 @@ pub(crate) fn split(
     store.split_adventure(&prepare(store, adventure, kind, zone)?)
 }
 
-/// The question of `S` and of `glisr route split`.
+/// The question of `:split` and of `glisr route split`.
 pub(crate) fn question(adventure: &str, kind: TrackKind, name: &str) -> String {
     format!(
         "Move the {} track of \"{adventure}\" into a new adventure \"{name}\"?",

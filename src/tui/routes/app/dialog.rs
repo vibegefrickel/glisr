@@ -38,7 +38,7 @@ pub(crate) enum Edit {
     ChangeOutdooractive(AdventureId, Option<String>),
     RemoveAdventure(AdventureId),
     RemoveTrack(AdventureId, TrackKind),
-    /// `S`: moves the track of the kind into a new adventure.
+    /// `:split`: moves the track of the kind into a new adventure.
     Split(AdventureId, TrackKind),
     AddLink(AdventureId, LinkDraft),
     UpdateLink(AdventureId, LinkId, LinkDraft),

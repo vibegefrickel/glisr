@@ -11,7 +11,7 @@ use tuilibr::cells::to_u16;
 
 use crate::tui::{
     command::Command,
-    frame::{self, DIALOG_FRAME_COLUMNS, DIALOG_FRAME_ROWS},
+    frame::{self, CommandSpec, DIALOG_FRAME_COLUMNS, DIALOG_FRAME_ROWS},
 };
 
 /// The column of the names, with the `:` and one blank.
@@ -26,17 +26,17 @@ const NOTES: [&str; 3] = [
 ];
 
 /// The lines of the box: each command of the tab, a blank line, then the notes.
-pub(crate) fn lines(commands: &[Command]) -> Vec<Line<'static>> {
+pub(crate) fn lines(commands: &[CommandSpec<'static, Command>]) -> Vec<Line<'static>> {
     let bold = Style::new().add_modifier(Modifier::BOLD);
     commands
         .iter()
         .map(|command| {
             Line::from(vec![
                 Span::styled(
-                    format!("{:<NAME_WIDTH$}", format!(":{}", command.name())),
+                    format!("{:<NAME_WIDTH$}", format!(":{}", command.name)),
                     bold,
                 ),
-                Span::raw(command.about()),
+                Span::raw(command.about),
             ])
         })
         .chain(std::iter::once(Line::default()))
@@ -45,7 +45,7 @@ pub(crate) fn lines(commands: &[Command]) -> Vec<Line<'static>> {
 }
 
 /// The box in the middle of the screen, over the panes.
-pub(crate) fn draw(frame: &mut Frame<'_>, commands: &[Command]) {
+pub(crate) fn draw(frame: &mut Frame<'_>, commands: &[CommandSpec<'static, Command>]) {
     let lines = lines(commands);
     let width = to_u16(NAME_WIDTH + TEXT_WIDTH).saturating_add(DIALOG_FRAME_COLUMNS);
     let height = to_u16(lines.len()).saturating_add(DIALOG_FRAME_ROWS);

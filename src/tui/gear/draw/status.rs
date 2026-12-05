@@ -19,9 +19,18 @@ use crate::{
         draw::Clock,
         format,
         frame::{self, BarText, BarView, ModeView, OmniboxView, Tone, truncate_width},
+        keys::PREFIXES,
         tabs::TabBar,
     },
+    tui::prefix,
 };
+
+/// The keys after a pending prefix, only in the normal mode.
+fn prefix_hint(app: &App) -> Option<BarText> {
+    (app.mode() == Mode::Normal)
+        .then(|| prefix::hint(&PREFIXES, app.keys.pending()))
+        .flatten()
+}
 
 /// The prompt of the first row of a draft and the indent of the rows below it, as in schnattr.
 const DRAFT_PROMPT: &str = "❯ ";
@@ -48,7 +57,7 @@ pub(super) fn draw_bar(
             color: mode_color(mode),
         },
         left: tabs.spans().into_iter().chain(left_group(app)).collect(),
-        middle: vec![BarText {
+        middle: vec![prefix_hint(app).unwrap_or_else(|| BarText {
             parts: vec![if drafting(app) {
                 DRAFT_KEYS.to_owned()
             } else {
@@ -60,7 +69,7 @@ pub(super) fn draw_bar(
             }],
             style: Style::new(),
             keep_end: false,
-        }],
+        })],
         right: right_groups(app),
         time: time::bar_time(&clock.now.to_zoned_datetime(clock.zone.clone())),
         icons: Vec::new(),
@@ -212,7 +221,7 @@ fn pane_hint(app: &App) -> String {
         (Pane::Lists, Selection::Lists) => "a add a list · ? help".to_owned(),
         (Pane::Lists, Selection::Closet) => "enter open · ? help".to_owned(),
         (Pane::Content, Selection::Closet) => {
-            "a add · e edit · c category · M merge · x remove · ? help".to_owned()
+            "a add · e edit · c category · :merge · x remove · ? help".to_owned()
         }
         (Pane::Content, Selection::Lists) => {
             "a add · R rename · e describe · s star · x remove · ? help".to_owned()

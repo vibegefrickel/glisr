@@ -5,6 +5,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent,
 use ratatui::layout::Rect;
 
 use super::{Fixture, item_named};
+use crate::tui::command::Command;
 use crate::tui::gear::app::{ContentLine, Mode, Overlay, Picker, Selection, picker::Pick};
 
 /// The fixture with `Bavarian Forest` open, the cursor on its first heading and the item
@@ -92,7 +93,7 @@ fn enter_without_a_choice_closes_the_picker() {
     fixture.open(Selection::Closet);
     let tarp = fixture.item("Tarp").id;
     fixture.cursor_on(ContentLine::Item(tarp));
-    fixture.press(KeyCode::Char('M'));
+    fixture.command(Command::Merge);
     fixture.keys("nothing");
     assert!(fixture.app().picker_choices(picker(&fixture)).is_empty());
     fixture.press(KeyCode::Enter);

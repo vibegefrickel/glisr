@@ -1,4 +1,4 @@
-//! The keys `a`, `R`, `d`, `e`, `D`, `t`, `T` and `x` through the store, the questions before a
+//! The keys `a`, `R`, `d`, `e`, `D`, `t`, `:group` and `x` through the store, the questions before a
 //! removal, the prompts with a bad text, and Ctrl-G in the draft of the notes.
 
 use std::cell::RefCell;
@@ -8,7 +8,7 @@ use jiff::civil::date;
 use ratatui::{Terminal, backend::TestBackend};
 use tuilibr::text_field::editor::{Edited, EditorError};
 
-use super::{key, session};
+use super::{LineCommand, key, run_command, session};
 use crate::{
     model::{Activity, Adventure, AdventureId, Status, TrackKind},
     tui::{
@@ -70,7 +70,10 @@ fn on_ridge(dir: &tempfile::TempDir) -> (Session, AdventureId) {
 async fn a_adds_a_planned_adventure_and_selects_it() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session(&dir);
+    // In the details, `a` works only in the Links box.
     type_text(&mut session, "la");
+    assert_eq!(session.app.mode(), Mode::Normal);
+    type_text(&mut session, "ha");
     assert_eq!(session.app.mode(), Mode::Edit);
     assert!(session.takes_letters(), "the prompt keeps H and L");
     answer(&mut session, "Coast Walk");
@@ -282,7 +285,7 @@ async fn capital_d_toggles_planned_and_done() {
 }
 
 #[tokio::test]
-async fn t_cycles_the_activity_and_capital_t_toggles_the_group_through_the_store() {
+async fn t_cycles_the_activity_and_group_toggles_the_group_through_the_store() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, ridge) = on_ridge(&dir);
     let activity = |session: &Session| stored(session, ridge).unwrap().activity;
@@ -293,10 +296,10 @@ async fn t_cycles_the_activity_and_capital_t_toggles_the_group_through_the_store
     assert_eq!(session.app.selected().unwrap().activity, Activity::Bike);
     type_text(&mut session, "tt");
     assert_eq!(activity(&session), Activity::Hike);
-    type_text(&mut session, "T");
+    run_command(&mut session, LineCommand::Group);
     assert!(stored(&session, ridge).unwrap().group);
     assert_eq!(session.app.status.text, "\"Ridge\" is a group trip");
-    type_text(&mut session, "T");
+    run_command(&mut session, LineCommand::Group);
     assert!(!stored(&session, ridge).unwrap().group);
     assert_eq!(session.app.status.text, "\"Ridge\" is a solo trip");
     assert_eq!(session.app.selected().unwrap().id, ridge);

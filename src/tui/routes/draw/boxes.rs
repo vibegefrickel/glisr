@@ -9,7 +9,7 @@ use crate::{
     model::Adventure,
     tui::routes::{
         app::{App, DetailBox, GRID},
-        draw::{below, pois},
+        draw::{below, forecast, pois},
     },
 };
 
@@ -139,7 +139,7 @@ fn contents(
         }
         DetailBox::Transport => (below::transport_lines(app, adventure, width), None),
         DetailBox::Areas => (below::area_lines(app, adventure, width), None),
-        DetailBox::Forecast => (below::forecast_lines(), None),
+        DetailBox::Forecast => (forecast::forecast_lines(app, adventure, width), None),
         DetailBox::Links => {
             let count = adventure.links.len();
             let cursor = (inside && app.link_cursor < count).then_some(app.link_cursor);

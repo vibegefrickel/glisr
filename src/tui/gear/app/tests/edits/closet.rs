@@ -4,6 +4,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
 use super::{Fixture, closet_category_named, item_named};
 use crate::model::ClosetPlace;
+use crate::tui::command::Command;
 use crate::tui::gear::app::{
     ContentLine, FormField, Mode, Overlay, Selection, edit::FALLBACK_CATEGORY,
 };
@@ -160,7 +161,7 @@ fn e_edits_the_item_under_the_cursor() {
 fn e_on_a_heading_does_nothing() {
     let mut fixture = on_heading("Kitchen");
     fixture.press(KeyCode::Char('e'));
-    fixture.press(KeyCode::Char('M'));
+    fixture.command(Command::Merge);
     assert!(fixture.closed());
 }
 
@@ -263,9 +264,9 @@ fn c_on_a_heading_merges_the_closet_category_into_the_picked_one() {
 }
 
 #[test]
-fn m_merges_the_item_into_the_picked_item() {
+fn merge_merges_the_item_into_the_picked_item() {
     let mut fixture = on_item("Stakes");
-    fixture.press(KeyCode::Char('M'));
+    fixture.command(Command::Merge);
     fixture.keys("tarp");
     fixture.press(KeyCode::Enter);
     let stored = fixture.stored();

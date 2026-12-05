@@ -1,45 +1,46 @@
-//! The help screen (`?`): every key in two columns of sections, and the data sources with their
-//! licences. Any key or click closes it.
+//! The help screen (`?`): every key in two columns of sections, grouped by the keys, the prefixes
+//! and the commands, and the data sources with their licences. Any key or click closes it.
 
 use ratatui::Frame;
 
 use crate::tui::weather::frame::{self, HelpView, Section};
 
-/// Two columns of sections. The whole help fits the box that an 80x26 terminal gives it.
+/// Two columns of sections in the three tiers: the keys, the prefixes and the commands. The
+/// whole help fits the box that an 80x26 terminal gives it.
 const COLUMNS: [&[Section<'static>]; 2] = [
     &[
         (
-            "Move",
+            "Keys: move",
             &[
-                ("j k", "next / previous"),
+                ("j k", "next / previous, 3 days"),
                 ("h l", "places / weather"),
-                ("g g  G", "first / last"),
+                ("G", "last place / last 3 days"),
                 ("ctrl+d u", "half a page down / up"),
                 ("enter", "show the weather"),
                 ("esc", "back to the places"),
             ],
         ),
         (
-            "Weather",
-            &[
-                ("j k", "next / previous 3 days"),
-                ("g g  G", "first / last 3 days"),
-            ],
-        ),
-        (
-            "glisr",
+            "Keys: glisr",
             &[
                 ("H L", "previous / next tab"),
                 ("B", "maximal (default)/minimal"),
                 ("ctrl+b", "hide / show the places"),
-                ("? :", "this help / commands"),
-                ("q ctrl+c", "quit"),
+                ("? : q", "help / commands / quit"),
+                ("mouse", "wheel scroll, click pick"),
+            ],
+        ),
+        (
+            "Commands",
+            &[
+                (":reload", "fetch all places, as r"),
+                (":delete!", "remove without a question"),
             ],
         ),
     ],
     &[
         (
-            "Places",
+            "Keys: places",
             &[
                 ("/ esc", "filter by name / clear it"),
                 ("a", "add by name/coordinates"),
@@ -48,14 +49,13 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("s", "star / unstar"),
                 ("r", "fetch all places"),
                 ("J K", "move in the group"),
-                ("o", "open in the browser"),
             ],
         ),
         (
-            "Mouse",
+            "Prefixes",
             &[
-                ("wheel", "scroll under the pointer"),
-                ("click", "select a place, focus"),
+                ("g g", "first / first 3 days"),
+                ("o o", "open in the browser"),
             ],
         ),
         (
@@ -150,10 +150,10 @@ mod tests {
 
     #[test]
     fn a_narrow_screen_gets_one_column() {
-        let text = rows(50, 46).join("\n");
+        let text = rows(50, 48).join("\n");
         for line in [
             "places / weather",
-            "next / previous 3 days",
+            "next / previous, 3 days",
             "Open-Meteo, CC BY 4.0",
         ] {
             assert!(text.contains(line), "{line} is cut in\n{text}");

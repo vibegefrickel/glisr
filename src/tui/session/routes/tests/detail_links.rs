@@ -150,12 +150,14 @@ async fn outside_the_links_the_keys_work_on_the_adventure() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, ridge) = on_ridge(&dir);
     with_two_links(&mut session);
-    // `R` inside the links still works on the adventure.
+    // `R` inside the links does nothing, and on the focused box it renames the adventure.
+    type_text(&mut session, "R");
+    assert_eq!(session.app.overlay, None);
+    session.on_event(&key(KeyCode::Esc));
     type_text(&mut session, "R");
     assert_eq!(prompt_text(&session), "Ridge");
     session.on_event(&key(KeyCode::Esc));
     // On the box of the post-trip notes, `e` drafts them in every view and opens the editor.
-    session.on_event(&key(KeyCode::Esc));
     type_text(&mut session, "G");
     assert_eq!(session.app.focused_box(), Some(DetailBox::PostNotes));
     type_text(&mut session, "e");
@@ -165,11 +167,12 @@ async fn outside_the_links_the_keys_work_on_the_adventure() {
     );
     answer(&mut session, "Windy");
     assert_eq!(stored(&session, ridge).unwrap().post_notes, "Windy");
-    // On the box of the notes, `x` asks for the adventure and `a` adds an adventure.
+    // On the box of the notes, `x` and `a` do nothing. In the list, `a` adds an adventure.
     type_text(&mut session, "k");
     assert_eq!(session.app.focused_box(), Some(DetailBox::Notes));
-    type_text(&mut session, "x");
-    session.on_event(&key(KeyCode::Esc));
+    type_text(&mut session, "xa");
+    assert_eq!(session.app.overlay, None);
+    session.app.focus_adventures();
     type_text(&mut session, "a");
     answer(&mut session, "Coast");
     assert_eq!(session.store.adventures().unwrap().len(), 3);

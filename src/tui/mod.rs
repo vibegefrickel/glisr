@@ -10,6 +10,7 @@ pub(crate) mod links;
 pub(crate) use tuilibr::frame;
 mod picker;
 pub(crate) mod pictures;
+mod prefix;
 mod routes;
 pub(crate) mod session;
 pub(crate) mod tabs;

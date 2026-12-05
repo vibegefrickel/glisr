@@ -12,7 +12,7 @@ async fn r_before_the_shapes_load_asks_again_later() {
     session.poi_site = Some(Interpreter::below(server.base()));
     session.on_event(&key(KeyCode::Char('j')));
     assert_eq!(session.app.selected().unwrap().name, "Ridge");
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(session.app.status.text, "The track loads. r again later.");
     assert_eq!(session.app.areas.loading, None);
     assert_eq!(session.app.pois.loading, None);

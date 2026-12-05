@@ -1,5 +1,5 @@
 //! The task of the tile map: the fetch of the tiles of the box through the cache, with the
-//! overlay of the BfN after `ga`, the picture with the areas and the tracks, and then the trim of
+//! overlay of the BfN after `za`, the picture with the areas and the tracks, and then the trim of
 //! the cache to its cap. One task runs at a
 //! time. The task sends `Msg::MapRendered` before the trim, and the session puts the picture
 //! into the shared picture store.

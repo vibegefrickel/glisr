@@ -239,31 +239,31 @@ fn a_filter_blocks_the_moves_and_says_so() {
 }
 
 #[test]
-fn o_cycles_the_order_and_keeps_the_cursor_on_its_row() {
+fn z_o_cycles_the_order_and_keeps_the_cursor_on_its_row() {
     let mut fixture = on_row("Shelter", "Tarp");
     let tarp = fixture.line();
     let index = fixture.app().content_cursor;
-    fixture.press(KeyCode::Char('o'));
+    fixture.keys("zo");
     assert_eq!(fixture.app().order, RowOrder::Weight);
     assert_eq!(fixture.line(), tarp);
     assert_ne!(fixture.app().content_cursor, index, "the quilt is heavier");
-    fixture.press(KeyCode::Char('o'));
+    fixture.keys("zo");
     assert_eq!(fixture.app().order, RowOrder::Name);
     assert_eq!(fixture.line(), tarp);
-    fixture.press(KeyCode::Char('o'));
+    fixture.keys("zo");
     assert_eq!(fixture.app().order, RowOrder::Stored);
     assert_eq!(fixture.app().content_cursor, index);
 }
 
 #[test]
-fn o_works_only_in_a_list() {
+fn z_o_works_only_in_a_list() {
     let mut fixture = Fixture::new();
     fixture.open(Selection::Closet);
-    fixture.press(KeyCode::Char('o'));
+    fixture.keys("zo");
     assert_eq!(fixture.app().order, RowOrder::Stored);
     fixture.open_list(FOREST);
     fixture.app_mut().pane = Pane::Lists;
-    fixture.press(KeyCode::Char('o'));
+    fixture.keys("zo");
     assert_eq!(fixture.app().order, RowOrder::Weight, "both panes, as t");
 }
 
@@ -271,7 +271,7 @@ fn o_works_only_in_a_list() {
 fn a_sorted_list_blocks_the_moves_and_the_puts_of_the_rows_and_says_so() {
     let mut fixture = on_row("Shelter", "Tarp");
     fixture.keys("yy");
-    fixture.press(KeyCode::Char('o'));
+    fixture.keys("zo");
     let before = fixture.stored();
     for key in ['J', 'K', 'p', 'P'] {
         fixture.app_mut().status.text.clear();
@@ -301,7 +301,7 @@ fn a_sorted_list_blocks_the_moves_and_the_puts_of_the_rows_and_says_so() {
 #[test]
 fn the_stored_order_gives_the_moves_back() {
     let mut fixture = on_row("Shelter", "Tarp");
-    fixture.keys("ooo");
+    fixture.keys("zozozo");
     assert_eq!(fixture.app().order, RowOrder::Stored);
     fixture.press(KeyCode::Char('J'));
     assert_eq!(forest(&fixture)[0], ["Stakes", "Tarp", "Quilt"]);

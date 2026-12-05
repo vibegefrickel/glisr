@@ -18,9 +18,7 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
     );
     assert!(!hint.contains("import"), "{hint}");
     assert!(
-        hint.contains(
-            "ob brouter-web · oa outdooractive · p packing list · g t search transport · ? help"
-        ),
+        hint.contains("ob brouter-web · oa outdooractive · g t search transport · ? help"),
         "{hint}"
     );
     app.transports = vec![crate::tui::transport::app::tests::ridge_transport(false)];
@@ -29,13 +27,13 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
     app.transports = vec![crate::tui::transport::app::tests::ridge_transport(true)];
     let hint = last_row(&drawn(&mut app, 160, 34));
     assert!(
-        hint.contains("p packing list · g t transport · ? help"),
+        hint.contains("oa outdooractive · g t transport · ? help"),
         "{hint}"
     );
     app.apply(Action::Enter);
     let hint = last_row(&drawn(&mut app, 160, 34));
     assert!(
-        hint.contains("h j k l boxes · i enter · d dates · D planned"),
+        hint.contains("h j k l boxes · i enter · = - zoom · 0 fit · d dates · D planned"),
         "{hint}"
     );
     for (target, enter) in [
@@ -50,10 +48,13 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
         assert!(hint.contains(enter), "{target:?}: {hint}");
     }
     for (target, inside) in [
-        (DetailBox::Map, "h j k l pan · = - zoom · 0 fit · esc leave"),
+        (
+            DetailBox::Map,
+            "h j k l pan · = - zoom · 0 fit · m layer · a areas · esc leave",
+        ),
         (
             DetailBox::Areas,
-            "r fetch the areas again · ga areas on the map",
+            "r fetch the areas again · za areas on the map",
         ),
         (
             DetailBox::Pois,
@@ -85,7 +86,7 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
 }
 
 #[test]
-fn p_and_g_p_join_the_hint_while_the_row_has_room() {
+fn g_p_joins_the_hint_while_the_row_has_room() {
     let mut app = on_ridge();
     app.lists = vec![crate::tui::links::PackingList {
         id: crate::model::ListId(1),
@@ -95,26 +96,20 @@ fn p_and_g_p_join_the_hint_while_the_row_has_room() {
     }];
     let index = app.order[app.cursor];
     app.adventures[index].list_id = Some(crate::model::ListId(1));
-    let hint = last_row(&drawn(&mut app, 130, 34));
-    assert!(
-        hint.contains("oa outdooractive · p packing list · ? help"),
-        "{hint}"
-    );
-    // `g p` needs 2 more cells than the row of 130 has.
-    let hint = last_row(&drawn(&mut app, 140, 34));
-    assert!(
-        hint.contains("oa outdooractive · p packing list · g p gear · ? help"),
-        "{hint}"
-    );
-    // A narrow row drops both and keeps `? help`.
+    // A narrow row drops `g p` and keeps `? help`.
     let hint = last_row(&drawn(&mut app, 110, 34));
     assert!(hint.contains("oa outdooractive · ? help"), "{hint}");
-    // The box of the notes has a shorter hint, so both fit.
-    app.apply(Action::Enter);
-    app.focus(DetailBox::Notes);
     let hint = last_row(&drawn(&mut app, 130, 34));
     assert!(
-        hint.contains("oa outdooractive · p packing list · g p gear · ? help"),
+        hint.contains("oa outdooractive · g p gear · ? help"),
+        "{hint}"
+    );
+    // The box of the notes has a shorter hint, so `g p` fits.
+    app.apply(Action::Enter);
+    app.focus(DetailBox::Notes);
+    let hint = last_row(&drawn(&mut app, 114, 34));
+    assert!(
+        hint.contains("oa outdooractive · g p gear · ? help"),
         "{hint}"
     );
 }

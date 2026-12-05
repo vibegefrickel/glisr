@@ -103,11 +103,6 @@ pub(super) fn packing_lines(app: &App, adventure: &Adventure) -> Vec<Line<'stati
     ])]
 }
 
-/// The forecast of the adventure. A stub until the forecast of the Routes tab comes.
-pub(super) fn forecast_lines() -> Vec<Line<'static>> {
-    vec![Line::from(Span::styled("No forecast yet", frame::note()))]
-}
-
 /// The indent of the stops under the departure of a way that does not fit one line.
 const WAY_INDENT: &str = "       ";
 

@@ -1,4 +1,4 @@
-//! The legend of the map colours: `gl` shows it in one row at the right end of a row of the map.
+//! The legend of the map colours: `zl` shows it in one row at the right end of a row of the map.
 //!
 //! The row is the attribution row at the bottom of the details pane, or the last row of the
 //! braille map. The
@@ -25,7 +25,7 @@ const GAP: usize = 2;
 pub(super) struct Legend(Vec<(&'static str, [u8; 3], &'static str)>);
 
 impl Legend {
-    /// The entries for what the map shows. `shown` is `false` while `gl` hides the legend.
+    /// The entries for what the map shows. `shown` is `false` while `zl` hides the legend.
     pub(super) fn new(shown: bool, pois: bool, areas: bool) -> Self {
         let mut entries = Vec::new();
         if shown && pois {

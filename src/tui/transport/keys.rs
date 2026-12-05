@@ -2,7 +2,10 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::tui::frame;
+use crate::tui::{
+    frame,
+    prefix::{self, Pair, pair},
+};
 
 /// What a key means in the Transport tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,28 +47,34 @@ pub(crate) enum Action {
     Quit,
 }
 
-/// The first key of a pair.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Pending {
-    /// `g g`, `g p` and `g r`.
-    G,
-    /// `o d` and `o l`.
-    O,
-}
+/// The keys after a prefix, for the key handler and for the hint in the status bar.
+pub(crate) const PREFIXES: [Pair<Action>; 5] = [
+    pair("g", "g", "top", Action::First),
+    pair("g", "r", "routes", Action::OpenRoutes),
+    pair("g", "p", "list", Action::OpenList),
+    pair("o", "d", "bahn.de", Action::OpenBahn),
+    pair("o", "l", "l.de", Action::OpenLde),
+];
 
 /// Holds the first key of a pair.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
-    pending: Option<Pending>,
+    pending: Option<&'static str>,
 }
 
 impl KeyMap {
-    /// Drops the first key of a pair, so a key on another tab cannot complete it.
+    /// Drops the first key of a pair, so a key on another tab or a click cannot complete it.
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }
 
-    /// `None` for a key without a meaning and for the first key of a pair.
+    /// The prefix that waits for its second key, for the hint in the status bar.
+    pub(crate) const fn pending(&self) -> Option<&'static str> {
+        self.pending
+    }
+
+    /// `None` for a key without a meaning and for the first key of a pair. A second key that
+    /// does not complete the pair only drops it.
     pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
         if key.kind == KeyEventKind::Release {
             return None;
@@ -77,18 +86,14 @@ impl KeyMap {
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return (key.code == KeyCode::Char('c')).then_some(Action::Quit);
         }
-        if let Some(action) = pending.and_then(|pending| pair_action(pending, key.code)) {
-            return Some(action);
+        if let Some(prefix) = pending {
+            return prefix::action(&PREFIXES, prefix, key.code);
+        }
+        if let Some(prefix) = prefix::start(&PREFIXES, key.code) {
+            self.pending = Some(prefix);
+            return None;
         }
         let action = match key.code {
-            KeyCode::Char('g') => {
-                self.pending = Some(Pending::G);
-                return None;
-            }
-            KeyCode::Char('o') => {
-                self.pending = Some(Pending::O);
-                return None;
-            }
             KeyCode::Char('j') | KeyCode::Down => Action::Down,
             KeyCode::Char('k') | KeyCode::Up => Action::Up,
             KeyCode::Char('h') | KeyCode::Left => Action::Left,
@@ -109,18 +114,6 @@ impl KeyMap {
             _ => return None,
         };
         Some(action)
-    }
-}
-
-/// The second key of a pair. A second key without a meaning in the pair keeps its own meaning.
-const fn pair_action(pending: Pending, code: KeyCode) -> Option<Action> {
-    match (pending, code) {
-        (Pending::G, KeyCode::Char('g')) => Some(Action::First),
-        (Pending::G, KeyCode::Char('r')) => Some(Action::OpenRoutes),
-        (Pending::G, KeyCode::Char('p')) => Some(Action::OpenList),
-        (Pending::O, KeyCode::Char('d')) => Some(Action::OpenBahn),
-        (Pending::O, KeyCode::Char('l')) => Some(Action::OpenLde),
-        _ => None,
     }
 }
 
@@ -170,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn the_pairs_give_their_actions_and_another_second_key_keeps_its_meaning() {
+    fn the_pairs_give_their_actions_and_another_second_key_only_drops_the_pair() {
         let mut map = KeyMap::default();
         for (first, second, action) in [
             ('g', 'g', Action::First),
@@ -183,6 +176,9 @@ mod tests {
             assert_eq!(plain(&mut map, second), Some(action));
         }
         assert_eq!(plain(&mut map, 'o'), None);
+        assert_eq!(map.pending(), Some("o"));
+        assert_eq!(plain(&mut map, 'j'), None);
+        assert_eq!(map.pending(), None);
         assert_eq!(plain(&mut map, 'j'), Some(Action::Down));
         assert_eq!(plain(&mut map, 'g'), None);
         map.reset();

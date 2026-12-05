@@ -111,7 +111,7 @@ impl Store {
         })
     }
 
-    /// `gm`: stores the tile layer of the map of the adventure.
+    /// `zm`: stores the tile layer of the map of the adventure.
     pub(crate) fn set_map_layer(&self, id: AdventureId, layer: MapLayer) -> Result<()> {
         let connection = self.connect()?;
         let changed = connection.execute(
@@ -135,13 +135,13 @@ impl Store {
         })
     }
 
-    /// `T`: stores whether the adventure is a group trip.
+    /// `:group`: stores whether the adventure is a group trip.
     pub(crate) fn set_group(&self, id: AdventureId, group: bool) -> Result<()> {
         set(&self.connect()?, id, "group_trip = ?2", group)
     }
 
-    /// `p`: links the packing list to the adventure, or removes the link with `None`. One
-    /// statement, so SQLite runs it as one transaction.
+    /// The Packing list box: links the packing list to the adventure, or removes the link with
+    /// `None`. One statement, so SQLite runs it as one transaction.
     pub(crate) fn set_packing_list(&self, id: AdventureId, list: Option<ListId>) -> Result<()> {
         let connection = self.connect()?;
         let changed = connection.execute(

@@ -9,8 +9,9 @@ use crate::{
     http::server::{Reply, Server},
     model::Status,
     tui::{
+        command::Command,
         routes::app::{Overlay, View},
-        session::{command::CommandTab, routes::import::ImportSites},
+        session::routes::import::ImportSites,
     },
 };
 
@@ -71,7 +72,7 @@ impl Bench {
 
     /// `:import`, as the command line runs it: the import action, then a waiting question.
     fn import_command(&mut self) {
-        self.session.import();
+        self.session.tab_command(Command::Import, "");
         self.session.after_command();
     }
 

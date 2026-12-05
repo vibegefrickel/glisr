@@ -4,7 +4,8 @@
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
 
 use crate::tui::{
-    command::{self, Command, CommandLine, Parsed, Step},
+    command::{self, Command, CommandLine, Step},
+    frame::{self, ParsedCommand},
     session::Session,
     tabs::Tab,
 };
@@ -32,6 +33,9 @@ pub(crate) trait CommandTab {
     fn delete(&mut self, ask: bool);
     /// `:reload`: the fetch key. Only a tab with a fetch key lists the command.
     fn reload(&mut self) {}
+    /// A command that only some tabs list, as `:merge` or `:rename new name`. `args` is the
+    /// trimmed text after the name.
+    fn tab_command(&mut self, _command: Command, _args: &str) {}
     /// An error of the line, in red in the message row.
     fn command_error(&mut self, text: String);
 }
@@ -57,7 +61,6 @@ impl Session {
     /// event on. `Some(true)` quits.
     pub(super) fn command_event(&mut self, event: &Event) -> Option<bool> {
         let current = self.bar.current;
-        let commands = command::of(current);
         let tab = self.command_tab(current);
         let Some(line) = tab.command_line() else {
             let Event::Key(key) = event else {
@@ -78,7 +81,7 @@ impl Session {
         if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
             return Some(true);
         }
-        match line.key(key, commands) {
+        match line.key(key) {
             Step::Stay => Some(false),
             Step::Close => {
                 tab.close_command_line();
@@ -102,7 +105,7 @@ impl Session {
     /// is `true` for `:quit`.
     fn run_command(&mut self, text: &str) -> bool {
         let tab = self.bar.current;
-        let parsed = match command::parse(text, command::of(tab)) {
+        let parsed = match frame::parse_command(command::of(tab), text) {
             Ok(Some(parsed)) => parsed,
             Ok(None) => return false,
             Err(error) => {
@@ -110,14 +113,22 @@ impl Session {
                 return false;
             }
         };
-        let Parsed { command, bang } = parsed;
+        let ParsedCommand {
+            command,
+            bang,
+            args,
+        } = parsed;
         match command {
             Command::Quit => return true,
             Command::Help => self.command_tab(tab).show_commands(),
             Command::Delete => self.command_tab(tab).delete(!bang),
             Command::Reload => self.command_tab(tab).reload(),
-            // Only the Routes tab has the command.
-            Command::Import => self.routes.import(),
+            Command::Import
+            | Command::Merge
+            | Command::Split
+            | Command::Group
+            | Command::Rename
+            | Command::Template => self.command_tab(tab).tab_command(command, args),
             Command::Weather => self.change_tab(Tab::Weather),
             Command::Routes => self.change_tab(Tab::Routes),
             Command::Transport => self.change_tab(Tab::Transport),

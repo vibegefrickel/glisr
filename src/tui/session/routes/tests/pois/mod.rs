@@ -11,7 +11,6 @@ use super::*;
 use crate::{
     http::server::{Reply, Server},
     model::{Poi, PoiCategory},
-    tui::routes::app::{DetailBox, Pane},
 };
 
 /// A bakery and a water tap beside the tracked track of the ridge, and a pub that no category
@@ -124,7 +123,7 @@ async fn r_fetches_the_areas_and_the_pois_and_a_failed_fetch_keeps_the_stored_po
     let (mut session, mut messages) = fetched(&dir, &server).await;
     session.area_sites = Some(AreaSites::below(server.base()));
     session.app.pois.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(
         session.app.status.text,
         "Fetching the protected areas and the POIs…"
@@ -133,7 +132,7 @@ async fn r_fetches_the_areas_and_the_pois_and_a_failed_fetch_keeps_the_stored_po
     settle(&mut session, &mut messages).await;
     assert_eq!(session.app.areas.loading, None);
     assert_eq!(session.app.pois.loading, None);
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert!(
         session
             .app
@@ -148,7 +147,7 @@ async fn r_fetches_the_areas_and_the_pois_and_a_failed_fetch_keeps_the_stored_po
     session.area_sites = None;
     session.poi_site = Some(Interpreter::below("http://127.0.0.1:9"));
     session.app.pois.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(session.app.status.text, "Fetching the POIs…");
     settle(&mut session, &mut messages).await;
     let error = session.app.status.error.clone().unwrap();
@@ -173,7 +172,7 @@ async fn a_remark_without_elements_keeps_the_stored_pois_and_shows_the_note() {
     let busy = Server::start(vec![("/overpass", Reply::ok(timed_out.to_string()))]).await;
     session.poi_site = Some(Interpreter::below(busy.base()));
     session.app.pois.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     settle(&mut session, &mut messages).await;
     assert_eq!(shown(&session), stored);
     let id = session.app.selected().unwrap().id;
@@ -262,7 +261,7 @@ async fn a_failed_fetch_out_of_view_stays_out_of_the_status_and_the_view_fetches
     let server = Server::start(Vec::new()).await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     let id = session.app.selected().unwrap().id;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     assert_eq!(session.app.pois.loading, Some((id, TrackKind::Tracked)));
     session.on_event(&key(KeyCode::Tab));
     settle(&mut session, &mut messages).await;
@@ -282,7 +281,7 @@ async fn a_stored_fetch_clears_only_the_error_of_the_pois() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     let area_error = "The areas do not load: no network".to_owned();
     session
         .app
@@ -292,7 +291,7 @@ async fn a_stored_fetch_clears_only_the_error_of_the_pois() {
     assert_eq!(shown(&session).len(), 2);
     assert_eq!(session.app.status.error, Some(area_error));
     session.app.pois.started = None;
-    session.on_event(&key(KeyCode::Char('r')));
+    fetch_again(&mut session);
     session.app.pois.show(
         &mut session.app.status.error,
         "The POIs do not load: no network".to_owned(),

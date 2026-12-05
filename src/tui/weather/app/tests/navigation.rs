@@ -179,7 +179,7 @@ fn b_toggles_the_layout_and_the_help_takes_the_next_key() {
 }
 
 #[test]
-fn o_opens_the_map_in_the_place_pane_and_the_forecast_in_the_weather_pane() {
+fn o_o_opens_the_map_in_the_place_pane_and_the_forecast_in_the_weather_pane() {
     let mut app = App::new(places(), Layout::Maximal);
     assert_eq!(
         app.apply(Action::OpenInBrowser),

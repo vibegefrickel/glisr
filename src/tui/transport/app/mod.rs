@@ -35,6 +35,7 @@ use crate::{
         command::CommandLine,
         frame::{Layout, Panes},
         links::{Navigate, PackingList},
+        transport::keys::KeyMap,
     },
 };
 
@@ -196,6 +197,8 @@ pub(crate) struct ScreenLayout {
 }
 
 pub(crate) struct App {
+    /// The key map with the first key of a pair, for the hint in the status bar.
+    pub(crate) keys: KeyMap,
     /// The adventures of the Routes tab, in the order of their ids.
     pub(crate) adventures: Vec<Adventure>,
     /// The saved transports.
@@ -244,6 +247,7 @@ impl App {
     /// Starts on the search, with the focus on the list.
     pub(crate) fn new(adventures: Vec<Adventure>, layout: Layout, zone: TimeZone) -> Self {
         Self {
+            keys: KeyMap::default(),
             adventures,
             transports: Vec::new(),
             places: Vec::new(),

@@ -1,6 +1,6 @@
 //! The boxes of the details on the screen: the grid and the one column, the accent border of the
-//! focus, the contents of the transport, the links and the packing list, and the credits after
-//! the last box.
+//! focus, the contents of the transport, the forecast, the links and the packing list, and the
+//! credits after the last box.
 
 use ratatui::layout::Position;
 
@@ -164,6 +164,38 @@ fn the_transport_the_links_and_the_packing_list_show_their_summary() {
     app.transports = vec![ridge_transport(false)];
     let text = screen(&drawn(&mut app, 220, 80));
     assert!(text.contains("back   none"), "{text}");
+}
+
+#[test]
+fn the_forecast_box_shows_the_state_of_the_forecast() {
+    let mut app = on_ridge();
+    let index = app.order[app.cursor];
+    app.adventures[index].start_date = None;
+    app.adventures[index].end_date = None;
+    let text = screen(&drawn(&mut app, 220, 80));
+    assert!(text.contains("No dates"), "{text}");
+    let day = jiff::civil::date(2026, 11, 20);
+    app.adventures[index].start_date = Some(day);
+    app.adventures[index].end_date = Some(day);
+    let id = app.adventures[index].id;
+    let stamp = crate::meteo::route::Stamp::of(&app.adventures[index]).unwrap();
+    app.forecast_fetched(
+        id,
+        stamp,
+        Err("HTTP status 500".to_owned()),
+        std::time::Instant::now(),
+    );
+    let text = screen(&drawn(&mut app, 220, 80));
+    assert!(text.contains("No forecast: HTTP status 500"), "{text}");
+    app.forecast_fetched(
+        id,
+        stamp,
+        Ok(crate::tui::weather::app::tests::forecast(4)),
+        std::time::Instant::now(),
+    );
+    let text = screen(&drawn(&mut app, 220, 80));
+    assert!(text.contains("Fri 20 Nov  Slight rain showers"), "{text}");
+    assert!(!text.contains("No forecast"), "{text}");
 }
 
 #[test]

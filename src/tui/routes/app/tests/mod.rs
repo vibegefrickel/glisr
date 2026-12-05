@@ -135,6 +135,13 @@ pub(crate) fn inside(app: &mut App, target: DetailBox) {
     app.in_box = true;
 }
 
+/// `i` on the Packing list box: the picker of the packing list of the selected adventure.
+pub(crate) fn pick_list(app: &mut App) -> Option<Command> {
+    app.pane = Pane::Details;
+    app.focus(DetailBox::PackingList);
+    app.apply(Action::EnterBox)
+}
+
 /// The app with the invented adventures and the shapes of the first done trip.
 pub(crate) fn app() -> App {
     let mut app = App::new(adventures(), Layout::Maximal);

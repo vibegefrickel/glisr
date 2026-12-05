@@ -23,7 +23,11 @@ use crate::{
     model::{AdventureTarget, KeepPlanned, MapLayer, TrackDraft, TrackSource},
     paths::Paths,
     tracks::{file, shape::Shapes, stats},
-    tui::routes::app::Mode,
+    tui::{
+        command::Command as LineCommand,
+        routes::app::{DetailBox, Mode, Pane},
+        session::command::CommandTab,
+    },
 };
 use edits::type_text;
 
@@ -130,6 +134,10 @@ async fn the_keys_go_to_the_filter_the_help_and_the_app() {
     session.on_event(&key(KeyCode::Char('G')));
     session.on_event(&key(KeyCode::Char('g')));
     assert_eq!(session.app.cursor, 1, "a reset drops the first g");
+    assert!(
+        !session.on_event(&key(KeyCode::Char('q'))),
+        "q after g only drops the pair"
+    );
     assert!(session.on_event(&key(KeyCode::Char('q'))));
     assert!(session.on_event(&Event::Key(KeyEvent::new(
         KeyCode::Char('c'),
@@ -149,7 +157,7 @@ async fn a_click_reaches_the_app() {
         row: 5,
         modifiers: KeyModifiers::NONE,
     }));
-    assert_eq!(session.app.pane, crate::tui::routes::app::Pane::Details);
+    assert_eq!(session.app.pane, Pane::Details);
 }
 
 #[tokio::test]
@@ -175,11 +183,33 @@ async fn a_drag_and_its_release_reach_the_app() {
     assert_eq!(session.app.map_view.drag, None);
 }
 
-/// Presses the keys of the list: `M`, then `j` or `k` to the target, then Enter.
+/// Presses each character as one key.
 fn press(session: &mut Session, characters: &str) {
     for character in characters.chars() {
         session.on_event(&key(KeyCode::Char(character)));
     }
+}
+
+/// A command of the tab without arguments, as `:merge`.
+fn run_command(session: &mut Session, command: LineCommand) {
+    session.tab_command(command, "");
+}
+
+/// `r` in the Protected areas box. The focus then goes back to where it was.
+fn fetch_again(session: &mut Session) {
+    let (pane, target, in_box) = (session.app.pane, session.app.detail_box, session.app.in_box);
+    session.app.pane = Pane::Details;
+    session.app.in_box = false;
+    session.app.focus(DetailBox::Areas);
+    session.on_event(&key(KeyCode::Char('r')));
+    (session.app.pane, session.app.detail_box, session.app.in_box) = (pane, target, in_box);
+}
+
+/// `i` on the Packing list box: the picker of the packing list.
+fn pick_list(session: &mut Session) {
+    session.app.pane = Pane::Details;
+    session.app.focus(DetailBox::PackingList);
+    press(session, "i");
 }
 
 thread_local! {

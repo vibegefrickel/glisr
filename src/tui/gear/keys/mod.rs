@@ -3,8 +3,13 @@
 
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
-use crate::model::Flag;
-use crate::tui::gear::frame;
+use crate::{
+    model::Flag,
+    tui::{
+        gear::frame,
+        prefix::{self, Pair, pair},
+    },
+};
 
 /// What a key asks for, before the pane gives it a meaning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,7 +33,7 @@ pub(crate) enum Action {
     ToggleList,
     /// `t`: the next measure of the chart.
     NextMeasure,
-    /// `o`: the next order of the rows of a list.
+    /// `zo`: the next order of the rows of a list.
     NextOrder,
     Back,
     Quit,
@@ -42,7 +47,7 @@ pub(crate) enum Action {
     Rename,
     /// `c`: moves the entry to another category through the picker.
     ChangeCategory,
-    /// `M`: merges the item into another item.
+    /// `:merge`: merges the item into another item. No key runs it.
     Merge,
     /// `x`: removes the entry, after a question when more goes with it.
     Remove,
@@ -50,7 +55,8 @@ pub(crate) enum Action {
     Star,
     /// `i`: picks the kind of a list, which gives the list its icon.
     Kind,
-    /// `T`: marks a list as a template for `p` of the Routes tab, or as a trip list.
+    /// `:template`: marks a list as a template for the packing list of an adventure, or as a
+    /// trip list. No key runs it.
     Template,
     /// `+`: one more of the row.
     More,
@@ -116,19 +122,34 @@ impl Action {
     }
 }
 
-/// Holds the first key of `g g`, `g r`, `d d` and `y y`, because one key event alone cannot tell it.
+/// The keys after a prefix, for the key handler and for the hint in the status bar.
+pub(crate) const PREFIXES: [Pair<Action>; 5] = [
+    pair("g", "g", "top", Action::First),
+    pair("g", "r", "routes", Action::OpenAdventure),
+    pair("z", "o", "order", Action::NextOrder),
+    pair("d", "d", "cut", Action::Cut),
+    pair("y", "y", "copy", Action::Copy),
+];
+
+/// Holds the first key of a pair, because one key event alone cannot tell `g g` from `g r`.
 #[derive(Debug, Default)]
 pub(crate) struct KeyMap {
-    pending: Option<char>,
+    pending: Option<&'static str>,
 }
 
 impl KeyMap {
-    /// Drops the first key of a pair, so a key on another tab cannot complete it.
+    /// Drops the first key of a pair, so a key on another tab or a click cannot complete it.
     pub(crate) fn reset(&mut self) {
         *self = Self::default();
     }
 
-    /// `None` for a key without a meaning and for the first key of a pair.
+    /// The prefix that waits for its second key, for the hint in the status bar.
+    pub(crate) const fn pending(&self) -> Option<&'static str> {
+        self.pending
+    }
+
+    /// `None` for a key without a meaning and for the first key of a pair. A second key that
+    /// does not complete the pair only drops it.
     pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
         if key.kind == KeyEventKind::Release {
             return None;
@@ -140,15 +161,14 @@ impl KeyMap {
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             return control_action(key.code);
         }
+        if let Some(prefix) = pending {
+            return prefix::action(&PREFIXES, prefix, key.code);
+        }
+        if let Some(prefix) = prefix::start(&PREFIXES, key.code) {
+            self.pending = Some(prefix);
+            return None;
+        }
         let action = match key.code {
-            KeyCode::Char('g') if pending == Some('g') => Action::First,
-            KeyCode::Char('r') if pending == Some('g') => Action::OpenAdventure,
-            KeyCode::Char('d') if pending == Some('d') => Action::Cut,
-            KeyCode::Char('y') if pending == Some('y') => Action::Copy,
-            KeyCode::Char(character @ ('g' | 'd' | 'y')) => {
-                self.pending = Some(character);
-                return None;
-            }
             KeyCode::Char('j') | KeyCode::Down => Action::Down,
             KeyCode::Char('k') | KeyCode::Up => Action::Up,
             KeyCode::Char('h') | KeyCode::Left => Action::Left,
@@ -161,7 +181,6 @@ impl KeyMap {
             KeyCode::Char('?') => Action::Help,
             KeyCode::Char('B') => Action::ToggleLayout,
             KeyCode::Char('t') => Action::NextMeasure,
-            KeyCode::Char('o') => Action::NextOrder,
             KeyCode::Esc => Action::Back,
             KeyCode::Char('q') => Action::Quit,
             KeyCode::Char(character) => return edit_action(character),
@@ -179,11 +198,9 @@ const fn edit_action(character: char) -> Option<Action> {
         'e' => Action::Edit,
         'R' => Action::Rename,
         'c' => Action::ChangeCategory,
-        'M' => Action::Merge,
         'x' => Action::Remove,
         's' => Action::Star,
         'i' => Action::Kind,
-        'T' => Action::Template,
         '+' => Action::More,
         '-' => Action::Less,
         'w' => Action::Toggle(Flag::Worn),

@@ -1,11 +1,11 @@
-//! The packing list in the header, and the picker of `p` over the details.
+//! The packing list in the header, and the picker of the Packing list box over the details.
 
 use super::{drawn, screen};
 use crate::{
     model::{Grams, ListId},
     tui::{
         links::PackingList,
-        routes::{app::tests::app, keys::Action},
+        routes::app::tests::{app, pick_list},
     },
 };
 
@@ -18,7 +18,7 @@ fn the_picker_of_p_shows_over_the_details_in_the_mode_pick() {
         base: Grams::new(5310),
         template: true,
     }];
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     let text = screen(&drawn(&mut app, 140, 40));
     assert!(text.contains("Packing list"), "{text}");
     assert!(text.contains("Summer Hike"), "{text}");

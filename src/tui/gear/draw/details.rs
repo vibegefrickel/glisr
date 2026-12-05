@@ -97,11 +97,12 @@ fn body_lines(app: &App, list: &List, width: usize) -> Vec<Line<'static>> {
         .collect()
 }
 
-/// The heading of the adventures that use the list, with their count or the hint of `p`.
+/// The heading of the adventures that use the list, with their count or the hint of the Packing
+/// list box of the Routes tab.
 fn routes_heading(app: &App, list: &List, width: usize) -> Line<'static> {
     let count = adventures_of(&app.adventures, list.id).len();
     let summary = if count == 0 {
-        "p in Routes links one".to_owned()
+        "link it in Routes".to_owned()
     } else {
         format::count(count, "adventure", "adventures")
     };

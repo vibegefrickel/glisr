@@ -1,5 +1,5 @@
 //! The categories of one list with their rows: the heading colours and counts, the flag glyphs,
-//! the dim rows, the narrow pane and the order of `o`. The details tests hold the chart and the
+//! the dim rows, the narrow pane and the order of `zo`. The details tests hold the chart and the
 //! note.
 
 use ratatui::style::{Color, Modifier};
@@ -176,7 +176,7 @@ fn a_list_that_is_gone_draws_an_empty_pane() {
 }
 
 #[test]
-fn o_sorts_the_rows_and_shows_the_order_in_the_bar() {
+fn z_o_sorts_the_rows_and_shows_the_order_in_the_bar() {
     let mut app = ridge();
     let order = |terminal: &Terminal<TestBackend>, names: [&str; 3]| {
         let rows: Vec<u16> = names.iter().map(|name| find(terminal, name).1).collect();

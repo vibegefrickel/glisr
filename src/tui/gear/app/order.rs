@@ -1,4 +1,4 @@
-//! The order of the rows inside each category of a list. `o` cycles it. The order changes only
+//! The order of the rows inside each category of a list. `zo` cycles it. The order changes only
 //! the view and lasts for the run. The store keeps its positions.
 
 use std::cmp::Reverse;
@@ -21,7 +21,7 @@ pub(crate) enum RowOrder {
 }
 
 impl RowOrder {
-    /// The order after this one, for `o`.
+    /// The order after this one, for `zo`.
     pub(crate) const fn next(self) -> Self {
         match self {
             Self::Stored => Self::Weight,
@@ -60,7 +60,7 @@ impl RowOrder {
 }
 
 impl App {
-    /// `o` cycles the order of the rows in a list. The cursor stays on its line. The closet and
+    /// `zo` cycles the order of the rows in a list. The cursor stays on its line. The closet and
     /// the lists table have no rows, so there the key does nothing.
     pub(super) fn next_order(&mut self) {
         if !matches!(self.selection(), Selection::List(_)) {

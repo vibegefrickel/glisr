@@ -1,5 +1,6 @@
 //! The edits of the Routes tab through the store, one transaction each: the edits of the dialogs,
-//! the split of `S`, the tile layer of `gm`, the packing list of `p` and the merge of `M`. The app
+//! the split of `:split`, the tile layer of `zm`, the packing list of the Packing list box and
+//! the merge of `:merge`. The app
 //! then takes the new adventures before the next draw.
 
 use anyhow::{Context as _, Result};
@@ -89,7 +90,7 @@ impl Session {
         editor::open_url(self.open_url, url, &mut status.text, &mut status.error);
     }
 
-    /// `gm`: stores the next layer, then loads the adventures again. An error shows in the
+    /// `zm`: stores the next layer, then loads the adventures again. An error shows in the
     /// message row and changes nothing.
     pub(super) fn set_layer(&mut self, id: AdventureId, layer: MapLayer) {
         let stored = self
@@ -105,7 +106,7 @@ impl Session {
         }
     }
 
-    /// `p`: stores the packing list, then loads the adventures again. An error shows in the
+    /// The Packing list box: stores the packing list, then loads the adventures again. An error shows in the
     /// message row and changes nothing.
     pub(super) fn set_list(&mut self, id: AdventureId, list: Option<ListId>) {
         let stored = match list {
@@ -142,7 +143,7 @@ impl Session {
         Ok(())
     }
 
-    /// The name of the list `id` before the copy, for the message of `p`.
+    /// The name of the list `id` before the copy, for the message of the Packing list box.
     fn list_name(&self, id: ListId) -> Option<String> {
         let list = self.app.lists.iter().find(|list| list.id == id)?;
         Some(list.name.clone())
@@ -157,7 +158,7 @@ impl Session {
         }
     }
 
-    /// The overlap of the lines for the question of `M`, as `glisr route merge` shows it. An
+    /// The overlap of the lines for the question of `:merge`, as `glisr route merge` shows it. An
     /// error leaves the question without the overlap.
     pub(super) fn merge_overlap(&mut self, from: AdventureId, into: AdventureId) {
         let (Some(source), Some(target)) = (
@@ -174,7 +175,7 @@ impl Session {
 
     /// The same merge as `glisr route merge`. The adventures load again from the store and the
     /// cursor goes to `into`. An error shows in the message row and changes nothing in the
-    /// store. The adventures load again, so a second `M` reads the rows of the store.
+    /// store. The adventures load again, so a second `:merge` reads the rows of the store.
     pub(super) fn merge(&mut self, from: AdventureId, into: AdventureId, keep: KeepPlanned) {
         let (Some(source), Some(target)) = (
             self.app.adventure_by_id(from).cloned(),
@@ -184,7 +185,7 @@ impl Session {
         };
         if let Err(error) = merge::merge(&self.store, &source, &target, keep, &self.zone) {
             tracing::warn!(error = %error, "merge adventures");
-            // Another glisr can have changed the rows, so the next `M` must read them fresh.
+            // Another glisr can have changed the rows, so the next `:merge` must read them fresh.
             self.reload_adventures();
             for id in [from, into] {
                 self.app.drop_shapes(id);

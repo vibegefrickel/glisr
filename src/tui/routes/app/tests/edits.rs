@@ -60,7 +60,7 @@ fn the_editor_takes_the_filter_of_the_picker_and_no_field_of_the_help_or_a_quest
         base: crate::model::Grams::new(4200),
         template: true,
     }];
-    app.apply(Action::PackingList);
+    pick_list(&mut app);
     assert_eq!(app.editor_text(), Some((String::new(), false)));
     app.take_editor_text("summer".to_owned());
     assert_eq!(app.editor_text(), Some(("summer".to_owned(), false)));
@@ -70,6 +70,7 @@ fn the_editor_takes_the_filter_of_the_picker_and_no_field_of_the_help_or_a_quest
     app.take_editor_text("nothing".to_owned());
     assert_eq!(app.overlay, Some(Overlay::Help));
     app.overlay = None;
+    app.focus_adventures();
     app.apply(Action::Remove);
     assert_eq!(app.mode(), Mode::Confirm);
     assert_eq!(app.editor_text(), None);

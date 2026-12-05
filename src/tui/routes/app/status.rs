@@ -67,11 +67,11 @@ pub(crate) enum Overlay {
     Filter,
     /// The help screen.
     Help,
-    /// `M`: the user picks the adventure that takes the selected one (`from`).
+    /// `:merge`: the user picks the adventure that takes the selected one (`from`).
     Merge(AdventureId),
     /// The question of the merge waits for `y`, `o` or Esc.
     MergeAsk(MergeAsk),
-    /// `p`: the picker of the packing list over the details.
+    /// The Packing list box: the picker of the packing list over the details.
     ListPicker(ListPicker),
     /// `ob`: the picker of the hits of the place search over the details.
     PlacePicker(PlacePicker),
@@ -106,7 +106,8 @@ impl App {
         self.overlay == Some(Overlay::Filter)
     }
 
-    /// `true` while a picker takes the keys: the packing lists of `p` or the places of `ob`.
+    /// `true` while a picker takes the keys: the packing lists of the Packing list box or the
+    /// places of `ob`.
     pub(crate) const fn picking(&self) -> bool {
         matches!(
             self.overlay,

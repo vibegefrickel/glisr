@@ -42,7 +42,7 @@ pub(crate) enum PickerKind {
     MoveItem(ItemId),
     /// `c` on a closet category heading: the closet category that takes its items.
     MergeClosetCategory(ClosetCategoryId),
-    /// `M` on an item: the item that takes its rows.
+    /// `:merge` on an item: the item that takes its rows.
     MergeItem(ItemId),
     /// The closet category field of the item form, with a new closet category as the last
     /// choice.

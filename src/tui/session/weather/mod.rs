@@ -28,9 +28,10 @@ use crate::{
             command::{CommandTab, NOTHING_SELECTED, yes},
             mouse_acts,
         },
+        tabs::Tab,
         weather::{
             app::{App, Command, Overlay},
-            keys::{Action, KeyMap},
+            keys::Action,
         },
     },
 };
@@ -46,7 +47,6 @@ pub(crate) struct Session {
     forecast_days: i64,
     tx: mpsc::UnboundedSender<Msg>,
     pub(crate) app: App,
-    keys: KeyMap,
     /// The running fetch of all places.
     fetch: Option<JoinHandle<()>>,
     /// The number of the last fetch of all places, so the end of an older fetch changes nothing.
@@ -58,7 +58,7 @@ pub(crate) struct Session {
     /// The base URLs of the place search and of the reverse lookup, for the same reason.
     search_site: String,
     pub(super) reverse_site: String,
-    /// The program behind `o`. A test points it at a script.
+    /// The program behind `oo`. A test points it at a script.
     open_program: String,
 }
 
@@ -91,7 +91,6 @@ impl Session {
             forecast_days: config.forecast_days,
             tx,
             app,
-            keys: KeyMap::default(),
             fetch: None,
             fetches: 0,
             fetch_error: None,
@@ -117,11 +116,17 @@ impl Session {
 
     /// The tab goes away: a pending first key of a pair drops.
     pub(crate) fn left_tab(&mut self) {
-        self.keys.reset();
+        self.app.keys.reset();
     }
 
     /// When the user quits, the result is `true`.
     pub(crate) fn on_event(&mut self, event: &Event) -> bool {
+        // A click or the wheel drops the first key of a pair.
+        if let Event::Mouse(mouse) = event
+            && mouse_acts(mouse.kind)
+        {
+            self.app.keys.reset();
+        }
         let key = match event {
             Event::Key(key) => key,
             // A pointer move carries no action and keeps the text on the screen.
@@ -154,7 +159,7 @@ impl Session {
             self.app.overlay = None;
             return false;
         }
-        let Some(action) = self.keys.action(*key) else {
+        let Some(action) = self.app.keys.action(*key) else {
             return false;
         };
         let command = self.app.apply(action);
@@ -174,9 +179,9 @@ impl CommandTab for Session {
         if self.app.overlay.is_some() {
             return false;
         }
-        self.keys.reset();
+        self.app.keys.reset();
         self.app.status.clear();
-        self.app.overlay = Some(Overlay::Command(CommandLine::default()));
+        self.app.overlay = Some(Overlay::Command(CommandLine::new(Tab::Weather)));
         true
     }
 
