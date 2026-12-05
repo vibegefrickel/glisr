@@ -20,7 +20,10 @@ use tuilibr::terminal::start::Start;
 use super::*;
 use crate::tracks::shape::Shapes;
 use crate::tui::routes::{
-    app::{DetailBox, View, tests::app},
+    app::{
+        DetailBox,
+        tests::{app, shape},
+    },
     keys::Action,
 };
 
@@ -161,7 +164,7 @@ fn the_header_holds_the_adventure_its_facets_and_its_tracks_and_the_map_follows(
         "{}",
         rows[4]
     );
-    assert!(rows[2].ends_with(" Tab: both ▸ │"), "{}", rows[2]);
+    assert!(!rows[2].contains("Tab"), "{}", rows[2]);
     assert!(rows[5].ends_with("┤"), "{}", rows[5]);
     // The box of the map follows the rule of the header, without a second rule.
     assert!(rows[6].contains("│╭─ Map ─"), "{}", rows[6]);
@@ -187,30 +190,70 @@ fn a_low_pane_gets_the_short_header_and_the_dates_and_tracks_in_the_column() {
     );
     assert!(rows[4].contains("│ ━ planned  60.0 km"), "{rows:#?}");
     assert!(rows[5].contains("│ ━ tracked  62.1 km"), "{rows:#?}");
-    assert!(rows[3].ends_with(" Tab: both ▸ │"), "{rows:#?}");
+    assert!(!rows[3].contains("Tab"), "{rows:#?}");
+}
+
+/// The braille dots of the box `title` in the colour `color`: `true` for a dimmed dot. A box
+/// without the focus dims all its cells.
+fn dims_of(terminal: &Terminal<TestBackend>, title: &str, color: Color) -> Vec<bool> {
+    let buffer = terminal.backend().buffer();
+    let (top, bottom) = box_rows(&rows(terminal), title).unwrap();
+    let width = usize::from(buffer.area.width);
+    buffer.content()[(top + 1) * width..bottom * width]
+        .iter()
+        .filter(|cell| {
+            cell.symbol()
+                .chars()
+                .next()
+                .is_some_and(|character| ('\u{2801}'..='\u{28ff}').contains(&character))
+        })
+        .filter(|cell| cell.style().fg == Some(color))
+        .map(|cell| cell.style().add_modifier.contains(Modifier::DIM))
+        .collect()
 }
 
 #[test]
-fn the_map_draws_the_track_of_the_view_on_top() {
+fn the_tracked_track_draws_red_over_the_dimmed_planned_track() {
     let mut app = on_ridge();
+    // A box without the focus dims all its cells, so the Map box takes the focus.
+    app.focus(DetailBox::Map);
+    app.pane = Pane::Details;
     // At this size, the end of the planned track falls into a cell without the tracked track.
     let terminal = drawn(&mut app, 100, 38);
-    let colors = dot_colors(&terminal);
-    assert!(colors.contains(&TRACKED_COLOR), "{colors:?}");
     // The planned track has one more point than the tracked track, so one end shows blue.
-    assert!(colors.contains(&PLANNED_COLOR), "{colors:?}");
-    app.apply(Action::NextView);
+    let red = dims_of(&terminal, "Map", TRACKED_COLOR);
+    assert!(!red.is_empty() && red.iter().all(|&dim| !dim), "{red:?}");
+    let blue = dims_of(&terminal, "Map", PLANNED_COLOR);
+    assert!(!blue.is_empty() && blue.iter().all(|&dim| dim), "{blue:?}");
+    // The profile draws both curves in the same styles.
+    app.focus(DetailBox::Elevation);
     let terminal = drawn(&mut app, 100, 38);
-    let colors = dot_colors(&terminal);
-    assert!(colors.contains(&PLANNED_COLOR), "{colors:?}");
-    assert!(!colors.contains(&TRACKED_COLOR), "{colors:?}");
-    assert!(screen(&terminal).contains("━━ Elevation of the planned track"));
-    app.apply(Action::NextView);
+    let red = dims_of(&terminal, "Elevation", TRACKED_COLOR);
+    assert!(!red.is_empty() && red.iter().all(|&dim| !dim), "{red:?}");
+    let blue = dims_of(&terminal, "Elevation", PLANNED_COLOR);
+    assert!(!blue.is_empty() && blue.iter().all(|&dim| dim), "{blue:?}");
+}
+
+#[test]
+fn a_planned_track_alone_draws_in_full_blue() {
+    let mut app = app();
+    let id = app.selected().unwrap().id;
+    app.store_shapes(
+        id,
+        Shapes {
+            planned: Some(shape(10, 50.0)),
+            ..Shapes::default()
+        },
+    );
+    app.focus(DetailBox::Map);
+    app.pane = Pane::Details;
     let terminal = drawn(&mut app, 100, 38);
-    let dim = frame::dim().fg.unwrap();
-    let colors = dot_colors(&terminal);
-    assert!(colors.contains(&dim), "{colors:?}");
-    assert!(!colors.contains(&PLANNED_COLOR), "{colors:?}");
+    let blue = dims_of(&terminal, "Map", PLANNED_COLOR);
+    assert!(!blue.is_empty() && blue.iter().all(|&dim| !dim), "{blue:?}");
+    assert!(dims_of(&terminal, "Map", TRACKED_COLOR).is_empty());
+    let text = screen(&terminal);
+    assert_eq!(text.matches("━━ ↑").count(), 1, "{text}");
+    assert!(!text.contains("Elevation of"), "{text}");
 }
 
 #[test]
@@ -218,10 +261,8 @@ fn the_header_the_map_and_the_lines_below_scroll_as_one_column() {
     let mut app = on_ridge();
     let terminal = drawn(&mut app, 100, 34);
     let text = screen(&terminal);
-    assert!(text.contains("━━ Elevation of the tracked track"), "{text}");
-    // The legend does not fit the pane, so its numbers take a second line.
-    assert!(text.contains("   ↑ 640 m ↓ 610 m · 300–940 m"), "{text}");
-    assert!(text.contains("Tab: both"), "{text}");
+    assert!(text.contains("━━ ↑ 640 m ↓ 610 m · 300–940 m"), "{text}");
+    assert!(!text.contains("Elevation of"), "{text}");
     assert!(!text.contains("https://example.org/tour"), "{text}");
     app.apply(Action::Enter);
     app.focus(DetailBox::Notes);
@@ -238,19 +279,12 @@ fn the_header_the_map_and_the_lines_below_scroll_as_one_column() {
     assert!(text.contains("Post-trip notes"), "{text}");
     app.apply(Action::First);
     let text = screen(&drawn(&mut app, 100, 34));
-    assert!(text.contains("Tab: both"), "{text}");
+    assert!(text.contains("18–20 May 2026"), "{text}");
 }
 
 #[test]
-fn a_view_without_its_track_and_a_track_without_a_shape_say_so() {
+fn a_track_without_a_shape_says_so() {
     let mut app = app();
-    app.view = View::Tracked;
-    let text = screen(&drawn(&mut app, 100, 34));
-    assert!(
-        text.contains("No tracked track. Tab shows the other track."),
-        "{text}"
-    );
-    app.view = View::Both;
     let text = screen(&drawn(&mut app, 100, 34));
     assert_eq!(text.matches("Loading the tracks…").count(), 2, "{text}");
     let id = app.selected().unwrap().id;
@@ -334,7 +368,7 @@ fn the_minimal_layout_has_a_divider_and_no_boxes() {
 fn a_short_pane_keeps_the_header_and_a_small_map_box_in_the_column() {
     let mut app = on_ridge();
     let rows = rows(&drawn(&mut app, 100, 14));
-    assert!(rows.join("\n").contains("Tab: both ▸"), "{rows:#?}");
+    assert!(rows.join("\n").contains("18–20 May 2026"), "{rows:#?}");
     // The box of the map keeps four rows of dots and scrolls with the column.
     let (top, bottom) = box_rows(&rows, "Map").unwrap_or_else(|| panic!("{rows:#?}"));
     assert_eq!(bottom - top, 5, "{rows:#?}");

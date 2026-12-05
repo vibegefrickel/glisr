@@ -172,7 +172,7 @@ async fn a_result_for_a_changed_track_drops_and_an_error_shows_in_the_section() 
 async fn without_a_network_the_areas_of_the_store_show_and_nothing_asks() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(Vec::new()).await;
-    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let (mut session, _messages) = on_ridge(&dir, &server).await;
     let id = session.app.selected().unwrap().id;
     let section = AreaSection {
         source: AreaSource::Osm,
@@ -187,17 +187,6 @@ async fn without_a_network_the_areas_of_the_store_show_and_nothing_asks() {
     assert_eq!(session.app.areas.loading, None);
     assert_eq!(ridge_areas(&session), [section]);
     assert!(server.requests().is_empty());
-    // The view "planned" has no areas yet, so `Tab` fetches them.
-    session.on_event(&key(KeyCode::Tab));
-    assert_eq!(session.app.areas.loading, Some((id, TrackKind::Planned)));
-    settle(&mut session, &mut messages).await;
-    assert!(
-        session
-            .app
-            .areas
-            .error_of((id, TrackKind::Planned))
-            .is_some()
-    );
 }
 
 #[tokio::test]
@@ -269,25 +258,22 @@ async fn a_layer_that_does_not_answer_keeps_the_stored_areas_and_leaves_a_note()
 }
 
 #[tokio::test]
-async fn a_failed_fetch_out_of_view_stays_out_of_the_status_and_the_view_fetches_next() {
+async fn a_failed_fetch_out_of_view_stays_out_of_the_status() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(Vec::new()).await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     let id = session.app.selected().unwrap().id;
     fetch_again(&mut session);
     assert_eq!(session.app.areas.loading, Some((id, TrackKind::Tracked)));
-    // `Tab` shows the planned track while the fetch of the tracked track runs.
-    session.on_event(&key(KeyCode::Tab));
+    // Another adventure takes the selection while the fetch of the tracked track runs.
+    session.on_event(&key(KeyCode::Char('k')));
     assert_eq!(session.app.areas.loading, Some((id, TrackKind::Tracked)));
     settle(&mut session, &mut messages).await;
     let error = session.app.areas.error_of((id, TrackKind::Tracked));
     assert!(error.is_some_and(|error| error.contains("The BfN does not answer")));
     assert_eq!(session.app.status.error, None);
-    // The end of the failed fetch starts the fetch of the track in view, without a key.
-    assert_eq!(session.app.areas.loading, Some((id, TrackKind::Planned)));
-    settle(&mut session, &mut messages).await;
-    let error = session.app.status.error.clone().unwrap();
-    assert!(error.starts_with("The areas do not load: "), "{error}");
+    // "Broken" has no shape, so no fetch follows.
+    assert_eq!(session.app.areas.loading, None);
 }
 
 #[tokio::test]

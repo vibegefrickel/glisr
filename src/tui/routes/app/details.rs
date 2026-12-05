@@ -132,7 +132,7 @@ pub(super) struct InnerPlace {
 }
 
 impl App {
-    /// The POIs with a name of the track of the view. The box shows only these, and the inner
+    /// The POIs with a name of the track on top. The box shows only these, and the inner
     /// cursor counts only these.
     pub(crate) fn named_pois<'a>(&self, adventure: &'a Adventure) -> Vec<&'a Poi> {
         self.shown_pois(adventure)
@@ -344,7 +344,7 @@ impl App {
     }
 
     /// `:delete`: on the Links box, the link under the cursor, and the box takes the keys. Else
-    /// `x` of the list: the adventure or the track of the view.
+    /// `x` of the list: the adventure or the track on top.
     pub(crate) fn delete_command(&mut self) -> Option<Command> {
         if self.focused_box() != Some(DetailBox::Links) {
             return self.edit_key(Action::Remove);

@@ -89,12 +89,8 @@ fn the_section_names_the_state_of_the_fetch() {
         "{text}"
     );
     assert!(text.contains("Invented Bakery"), "the stored POIs stay");
-    // The view "planned" has no track with POIs, and a view without its track has none.
-    app.apply(Action::NextView);
-    let text = screen(&drawn(&mut app, 120, 100));
-    assert!(!text.contains("Invented Bakery"), "{text}");
-    app.select(0);
-    app.view = View::Tracked;
+    // "Lake Loop" has no track, so it has no POIs.
+    app.select(1);
     let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("No track, so no POIs."), "{text}");
 }

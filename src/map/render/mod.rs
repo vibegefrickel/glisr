@@ -1,8 +1,9 @@
 //! The picture of the map, pure: the tiles side by side, softened toward a pale grey, the
 //! overlays of the protected areas, then the tiles grow to the picture by the scale of the
-//! frame. Over them come the tracks with anti-aliasing. The track of the view gets a white edge
-//! and the marks of its start and its end. A dim track has no edge. The POIs come last, as small
-//! dots in a white ring.
+//! frame. Over them come the tracks with anti-aliasing, each line with its own alpha. The track
+//! on top gets a white edge and the marks of its start and its end. A dim track has no edge.
+//! All edges come before the lines, so the line below shows through a track on top. The POIs
+//! come last, as small dots in a white ring.
 
 mod strokes;
 #[cfg(test)]
@@ -11,7 +12,7 @@ mod tests;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, imageops};
 use tiny_skia::{Color, FilterQuality, IntSize, Pixmap, PixmapPaint, Transform};
 
-use self::strokes::{dot, mark_ends, point, stroke_track};
+use self::strokes::{dot, mark_ends, point, stroke_edge, stroke_line};
 use super::{
     Pin,
     tiles::{Canvas, MapFrame, Placed},
@@ -35,9 +36,6 @@ pub(crate) const NATIONAL_PARK_COLOR: [u8; 3] = [0x7b, 0x3f, 0xbf];
 const EDGE_WIDTH: f32 = 6.0;
 const BRIGHT_WIDTH: f32 = 3.5;
 const DIM_WIDTH: f32 = 2.5;
-
-/// The alpha of a dim track, so the map shows through it.
-const DIM_ALPHA: u8 = 140;
 
 /// The radius of the marks of the start and the end.
 const MARK_RADIUS: f32 = 5.5;
@@ -85,9 +83,11 @@ pub(crate) struct TrackLine {
     /// The segments of the track. Two segments do not join.
     pub(crate) lines: Vec<Vec<Coordinate>>,
     pub(crate) color: [u8; 3],
-    /// A bright track is the track of the view, or one of both tracks in the view "both".
+    /// The opacity of the line, so a track or the map below shows through it.
+    pub(crate) alpha: u8,
+    /// A bright track is the track on top. It gets a white edge and a wider line.
     pub(crate) bright: bool,
-    /// The track of the view gets the marks of the start and the end.
+    /// The track on top gets the marks of the start and the end.
     pub(crate) marked: bool,
 }
 
@@ -107,7 +107,7 @@ pub(crate) struct Scene {
     pub(crate) overlays: Vec<Overlay>,
     /// The tracks in their order, so the last track is on top.
     pub(crate) tracks: Vec<TrackLine>,
-    /// The POIs along the track of the view.
+    /// The POIs along the track on top.
     pub(crate) pins: Vec<Pin>,
 }
 
@@ -131,8 +131,12 @@ pub(crate) fn render(
     let Some(mut pixmap) = grown(frame, canvas, &base, soften(BACKGROUND, look)) else {
         return RgbImage::new(frame.width, frame.height);
     };
+    // All edges go first, so a track on top lets the line below show through its alpha.
+    for track in scene.tracks.iter().filter(|track| track.bright) {
+        stroke_edge(&mut pixmap, frame, track);
+    }
     for track in &scene.tracks {
-        stroke_track(&mut pixmap, frame, track);
+        stroke_line(&mut pixmap, frame, track);
     }
     for track in scene.tracks.iter().filter(|track| track.marked) {
         mark_ends(&mut pixmap, frame, track);

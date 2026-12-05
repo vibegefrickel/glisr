@@ -1,9 +1,13 @@
 //! The help screen (`?`): every key in two columns of sections, grouped by the keys, the prefixes
-//! and the commands, and the data sources with their licences. Any key or click closes it.
+//! and the commands. `?` or Tab shows the data sources with their licences, any other key or a
+//! click closes it.
 
 use ratatui::Frame;
 
-use crate::tui::weather::frame::{self, HelpView, Section};
+use crate::tui::{
+    sources::{self, Group},
+    weather::frame::{self, HelpView, Section},
+};
 
 /// Two columns of sections in the three tiers: the keys, the prefixes and the commands. The
 /// whole help fits the box that an 80x26 terminal gives it.
@@ -58,13 +62,6 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("o o", "open in the browser"),
             ],
         ),
-        (
-            "Data",
-            &[
-                ("forecast", "Open-Meteo, CC BY 4.0"),
-                ("names", "OpenStreetMap, ODbL"),
-            ],
-        ),
     ],
 ];
 /// The column of the keys, then of the descriptions.
@@ -77,7 +74,7 @@ const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= COLUMNS_ON_80X
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
-    title: "Weather keys",
+    title: "Weather keys · ? sources",
     columns: COLUMNS,
     key_width: KEY_WIDTH,
     text_width: TEXT_WIDTH,
@@ -86,6 +83,34 @@ const VIEW: HelpView<'static> = HelpView {
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
     frame::draw_help(frame, frame.area(), &VIEW);
+}
+
+/// The title of the second page of the help.
+const SOURCES_TITLE: &str = "Weather data sources";
+
+/// The full credit of each source of the tab.
+fn source_columns() -> [Vec<Group>; 2] {
+    [
+        vec![
+            (
+                "Forecast",
+                vec![("forecast", "Open-Meteo.com, CC BY 4.0".to_owned())],
+            ),
+            (
+                "Place search",
+                vec![("search", "Open-Meteo.com, GeoNames, CC BY 4.0".to_owned())],
+            ),
+        ],
+        vec![(
+            "Nominatim: the name of a point",
+            vec![("names", "© OpenStreetMap contributors, ODbL".to_owned())],
+        )],
+    ]
+}
+
+/// The second page of the help: the full credit of each source.
+pub(crate) fn draw_sources(frame: &mut Frame<'_>) {
+    sources::draw(frame, SOURCES_TITLE, source_columns());
 }
 
 #[cfg(test)]
@@ -142,20 +167,32 @@ mod tests {
     }
 
     #[test]
-    fn the_help_names_the_data_sources_and_their_licences() {
-        let text = rows(80, 26).join("\n");
-        assert!(text.contains("Open-Meteo, CC BY 4.0"), "{text}");
-        assert!(text.contains("OpenStreetMap, ODbL"), "{text}");
+    fn the_data_sources_name_each_source_and_its_licence() {
+        let fits = sources::with_view(SOURCES_TITLE, source_columns(), |view| {
+            view.first_misfit().is_none() && view.fits(Rect::new(0, 0, 80, 26))
+        });
+        assert!(fits);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
+        terminal.draw(draw_sources).unwrap();
+        let text = frame::buffer::joined(terminal.backend().buffer());
+        for line in [
+            "Weather data sources",
+            "Open-Meteo.com, CC BY 4.0",
+            "Open-Meteo.com, GeoNames,",
+            "Nominatim",
+            "© OpenStreetMap",
+            "contributors, ODbL",
+        ] {
+            assert!(text.contains(line), "{line}: {text}");
+        }
+        assert!(!rows(80, 26).join("\n").contains("Open-Meteo"));
     }
 
     #[test]
     fn a_narrow_screen_gets_one_column() {
         let text = rows(50, 48).join("\n");
-        for line in [
-            "places / weather",
-            "next / previous, 3 days",
-            "Open-Meteo, CC BY 4.0",
-        ] {
+        for line in ["places / weather", "next / previous, 3 days"] {
             assert!(text.contains(line), "{line} is cut in\n{text}");
         }
     }

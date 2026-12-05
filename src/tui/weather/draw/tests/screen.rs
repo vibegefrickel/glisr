@@ -138,11 +138,7 @@ fn the_help_box_covers_the_panes_at_every_size() {
             let terminal = drawn(&mut app, width, height);
             let text = screen(&terminal);
             assert!(text.contains("Weather keys"), "{}", shown(&terminal));
-            assert!(
-                text.contains("Open-Meteo, CC BY 4.0"),
-                "{}",
-                shown(&terminal)
-            );
+            assert!(text.contains("open in the browser"), "{}", shown(&terminal));
             let mode = if width < 60 { " H " } else { " HELP " };
             assert!(row_of(&terminal, height - 2).starts_with(mode));
         }

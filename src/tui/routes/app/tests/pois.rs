@@ -60,17 +60,8 @@ fn the_inner_cursor_moves_over_the_named_pois_of_the_track_of_the_view() {
     // `h` inside the box moves nothing, and the focus stays.
     app.apply(Action::Left);
     assert_eq!((app.pane, app.detail_box), (Pane::Details, DetailBox::Pois));
-    // Tab inside the box does nothing.
-    app.apply(Action::NextView);
-    assert_eq!(app.view, View::Both);
-    // The planned track has no POIs, so the view "planned" has no POI under the cursor.
-    app.apply(Action::Back);
-    app.apply(Action::NextView);
-    app.apply(Action::EnterBox);
-    assert_eq!(app.cursor_poi(), None);
     // Outside the box, no POI is under the cursor.
     app.apply(Action::Back);
-    app.apply(Action::NextView);
     assert_eq!(app.cursor_poi(), None);
 }
 
@@ -165,23 +156,6 @@ fn a_reload_with_other_pois_keeps_the_inner_cursor_on_its_poi() {
     let gone = with_pois(&app, vec![poi("node/0", 100, 50.01)]);
     app.areas_stored(gone);
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/0");
-}
-
-#[test]
-fn tab_keeps_the_inner_cursor_and_ends_the_focus() {
-    let mut app = on_ridge();
-    app.poi_cursor = 1;
-    app.apply(Action::Enter);
-    assert!(app.poi_focus.is_some());
-    app.apply(Action::Back);
-    app.apply(Action::NextView);
-    assert_eq!(app.poi_focus, None);
-    // The planned track has no POIs, so the cursor keeps its index.
-    assert_eq!(app.poi_cursor, 0);
-    app.apply(Action::NextView);
-    assert_eq!(app.view, View::Tracked);
-    app.apply(Action::EnterBox);
-    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/1");
 }
 
 #[test]

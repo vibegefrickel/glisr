@@ -3,7 +3,7 @@
 use tuilibr::frame::scroll_to_show;
 
 use crate::tui::routes::{
-    app::{App, MapView, Pane, View},
+    app::{App, MapView, Pane},
     keys::Action,
 };
 
@@ -46,15 +46,13 @@ impl App {
         }
     }
 
-    /// The one place of the rule of `Tab`: when the selected adventure changes, the view goes
-    /// back to "both", and the map shows the whole track again after Enter on a POI. The
-    /// session calls it after each event and each message, so every path counts: a key, a
-    /// click, the filter, `gr`, a merge, a removal and a new adventure.
+    /// When the selected adventure changes, the map shows the whole track again, also after
+    /// Enter on a POI. The session calls it after each event and each message, so every path
+    /// counts: a key, a click, the filter, `gr`, a merge, a removal and a new adventure.
     pub(crate) fn follow_selection(&mut self) {
         let selected = self.selected().map(|adventure| adventure.id);
-        if selected != self.view_adventure {
-            self.view_adventure = selected;
-            self.view = View::Both;
+        if selected != self.followed {
+            self.followed = selected;
             self.map_view = MapView::default();
         }
         if self

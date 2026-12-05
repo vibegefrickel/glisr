@@ -222,7 +222,7 @@ impl Session {
         }
         // The help takes the next key, also a key that the key map does not know.
         if self.app.waits_for_a_key() {
-            self.app.overlay = None;
+            self.app.help_key(key);
             return false;
         }
         // The picker of the Packing list box or of the places of `ob` takes every key: the letters go into its

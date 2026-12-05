@@ -187,7 +187,6 @@ fn the_box_of_germany_decides_about_the_bfn() {
     );
     assert!(!touches_germany(lisboa));
     assert!(attribution().ends_with(&YEAR.to_string()));
-    assert!(short_attribution().len() < attribution().len());
 }
 
 #[test]

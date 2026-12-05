@@ -67,7 +67,7 @@ impl Session {
         self.app.status.text = refetch_text(areas, pois);
     }
 
-    /// Starts the fetch of the track of the view of the selected adventure, if the track has
+    /// Starts the fetch of the track on top of the selected adventure, if the track has
     /// no POIs and did not ask in this run.
     pub(super) fn follow_pois(&mut self) {
         let Some(adventure) = self.app.selected() else {

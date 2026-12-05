@@ -1,14 +1,13 @@
-//! `:import`: the import of a GPX file into the selected adventure. The view picks the kind of the
-//! track, and the view "both" asks for it. The file picker or the prompt takes the path, and the
-//! session runs the steps of `glisr route import`. A question of the import waits in the message row for `y` or
-//! `n`.
+//! `:import`: the import of a GPX file into the selected adventure. A question asks for the kind
+//! of the track. The file picker or the prompt takes the path, and the session runs the steps of
+//! `glisr route import`. A question of the import waits in the message row for `y` or `n`.
 
 use std::path::{Path, PathBuf};
 
 use crate::{
     model::{Adventure, AdventureId, TrackKind},
     tui::routes::app::{
-        App, Command, View,
+        App, Command,
         dialog::{PromptKind, QuestionKind},
     },
 };
@@ -23,8 +22,8 @@ pub(crate) struct FilePick {
 }
 
 impl App {
-    /// `:import`: asks for the kind in the view "both", else asks for the file (`ask_file`). While an
-    /// import runs, a second `:import` waits.
+    /// `:import`: asks for the kind, then for the file (`ask_file`). While an import runs, a
+    /// second `:import` waits.
     pub(super) fn import_key(&mut self) {
         if let Some(file) = &self.importing {
             self.status.text = format!("The import of {file} runs. Wait until it ends.");
@@ -34,14 +33,10 @@ impl App {
             "No adventure to import into. Press a to add one.".clone_into(&mut self.status.text);
             return;
         };
-        match self.view {
-            View::Both => self.ask(
-                "import a GPX file as".to_owned(),
-                QuestionKind::ImportKind(id),
-            ),
-            View::Planned => self.ask_file(id, TrackKind::Planned),
-            View::Tracked => self.ask_file(id, TrackKind::Tracked),
-        }
+        self.ask(
+            "import a GPX file as".to_owned(),
+            QuestionKind::ImportKind(id),
+        );
     }
 
     /// Asks the loop for the file picker. Without a picker, the prompt of the path opens. The

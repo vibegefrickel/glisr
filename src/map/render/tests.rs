@@ -74,10 +74,14 @@ fn placed(left: i64, top: i64) -> Placed {
     }
 }
 
+const RED: [u8; 3] = [238, 0, 0];
+
+/// A track across the middle, opaque when bright and half transparent when dim.
 fn track(bright: bool, marked: bool) -> TrackLine {
     TrackLine {
         lines: vec![vec![at(8.0, 16.0), at(56.0, 16.0)]],
         color: BLUE,
+        alpha: if bright { 0xff } else { 140 },
         bright,
         marked,
     }
@@ -138,7 +142,7 @@ fn a_bright_track_draws_on_a_white_edge_and_a_dim_one_lets_the_map_show() {
 }
 
 #[test]
-fn the_track_of_the_view_marks_its_start_and_its_end() {
+fn the_track_on_top_marks_its_start_and_its_end() {
     let tiles = [(placed(-100, -100), png(GREEN))];
     let picture = draw(&frame(), &tiles, &[track(true, true)], PLAIN);
     assert!(near(pixel(&picture, 8, 16), WHITE));
@@ -174,6 +178,24 @@ fn a_poi_is_an_amber_dot_and_the_focused_poi_a_larger_one() {
         near(pixel(&picture, 48, 20), POI_COLOR),
         "a focused dot is larger"
     );
+}
+
+#[test]
+fn a_track_on_top_with_alpha_lets_the_line_below_show_through() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let below = track(false, false);
+    let top = TrackLine {
+        color: RED,
+        alpha: 0xc0,
+        ..track(true, true)
+    };
+    let picture = draw(&frame(), &tiles, &[below.clone(), top.clone()], PLAIN);
+    let [red, green, blue] = pixel(&picture, 32, 16);
+    // The red covers three quarters, so a quarter of the blue below stays.
+    assert!(red > 150 && blue > 20 && green < 40, "{red} {green} {blue}");
+    let opaque = TrackLine { alpha: 0xff, ..top };
+    let covered = draw(&frame(), &tiles, &[below, opaque], PLAIN);
+    assert!(near(pixel(&covered, 32, 16), RED));
 }
 
 #[test]

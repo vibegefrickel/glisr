@@ -1,6 +1,8 @@
 //! The text of the message row and the mode of the status bar.
 
-use crate::tui::command::CommandLine;
+use crossterm::event::KeyEvent;
+
+use crate::tui::{command::CommandLine, sources};
 
 /// A text or an error shows in the message row until the next key.
 #[derive(Debug, Default)]
@@ -66,8 +68,10 @@ pub(crate) enum Overlay {
     Rename,
     /// The question of `x`.
     Confirm,
-    /// The help screen.
+    /// The help screen with the keys.
     Help,
+    /// The second page of the help: the data sources.
+    Sources,
     /// The command line of `:`.
     Command(CommandLine),
     /// The box of `:help`.
@@ -83,7 +87,7 @@ impl super::App {
             Some(Overlay::Add) => Mode::Add,
             Some(Overlay::Rename) => Mode::Rename,
             Some(Overlay::Confirm) => Mode::Confirm,
-            Some(Overlay::Help | Overlay::Commands) => Mode::Help,
+            Some(Overlay::Help | Overlay::Sources | Overlay::Commands) => Mode::Help,
             Some(Overlay::Command(_)) => Mode::Command,
         }
     }
@@ -105,6 +109,16 @@ impl super::App {
     /// `true` while the help or the box of `:help` waits. Then a click counts as a key, and the
     /// wheel does nothing.
     pub(crate) const fn waits_for_a_key(&self) -> bool {
-        matches!(self.overlay, Some(Overlay::Help | Overlay::Commands))
+        matches!(
+            self.overlay,
+            Some(Overlay::Help | Overlay::Sources | Overlay::Commands)
+        )
+    }
+
+    /// The key on the help: `?` or Tab on the keys shows the data sources, any other key
+    /// closes the help.
+    pub(crate) fn help_key(&mut self, key: &KeyEvent) {
+        let turns = self.overlay == Some(Overlay::Help) && sources::turns_page(key);
+        self.overlay = turns.then_some(Overlay::Sources);
     }
 }

@@ -1,9 +1,18 @@
 //! The help screen of the Routes tab (`?`): every key in two columns of sections, grouped by the
-//! keys, the prefixes and the commands. Any key or click closes it.
+//! keys, the prefixes and the commands. `?` or Tab shows the data sources, any other key or a
+//! click closes it.
 
 use ratatui::Frame;
 
-use crate::tui::frame::{self, HelpView, Section};
+use crate::{
+    areas::{bfn, overpass},
+    map::layer,
+    model::MapLayer,
+    tui::{
+        frame::{self, HelpView, Section},
+        sources::{self, Group},
+    },
+};
 
 /// Two columns of sections in the three tiers: the keys, the prefixes and the commands. The
 /// whole help fits the box that an 80x26 terminal gives it.
@@ -47,9 +56,8 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("a R", "add / rename"),
                 ("d e", "dates / notes, post-trip"),
                 ("D t", "done / activity"),
-                ("x", "remove, a view: its track"),
+                ("x", "remove adventure / track"),
                 ("/ esc", "filter name, town / clear"),
-                ("tab", "view both/planned/tracked"),
             ],
         ),
         (
@@ -65,9 +73,9 @@ const COLUMNS: [&[Section<'static>]; 2] = [
         (
             "Commands",
             &[
-                (":import", "GPX file into the view"),
+                (":import", "GPX file, planned/tracked"),
                 (":merge", "into another adventure"),
-                (":split", "the view track out"),
+                (":split", "move a track out"),
                 (":group", "solo / group trip"),
             ],
         ),
@@ -83,7 +91,7 @@ const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= COLUMNS_ON_80X
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
-    title: "Routes keys",
+    title: "Routes keys · ? sources",
     columns: COLUMNS,
     key_width: KEY_WIDTH,
     text_width: TEXT_WIDTH,
@@ -92,6 +100,46 @@ const VIEW: HelpView<'static> = HelpView {
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
     frame::draw_help(frame, frame.area(), &VIEW);
+}
+
+/// The title of the second page of the help.
+const SOURCES_TITLE: &str = "Routes data sources";
+
+/// The full credit of each source of the tab. `year` is the year of the data of basemap.de.
+fn source_columns(year: i16) -> [Vec<Group>; 2] {
+    let tiles = |layer| layer::attribution(layer, usize::MAX, year);
+    let open_meteo = || "Open-Meteo.com, CC BY 4.0".to_owned();
+    [
+        vec![
+            (
+                "Map tiles",
+                vec![
+                    ("OSM", tiles(MapLayer::OsmStandard)),
+                    ("basemap", tiles(MapLayer::BasemapDe)),
+                    ("CyclOSM", tiles(MapLayer::CyclOsm)),
+                ],
+            ),
+            (
+                "Protected areas in Germany",
+                vec![("BfN", format!("{}, GeoNutzV", bfn::attribution()))],
+            ),
+        ],
+        vec![
+            (
+                "Areas abroad, POIs",
+                vec![("Overpass", overpass::ATTRIBUTION.to_owned())],
+            ),
+            (
+                "Elevations, forecast",
+                vec![("heights", open_meteo()), ("forecast", open_meteo())],
+            ),
+        ],
+    ]
+}
+
+/// The second page of the help: the full credit of each source.
+pub(crate) fn draw_sources(frame: &mut Frame<'_>, year: i16) {
+    sources::draw(frame, SOURCES_TITLE, source_columns(year));
 }
 
 #[cfg(test)]
@@ -108,6 +156,35 @@ mod tests {
     }
 
     #[test]
+    fn the_data_sources_fit_80x26_with_every_credit() {
+        let fits = sources::with_view(SOURCES_TITLE, source_columns(2026), |view| {
+            view.first_misfit().is_none() && view.fits(Rect::new(0, 0, 80, 26))
+        });
+        assert!(fits);
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
+        terminal.draw(|frame| draw_sources(frame, 2026)).unwrap();
+        let text = frame::buffer::joined(terminal.backend().buffer());
+        for line in [
+            "Routes data sources",
+            "© OpenStreetMap",
+            "contributors",
+            "© GeoBasis-DE / BKG",
+            "(2026) CC BY 4.0,",
+            "modified",
+            "contributors · CyclOSM &",
+            "OSM-FR",
+            "© Bundesamt für",
+            "Naturschutz (BfN) 2025,",
+            "GeoNutzV",
+            "Overpass",
+            "Open-Meteo.com, CC BY 4.0",
+        ] {
+            assert!(text.contains(line), "{line}: {text}");
+        }
+    }
+
+    #[test]
     fn the_help_groups_the_keys_the_prefixes_and_the_commands() {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
@@ -118,7 +195,6 @@ mod tests {
             "Keys: details boxes",
             "Prefixes",
             "Commands",
-            "view both/planned/tracked",
             "map: pan / zoom / fit",
             "in the map: layer / areas",
             "link add/edit/remove/move",

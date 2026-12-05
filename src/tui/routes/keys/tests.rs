@@ -30,7 +30,6 @@ fn the_keys_give_their_actions() {
         (KeyCode::PageDown, Action::HalfPageDown),
         (KeyCode::PageUp, Action::HalfPageUp),
         (KeyCode::Enter, Action::Enter),
-        (KeyCode::Tab, Action::NextView),
         (KeyCode::Char('/'), Action::Filter),
         (KeyCode::Char('?'), Action::Help),
         (KeyCode::Char('B'), Action::ToggleLayout),

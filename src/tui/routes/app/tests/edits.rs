@@ -194,3 +194,67 @@ fn an_edit_that_the_filter_hides_clears_the_filter_and_keeps_the_cursor_on_it() 
     assert_eq!(app.filter.text(), "");
     assert_eq!(app.selected().unwrap().name, "Coast Path");
 }
+
+/// `x` on the adventure `id` and the answer `key`.
+fn remove(app: &mut App, id: i64, key: char) -> Option<Command> {
+    assert!(app.show(AdventureId(id)));
+    app.apply(Action::Remove);
+    app.dialog_key(&KeyEvent::from(KeyCode::Char(key)))
+}
+
+/// The answers of the open question.
+fn answers(app: &App) -> Vec<char> {
+    let Some(Overlay::Question(question)) = &app.overlay else {
+        panic!("no question: {:?}", app.overlay);
+    };
+    question
+        .view()
+        .answers
+        .iter()
+        .map(|&(key, _)| key)
+        .collect()
+}
+
+#[test]
+fn x_removes_the_adventure_with_y_and_one_track_with_p_or_t() {
+    let mut app = app();
+    let edit = |edit| Some(Command::Edit(edit));
+    let one = AdventureId(1);
+    assert_eq!(remove(&mut app, 1, 'y'), edit(Edit::RemoveAdventure(one)));
+    let planned = Edit::RemoveTrack(one, TrackKind::Planned);
+    assert_eq!(remove(&mut app, 1, 'p'), edit(planned));
+    let tracked = Edit::RemoveTrack(one, TrackKind::Tracked);
+    assert_eq!(remove(&mut app, 1, 't'), edit(tracked));
+    app.apply(Action::Remove);
+    assert_eq!(answers(&app), ['y', 'p', 't']);
+    app.overlay = None;
+    // "Valley Walk" has only its planned track, so `t` is no answer.
+    assert_eq!(remove(&mut app, 3, 't'), None);
+    assert_eq!(answers(&app), ['y', 'p']);
+    app.overlay = None;
+    app.adventures[2].tracks[0].kind = TrackKind::Tracked;
+    assert_eq!(remove(&mut app, 3, 'p'), None);
+    assert_eq!(answers(&app), ['y', 't']);
+    app.overlay = None;
+    // "Heath Day" has no track: `y` removes it.
+    assert_eq!(remove(&mut app, 4, 'p'), None);
+    assert_eq!(answers(&app), ['y']);
+    assert_eq!(
+        app.dialog_key(&KeyEvent::from(KeyCode::Char('y'))),
+        edit(Edit::RemoveAdventure(AdventureId(4)))
+    );
+}
+
+#[test]
+fn e_in_the_list_edits_the_notes_before_the_trip() {
+    let mut app = app();
+    assert!(app.show(AdventureId(1)));
+    app.apply(Action::Edit);
+    let Some(Overlay::Prompt(prompt)) = &app.overlay else {
+        panic!("no prompt: {:?}", app.overlay);
+    };
+    assert_eq!(
+        prompt.kind,
+        PromptKind::Notes(AdventureId(1), NoteKind::Before)
+    );
+}

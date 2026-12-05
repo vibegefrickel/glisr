@@ -48,16 +48,16 @@ fn the_view_both_asks_for_the_kind_and_esc_cancels() {
 }
 
 #[test]
-fn the_view_of_one_track_opens_the_prompt_of_its_kind() {
+fn the_answer_of_the_kind_opens_the_prompt_of_its_kind() {
     let mut app = app();
     app.home = Some(PathBuf::from("/Users/example"));
     let id = app.selected().unwrap().id;
-    for (view, kind, label) in [
-        (View::Planned, TrackKind::Planned, "planned gpx file: "),
-        (View::Tracked, TrackKind::Tracked, "tracked gpx file: "),
+    for (answer, kind, label) in [
+        ('p', TrackKind::Planned, "planned gpx file: "),
+        ('t', TrackKind::Tracked, "tracked gpx file: "),
     ] {
-        app.view = view;
         app.apply(Action::Import);
+        press(&mut app, KeyCode::Char(answer));
         let Some(Overlay::Prompt(prompt)) = &app.overlay else {
             panic!("no prompt: {:?}", app.overlay);
         };
@@ -79,8 +79,8 @@ fn the_view_of_one_track_opens_the_prompt_of_its_kind() {
 #[test]
 fn an_empty_path_closes_the_prompt_with_an_error() {
     let mut app = app();
-    app.view = View::Planned;
     app.apply(Action::Import);
+    press(&mut app, KeyCode::Char('p'));
     assert_eq!(press(&mut app, KeyCode::Enter), None);
     assert_eq!(app.status.error.as_deref(), Some("the path is empty"));
     assert_eq!(app.overlay, None);
@@ -206,13 +206,14 @@ fn with_a_picker_i_asks_the_loop_and_starts_in_the_folder_of_the_last_import() {
     let mut app = app();
     app.home = Some(PathBuf::from("/Users/example"));
     let id = app.selected().unwrap().id;
-    app.view = View::Planned;
     app.apply(Action::Import);
+    press(&mut app, KeyCode::Char('p'));
     assert!(app.file_pick.is_none(), "no picker opens the prompt");
     assert!(matches!(app.overlay, Some(Overlay::Prompt(_))));
     app.overlay = None;
     app.file_picker = true;
     app.apply(Action::Import);
+    press(&mut app, KeyCode::Char('p'));
     assert_eq!(app.overlay, None);
     let pick = |dir: &str| FilePick {
         id,
@@ -222,7 +223,6 @@ fn with_a_picker_i_asks_the_loop_and_starts_in_the_folder_of_the_last_import() {
     assert_eq!(app.file_pick.take(), Some(pick("/Users/example")));
     app.import_started(Path::new("/tours/alps/day.gpx"));
     app.importing = None;
-    app.view = View::Both;
     app.apply(Action::Import);
     assert_eq!(press(&mut app, KeyCode::Char('p')), None);
     assert_eq!(

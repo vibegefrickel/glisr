@@ -12,7 +12,6 @@ mod planners;
 mod pois;
 mod shapes;
 mod split;
-mod view;
 
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 

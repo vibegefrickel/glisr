@@ -173,7 +173,9 @@ fn a_question_shows_its_text_and_the_mode() {
     let terminal = drawn(&mut app, 140, 30);
     let row = last_row(&terminal);
     assert!(
-        row.contains("remove the adventure \"Ridge Trail\" with its tracks"),
+        row.contains(
+            "remove \"Ridge Trail\" with its tracks, or one track  y adventure  p planned"
+        ),
         "{row}"
     );
     assert!(screen(&terminal).contains("CONFIRM"));

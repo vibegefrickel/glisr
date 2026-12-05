@@ -16,7 +16,7 @@ use crate::{
     tracks::shape::Shapes,
     tui::{
         frame,
-        routes::draw::{map::failure, pois, track_color as color},
+        routes::draw::{map::failure, pois, track_style},
     },
 };
 
@@ -40,11 +40,7 @@ pub(super) fn draw_braille(
         let Some(shape) = shapes.get(stroke.kind) else {
             continue;
         };
-        let style = if stroke.bright {
-            Style::new().fg(color(stroke.kind))
-        } else {
-            frame::dim()
-        };
+        let style = track_style(stroke.kind, stroke.bright);
         layers.push((shape.lines.clone(), style));
     }
     let buffer = frame.buffer_mut();

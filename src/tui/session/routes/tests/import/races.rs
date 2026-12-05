@@ -7,7 +7,7 @@ use crate::tui::session::command::NOTHING_SELECTED;
 async fn the_question_waits_until_no_other_dialog_is_open() {
     let mut bench = Bench::plain().await;
     bench.import('p', "planned.gpx").await;
-    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench.start('p', &fixture("planned.gpx"));
     bench.press('/');
     assert_eq!(bench.session.app.mode(), Mode::Filter);
     bench.settle_the_read().await;
@@ -25,7 +25,7 @@ async fn the_question_waits_until_no_other_dialog_is_open() {
 async fn the_question_waits_until_a_command_ran_and_delete_never_answers_it() {
     let mut bench = Bench::plain().await;
     bench.import('p', "planned.gpx").await;
-    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench.start('p', &fixture("planned.gpx"));
     assert!(bench.session.open_command_line());
     bench.settle_the_read().await;
     assert_eq!(bench.session.app.mode(), Mode::Command);
@@ -46,7 +46,7 @@ async fn the_question_waits_until_a_command_ran_and_delete_never_answers_it() {
 #[tokio::test]
 async fn an_adventure_that_goes_away_during_the_import_ends_it() {
     let mut bench = Bench::plain().await;
-    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench.start('p', &fixture("planned.gpx"));
     bench
         .session
         .store
@@ -100,13 +100,16 @@ async fn a_question_that_g_r_closed_opens_again() {
 async fn a_track_that_a_removal_changed_during_the_import_stays_as_it_is() {
     let mut bench = Bench::plain().await;
     bench.import('t', "tracked_day1.gpx").await;
-    bench.session.app.view = View::Tracked;
-    bench.start(None, &fixture("tracked_day2.gpx"));
+    bench.start('t', &fixture("tracked_day2.gpx"));
     // The removal question of `x` is open when the file arrives, so the import question waits.
     bench.press('x');
     bench.settle_the_read().await;
-    assert!(bench.question().starts_with("remove the tracked track"));
-    bench.press('y');
+    assert!(
+        bench
+            .question()
+            .starts_with("remove \"Coast\" with its tracks")
+    );
+    bench.press('t');
     assert!(bench.coast().track(TrackKind::Tracked).is_none());
     assert_eq!(
         bench.question(),
@@ -153,7 +156,7 @@ const GONE: &str = "The import failed: the adventure is gone. Nothing imported."
 #[tokio::test]
 async fn a_removal_and_a_new_adventure_with_the_same_id_during_the_read_end_the_import() {
     let mut bench = Bench::plain().await;
-    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench.start('p', &fixture("planned.gpx"));
     let remove = crate::tui::routes::app::Edit::RemoveAdventure(AdventureId(1));
     bench.session.edit(&remove);
     let add = crate::tui::routes::app::Edit::AddAdventure("Ridge".to_owned());
@@ -190,7 +193,7 @@ async fn a_merge_of_the_adventure_of_the_import_into_another_ends_the_import() {
     let add = |name: &str| crate::tui::routes::app::Edit::AddAdventure(name.to_owned());
     bench.session.edit(&add("Ridge"));
     assert_eq!(bench.session.app.selected().unwrap().id, AdventureId(2));
-    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench.start('p', &fixture("planned.gpx"));
     bench
         .session
         .merge(AdventureId(2), AdventureId(1), KeepPlanned::Into);
@@ -218,7 +221,7 @@ async fn a_removal_of_another_adventure_keeps_the_import() {
         }
     }
     assert_eq!(bench.session.app.selected().unwrap().id, AdventureId(1));
-    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench.start('p', &fixture("planned.gpx"));
     let remove = crate::tui::routes::app::Edit::RemoveAdventure(AdventureId(2));
     bench.session.edit(&remove);
     bench.settle().await;

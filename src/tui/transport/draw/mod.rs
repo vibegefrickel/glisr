@@ -23,9 +23,7 @@ use crate::tui::{
     pictures::{PictureCache, PictureKey},
     tabs::{Tab, TabBar},
     transport::{
-        app::{
-            ADVENTURE_PICKER_TITLE, App, Mode, Overlay, PLACE_PICKER_TITLE, Pane, STOP_PICKER_TITLE,
-        },
+        app::{ADVENTURE_PICKER_TITLE, App, Overlay, PLACE_PICKER_TITLE, Pane, STOP_PICKER_TITLE},
         format::Mainly,
         help,
     },
@@ -106,10 +104,11 @@ pub(crate) fn draw(
         };
         draw_picker(frame, &view, panes.detail);
     }
-    if app.overlay == Some(Overlay::Commands) {
-        command::help::draw(frame, command::of(Tab::Transport));
-    } else if app.mode() == Mode::Help {
-        help::draw(frame);
+    match app.overlay {
+        Some(Overlay::Commands) => command::help::draw(frame, command::of(Tab::Transport)),
+        Some(Overlay::Sources) => help::draw_sources(frame),
+        Some(Overlay::Help) => help::draw(frame),
+        _ => {}
     }
 }
 

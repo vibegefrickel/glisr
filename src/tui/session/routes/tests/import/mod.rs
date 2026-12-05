@@ -8,11 +8,7 @@ mod races;
 use crate::{
     http::server::{Reply, Server},
     model::Status,
-    tui::{
-        command::Command,
-        routes::app::{Overlay, View},
-        session::routes::import::ImportSites,
-    },
+    tui::{command::Command, routes::app::Overlay, session::routes::import::ImportSites},
 };
 
 use super::*;
@@ -78,11 +74,9 @@ impl Bench {
 
     /// `:import` in the current view, the answer to the kind question if the view asks, then
     /// the path and Enter.
-    fn start(&mut self, kind: Option<char>, path: &str) {
+    fn start(&mut self, kind: char, path: &str) {
         self.import_command();
-        if let Some(kind) = kind {
-            self.press(kind);
-        }
+        self.press(kind);
         for character in path.chars() {
             self.press(character);
         }
@@ -96,9 +90,9 @@ impl Bench {
         }
     }
 
-    /// Imports a fixture in the view "both" and waits for the end or the question.
+    /// Imports a fixture as the track of `kind` and waits for the end or the question.
     async fn import(&mut self, kind: char, name: &str) {
-        self.start(Some(kind), &fixture(name));
+        self.start(kind, &fixture(name));
         self.settle().await;
     }
 

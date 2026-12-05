@@ -131,8 +131,13 @@ pub(crate) struct Question {
 pub(crate) enum QuestionKind {
     /// `y` writes the edit, a removal or a split.
     Edit(Edit),
-    /// `:import` in the view "both": `p` or `t` picks the kind of the track.
+    /// `:import`: `p` or `t` picks the kind of the track.
     ImportKind(AdventureId),
+    /// `x` on an adventure with tracks: `y` removes the adventure, `p` or `t` one track. With
+    /// one track, the kind names it, and the question offers only its key.
+    Remove(AdventureId, Option<TrackKind>),
+    /// `:split`: `p` or `t` picks the track that moves out, then `y` splits.
+    SplitKind(AdventureId),
     /// A question of the import: `y` imports, and `n` or Esc imports nothing.
     Import,
 }
@@ -143,7 +148,19 @@ impl Question {
         let (answers, cancel): (&'static [(char, &'static str)], _) = match self.kind {
             QuestionKind::Edit(Edit::Split(..)) => (&[('y', "split")], "keep"),
             QuestionKind::Edit(_) => (&[('y', "remove")], "keep"),
-            QuestionKind::ImportKind(_) => (&[('p', "planned"), ('t', "tracked")], "cancel"),
+            QuestionKind::ImportKind(_) | QuestionKind::SplitKind(_) => {
+                (&[('p', "planned"), ('t', "tracked")], "cancel")
+            }
+            QuestionKind::Remove(_, None) => (
+                &[('y', "adventure"), ('p', "planned"), ('t', "tracked")],
+                "keep",
+            ),
+            QuestionKind::Remove(_, Some(TrackKind::Planned)) => {
+                (&[('y', "adventure"), ('p', "planned")], "keep")
+            }
+            QuestionKind::Remove(_, Some(TrackKind::Tracked)) => {
+                (&[('y', "adventure"), ('t', "tracked")], "keep")
+            }
             QuestionKind::Import => (&[('y', "yes"), ('n', "no")], "no"),
         };
         QuestionView {
@@ -256,17 +273,38 @@ impl App {
             self.overlay = Some(Overlay::Question(question));
             return None;
         };
+        let picked = match choice {
+            Choice::Picked(index) => question.view().answers.get(index).map(|&(key, _)| key),
+            Choice::Cancel => None,
+        };
+        let kind = match picked {
+            Some('p') => TrackKind::Planned,
+            _ => TrackKind::Tracked,
+        };
         match (question.kind, choice) {
             (QuestionKind::Edit(edit), Choice::Picked(_)) => Some(Command::Edit(edit)),
-            (QuestionKind::Edit(_) | QuestionKind::ImportKind(_), Choice::Cancel) => None,
-            (QuestionKind::ImportKind(id), Choice::Picked(index)) => {
-                let kind = if index == 0 {
-                    TrackKind::Planned
-                } else {
-                    TrackKind::Tracked
-                };
+            (
+                QuestionKind::Edit(_)
+                | QuestionKind::ImportKind(_)
+                | QuestionKind::Remove(..)
+                | QuestionKind::SplitKind(_),
+                Choice::Cancel,
+            ) => None,
+            (QuestionKind::ImportKind(id), Choice::Picked(_)) => {
                 self.ask_file(id, kind);
                 None
+            }
+            (QuestionKind::SplitKind(id), Choice::Picked(_)) => {
+                self.ask_split_of(id, kind);
+                None
+            }
+            (QuestionKind::Remove(id, _), Choice::Picked(_)) => {
+                let edit = if picked == Some('y') {
+                    Edit::RemoveAdventure(id)
+                } else {
+                    Edit::RemoveTrack(id, kind)
+                };
+                Some(Command::Edit(edit))
             }
             (QuestionKind::Import, Choice::Picked(index)) => {
                 Some(Command::ImportAnswer(index == 0))

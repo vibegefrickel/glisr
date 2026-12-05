@@ -157,37 +157,15 @@ pub(crate) fn app() -> App {
 }
 
 #[test]
-fn the_view_cycles_and_picks_the_top_track() {
-    let mut app = app();
-    let ridge = app.adventures[0].clone();
-    let valley = app.adventures[2].clone();
-    assert_eq!(app.top_track(&ridge), Some(TrackKind::Tracked));
-    assert_eq!(app.top_track(&valley), Some(TrackKind::Planned));
-    app.apply(Action::NextView);
-    assert_eq!(app.view, View::Planned);
-    assert_eq!(app.top_track(&ridge), Some(TrackKind::Planned));
-    app.apply(Action::NextView);
-    assert_eq!(app.view, View::Tracked);
-    assert_eq!(app.top_track(&valley), None);
-    app.apply(Action::NextView);
-    assert_eq!(app.view, View::Both);
-}
-
-#[test]
-fn another_selected_adventure_starts_with_the_view_both() {
-    let mut app = app();
-    app.follow_selection();
-    app.apply(Action::NextView);
-    app.follow_selection();
-    assert_eq!(app.view, View::Planned);
-    app.select(1);
-    app.follow_selection();
-    assert_eq!(app.view, View::Both);
-    app.apply(Action::NextView);
-    app.select(0);
-    app.select(1);
-    app.follow_selection();
-    assert_eq!(app.view, View::Planned, "the same adventure keeps its view");
+fn the_tracked_track_is_on_top_else_the_planned_track() {
+    let app = app();
+    assert_eq!(top_track(&app.adventures[0]), Some(TrackKind::Tracked));
+    assert_eq!(top_track(&app.adventures[2]), Some(TrackKind::Planned));
+    let bare = Adventure {
+        tracks: Vec::new(),
+        ..app.adventures[2].clone()
+    };
+    assert_eq!(top_track(&bare), None);
 }
 
 #[test]

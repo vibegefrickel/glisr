@@ -152,7 +152,7 @@ impl Session {
         self.app.status.clear();
         let command = match self.app.mode() {
             Mode::Help => {
-                self.app.overlay = None;
+                self.app.help_key(key);
                 None
             }
             Mode::Pick => self.app.pick_key(key),

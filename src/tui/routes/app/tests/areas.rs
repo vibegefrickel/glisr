@@ -13,7 +13,7 @@ fn fetch_in(app: &mut App, target: DetailBox) -> Option<Command> {
 }
 
 #[test]
-fn r_asks_for_the_track_of_the_view() {
+fn r_asks_for_the_track_on_top() {
     let mut app = app();
     app.select(2);
     let id = app.selected().unwrap().id;
@@ -24,22 +24,15 @@ fn r_asks_for_the_track_of_the_view() {
             kind: TrackKind::Tracked
         })
     );
-    app.view = View::Planned;
+    // A planned adventure has no tracked track, so its planned track is on top.
+    app.select(0);
+    let id = app.selected().unwrap().id;
     assert_eq!(
         fetch_in(&mut app, DetailBox::Pois),
         Some(Command::Fetch {
             id,
             kind: TrackKind::Planned
         })
-    );
-    // A planned adventure has no tracked track.
-    app.select(0);
-    app.view = View::Tracked;
-    assert_eq!(fetch_in(&mut app, DetailBox::Areas), None);
-    let error = app.status.error.clone().unwrap();
-    assert!(
-        error.starts_with("No tracked track, so no areas and no POIs."),
-        "{error}"
     );
 }
 

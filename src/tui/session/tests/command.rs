@@ -508,7 +508,7 @@ async fn merge_split_and_group_run_the_actions_without_a_key() {
     assert_eq!(mode(&session), "MERGE");
     session.on_event(&key(KeyCode::Esc));
     command(&mut session, "split");
-    assert!(message(&session).starts_with("Pick the planned or the tracked view"));
+    assert!(message(&session).ends_with("A split needs a planned and a tracked track."));
     let group = session.routes.app.selected().unwrap().group;
     command(&mut session, "group");
     assert_eq!(session.routes.app.selected().unwrap().id, id);

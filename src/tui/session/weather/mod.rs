@@ -156,7 +156,7 @@ impl Session {
         }
         // The help takes the next key, also a key that the key map does not know.
         if self.app.waits_for_a_key() {
-            self.app.overlay = None;
+            self.app.help_key(key);
             return false;
         }
         let Some(action) = self.app.keys.action(*key) else {

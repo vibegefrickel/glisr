@@ -19,11 +19,12 @@ use crate::{
         frame::{self, HEADER_ROWS, lines::rule, spread},
         pictures::PictureCache,
         routes::{
-            app::{App, DetailBox, Pane},
+            app::{App, DetailBox, Pane, top_track},
             draw::{
-                PLANNED_COLOR, TRACKED_COLOR, activity_icon, below,
+                activity_icon, below,
                 boxes::{self, Placed},
                 map::{self, Credit},
+                track_style,
             },
             format,
         },
@@ -114,7 +115,7 @@ fn draw_header(
                 width: areas.text.width.saturating_sub(1),
                 ..areas.text
             };
-            let lines = title_lines(app, adventure, usize::from(text.width));
+            let lines = title_lines(adventure, usize::from(text.width));
             frame.render_widget(Paragraph::new(lines), text);
             return Some((areas.below.y.saturating_sub(1), areas.below, true));
         }
@@ -161,7 +162,7 @@ fn draw_short_header(
 
 /// The rows of the full header: the name with the facets and the status, the dates line, and
 /// one row per track. The 4 rows of the header hold them, so the map follows the header directly.
-fn title_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
+fn title_lines(adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let mut lines = vec![
         spread(
             vec![
@@ -171,28 +172,20 @@ fn title_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'stat
             vec![Span::raw(adventure.status.key())],
             width,
         ),
-        dates_line(app, adventure, width),
+        dates_line(adventure),
     ];
     lines.extend(track_lines(adventure, width));
     lines
 }
 
-/// The dates and the region, and the view of `Tab` at the right edge. The row is short, so the
-/// rows of the tracks keep their whole width.
-fn dates_line(app: &App, adventure: &Adventure, width: usize) -> Line<'static> {
+/// The dates and the region of the adventure.
+fn dates_line(adventure: &Adventure) -> Line<'static> {
     let region = adventure
         .region
         .as_ref()
         .map_or_else(String::new, |region| format!(" · {region}"));
     let dates = format::dates(adventure.start_date, adventure.end_date);
-    spread(
-        vec![Span::styled(format!("{dates}{region}"), frame::note())],
-        vec![Span::styled(
-            format!("Tab: {} ▸", app.view.name()),
-            frame::note(),
-        )],
-        width,
-    )
+    Line::from(Span::styled(format!("{dates}{region}"), frame::note()))
 }
 
 /// The style of the name.
@@ -213,11 +206,11 @@ fn draw_column(
     (area, full_header): (Rect, bool),
 ) {
     let text_area = text_area(area);
-    let header = header_lines(app, adventure, usize::from(text_area.width), full_header);
+    let header = header_lines(adventure, usize::from(text_area.width), full_header);
     let rest = area
         .height
         .saturating_sub(tuilibr::cells::to_u16(header.len()));
-    let (full, least) = below::profile_reserve(app, adventure, boxes::text_width(area.width));
+    let (full, least) = below::profile_reserve(adventure, boxes::text_width(area.width));
     let map_rows = map_rows(
         area.height,
         rest,
@@ -236,7 +229,6 @@ fn draw_column(
     );
     let ends = Ends::after(
         placed.last().map_or(header.len(), Placed::end),
-        below::bfn_credit(app, adventure),
         pictures.shows_pictures(),
     );
     let scroll = scroll_column(app, &placed, ends.len, usize::from(area.height));
@@ -248,18 +240,6 @@ fn draw_column(
     draw_lines(&mut column, &header, 0, Rect { y: 0, ..text_area });
     for each in &placed {
         draw_box(&mut column, app, each, area.x);
-    }
-    if let Some(row) = ends.bfn {
-        draw_lines(
-            &mut column,
-            &[below::bfn_line()],
-            0,
-            Rect {
-                y: tuilibr::cells::to_u16(row),
-                height: 1,
-                ..text_area
-            },
-        );
     }
     let buffer = frame.buffer_mut();
     for (line, y) in (scroll..ends.len).zip(area.top()..area.bottom()) {
@@ -305,10 +285,8 @@ fn draw_column(
     }
 }
 
-/// The rows after the last box: a free row, the credit of the BfN and the row of the
-/// attribution of the map, each when it shows.
+/// The rows after the last box: a free row and the credit row of the map, when it shows.
 struct Ends {
-    bfn: Option<usize>,
     credit: Option<usize>,
     /// The rows of the whole column.
     len: usize,
@@ -316,17 +294,10 @@ struct Ends {
 
 impl Ends {
     /// The ends after the row `end` of the last box.
-    fn after(end: usize, bfn: bool, credit: bool) -> Self {
-        let mut len = end + usize::from(bfn || credit);
-        let mut next = |shows: bool| {
-            shows.then(|| {
-                len += 1;
-                len - 1
-            })
-        };
-        let bfn = next(bfn);
-        let credit = next(credit);
-        Self { bfn, credit, len }
+    fn after(end: usize, credit: bool) -> Self {
+        let credit = credit.then_some(end + 1);
+        let len = credit.map_or(end, |row| row + 1);
+        Self { credit, len }
     }
 }
 
@@ -451,31 +422,24 @@ fn draw_lines(buffer: &mut Buffer, lines: &[Line<'static>], skip: usize, area: R
 
 /// The top of the column. The full header holds these rows, so the column starts with the map.
 /// Below the short header, the dates line and the rows of the tracks come first.
-fn header_lines(
-    app: &App,
-    adventure: &Adventure,
-    width: usize,
-    full_header: bool,
-) -> Vec<Line<'static>> {
+fn header_lines(adventure: &Adventure, width: usize, full_header: bool) -> Vec<Line<'static>> {
     if full_header {
         return Vec::new();
     }
-    std::iter::once(dates_line(app, adventure, width))
+    std::iter::once(dates_line(adventure))
         .chain(track_lines(adventure, width))
         .collect()
 }
 
-/// One row per track, with the mark of its colour on the map.
+/// One row per track, with the mark of its style on the map.
 fn track_lines(adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
-    [
-        (TrackKind::Planned, PLANNED_COLOR),
-        (TrackKind::Tracked, TRACKED_COLOR),
-    ]
-    .into_iter()
-    .filter_map(|(kind, color)| {
-        let row = format::track_row(kind, adventure)?;
-        let mark = Span::styled("━ ", Style::new().fg(color));
-        Some(spread(vec![mark, Span::raw(row)], Vec::new(), width))
-    })
-    .collect()
+    let top = top_track(adventure);
+    [TrackKind::Planned, TrackKind::Tracked]
+        .into_iter()
+        .filter_map(|kind| {
+            let row = format::track_row(kind, adventure)?;
+            let mark = Span::styled("━ ", track_style(kind, top == Some(kind)));
+            Some(spread(vec![mark, Span::raw(row)], Vec::new(), width))
+        })
+        .collect()
 }

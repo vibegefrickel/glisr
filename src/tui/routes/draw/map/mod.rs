@@ -1,16 +1,16 @@
 //! The map box with the tracks of the adventure.
 //!
-//! The map draws inside the frame of its box, which the details pane draws. In a terminal with the Kitty graphics protocol, the box shows the picture of
-//! the tiles with the tracks, and the last row of the details pane shows the attribution of the
-//! layer.
+//! The map draws inside the frame of its box, which the details pane draws. In a terminal with
+//! the Kitty graphics protocol, the box shows the picture of the tiles with the tracks, and the
+//! last row of the details column shows the short credit of the layer with `? sources`.
 //! Until the picture comes, and in a terminal without pictures, the box shows the tracks in
 //! braille dots. Both share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
-//! The map draws the track of the view on top. In the views "planned" and "tracked", the other
-//! track is dim. The view "both" draws both tracks in their colours. Each track keeps its colour
-//! along its whole length. After `za`, the picture gets the overlay of the BfN with the
-//! protected areas from zoom `OVERLAY_MIN_ZOOM` on. Below it, the attribution says so. The POIs
-//! of the track of the view show as small dots. After Enter on a POI, the map shows the box of
+//! The map draws the planned track in blue. A tracked track goes on top in red, and the planned
+//! track under it is dim. Each track keeps its colour along its whole length. After `za`, the
+//! picture gets the overlay of the BfN with the protected areas from zoom `OVERLAY_MIN_ZOOM` on.
+//! Below it, the credit row says so. The POIs
+//! of the track on top show as small dots. After Enter on a POI, the map shows the box of
 //! `FOCUS_M` around it, with the POI in the centre. The zoom and the pan of `app::zoom` change
 //! the picture, not the braille map.
 
@@ -48,11 +48,11 @@ use crate::{
         frame,
         pictures::PictureCache,
         routes::{
-            app::{App, Drawn, View},
+            app::{App, Drawn, top_track},
             draw::map::{
                 braille::{draw_braille, draw_braille_pins},
                 legend::Legend,
-                tiles::{Sources, draw_tiles},
+                tiles::draw_tiles,
             },
         },
     },
@@ -131,7 +131,7 @@ fn draw_whole(
         frame.render_widget(Paragraph::new(note).style(frame::note()), text);
         return None;
     };
-    let strokes = strokes(app, adventure, shapes);
+    let strokes = strokes(adventure, shapes);
     let pins = pins(app, adventure);
     let cell = pictures.cell_size();
     let fit = Fit::new(
@@ -161,11 +161,15 @@ fn draw_whole(
             overlay,
             pins: pins.clone(),
         });
-        let sources = Sources::of(app, adventure, overlay, wanted && low);
         // The legend names only the overlay that the picture shows.
         let legend = Legend::new(app.legend, pois, overlay);
         if let Some(spec) = spec {
-            let (shown, row) = draw_tiles(app, pictures, spec, (area.width, year, sources, legend));
+            let (shown, row) = draw_tiles(
+                app,
+                pictures,
+                spec,
+                (area.width, year, wanted && low, legend),
+            );
             credit = Some(row);
             if shown {
                 return credit;
@@ -246,7 +250,7 @@ fn zoomed_box(app: &App) -> Option<(Coordinate, Coordinate)> {
     ))
 }
 
-/// The POIs of the track of the view on the map.
+/// The POIs of the track on top on the map.
 fn pins(app: &App, adventure: &Adventure) -> Vec<Pin> {
     let focused = app
         .focus_of(adventure.id)
@@ -283,20 +287,17 @@ pub(super) const fn no_night_color() -> Color {
     Color::Rgb(red, green, blue)
 }
 
-/// The tracks in the order of the draw: the other track first, so the track of the view covers
-/// it. A track without a shape has no stroke.
-fn strokes(app: &App, adventure: &Adventure, shapes: &Shapes) -> Vec<Stroke> {
-    let top = app.top_track(adventure);
-    let mut kinds = [TrackKind::Planned, TrackKind::Tracked];
-    if top == Some(TrackKind::Planned) {
-        kinds.reverse();
-    }
-    kinds
+/// The tracks in the order of the draw: the planned track first, so the tracked track covers
+/// it. The track on top is bright and marked, the planned track under a tracked track dim. A
+/// track without a shape has no stroke.
+fn strokes(adventure: &Adventure, shapes: &Shapes) -> Vec<Stroke> {
+    let top = top_track(adventure);
+    [TrackKind::Planned, TrackKind::Tracked]
         .into_iter()
         .filter(|&kind| shapes.get(kind).is_some())
         .map(|kind| Stroke {
             kind,
-            bright: app.view == View::Both || top == Some(kind),
+            bright: top == Some(kind),
             marked: top == Some(kind),
         })
         .collect()

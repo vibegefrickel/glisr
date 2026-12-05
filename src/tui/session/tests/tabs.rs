@@ -2,6 +2,10 @@
 //! tab takes for itself.
 
 use super::*;
+use crate::tui::{
+    routes::app::Overlay as RoutesOverlay, transport::app::Overlay as TransportOverlay,
+    weather::app::Overlay as WeatherOverlay,
+};
 
 #[test]
 fn glisr_starts_on_the_weather_tab_and_h_and_l_step_through_the_tabs() {
@@ -52,7 +56,7 @@ fn the_help_closes_on_any_key_and_keeps_the_tab() {
     let (_dir, mut session) = session();
     for tab in [Tab::Weather, Tab::Gear] {
         session.bar.current = tab;
-        for closing in [key(KeyCode::Char('z')), shift('L'), key(KeyCode::Tab)] {
+        for closing in [key(KeyCode::Char('z')), shift('L'), key(KeyCode::Esc)] {
             session.on_event(&key(KeyCode::Char('?')));
             assert!(session.weather.app.waits_for_a_key() || session.gear.app.waits_for_a_key());
             session.on_event(&closing);
@@ -61,6 +65,35 @@ fn the_help_closes_on_any_key_and_keeps_the_tab() {
             assert_eq!(session.bar.current, tab);
         }
     }
+}
+
+#[test]
+fn question_mark_or_tab_on_the_help_shows_the_data_sources_and_the_next_key_closes_it() {
+    let (_dir, mut session) = session();
+    for tab in [Tab::Weather, Tab::Routes, Tab::Transport] {
+        session.change_tab(tab);
+        for turning in [KeyCode::Char('?'), KeyCode::Tab] {
+            session.on_event(&key(KeyCode::Char('?')));
+            session.on_event(&key(turning));
+            let sources = match tab {
+                Tab::Weather => session.weather.app.overlay == Some(WeatherOverlay::Sources),
+                Tab::Routes => session.routes.app.overlay == Some(RoutesOverlay::Sources),
+                _ => session.transport.app.overlay == Some(TransportOverlay::Sources),
+            };
+            assert!(sources, "{tab:?} {turning:?}");
+            // On the data sources, `?` closes the help too.
+            session.on_event(&key(KeyCode::Char('?')));
+            assert!(session.weather.app.overlay.is_none(), "{tab:?}");
+            assert!(session.routes.app.overlay.is_none(), "{tab:?}");
+            assert!(session.transport.app.overlay.is_none(), "{tab:?}");
+            assert_eq!(session.bar.current, tab);
+        }
+    }
+    // The Gear tab shows no outside data, so `?` on its help closes it.
+    session.change_tab(Tab::Gear);
+    session.on_event(&key(KeyCode::Char('?')));
+    session.on_event(&key(KeyCode::Char('?')));
+    assert!(!session.gear.app.waits_for_a_key());
 }
 
 #[test]

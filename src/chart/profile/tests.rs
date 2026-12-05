@@ -77,14 +77,14 @@ fn the_chart_labels_the_top_the_middle_and_the_bottom() {
     let series: Vec<(f64, f64)> = (0..=10)
         .map(|step| (f64::from(step) * 340.0, 300.0 + f64::from(step) * 64.0))
         .collect();
-    let chart = chart(&series, 48, 10).unwrap();
+    let chart = chart(&[&series], 48, 10).unwrap();
     assert_eq!(chart.axis.len(), 10);
     assert_eq!(chart.axis[0], "1000 m ┤");
     assert_eq!(chart.axis[1], "       │");
     assert_eq!(chart.axis[4], " 600 m ┤");
     assert_eq!(chart.axis[9], " 200 m ┤");
-    assert_eq!(chart.curve.len(), 10);
-    assert!(chart.curve.iter().all(|row| row.chars().count() == 40));
+    assert_eq!(chart.curves[0].len(), 10);
+    assert!(chart.curves[0].iter().all(|row| row.chars().count() == 40));
     assert!(chart.base.starts_with("       └┬"), "{}", chart.base);
     assert_eq!(chart.base.chars().count(), 48);
     assert!(
@@ -94,43 +94,89 @@ fn the_chart_labels_the_top_the_middle_and_the_bottom() {
     );
     assert!(chart.distances.ends_with("3.4 km"), "{}", chart.distances);
     // The curve rises from 300 m at the left to 940 m at the right, above the bottom label.
-    assert!(chart.curve[7].starts_with('⣀'), "{:?}", chart.curve);
-    assert!(chart.curve[0].ends_with('⣀'), "{:?}", chart.curve);
+    assert!(chart.curves[0][7].starts_with('⣀'), "{:?}", chart.curves[0]);
+    assert!(chart.curves[0][0].ends_with('⣀'), "{:?}", chart.curves[0]);
     assert!(
-        chart.curve[9].chars().all(|cell| cell == '⠀'),
+        chart.curves[0][9].chars().all(|cell| cell == '⠀'),
         "{:?}",
-        chart.curve
+        chart.curves[0]
     );
 }
 
 #[test]
 fn a_flat_track_runs_through_the_middle_label() {
     let series = [(0.0, 512.0), (800.0, 512.0), (1600.0, 512.0)];
-    let chart = chart(&series, 30, 4).unwrap();
+    let chart = chart(&[&series], 30, 4).unwrap();
     assert_eq!(chart.axis, ["520 m ┤", "510 m ┤", "      │", "500 m ┤"]);
     assert!(
-        chart.curve[1].chars().all(|cell| cell != '⠀'),
+        chart.curves[0][1].chars().all(|cell| cell != '⠀'),
         "{:?}",
-        chart.curve
+        chart.curves[0]
     );
     assert!(
-        chart.curve[0].chars().all(|cell| cell == '⠀'),
+        chart.curves[0][0].chars().all(|cell| cell == '⠀'),
         "{:?}",
-        chart.curve
+        chart.curves[0]
     );
 }
 
 #[test]
 fn a_chart_needs_elevations_a_distance_and_room() {
     assert_eq!(chart(&[], 40, 10), None);
-    assert_eq!(chart(&[(0.0, 300.0)], 40, 10), None);
-    assert_eq!(chart(&[(0.0, 300.0), (0.0, 310.0)], 40, 10), None);
+    assert_eq!(chart(&[&[(0.0, 300.0)]], 40, 10), None);
+    assert_eq!(chart(&[&[(0.0, 300.0), (0.0, 310.0)]], 40, 10), None);
     let series = [(0.0, 300.0), (1000.0, 310.0)];
     assert_eq!(
-        chart(&series, 7, 4),
+        chart(&[&series], 7, 4),
         None,
         "the labels take the whole width"
     );
-    assert_eq!(chart(&series, 40, 0), None);
-    assert!(chart(&series, 8, 4).is_some());
+    assert_eq!(chart(&[&series], 40, 0), None);
+    assert!(chart(&[&series], 8, 4).is_some());
+}
+
+#[test]
+fn two_series_share_the_axes_and_the_shorter_one_ends_early() {
+    let long: Vec<(f64, f64)> = (0..=10)
+        .map(|step| (f64::from(step) * 1000.0, 300.0))
+        .collect();
+    let short: Vec<(f64, f64)> = (0..=5)
+        .map(|step| (f64::from(step) * 1000.0, 900.0))
+        .collect();
+    let chart = chart(&[&long, &short], 48, 10).unwrap();
+    // One elevation axis spans both series.
+    assert_eq!(
+        (chart.axis[0].as_str(), chart.axis[9].as_str()),
+        ("900 m ┤", "300 m ┤")
+    );
+    assert_eq!(chart.curves.len(), 2);
+    // The labels take 7 of the 48 columns.
+    let width = |curve: &[String]| curve.iter().all(|row| row.chars().count() == 41);
+    assert!(width(&chart.curves[0]) && width(&chart.curves[1]));
+    let blank = |row: &String, from: usize| row.chars().skip(from).all(|cell| cell == '⠀');
+    let short_rows = &chart.curves[1];
+    // The short series covers half of the 41 columns.
+    assert!(
+        short_rows.iter().all(|row| blank(row, 21)),
+        "{short_rows:?}"
+    );
+    assert!(
+        short_rows.iter().any(|row| !blank(row, 0)),
+        "{short_rows:?}"
+    );
+    let full = |row: &String| row.chars().all(|cell| cell != '⠀');
+    assert!(chart.curves[0].iter().any(full), "{:?}", chart.curves[0]);
+    assert!(chart.distances.contains("10"), "{}", chart.distances);
+}
+
+#[test]
+fn a_series_without_points_stays_blank_beside_another_one() {
+    let series = [(0.0, 300.0), (1000.0, 310.0)];
+    let profile = chart(&[&[], &series], 40, 4).unwrap();
+    assert!(
+        profile.curves[0]
+            .iter()
+            .all(|row| row.chars().all(|cell| cell == '⠀'))
+    );
+    assert_eq!(chart(&[&[], &[]], 40, 4), None);
 }

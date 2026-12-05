@@ -18,7 +18,7 @@ use tiles::MapFrame;
 pub(crate) struct Stroke {
     pub(crate) kind: TrackKind,
     pub(crate) bright: bool,
-    /// The track of the view gets the marks of its start and its end.
+    /// The track on top gets the marks of its start and its end.
     pub(crate) marked: bool,
 }
 
@@ -36,11 +36,11 @@ pub(crate) struct MapSpec {
     pub(crate) adventure: AdventureId,
     pub(crate) layer: MapLayer,
     pub(crate) frame: MapFrame,
-    /// The tracks in the order of the draw, the track of the view last.
+    /// The tracks in the order of the draw, the track on top last.
     pub(crate) strokes: Vec<Stroke>,
     /// `za` over a box in Germany: the overlay of the BfN.
     pub(crate) overlay: bool,
-    /// The POIs along the track of the view.
+    /// The POIs along the track on top.
     pub(crate) pins: Vec<Pin>,
 }
 

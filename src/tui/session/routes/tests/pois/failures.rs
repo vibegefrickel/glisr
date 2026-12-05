@@ -34,8 +34,8 @@ async fn a_remark_out_of_view_keeps_its_note_out_of_the_status() {
     fetch_again(&mut session);
     let tracked = (session.app.selected().unwrap().id, TrackKind::Tracked);
     assert_eq!(session.app.pois.loading, Some(tracked));
-    // Tab shows the planned track before the answer comes.
-    session.on_event(&key(KeyCode::Tab));
+    // Another adventure takes the selection before the answer comes.
+    session.on_event(&key(KeyCode::Char('k')));
     settle(&mut session, &mut messages).await;
     assert!(session.app.pois.note_of(tracked).is_some());
     assert_eq!(session.app.status.error, None);

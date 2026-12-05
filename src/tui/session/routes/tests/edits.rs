@@ -12,7 +12,7 @@ use super::{LineCommand, key, run_command, session};
 use crate::{
     model::{Activity, Adventure, AdventureId, Status, TrackKind},
     tui::{
-        routes::app::{Mode, Overlay, View},
+        routes::app::{Mode, Overlay},
         session::{
             gear::tests::lend_in_place,
             routes::{KeyCode, Session},
@@ -177,7 +177,7 @@ async fn d_with_a_bad_text_or_a_reversed_range_shows_the_error_and_writes_nothin
 }
 
 #[tokio::test]
-async fn e_drafts_the_notes_and_the_view_tracked_drafts_the_post_trip_notes() {
+async fn e_drafts_the_notes_and_x_y_removes_the_adventure() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, ridge) = on_ridge(&dir);
     type_text(&mut session, "e");
@@ -187,17 +187,6 @@ async fn e_drafts_the_notes_and_the_view_tracked_drafts_the_post_trip_notes() {
     answer(&mut session, "at the hut");
     assert_eq!(stored(&session, ridge).unwrap().notes, "Water\nat the hut");
     assert_eq!(session.app.status.text, "notes saved");
-    // Tab twice: the view "tracked".
-    session.on_event(&key(KeyCode::Tab));
-    session.on_event(&key(KeyCode::Tab));
-    assert_eq!(session.app.view, View::Tracked);
-    type_text(&mut session, "e");
-    assert_eq!(prompt_text(&session), "");
-    answer(&mut session, "Windy");
-    let adventure = stored(&session, ridge).unwrap();
-    assert_eq!(adventure.post_notes, "Windy");
-    assert_eq!(adventure.notes, "Water\nat the hut");
-    assert_eq!(session.app.status.text, "post-trip notes saved");
 }
 
 thread_local! {
@@ -333,20 +322,21 @@ async fn x_asks_and_y_removes_the_adventure_and_the_cursor_lands_on_a_neighbour(
 }
 
 #[tokio::test]
-async fn x_in_the_view_of_a_track_removes_only_that_track() {
+async fn x_p_removes_only_the_planned_track() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, ridge) = on_ridge(&dir);
     session.app.map.shown = None;
-    session.on_event(&key(KeyCode::Tab));
-    assert_eq!(session.app.view, View::Planned);
     type_text(&mut session, "x");
     match &session.app.overlay {
         Some(Overlay::Question(question)) => {
-            assert_eq!(question.text, "remove the planned track of \"Ridge\"");
+            assert_eq!(
+                question.text,
+                "remove \"Ridge\" with its tracks, or one track"
+            );
         }
         other => panic!("no question: {other:?}"),
     }
-    type_text(&mut session, "y");
+    type_text(&mut session, "p");
     let adventure = stored(&session, ridge).unwrap();
     assert_eq!(adventure.tracks.len(), 1);
     assert_eq!(adventure.tracks[0].kind, TrackKind::Tracked);
@@ -355,10 +345,9 @@ async fn x_in_the_view_of_a_track_removes_only_that_track() {
         session.app.status.text,
         "removed the planned track of \"Ridge\""
     );
-    // The view has no planned track now.
-    type_text(&mut session, "x");
-    assert_eq!(session.app.overlay, None);
-    assert_eq!(session.app.status.text, "No planned track to remove.");
+    // Without the planned track, `p` is no answer, and the question stays.
+    type_text(&mut session, "xp");
+    assert!(session.app.overlay.is_some());
 }
 
 #[tokio::test]

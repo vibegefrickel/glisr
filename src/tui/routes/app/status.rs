@@ -1,11 +1,14 @@
 //! The text of the message row, the mode of the status bar and the overlay that takes the keys
 //! before the panes.
 
+use crossterm::event::KeyEvent;
+
 use crate::{
     model::AdventureId,
     tui::{
         command::CommandLine,
         routes::app::{App, ListPicker, MergeAsk, Pane, PlacePicker, Prompt, Question},
+        sources,
     },
 };
 
@@ -65,8 +68,10 @@ impl Mode {
 pub(crate) enum Overlay {
     /// The user types the `/` filter, so the letters go into it.
     Filter,
-    /// The help screen.
+    /// The help screen with the keys.
     Help,
+    /// The second page of the help: the data sources.
+    Sources,
     /// `:merge`: the user picks the adventure that takes the selected one (`from`).
     Merge(AdventureId),
     /// The question of the merge waits for `y`, `o` or Esc.
@@ -94,7 +99,7 @@ impl App {
             Some(Overlay::Filter) => Mode::Filter,
             Some(Overlay::Merge(_) | Overlay::MergeAsk(_)) => Mode::Merge,
             Some(Overlay::ListPicker(_) | Overlay::PlacePicker(_)) => Mode::Pick,
-            Some(Overlay::Help | Overlay::Commands) => Mode::Help,
+            Some(Overlay::Help | Overlay::Sources | Overlay::Commands) => Mode::Help,
             Some(Overlay::Command(_)) => Mode::Command,
             Some(Overlay::Prompt(_)) => Mode::Edit,
             Some(Overlay::Question(_)) => Mode::Confirm,
@@ -118,6 +123,16 @@ impl App {
     /// `true` while the help or the box of `:help` waits. Then a click counts as a key, and the
     /// wheel does nothing.
     pub(crate) const fn waits_for_a_key(&self) -> bool {
-        matches!(self.overlay, Some(Overlay::Help | Overlay::Commands))
+        matches!(
+            self.overlay,
+            Some(Overlay::Help | Overlay::Sources | Overlay::Commands)
+        )
+    }
+
+    /// The key on the help: `?` or Tab on the keys shows the data sources, any other key
+    /// closes the help.
+    pub(crate) fn help_key(&mut self, key: &KeyEvent) {
+        let turns = self.overlay == Some(Overlay::Help) && sources::turns_page(key);
+        self.overlay = turns.then_some(Overlay::Sources);
     }
 }

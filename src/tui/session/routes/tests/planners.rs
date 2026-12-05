@@ -85,8 +85,7 @@ async fn o_b_opens_brouter_web_at_the_planned_track() {
     assert!(expected.contains("&lonlats="), "{expected}");
     assert!(expected.ends_with("&profile=hiking-mountain"), "{expected}");
     // Without the planned track, the map centres on the start of the tracked track.
-    session.on_event(&key(KeyCode::Tab));
-    type_text(&mut session, "xy");
+    type_text(&mut session, "xp");
     type_text(&mut session, "ob");
     let tracked = adventure.track(TrackKind::Tracked).unwrap().stats;
     let view = brouter::View::fit(tracked.south_west, tracked.north_east);

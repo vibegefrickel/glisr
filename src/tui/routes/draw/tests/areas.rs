@@ -4,9 +4,8 @@
 
 use super::*;
 use crate::{
-    areas::bfn,
     map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR},
-    model::{AdventureId, AreaClass, AreaSection, AreaSource},
+    model::{AreaClass, AreaSection, AreaSource},
 };
 
 fn section(
@@ -82,12 +81,8 @@ fn the_header_counts_the_areas_and_the_section_lists_them_with_the_mark() {
     assert!(!text.contains("Invented Marsh  no night"), "{text}");
     assert!(text.contains("2 areas, 6.1 km inside"), "{text}");
     assert!(!text.contains("not suitable for planning"), "{text}");
-    let adventure = app.selected().unwrap().clone();
-    assert!(below::bfn_credit(&app, &adventure));
-    assert_eq!(
-        below::bfn_line().to_string(),
-        "© Bundesamt für Naturschutz (BfN) 2025"
-    );
+    // The full credit of the BfN stands in the data sources of the help, not in the column.
+    assert!(!text.contains("Bundesamt"), "{text}");
 }
 
 #[test]
@@ -109,9 +104,8 @@ fn the_section_names_the_state_of_the_fetch() {
     app.areas.ended(key, None);
     let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("None along the track."), "{text}");
-    app.view = View::Tracked;
-    app.select(0);
-    app.view = View::Tracked;
+    // "Lake Loop" has no track.
+    app.select(1);
     let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("No track, so no areas."), "{text}");
 }
@@ -132,7 +126,7 @@ fn the_braille_map_keeps_the_colour_of_the_track_along_the_sections() {
     app.store_shapes(
         id,
         Shapes {
-            tracked: Some(crate::tui::routes::app::tests::shape(10, 0.0)),
+            tracked: Some(shape(10, 0.0)),
             ..Shapes::default()
         },
     );
@@ -200,35 +194,7 @@ fn areas_of_osm_alone_show_without_the_areas_of_the_bfn() {
 }
 
 #[test]
-fn a_view_without_its_track_draws_the_other_track_and_no_sections() {
-    let mut app = app();
-    let valley = AdventureId(3);
-    app.shapes.insert(
-        valley,
-        Shapes {
-            planned: Some(crate::tui::routes::app::tests::shape(10, 50.0)),
-            ..Default::default()
-        },
-    );
-    let index = app
-        .order
-        .iter()
-        .position(|&entry| app.adventures[entry].id == valley)
-        .unwrap();
-    app.select(index);
-    app.view = View::Tracked;
-    let terminal = drawn(&mut app, 120, 100);
-    let text = screen(&terminal);
-    assert!(
-        text.contains("No tracked track. Tab shows the other track."),
-        "{text}"
-    );
-    assert!(text.contains("No track, so no areas."), "{text}");
-    assert!(!dot_colors(&terminal).is_empty(), "{text}");
-}
-
-#[test]
-fn the_credit_of_the_bfn_and_the_attribution_of_the_map_end_the_column_without_a_free_row() {
+fn the_short_credit_of_the_map_ends_the_column_after_one_free_row_without_the_bfn() {
     let mut app = with_areas();
     let mut pictures = tiles::kitty();
     let spec = tiles::wanted(&mut app, &mut pictures);
@@ -236,10 +202,11 @@ fn the_credit_of_the_bfn_and_the_attribution_of_the_map_end_the_column_without_a
     pictures.flush(&mut Vec::new()).unwrap();
     let text = end_screen(&mut app, &mut pictures);
     let rows: Vec<&str> = text.lines().collect();
-    let bfn = rows
+    let credit = rows
         .iter()
-        .position(|row| row.trim_matches(['│', ' ']) == bfn::attribution())
+        .position(|row| row.contains("© OSM contributors · ? sources"))
         .unwrap_or_else(|| panic!("{text}"));
-    assert_eq!(rows[bfn - 1].trim_matches(['│', ' ']), "", "{text}");
-    assert!(rows[bfn + 1].contains("© OSM contributors"), "{text}");
+    assert_eq!(rows[credit - 1].trim_matches(['│', ' ']), "", "{text}");
+    assert!(rows[credit - 2].contains("╰─"), "{text}");
+    assert!(!text.contains("Bundesamt"), "{text}");
 }

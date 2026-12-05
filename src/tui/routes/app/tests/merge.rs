@@ -55,7 +55,6 @@ fn the_cursor_moves_during_the_pick_and_the_other_keys_do_nothing() {
         Action::Right,
         Action::Left,
         Action::Merge,
-        Action::NextView,
         Action::ToggleList,
     ] {
         assert_eq!(app.apply(action), None);

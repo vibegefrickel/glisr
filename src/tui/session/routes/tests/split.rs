@@ -13,26 +13,23 @@ fn pick(session: &mut Session, id: AdventureId) {
     }
 }
 
-/// The session with the cursor on "Ridge" (both tracks) in the view of the tracked track.
-async fn on_ridge_tracked(
-    dir: &tempfile::TempDir,
-) -> (Session, mpsc::UnboundedReceiver<Msg>, AdventureId) {
+/// The session with the cursor on "Ridge" (both tracks).
+async fn on_ridge(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>, AdventureId) {
     let (mut session, mut messages) = session(dir);
     settle(&mut session, &mut messages).await;
     press(&mut session, "j");
     let ridge = session.app.selected().unwrap().id;
     assert_eq!(session.app.selected().unwrap().name, "Ridge");
-    session.on_event(&key(KeyCode::Tab));
-    session.on_event(&key(KeyCode::Tab));
     (session, messages, ridge)
 }
 
 #[tokio::test]
 async fn split_and_y_move_the_tracked_track_into_a_new_adventure_with_the_cursor() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut session, mut messages, ridge) = on_ridge_tracked(&dir).await;
+    let (mut session, mut messages, ridge) = on_ridge(&dir).await;
     run_command(&mut session, LineCommand::Split);
     assert_eq!(session.app.mode(), Mode::Confirm);
+    session.on_event(&key(KeyCode::Char('t')));
     session.on_event(&key(KeyCode::Char('y')));
     assert_eq!(session.app.status.error, None);
     assert_eq!(
@@ -50,8 +47,6 @@ async fn split_and_y_move_the_tracked_track_into_a_new_adventure_with_the_cursor
     let old = session.app.adventure_by_id(ridge).unwrap();
     assert_eq!(old.status, Status::Planned);
     assert!(old.track(TrackKind::Tracked).is_none());
-    // The view belongs to the old adventure, so it resets.
-    assert_eq!(session.app.view, crate::tui::routes::app::View::Both);
     settle(&mut session, &mut messages).await;
 
     // `:merge` of the new adventure into "Ridge" pairs the plan with the recording.
@@ -68,9 +63,10 @@ async fn split_and_y_move_the_tracked_track_into_a_new_adventure_with_the_cursor
 #[tokio::test]
 async fn a_failed_split_shows_its_error_and_keeps_the_adventure() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages, ridge) = on_ridge_tracked(&dir).await;
+    let (mut session, _messages, ridge) = on_ridge(&dir).await;
     refuse_inserts(&dir, "adventures");
     run_command(&mut session, LineCommand::Split);
+    session.on_event(&key(KeyCode::Char('t')));
     session.on_event(&key(KeyCode::Char('y')));
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("The edit failed:"), "{error}");

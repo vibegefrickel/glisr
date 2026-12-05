@@ -14,7 +14,7 @@ use crate::{
 };
 
 impl Session {
-    /// Starts the fetch of the track of the view of the selected adventure, if a source of the
+    /// Starts the fetch of the track on top of the selected adventure, if a source of the
     /// track has no mark and the track did not ask in this run. The marks load with the stored
     /// areas, so the check needs no store access.
     pub(super) fn follow_areas(&mut self) {

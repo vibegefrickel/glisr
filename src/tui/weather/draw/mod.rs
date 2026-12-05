@@ -97,10 +97,10 @@ pub(crate) fn draw(
     if app.mode() == Mode::Help {
         // The terminal draws a picture above the cells, so the help box hides the pictures.
         pictures.hide();
-        if app.overlay == Some(Overlay::Commands) {
-            command::help::draw(frame, command::of(Tab::Weather));
-        } else {
-            help::draw(frame);
+        match app.overlay {
+            Some(Overlay::Commands) => command::help::draw(frame, command::of(Tab::Weather)),
+            Some(Overlay::Sources) => help::draw_sources(frame),
+            _ => help::draw(frame),
         }
     }
 }

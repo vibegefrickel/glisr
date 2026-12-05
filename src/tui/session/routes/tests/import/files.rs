@@ -13,7 +13,7 @@ use crate::tui::session::{Lend, gear::tests::InPlace};
 #[tokio::test]
 async fn the_kind_question_imports_a_planned_and_a_tracked_file() {
     let mut bench = Bench::plain().await;
-    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench.start('p', &fixture("planned.gpx"));
     assert_eq!(bench.session.app.importing.as_deref(), Some("planned.gpx"));
     bench.import_command();
     assert_eq!(
@@ -71,8 +71,7 @@ async fn esc_on_the_kind_question_imports_nothing() {
 async fn a_second_planned_file_replaces_the_first_after_y_with_its_outdooractive_link() {
     let mut bench = Bench::plain().await;
     bench.import('p', "planned.gpx").await;
-    bench.session.app.view = View::Planned;
-    bench.start(None, &fixture("no_elevation.gpx"));
+    bench.start('p', &fixture("no_elevation.gpx"));
     bench.settle().await;
     assert_eq!(
         bench.question(),
@@ -215,7 +214,7 @@ async fn a_bad_path_and_a_bad_file_show_an_error_and_change_nothing() {
     let text = bench.dir.path().join("My Notes.gpx");
     std::fs::write(&text, "not a gpx file").unwrap();
     let typed = text.display().to_string().replace(' ', "\\ ");
-    bench.start(Some('t'), &typed);
+    bench.start('t', &typed);
     bench.settle().await;
     assert!(bench.error().contains("cannot import"), "{}", bench.error());
     assert!(bench.coast().tracks.is_empty());

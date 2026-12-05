@@ -256,14 +256,14 @@ async fn the_box_shows_the_named_poi_where_enter_centres_the_map_and_og_opens_it
 }
 
 #[tokio::test]
-async fn a_failed_fetch_out_of_view_stays_out_of_the_status_and_the_view_fetches_next() {
+async fn a_failed_fetch_out_of_view_stays_out_of_the_status() {
     let dir = tempfile::tempdir().unwrap();
     let server = Server::start(Vec::new()).await;
     let (mut session, mut messages) = on_ridge(&dir, &server).await;
     let id = session.app.selected().unwrap().id;
     fetch_again(&mut session);
     assert_eq!(session.app.pois.loading, Some((id, TrackKind::Tracked)));
-    session.on_event(&key(KeyCode::Tab));
+    session.on_event(&key(KeyCode::Char('k')));
     settle(&mut session, &mut messages).await;
     assert!(
         session
@@ -273,7 +273,8 @@ async fn a_failed_fetch_out_of_view_stays_out_of_the_status_and_the_view_fetches
             .is_some()
     );
     assert_eq!(session.app.status.error, None);
-    assert_eq!(session.app.pois.loading, Some((id, TrackKind::Planned)));
+    // "Broken" has no shape, so no fetch follows.
+    assert_eq!(session.app.pois.loading, None);
 }
 
 #[tokio::test]

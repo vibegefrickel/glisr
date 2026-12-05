@@ -14,7 +14,7 @@ fn execute(bench: &Bench, sql: &str) {
 /// Starts the import of the planned fixture and waits until the read ends and the draft runs.
 async fn drafting() -> Bench {
     let mut bench = Bench::plain().await;
-    bench.start(Some('p'), &fixture("planned.gpx"));
+    bench.start('p', &fixture("planned.gpx"));
     bench.settle_the_read().await;
     assert!(bench.session.import.is_some());
     bench
@@ -54,8 +54,7 @@ async fn a_draft_that_failed_shows_its_error_and_saves_nothing() {
 async fn a_stored_track_that_does_not_read_before_the_save_stops_the_import() {
     let mut bench = Bench::plain().await;
     bench.import('p', "planned.gpx").await;
-    bench.session.app.view = View::Planned;
-    bench.start(None, &fixture("no_elevation.gpx"));
+    bench.start('p', &fixture("no_elevation.gpx"));
     bench.settle().await;
     assert_eq!(
         bench.question(),

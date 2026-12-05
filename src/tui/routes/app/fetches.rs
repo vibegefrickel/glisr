@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     model::{AdventureId, TrackKind},
-    tui::routes::app::App,
+    tui::routes::app::{App, top_track},
 };
 
 /// The wait after the start of a fetch before `r` starts the next one.
@@ -123,6 +123,6 @@ impl App {
     /// show the error or the note of its fetch.
     pub(crate) fn shows(&self, (id, kind): TrackKey) -> bool {
         self.selected()
-            .is_some_and(|adventure| adventure.id == id && self.top_track(adventure) == Some(kind))
+            .is_some_and(|adventure| adventure.id == id && top_track(adventure) == Some(kind))
     }
 }

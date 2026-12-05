@@ -15,6 +15,7 @@ impl App {
             Overlay::ListPicker(picker) => (&picker.filter, false),
             Overlay::PlacePicker(picker) => (&picker.filter, false),
             Overlay::Help
+            | Overlay::Sources
             | Overlay::Merge(_)
             | Overlay::MergeAsk(_)
             | Overlay::Question(_)
@@ -46,6 +47,7 @@ impl App {
             }
             Some(
                 Overlay::Help
+                | Overlay::Sources
                 | Overlay::Merge(_)
                 | Overlay::MergeAsk(_)
                 | Overlay::Question(_)

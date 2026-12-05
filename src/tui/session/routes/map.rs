@@ -23,7 +23,10 @@ use crate::{
         tiles::Placed,
     },
     msg::Msg,
-    tui::{pictures::PictureCache, routes::draw::track_color},
+    tui::{
+        pictures::PictureCache,
+        routes::draw::{track_alpha, track_color},
+    },
 };
 
 /// The wait for one tile. A slow tile server leaves the braille map on the screen meanwhile.
@@ -67,6 +70,7 @@ impl Session {
                 Some(TrackLine {
                     lines: shape.lines.clone(),
                     color: palette.rgb(track_color(stroke.kind)),
+                    alpha: track_alpha(stroke.kind, stroke.bright),
                     bright: stroke.bright,
                     marked: stroke.marked,
                 })

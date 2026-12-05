@@ -100,7 +100,7 @@ const ROUTES: [Spec; 13] = [
         command: Command::Rename,
     },
     ROUTES_TAB,
-    plain("split", "move the track of the view out", Command::Split),
+    plain("split", "move a track out", Command::Split),
     TRANSPORT_TAB,
     WEATHER_TAB,
 ];

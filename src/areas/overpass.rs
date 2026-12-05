@@ -86,7 +86,7 @@ pub(crate) async fn ask<T: DeserializeOwned>(
     http::post_form_with_backoff(client, url, &[("data", query)], &interpreter.waits).await
 }
 
-/// The attribution of the OSM areas below the map.
+/// The attribution of the OSM areas and the POIs in the data sources of the help.
 pub(crate) const ATTRIBUTION: &str = "© OpenStreetMap contributors";
 
 /// The protection classes of nature, `1a` to `6`. A water or a cultural class is no area of

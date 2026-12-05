@@ -5,13 +5,12 @@
 use super::*;
 use crate::tracks::shape::Shape;
 
-/// The ridge in the view "tracked", with a tracked shape of `series`.
+/// The ridge with a tracked shape of `series` and no planned shape.
 fn with_series(series: Vec<(f64, f64)>) -> App {
     let mut app = on_ridge();
-    app.view = View::Tracked;
     let id = app.selected().unwrap().id;
     let shape = Shape {
-        lines: crate::tui::routes::app::tests::shape(10, 0.0).lines,
+        lines: shape(10, 0.0).lines,
         series,
     };
     app.store_shapes(
@@ -40,7 +39,7 @@ fn profile_rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
     let rows = rows(terminal);
     let start = rows
         .iter()
-        .position(|row| row.contains("━━ Elevation of the"))
+        .position(|row| row.contains("━━ ↑"))
         .unwrap_or_else(|| panic!("{}", rows.join("\n")));
     let base = start
         + rows[start..]
@@ -60,10 +59,7 @@ fn profile_rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
 fn a_wide_pane_gives_the_profile_10_rows_and_one_legend_line() {
     let mut app = with_series(climb(23_400.0, 640.0));
     let rows = profile_rows(&drawn(&mut app, 200, 60));
-    assert_eq!(
-        rows[0],
-        "━━ Elevation of the tracked track · ↑ 640 m ↓ 610 m · 300–940 m"
-    );
+    assert_eq!(rows[0], "━━ ↑ 640 m ↓ 610 m · 300–940 m");
     assert_eq!(rows.len(), 1 + 10 + 2, "{rows:#?}");
     assert!(rows[1].starts_with("1000 m ┤"), "{rows:#?}");
     assert!(rows[5].starts_with(" 600 m ┤"), "{rows:#?}");
@@ -79,20 +75,26 @@ fn a_wide_pane_gives_the_profile_10_rows_and_one_legend_line() {
 }
 
 #[test]
-fn a_narrow_pane_splits_the_legend() {
-    let mut app = with_series(climb(23_400.0, 640.0));
+fn both_tracks_share_one_legend_line_on_a_wide_pane_and_split_on_a_narrow_one() {
+    let mut app = on_ridge();
+    let rows = profile_rows(&drawn(&mut app, 200, 60));
+    assert_eq!(rows[0].matches("━━ ↑").count(), 2, "{rows:#?}");
+    assert!(
+        rows[0].ends_with("   ━━ ↑ 640 m ↓ 610 m · 300–940 m"),
+        "{rows:#?}"
+    );
     let rows = profile_rows(&drawn(&mut app, 80, 44));
-    assert_eq!(rows[0], "━━ Elevation of the tracked track");
-    assert_eq!(rows[1], "   ↑ 640 m ↓ 610 m · 300–940 m");
-    assert!(rows[2].starts_with("1000 m ┤"), "{rows:#?}");
-    assert!(rows.last().unwrap().ends_with(" 23.4 km"), "{rows:#?}");
+    assert!(rows[0].starts_with("━━ ↑"), "{rows:#?}");
+    assert_eq!(rows[1], "━━ ↑ 640 m ↓ 610 m · 300–940 m");
+    assert!(rows[2].contains(" ┤"), "{rows:#?}");
     assert_eq!(rows.len(), 2 + 10 + 2, "{rows:#?}");
 }
 
 #[test]
 fn a_short_pane_shrinks_the_profile_and_keeps_the_map() {
-    let mut app = with_series(climb(23_400.0, 640.0));
-    // The legend takes two lines and the distance axis two, the rest is the curve.
+    let mut app = on_ridge();
+    // The legend of both tracks takes two lines and the distance axis two, the rest is the
+    // curve.
     // The header of 4 rows and its rule take 3 rows more than a header of text, and the borders
     // of the boxes of the map and of the profile take 4 rows.
     for (height, curve) in [(25, 4), (29, 4), (33, 6), (39, 10)] {

@@ -16,6 +16,7 @@ use ratatui::{
     Frame,
     buffer::Buffer,
     layout::{Constraint, Layout, Rect},
+    style::{Color, Modifier, Style},
 };
 
 use tuilibr::icons::{IconPicture, Look};
@@ -38,15 +39,45 @@ use crate::{
 };
 
 /// The colour of the planned track, from the terminal palette.
-const PLANNED_COLOR: ratatui::style::Color = ratatui::style::Color::Blue;
+const PLANNED_COLOR: Color = Color::Blue;
 /// The colour of the tracked track, from the terminal palette.
-const TRACKED_COLOR: ratatui::style::Color = ratatui::style::Color::Red;
+const TRACKED_COLOR: Color = Color::Red;
+/// The planned track under a tracked track keeps its blue, dimmed, in the braille map and the
+/// profile.
+const UNDER_MODIFIER: Modifier = Modifier::DIM;
+/// The opacity of the planned track under a tracked track on the tile map: a clearly weaker
+/// blue that lets the map show through.
+const UNDER_ALPHA: u8 = 140;
+/// The opacity of the tracked track on the tile map: three quarters, so the blue of the planned
+/// track shows through where both tracks overlap. The white edge under the red keeps it readable
+/// on all three map layers.
+const TRACKED_ALPHA: u8 = 0xc0;
 
 /// The colour of a track, in the braille map and in the picture of the tiles.
-pub(crate) const fn track_color(kind: TrackKind) -> ratatui::style::Color {
+pub(crate) const fn track_color(kind: TrackKind) -> Color {
     match kind {
         TrackKind::Planned => PLANNED_COLOR,
         TrackKind::Tracked => TRACKED_COLOR,
+    }
+}
+
+/// The style of a track in the braille map and the profile: its colour, dimmed when the track
+/// is not `on_top`. The track on top removes the dim of a cell that the track below drew.
+pub(crate) const fn track_style(kind: TrackKind, on_top: bool) -> Style {
+    let style = Style::new().fg(track_color(kind));
+    if on_top {
+        style.remove_modifier(UNDER_MODIFIER)
+    } else {
+        style.add_modifier(UNDER_MODIFIER)
+    }
+}
+
+/// The opacity of a track on the tile map.
+pub(crate) const fn track_alpha(kind: TrackKind, on_top: bool) -> u8 {
+    match (kind, on_top) {
+        (_, false) => UNDER_ALPHA,
+        (TrackKind::Planned, true) => u8::MAX,
+        (TrackKind::Tracked, true) => TRACKED_ALPHA,
     }
 }
 
@@ -130,10 +161,12 @@ pub(crate) fn draw(
     }
     if app.mode() == Mode::Help {
         pictures.hide();
-        if app.overlay == Some(Overlay::Commands) {
-            command::help::draw(frame, command::of(Tab::Routes));
-        } else {
-            help::draw(frame);
+        match app.overlay {
+            Some(Overlay::Commands) => command::help::draw(frame, command::of(Tab::Routes)),
+            Some(Overlay::Sources) => {
+                help::draw_sources(frame, clock.zone.to_datetime(clock.now).year());
+            }
+            _ => help::draw(frame),
         }
     }
 }

@@ -1,9 +1,13 @@
 //! The help screen of the Transport tab (`?`): every key in two columns of sections, grouped by
-//! the keys, the prefixes and the commands. Any key or click closes it.
+//! the keys, the prefixes and the commands. `?` or Tab shows the data sources, any other key or
+//! a click closes it.
 
 use ratatui::Frame;
 
-use crate::tui::frame::{self, HelpView, Section};
+use crate::tui::{
+    frame::{self, HelpView, Section},
+    sources::{self, Group},
+};
 
 /// Two columns of sections in the three tiers: the keys, the prefixes and the commands.
 const COLUMNS: [&[Section<'static>]; 2] = [
@@ -41,7 +45,6 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("R", "search the way back"),
                 ("x", "remove both ways"),
                 ("A", "link / unlink adventure"),
-                ("data", "transitous.org/sources"),
             ],
         ),
         (
@@ -74,7 +77,7 @@ const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= COLUMNS_ON_80X
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {
-    title: "Transport keys",
+    title: "Transport keys · ? sources",
     columns: COLUMNS,
     key_width: KEY_WIDTH,
     text_width: TEXT_WIDTH,
@@ -83,6 +86,25 @@ const VIEW: HelpView<'static> = HelpView {
 /// The help box in the middle of the screen, over the panes.
 pub(crate) fn draw(frame: &mut Frame<'_>) {
     frame::draw_help(frame, frame.area(), &VIEW);
+}
+
+/// The title of the second page of the help.
+const SOURCES_TITLE: &str = "Transport data sources";
+
+/// The source of the trips and the stops, with the page of its data sources.
+fn source_columns() -> [Vec<Group>; 2] {
+    [
+        vec![(
+            "Transitous: trips and stops",
+            vec![("data", "transitous.org/sources".to_owned())],
+        )],
+        Vec::new(),
+    ]
+}
+
+/// The second page of the help: the source of the trips.
+pub(crate) fn draw_sources(frame: &mut Frame<'_>) {
+    sources::draw(frame, SOURCES_TITLE, source_columns());
 }
 
 #[cfg(test)]
@@ -96,5 +118,23 @@ mod tests {
     fn every_entry_fits_its_column_and_the_box_fits_80x26() {
         assert_eq!(VIEW.first_misfit(), None);
         assert!(VIEW.fits(Rect::new(0, 0, 80, 26)));
+    }
+
+    #[test]
+    fn the_data_sources_name_transitous_and_the_keys_do_not() {
+        let fits = sources::with_view(SOURCES_TITLE, source_columns(), |view| {
+            view.first_misfit().is_none() && view.fits(Rect::new(0, 0, 80, 26))
+        });
+        assert!(fits);
+        let text = |draw: fn(&mut Frame<'_>)| {
+            let mut terminal =
+                ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
+            terminal.draw(draw).unwrap();
+            frame::buffer::joined(terminal.backend().buffer())
+        };
+        let page = text(draw_sources);
+        assert!(page.contains("Transport data sources"), "{page}");
+        assert!(page.contains("transitous.org/sources"), "{page}");
+        assert!(!text(draw).contains("transitous.org"));
     }
 }

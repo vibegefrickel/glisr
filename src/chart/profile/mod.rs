@@ -27,8 +27,9 @@ pub(crate) struct Chart {
     /// The label and the tick of each row, top first: `1300 m ┤`. A row without a label has
     /// the axis line only.
     pub(crate) axis: Vec<String>,
-    /// The braille curve of each row, top first.
-    pub(crate) curve: Vec<String>,
+    /// The braille curve of each series in the order of the call, each with its rows top first.
+    /// A shorter series leaves its last columns blank.
+    pub(crate) curves: Vec<Vec<String>>,
     /// The base line under the curve with a tick at each distance label.
     pub(crate) base: String,
     /// The distances in km under the ticks.
@@ -116,11 +117,14 @@ fn labels(range: Range, rows: usize) -> Vec<(usize, String)> {
         .collect()
 }
 
-/// The profile of `series` in `width` columns with a curve of `rows` rows: the elevation axis
-/// at the left, the curve in the rest of the width and the distance axis under it. `None`
-/// without two points with elevations over a distance, or without room for the curve.
-pub(crate) fn chart(series: &[(f64, f64)], width: usize, rows: usize) -> Option<Chart> {
-    let elevations: Vec<f64> = series.iter().map(|&(_, elevation)| elevation).collect();
+/// The profile of each of `series` in `width` columns with curves of `rows` rows, on one
+/// elevation axis at the left and one distance axis under the curves. `None` without two points
+/// with elevations over a distance, or without room for the curves.
+pub(crate) fn chart(series: &[&[(f64, f64)]], width: usize, rows: usize) -> Option<Chart> {
+    let elevations: Vec<f64> = series
+        .iter()
+        .flat_map(|points| points.iter().map(|&(_, elevation)| elevation))
+        .collect();
     let range = scale(range(&elevations)?, rows);
     let labels = labels(range, rows);
     let label_width = labels
@@ -130,7 +134,19 @@ pub(crate) fn chart(series: &[(f64, f64)], width: usize, rows: usize) -> Option<
     let curve_width = width
         .checked_sub(label_width + TICK_COLUMNS)
         .filter(|&columns| columns > 0 && rows > 0)?;
-    let values = sample(series, curve_width * 2)?;
+    let ends = series
+        .iter()
+        .filter_map(|points| Some((points.first()?.0, points.last()?.0)));
+    let first = ends.clone().map(|(start, _)| start).reduce(f64::min)?;
+    let last = ends.map(|(_, end)| end).reduce(f64::max)?;
+    let curves: Vec<Option<Vec<String>>> = series
+        .iter()
+        .map(|points| part_curve(points, (first, last), range, (curve_width, rows)))
+        .collect();
+    if curves.iter().all(Option::is_none) {
+        return None;
+    }
+    let blank = vec![braille::braille(0).to_string().repeat(curve_width); rows];
     let axis = (0..rows)
         .map(|row| {
             labels.iter().find(|&&(at, _)| at == row).map_or_else(
@@ -139,11 +155,13 @@ pub(crate) fn chart(series: &[(f64, f64)], width: usize, rows: usize) -> Option<
             )
         })
         .collect();
-    let (first, last) = (series.first()?.0, series.last()?.0);
     let (line, distances) = distance_rows(curve_width, (first, last));
     Some(Chart {
         axis,
-        curve: braille::curve(&values, range, curve_width, rows),
+        curves: curves
+            .into_iter()
+            .map(|curve| curve.unwrap_or_else(|| blank.clone()))
+            .collect(),
         base: format!("{:label_width$} └{line}", ""),
         distances: format!(
             "{:indent$}{distances}",
@@ -151,4 +169,33 @@ pub(crate) fn chart(series: &[(f64, f64)], width: usize, rows: usize) -> Option<
             indent = label_width + TICK_COLUMNS
         ),
     })
+}
+
+/// The curve of `points` in its part of the `width` columns over the distances `span`, blank
+/// before its first and after its last distance. `None` when `points` do not sample.
+fn part_curve(
+    points: &[(f64, f64)],
+    (first, last): (f64, f64),
+    range: Range,
+    (width, rows): (usize, usize),
+) -> Option<Vec<String>> {
+    let length = last - first;
+    let column = |distance: f64| {
+        cells::trunc_to_usize(((distance - first) / length * width as f64).round()).min(width)
+    };
+    let start = column(points.first()?.0);
+    let columns = column(points.last()?.0).saturating_sub(start).max(1);
+    let start = start.min(width - columns);
+    let values = sample(points, columns * 2)?;
+    let blank = braille::braille(0);
+    let curve = braille::curve(&values, range, columns, rows)
+        .into_iter()
+        .map(|row| {
+            let mut line: String = std::iter::repeat_n(blank, start).collect();
+            line.push_str(&row);
+            line.extend(std::iter::repeat_n(blank, width - start - columns));
+            line
+        })
+        .collect();
+    Some(curve)
 }

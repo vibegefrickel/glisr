@@ -6,7 +6,7 @@ use crate::{
     areas::bfn,
     model::{Adventure, AreaSection, TrackKind},
     tui::routes::{
-        app::{App, Command},
+        app::{App, Command, top_track},
         draw,
     },
 };
@@ -49,14 +49,11 @@ impl App {
                 .is_some_and(bfn::touches_germany)
     }
 
-    /// `r`: asks the session to fetch the areas and the POIs of the track of the view.
+    /// `r`: asks the session to fetch the areas and the POIs of the track on top.
     pub(crate) fn fetch_key(&mut self) -> Option<Command> {
         let adventure = self.selected()?;
-        let Some(kind) = self.top_track(adventure) else {
-            self.status.error = Some(format!(
-                "No {} track, so no areas and no POIs. Tab shows the other track.",
-                self.view.name()
-            ));
+        let Some(kind) = top_track(adventure) else {
+            self.status.error = Some("No track, so no areas and no POIs.".to_owned());
             return None;
         };
         Some(Command::Fetch {
@@ -65,12 +62,16 @@ impl App {
         })
     }
 
-    /// The areas of the track of the view, and its kind.
+    /// The areas of the track on top, and its kind.
+    #[expect(
+        clippy::unused_self,
+        reason = "the draw and the session read the shown areas through the app"
+    )]
     pub(crate) fn shown_areas<'a>(
         &self,
         adventure: &'a Adventure,
     ) -> Option<(TrackKind, &'a [AreaSection])> {
-        let kind = self.top_track(adventure)?;
+        let kind = top_track(adventure)?;
         Some((kind, adventure.track(kind)?.areas.as_slice()))
     }
 

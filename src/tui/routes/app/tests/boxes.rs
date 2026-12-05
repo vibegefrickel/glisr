@@ -164,7 +164,7 @@ fn i_in_the_list_does_nothing_and_the_import_is_the_command() {
         (true, true)
     );
     app.apply(Action::Import);
-    assert!(app.overlay.is_some(), "the view both asks for the kind");
+    assert!(app.overlay.is_some(), "`:import` asks for the kind");
 }
 
 #[test]
@@ -362,7 +362,6 @@ fn inside_a_box_a_key_that_the_box_does_not_use_does_nothing() {
         Action::Rename,
         Action::Dates,
         Action::ToggleStatus,
-        Action::NextView,
         Action::Filter,
         Action::Quit,
         Action::OpenList,
@@ -371,7 +370,6 @@ fn inside_a_box_a_key_that_the_box_does_not_use_does_nothing() {
         assert_eq!(app.overlay, None, "{action:?}");
         assert_eq!(app.inside_box(), Some(DetailBox::Links), "{action:?}");
     }
-    assert_eq!(app.view, View::Both);
     // `?` and the view keys of `z` stay.
     app.apply(Action::ToggleLegend);
     assert!(app.legend);

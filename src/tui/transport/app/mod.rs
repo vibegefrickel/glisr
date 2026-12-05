@@ -15,6 +15,7 @@ pub(crate) mod tests;
 
 use std::cmp::Reverse;
 
+use crossterm::event::KeyEvent;
 use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use ratatui::layout::Rect;
 use tuilibr::text_field::TextField;
@@ -35,6 +36,7 @@ use crate::{
         command::CommandLine,
         frame::{Layout, Panes},
         links::{Navigate, PackingList},
+        sources,
         transport::keys::KeyMap,
     },
 };
@@ -130,7 +132,10 @@ pub(crate) struct Results {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Overlay {
+    /// The help screen with the keys.
     Help,
+    /// The second page of the help: the data sources.
+    Sources,
     /// `s`: the line of the search takes the keys.
     Search,
     Question(Question),
@@ -426,11 +431,18 @@ impl App {
         (self.clock)().to_zoned_datetime(self.zone.clone()).date()
     }
 
+    /// The key on the help: `?` or Tab on the keys shows the data sources, any other key
+    /// closes the help.
+    pub(crate) fn help_key(&mut self, key: &KeyEvent) {
+        let turns = self.overlay == Some(Overlay::Help) && sources::turns_page(key);
+        self.overlay = turns.then_some(Overlay::Sources);
+    }
+
     /// The mode of the status bar follows the overlay.
     pub(crate) const fn mode(&self) -> Mode {
         match self.overlay {
             None => Mode::Normal,
-            Some(Overlay::Help | Overlay::Commands) => Mode::Help,
+            Some(Overlay::Help | Overlay::Sources | Overlay::Commands) => Mode::Help,
             Some(Overlay::Command(_)) => Mode::Command,
             Some(Overlay::Search) => Mode::Edit,
             Some(Overlay::Question(_)) => Mode::Confirm,

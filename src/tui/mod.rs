@@ -13,6 +13,7 @@ pub(crate) mod pictures;
 mod prefix;
 mod routes;
 pub(crate) mod session;
+mod sources;
 pub(crate) mod tabs;
 mod transport;
 mod weather;

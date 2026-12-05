@@ -5,7 +5,7 @@ use tiny_skia::{
     Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform,
 };
 
-use super::{BRIGHT_WIDTH, DIM_ALPHA, DIM_WIDTH, EDGE_WIDTH, MARK_RADIUS, TrackLine, WHITE};
+use super::{BRIGHT_WIDTH, DIM_WIDTH, EDGE_WIDTH, MARK_RADIUS, TrackLine, WHITE};
 use crate::{map::tiles::MapFrame, model::Coordinate};
 
 /// The pixel of `coordinate` in the picture, for tiny-skia.
@@ -69,21 +69,25 @@ fn stroke_paths(pixmap: &mut Pixmap, paths: &[Path], paint: &Paint<'_>, width: f
     }
 }
 
-/// Strokes each segment of `track`: a bright track on a white edge, a dim track thin and
-/// half transparent.
-pub(super) fn stroke_track(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
-    let paths = paths(frame, &track.lines);
-    let layers = if track.bright {
-        vec![
-            (paint(WHITE, 0xd0), EDGE_WIDTH),
-            (paint(track.color, 0xff), BRIGHT_WIDTH),
-        ]
+/// Strokes the white edge under each segment of a bright `track`.
+pub(super) fn stroke_edge(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
+    stroke_paths(
+        pixmap,
+        &paths(frame, &track.lines),
+        &paint(WHITE, 0xd0),
+        EDGE_WIDTH,
+    );
+}
+
+/// Strokes each segment of `track` with its alpha: a bright track wide, a dim track thin.
+pub(super) fn stroke_line(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
+    let width = if track.bright {
+        BRIGHT_WIDTH
     } else {
-        vec![(paint(track.color, DIM_ALPHA), DIM_WIDTH)]
+        DIM_WIDTH
     };
-    for (paint, width) in &layers {
-        stroke_paths(pixmap, &paths, paint, *width);
-    }
+    let paths = paths(frame, &track.lines);
+    stroke_paths(pixmap, &paths, &paint(track.color, track.alpha), width);
 }
 
 /// The start: a white dot in a ring of the track colour. The end: a dot of the track colour in

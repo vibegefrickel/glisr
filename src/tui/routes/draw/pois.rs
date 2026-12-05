@@ -1,4 +1,4 @@
-//! The box `Along the track`: one line per POI with a name of the track of the view, with the
+//! The box `Along the track`: one line per POI with a name of the track on top, with the
 //! km, the category, the name, the tag `opening_hours` and the distance from the track. A POI
 //! without a name does not show. The state of the fetch follows: a running fetch, an error or a
 //! note.

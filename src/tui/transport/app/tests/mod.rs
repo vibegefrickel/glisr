@@ -13,7 +13,7 @@ use crate::{
     model::{Itinerary, Leg, TransitStop},
     tui::routes::app::tests::adventures,
 };
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyModifiers};
 
 pub(crate) fn at(text: &str) -> Timestamp {
     text.parse().unwrap()

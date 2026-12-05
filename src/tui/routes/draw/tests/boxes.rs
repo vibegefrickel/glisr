@@ -199,23 +199,24 @@ fn the_forecast_box_shows_the_state_of_the_forecast() {
 }
 
 #[test]
-fn the_credit_of_the_bfn_ends_the_column_after_the_last_box() {
+fn without_pictures_the_column_ends_with_the_last_box_and_no_credit() {
     let mut app = areas::with_areas();
     app.detail_scroll = usize::MAX;
     let rows = rows(&drawn(&mut app, 100, 40));
-    let credit = rows
+    let text = rows.join("\n");
+    // The full credits stand in the data sources of the help, and the braille map has no tiles.
+    assert!(!text.contains("Bundesamt"), "{text}");
+    assert!(!text.contains("? sources"), "{text}");
+    let last = rows
         .iter()
-        .position(|row| row.contains("© Bundesamt für Naturschutz (BfN)"))
-        .unwrap_or_else(|| panic!("{rows:#?}"));
-    // One free row after the bottom border of the post-trip notes.
-    assert!(rows[credit - 2].contains("╰─"), "{rows:#?}");
-    assert!(!rows[credit - 1].contains('─'), "{rows:#?}");
+        .rposition(|row| row.contains("╰─"))
+        .unwrap_or_else(|| panic!("{text}"));
     let notes = titles(&rows)
         .into_iter()
         .find(|(_, title)| *title == "Post-trip notes")
         .unwrap()
         .0;
-    assert!(notes < credit);
+    assert!(notes < last, "{text}");
 }
 
 #[test]

@@ -36,14 +36,9 @@ pub(crate) const WMS: &str = "https://geodienste.bfn.de/ogc/wms/schutzgebiet";
 /// the layers, most of them 2025.
 pub(crate) const YEAR: i16 = 2025;
 
-/// The attribution of the BfN data below the map.
+/// The attribution of the BfN data in the data sources of the help.
 pub(crate) fn attribution() -> String {
     format!("© Bundesamt für Naturschutz (BfN) {YEAR}")
-}
-
-/// The short attribution for a narrow box.
-pub(crate) fn short_attribution() -> String {
-    format!("© BfN {YEAR}")
 }
 
 /// The wait before the one retry of a failed request. A long track sends many requests to each

@@ -134,23 +134,14 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
     assert!(!has_dots(&terminal, cells));
     assert_eq!(app.map.wanted.as_ref(), Some(&spec));
     assert_eq!(app.map.next_load(Instant::now()), None);
-    // The ridge lies in Germany, so the overlay of the BfN shows and names its source. The
-    // attribution ends the column, also when the map scrolled out of view.
+    // The ridge lies in Germany, so the overlay of the BfN shows. Its credit stands in the
+    // help. The short credit of the layer ends the column, also when the map scrolled out of
+    // view.
     assert!(spec.overlay);
     let text = end_screen(&mut app, &mut pictures);
-    assert!(
-        text.contains("© OSM contributors · © Bundesamt für Naturschutz (BfN) 2025"),
-        "{text}"
-    );
+    assert!(text.contains("© OSM contributors · ? sources"), "{text}");
+    assert!(!text.contains("Bundesamt"), "{text}");
     assert_eq!(app.map_view.drawn, None);
-    // Another view is another picture, so the braille map shows until it comes.
-    app.apply(Action::NextView);
-    pictures.flush(&mut Vec::new()).unwrap();
-    drawn_with(&mut app, &mut pictures, 100, 34);
-    assert_eq!(pictures.placed_map(), None);
-    let planned = app.map.wanted.clone().unwrap();
-    assert_eq!(planned.strokes.last().unwrap().kind, TrackKind::Planned);
-    assert!(!planned.strokes[0].bright);
 }
 
 #[test]
@@ -170,12 +161,12 @@ fn z_a_hides_the_overlay_and_its_attribution() {
     let rows: Vec<&str> = text.lines().collect();
     let credit = rows
         .iter()
-        .position(|row| row.contains("© OpenStreetMap contributors"))
+        .position(|row| row.contains("© OSM contributors · ? sources"))
         .unwrap();
     assert!(rows[credit + 1].ends_with('╯'), "{text}");
     assert_eq!(rows[credit - 1].trim_matches(['│', ' ']), "", "{text}");
     let top = screen(&drawn_with(&mut app, &mut pictures, 100, 34));
-    assert!(!top.contains("© OpenStreetMap contributors"), "{top}");
+    assert!(!top.contains("© OSM contributors"), "{top}");
     app.apply(Action::ToggleAreas);
     assert_eq!(app.status.text, "protected areas: shown on the map");
 }
@@ -208,7 +199,7 @@ fn below_zoom_8_the_overlay_stays_out_and_the_attribution_says_from_which_zoom()
     pictures.flush(&mut Vec::new()).unwrap();
     let text = end_screen(&mut app, &mut pictures);
     assert!(
-        text.contains("© OpenStreetMap contributors · BfN areas from zoom 8"),
+        text.contains("© OSM contributors · BfN areas from zoom 8 · ? sources"),
         "{text}"
     );
     // Without `za`, the map says nothing about the zoom.
@@ -217,7 +208,7 @@ fn below_zoom_8_the_overlay_stays_out_and_the_attribution_says_from_which_zoom()
     rendered(&mut app, &mut pictures, &spec);
     pictures.flush(&mut Vec::new()).unwrap();
     let text = end_screen(&mut app, &mut pictures);
-    assert!(text.contains("© OpenStreetMap contributors"), "{text}");
+    assert!(text.contains("© OSM contributors · ? sources"), "{text}");
     assert!(!text.contains("zoom"), "{text}");
 }
 
@@ -237,7 +228,7 @@ fn basemap_de_names_the_bkg_with_the_year_of_the_clock() {
     pictures.flush(&mut Vec::new()).unwrap();
     let text = end_screen(&mut app, &mut pictures);
     assert!(
-        text.contains("© GeoBasis-DE / BKG (1970) CC BY 4.0, modified"),
+        text.contains("© GeoBasis-DE/BKG (1970) CC BY 4.0, modified · ? sources"),
         "{text}"
     );
 }

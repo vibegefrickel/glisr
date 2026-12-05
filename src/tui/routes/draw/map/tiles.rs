@@ -1,17 +1,16 @@
-//! The picture of the tiles in the map box, and the attribution of the layer and of the areas,
-//! which the last row of the details pane shows.
+//! The picture of the tiles in the map box, and the short credit of the layer with the pointer
+//! to the data sources of the help, which the last row of the details column shows.
 
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 use tuilibr::pictures::kitty::protocol::Crop;
 
 use super::legend::Legend;
 use crate::{
-    areas::{bfn, overpass},
     map::{
         MapSpec,
         layer::{self, OVERLAY_MIN_ZOOM},
     },
-    model::{Adventure, AreaSource, MapLayer},
+    model::MapLayer,
     tui::{
         frame::{self, display_width},
         pictures::PictureCache,
@@ -19,67 +18,22 @@ use crate::{
     },
 };
 
-/// The sources of the areas that the map shows, for the attribution, and if the zoom of the
-/// map is below the overlay of the BfN.
-#[derive(Debug, Clone, Copy, Default)]
-pub(super) struct Sources {
-    bfn: bool,
-    osm: bool,
-    low_zoom: bool,
-}
+/// The pointer from the credit row to the full credits in the help.
+const SOURCES_POINTER: &str = "? sources";
 
-impl Sources {
-    /// The BfN with its overlay or its sections in the box of the protected areas, OSM with its
-    /// sections in the list. `low_zoom` is `true` when `za` wants the overlay and the zoom of
-    /// the map is below `OVERLAY_MIN_ZOOM`.
-    pub(super) fn of(app: &App, adventure: &Adventure, overlay: bool, low_zoom: bool) -> Self {
-        let shown = app
-            .shown_areas(adventure)
-            .map_or(&[][..], |(_, areas)| areas);
-        let has = |source: AreaSource| shown.iter().any(|area| area.source == source);
-        Self {
-            bfn: overlay || has(AreaSource::Bfn),
-            osm: has(AreaSource::Osm),
-            low_zoom,
-        }
+/// The short credit of the layer and the pointer to the help, in `width` columns. When
+/// `low_zoom` is `true`, `za` wants the overlay below `OVERLAY_MIN_ZOOM`, and the row says from
+/// which zoom the areas show.
+fn credit(layer: MapLayer, low_zoom: bool, width: usize, year: i16) -> String {
+    let short = layer::attribution(layer, 0, year);
+    if !low_zoom {
+        return format!("{short} · {SOURCES_POINTER}");
     }
-}
-
-/// The attribution of the layer and of the areas that fits `width` columns: the full forms,
-/// else the short forms. The OSM areas need no own text on a layer of OSM. Below the zoom of
-/// the overlay, the row says from which zoom the areas show.
-fn credit(layer: MapLayer, sources: Sources, width: usize, year: i16) -> String {
-    let osm = sources.osm && layer == MapLayer::BasemapDe;
-    let forms = [
-        (
-            bfn::attribution(),
-            overpass::ATTRIBUTION.to_owned(),
-            format!("BfN areas from zoom {OVERLAY_MIN_ZOOM}"),
-        ),
-        (
-            bfn::short_attribution(),
-            "© OSM contributors".to_owned(),
-            format!("areas from z{OVERLAY_MIN_ZOOM}"),
-        ),
-    ];
-    let mut text = String::new();
-    for (bfn_text, osm_text, zoom_text) in forms {
-        let tail: String = [
-            (sources.bfn, bfn_text),
-            (osm, osm_text),
-            (sources.low_zoom, zoom_text),
-        ]
-        .into_iter()
-        .filter(|(shown, _)| *shown)
-        .flat_map(|(_, text)| [" · ".to_owned(), text])
-        .collect();
-        let room = width.saturating_sub(display_width(&tail));
-        text = format!("{}{tail}", layer::attribution(layer, room, year));
-        if display_width(&text) <= width {
-            break;
-        }
+    let long = format!("{short} · BfN areas from zoom {OVERLAY_MIN_ZOOM} · {SOURCES_POINTER}");
+    if display_width(&long) <= width {
+        return long;
     }
-    text
+    format!("{short} · areas from z{OVERLAY_MIN_ZOOM} · {SOURCES_POINTER}")
 }
 
 /// The text of the attribution row, or why the picture does not show, and the legend.
@@ -123,7 +77,7 @@ pub(super) fn draw_tiles(
     app: &mut App,
     pictures: &mut PictureCache,
     spec: MapSpec,
-    (width, year, sources, legend): (u16, i16, Sources, Legend),
+    (width, year, low_zoom, legend): (u16, i16, bool, Legend),
 ) -> (bool, Credit) {
     let layer = spec.layer;
     let shown = place(app, pictures, &spec);
@@ -131,7 +85,7 @@ pub(super) fn draw_tiles(
     let text = if let Some(error) = &error {
         format!("The {} tiles do not load: {error}", layer.name())
     } else if shown {
-        credit(layer, sources, usize::from(width.saturating_sub(1)), year)
+        credit(layer, low_zoom, usize::from(width.saturating_sub(1)), year)
     } else {
         format!("Loading the {} tiles…", layer.name())
     };
@@ -166,4 +120,22 @@ fn place(app: &App, pictures: &mut PictureCache, spec: &MapSpec) -> bool {
             };
             pictures.place_map(drawn.visible, crop)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_narrow_credit_row_takes_the_short_form_of_the_zoom() {
+        let wide = credit(MapLayer::OsmStandard, true, 80, 2026);
+        assert_eq!(
+            wide,
+            "© OSM contributors · BfN areas from zoom 8 · ? sources"
+        );
+        let narrow = credit(MapLayer::OsmStandard, true, 40, 2026);
+        assert_eq!(narrow, "© OSM contributors · areas from z8 · ? sources");
+        let plain = credit(MapLayer::OsmStandard, false, 10, 2026);
+        assert_eq!(plain, "© OSM contributors · ? sources");
+    }
 }

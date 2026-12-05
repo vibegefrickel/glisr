@@ -1,16 +1,16 @@
 //! The edits of an adventure: `a` adds one, `R` or `:rename` renames it, `d` sets its dates, `e`
 //! drafts its notes, `D` toggles its status, `t` cycles its activity, `:group` toggles its group,
-//! `x` removes it or the track of the view after `y`, and `:split` moves the track of the view
-//! into a new adventure after `y`. `oa` and `ob` open the planners, and `oA` changes the page on
-//! Outdooractive. After the store writes an edit, the app takes the new adventures and puts the
-//! cursor on the edited one, or on the new one of a split.
+//! `x` removes it after `y` or one of its tracks after `p` or `t`, and `:split` moves the track
+//! of `p` or `t` into a new adventure after `y`. `oa` and `ob` open the planners, and `oA`
+//! changes the page on Outdooractive. After the store writes an edit, the app takes the new
+//! adventures and puts the cursor on the edited one, or on the new one of a split.
 
 use crate::{
     model::{Adventure, AdventureId, NoteKind, Status, TrackKind},
     tracks::{brouter, split},
     tui::routes::{
         app::{
-            App, Command, View,
+            App, Command,
             dialog::{Edit, PromptKind, QuestionKind},
         },
         dates,
@@ -34,14 +34,7 @@ impl App {
                 let text = dates::text(adventure.start_date, adventure.end_date);
                 self.prompt(PromptKind::Dates(id), &text);
             }
-            Action::Edit => {
-                let note = if self.view == View::Tracked {
-                    NoteKind::After
-                } else {
-                    NoteKind::Before
-                };
-                self.note_prompt(id, note);
-            }
+            Action::Edit => self.note_prompt(id, NoteKind::Before),
             Action::ToggleStatus => {
                 let status = match adventure.status {
                     Status::Planned => Status::Done,
@@ -88,53 +81,50 @@ impl App {
         self.prompt(PromptKind::Notes(id, note), &text);
     }
 
-    /// `x`: the view "both" removes the adventure. The view of one track removes that track.
+    /// `x`: `y` removes the adventure, `p` or `t` one of its tracks. The question offers only
+    /// the keys of the tracks that the adventure has.
     fn ask_remove(&mut self, adventure: &Adventure) {
-        let kind = match self.view {
-            View::Both => {
-                self.ask(
-                    format!(
-                        "remove the adventure \"{}\" with its tracks",
-                        adventure.name
-                    ),
-                    QuestionKind::Edit(Edit::RemoveAdventure(adventure.id)),
-                );
-                return;
-            }
-            View::Planned => TrackKind::Planned,
-            View::Tracked => TrackKind::Tracked,
+        let planned = adventure.track(TrackKind::Planned).is_some();
+        let tracked = adventure.track(TrackKind::Tracked).is_some();
+        let kind = match (planned, tracked) {
+            (false, false) => QuestionKind::Edit(Edit::RemoveAdventure(adventure.id)),
+            (true, true) => QuestionKind::Remove(adventure.id, None),
+            (true, false) => QuestionKind::Remove(adventure.id, Some(TrackKind::Planned)),
+            (false, true) => QuestionKind::Remove(adventure.id, Some(TrackKind::Tracked)),
         };
-        if adventure.track(kind).is_none() {
-            self.status.text = format!("No {} track to remove.", kind.key());
-            return;
-        }
-        self.ask(
-            format!("remove the {} track of \"{}\"", kind.key(), adventure.name),
-            QuestionKind::Edit(Edit::RemoveTrack(adventure.id, kind)),
-        );
+        let text = if planned || tracked {
+            format!(
+                "remove \"{}\" with its tracks, or one track",
+                adventure.name
+            )
+        } else {
+            format!("remove the adventure \"{}\"", adventure.name)
+        };
+        self.ask(text, kind);
     }
 
-    /// `:split`: the view of one track moves that track into a new adventure. The view "both" names
-    /// no track, and an adventure with one track has nothing to split.
+    /// `:split`: `p` or `t` picks the track that moves into a new adventure. An adventure with
+    /// one track has nothing to split.
     fn ask_split(&mut self, adventure: &Adventure) {
-        let kind = match self.view {
-            View::Both => {
-                "Pick the planned or the tracked view with Tab, then split."
-                    .clone_into(&mut self.status.text);
-                return;
-            }
-            View::Planned => TrackKind::Planned,
-            View::Tracked => TrackKind::Tracked,
-        };
         if let Some(reason) = split::refusal(adventure) {
             self.status.text = reason;
             return;
         }
-        let name = split::name(adventure, kind);
         self.ask(
-            split::question(&adventure.name, kind, &name),
-            QuestionKind::Edit(Edit::Split(adventure.id, kind)),
+            format!("split a track out of \"{}\"", adventure.name),
+            QuestionKind::SplitKind(adventure.id),
         );
+    }
+
+    /// The answer `p` or `t` of `:split`: the question of the split with the name of the new
+    /// adventure.
+    pub(super) fn ask_split_of(&mut self, id: AdventureId, kind: TrackKind) {
+        let Some(adventure) = self.adventures.iter().find(|adventure| adventure.id == id) else {
+            return;
+        };
+        let name = split::name(adventure, kind);
+        let text = split::question(&adventure.name, kind, &name);
+        self.ask(text, QuestionKind::Edit(Edit::Split(id, kind)));
     }
 
     /// `oa`: opens the stored page. Without a page, a prompt asks for it.

@@ -29,11 +29,9 @@ pub(crate) enum Action {
     ToggleLayout,
     /// `Ctrl-B`: hides the list of the adventures, or shows it again.
     ToggleList,
-    /// `Tab`: the next view of the tracks: both, planned, tracked.
-    NextView,
     /// `:merge`: merges the selected adventure into another one. No key runs it.
     Merge,
-    /// `:split`: moves the track of the view into a new adventure after `y`. No key runs it.
+    /// `:split`: moves the track of `p` or `t` into a new adventure after `y`. No key runs it.
     Split,
     /// `zm`: the next tile layer of the map.
     NextLayer,
@@ -43,7 +41,7 @@ pub(crate) enum Action {
     ToggleAreas,
     /// `zl`: shows or hides the legend of the map colours.
     ToggleLegend,
-    /// `r`: fetches the protected areas and the POIs of the track of the view again, only in the
+    /// `r`: fetches the protected areas and the POIs of the track on top again, only in the
     /// boxes of the POIs and of the areas.
     Fetch,
     /// `gp`: opens the packing list in the Gear tab.
@@ -172,7 +170,6 @@ impl KeyMap {
             KeyCode::PageDown => Action::HalfPageDown,
             KeyCode::PageUp => Action::HalfPageUp,
             KeyCode::Enter => Action::Enter,
-            KeyCode::Tab => Action::NextView,
             KeyCode::Char('/') => Action::Filter,
             KeyCode::Char('?') => Action::Help,
             KeyCode::Char('a') => Action::Add,

@@ -1,6 +1,6 @@
 //! The command line of the Routes tab: `:delete` runs `x`, `:reload` runs `r` and `:rename` runs
 //! `R` or renames at once. `:import`, `:merge`, `:split` and `:group` have no key. Each action
-//! ends as a key does: the view follows the selection, and after the command a waiting import
+//! ends as a key does: the app follows the selection, and after the command a waiting import
 //! question shows.
 
 use crate::tui::{
@@ -65,8 +65,8 @@ impl CommandTab for Session {
         self.app.overlay = Some(Overlay::Commands);
     }
 
-    /// On the Links box, the link under the cursor. Else the view "both" removes the adventure,
-    /// and the view of one track that track, in every box and in the list.
+    /// On the Links box, the link under the cursor. Else the question of `x`: the adventure or
+    /// one of its tracks, in every box and in the list.
     fn delete(&mut self, ask: bool) {
         let acted = self.run_app(App::delete_command);
         let silent = self.app.status.text.is_empty() && self.app.status.error.is_none();
@@ -79,7 +79,7 @@ impl CommandTab for Session {
         }
     }
 
-    /// The fetch of the track of the view, in every box and in the list. The key `r` works only
+    /// The fetch of the track on top, in every box and in the list. The key `r` works only
     /// in the boxes of the POIs and of the areas.
     fn reload(&mut self) {
         self.run_app(App::fetch_key);

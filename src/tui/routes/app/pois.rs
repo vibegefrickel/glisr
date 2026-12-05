@@ -5,7 +5,7 @@
 
 use crate::{
     model::{Adventure, AdventureId, Coordinate, Poi, TrackKind},
-    tui::routes::app::{App, Command},
+    tui::routes::app::{App, Command, top_track},
 };
 
 /// The POI in the centre of the map after Enter.
@@ -33,12 +33,16 @@ fn label(poi: &Poi) -> String {
 }
 
 impl App {
-    /// The POIs of the track of the view, and its kind.
+    /// The POIs of the track on top, and its kind.
+    #[expect(
+        clippy::unused_self,
+        reason = "the draw, the session and the app read the shown POIs through the app"
+    )]
     pub(crate) fn shown_pois<'a>(
         &self,
         adventure: &'a Adventure,
     ) -> Option<(TrackKind, &'a [Poi])> {
-        let kind = self.top_track(adventure)?;
+        let kind = top_track(adventure)?;
         Some((kind, adventure.track(kind)?.pois.as_slice()))
     }
 

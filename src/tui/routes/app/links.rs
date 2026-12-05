@@ -138,7 +138,7 @@ impl App {
 
     /// Another tab changed the store, for example a list removal that cleared a packing list.
     /// `adventures` is the new state. The selection, the line under the cursor and the scroll
-    /// of the details stay, so the view of `Tab` and the caches stay too.
+    /// of the details stay, so the map and the caches stay too.
     pub(crate) fn reloaded(&mut self, adventures: Vec<Adventure>) {
         let selected = self.selected().map(|adventure| adventure.id);
         let place = self.inner_place();

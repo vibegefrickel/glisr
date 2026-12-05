@@ -22,7 +22,6 @@ mod shapes;
 mod status;
 #[cfg(test)]
 pub(crate) mod tests;
-mod view;
 mod zoom;
 
 use std::{
@@ -64,8 +63,15 @@ pub(crate) use pois::PoiFocus;
 #[cfg(test)]
 pub(crate) use shapes::SHAPE_CACHE;
 pub(crate) use status::{Mode, Overlay, Status};
-pub(crate) use view::View;
 pub(crate) use zoom::{Drawn, MapView};
+
+/// The track on top: the tracked track if the adventure has one, else the planned track. The
+/// map draws it over the other track, and the POIs and the areas belong to it.
+pub(crate) fn top_track(adventure: &Adventure) -> Option<TrackKind> {
+    [TrackKind::Tracked, TrackKind::Planned]
+        .into_iter()
+        .find(|&kind| adventure.track(kind).is_some())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
@@ -147,11 +153,9 @@ pub(crate) struct App {
     /// the session drops it.
     pub(crate) stale: HashSet<AdventureId>,
     pub(crate) pane: Pane,
-    /// The view of `Tab`. It belongs to `view_adventure`, and another adventure starts with
-    /// the view "both".
-    pub(crate) view: View,
-    /// The adventure of `view`. `follow_selection` resets the view when the selection changes.
-    pub(crate) view_adventure: Option<AdventureId>,
+    /// The adventure of `map_view`. `follow_selection` resets the map when the selection
+    /// changes.
+    pub(crate) followed: Option<AdventureId>,
     /// The indices into `adventures` in the order of the list: the planned group first, then
     /// the done group. The filter narrows it.
     pub(crate) order: Vec<usize>,
@@ -241,8 +245,7 @@ impl App {
             loading: HashSet::new(),
             stale: HashSet::new(),
             pane: Pane::Adventures,
-            view: View::Both,
-            view_adventure: None,
+            followed: None,
             order: Vec::new(),
             planned: 0,
             cursor: 0,
@@ -328,7 +331,6 @@ impl App {
                 self.focus_adventures();
                 self.overlay = Some(Overlay::Filter);
             }
-            Action::NextView => self.next_view(),
             Action::Quit => return Some(Command::Quit),
             Action::Back if self.poi_focus.is_some() => self.end_poi_focus(),
             Action::NextLayer => return self.next_layer(),
