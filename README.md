@@ -102,7 +102,9 @@ glisr keeps the closet, the lists, the places and the adventures with their GPX 
 SQLite file, `~/.local/share/glisr/glisr.sqlite3`. The file is the only copy of your data. The
 last forecast of each place is a copy in `~/.cache/glisr/forecast/`.
 
-`glisr export --all <dir>` writes every list as a lighterpack CSV for a backup.
+`glisr export --all <dir>` writes every list as a lighterpack CSV. The CSV keeps only the lists.
+`glisr backup [<file>]` copies the whole database: the closet, the flags, the templates, the
+links, the adventures and the places.
 
 glisr imports the CSV export of [lighterpack](https://lighterpack.com/). Weights are grams only.
 
@@ -131,6 +133,8 @@ install into another prefix. `just uninstall` removes the binary.
   TUI before the import. The TUI loads the database only once, at the start.
 - `glisr export <list> [--out FILE]` writes a list as a lighterpack CSV.
 - `glisr export --all <dir>` writes every list into a directory.
+- `glisr backup [<file>]` copies the whole database with `VACUUM INTO`. Without a file, it writes
+  `glisr-backup-<UTC time>.sqlite3` next to the database and prints the path.
 - `glisr list` prints the lists with their weights. The starred lists come first.
 - `glisr weather list` prints the places. The starred places come first.
 - `glisr weather add <name or coordinates>` adds a place, for example

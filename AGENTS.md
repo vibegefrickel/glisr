@@ -117,7 +117,8 @@ src/main.rs        the start: logging, the TLS provider, the tokio runtime, the 
 src/cli/           clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
                    `glisr weather list`, `glisr weather add`, `glisr route import`,
                    `glisr route export`, `glisr route list`, `glisr route merge`,
-                   `glisr route split`, `glisr route regions`, `glisr paths`, and the run of each
+                   `glisr route split`, `glisr route regions`, `glisr backup`, `glisr paths`, and
+                   the run of each
                    command (mod.rs),
                    tests.rs
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
@@ -151,7 +152,8 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    the notes, the status, the activity and the group, the Outdooractive page, the
                    map layer, the packing list, the parts, the removal of an adventure or a track
                    (adventure_edits.rs), the dense positions (positions.rs), the import transaction
-                   (import.rs), the split of an adventure (split.rs), tests/
+                   (import.rs), the split of an adventure (split.rs), the regions of
+                   `glisr route regions` in one transaction (regions.rs), tests/
 src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs), `glisr export` and
                    `glisr export --all` (export.rs), fixtures/example.csv, tests/
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
@@ -301,7 +303,7 @@ A milestone that adds a module adds its line here.
   `[dev-dependencies]`. `just audit` runs cargo-shear for those and for empty files.
 - The TUI owns stdout. Never print in the TUI code. Use `tracing`. The commands `glisr list`,
   `glisr import`, `glisr export`, `glisr weather list`, `glisr route export` and
-  `glisr route list` write to the `Write` that `run` takes from stdout, so the tests read their
+  `glisr route list` and `glisr backup` write to the `Write` that `run` takes from stdout, so the tests read their
   output. `glisr weather add`, `glisr route import` and `glisr route merge` ask on stdin and
   stdout. Only `glisr paths` prints, with `#[expect(clippy::print_stdout, reason = "...")]`.
 - A background task never touches the app state. It sends a `Msg` to the loop. A test of the
@@ -453,7 +455,8 @@ A milestone that adds a module adds its line here.
 - The target of `R` (`Way::Back`) ends with the save of the way back and with the removal of its
   transport (`App::set_transports`), also for the shown results. Else a later `a` asks to
   replace a way back that the search does not belong to.
-- SQLite reuses the id of the newest removed row (no `AUTOINCREMENT`). The tab change loads the
+- SQLite reuses the id of the newest removed row (no `AUTOINCREMENT`). `Store::set_regions`
+  matches the id and the name, so a reused id gets no old region. The tab change loads the
   adventures of the Routes tab again from the store (`share_links`), so a session test that
   builds invented adventures writes them into the tempdir store. A list removal in the Gear tab
   removes its links from `gear.app.adventures` at once. A removal or a merge of the adventure of
@@ -572,6 +575,9 @@ A milestone that adds a module adds its line here.
   `areas::corridor::plane` and `off_segment`. `corridor::encoded_len` measures with
   `http::form_encoded`, the encoder of the form body. The km of an area section and of a POI
   come from one rule, `areas::sections::metres_along`.
+- `Store::replace_areas` and `Store::replace_pois` take the `areas::Stamp` of the fetch. When the
+  stored track has other files or another distance, because an import replaced it during the
+  fetch, they write nothing. A test passes `&store.stamp(id, kind)`.
 - The map task of Routes keeps one HTTP client for all pictures (`MapTiles`), so the tile
   servers see reused connections. The trim of the tile cache scans every file, so it runs at most
   once per 5 minutes and never twice at a time.

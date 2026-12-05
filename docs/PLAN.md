@@ -111,7 +111,8 @@ feature `pictures` of tuilibr.
   column is 14 cells wide. In a narrow pane, the description drops first and the flags stay.
 - **The exports stay out of git.** `.gitignore` lists `lists/`. The real gear of the maintainer
   never goes into the repository. The fixtures use invented gear.
-- **Backup.** `glisr export --all <dir>` writes one lighterpack CSV per list into the directory.
+- **Backup.** `glisr backup [<file>]` copies the whole database (2026-12-05). `glisr export --all
+  <dir>` writes one lighterpack CSV per list, and it keeps only the lists.
 - **Fallback category.** When a closet category with items goes away, its items move to the
   closet category `Miscellaneous`. If `Miscellaneous` does not exist, glisr creates it.
 - **No url, no price, no images.** The maintainer did not pick `url` and `price`. The data model
