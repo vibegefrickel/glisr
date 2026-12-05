@@ -1,5 +1,5 @@
-//! The legend of the map colours: `zl` with POIs, with the overlay and with neither, on the tile
-//! map and on the braille map.
+//! The legend of the map colours in the bottom border of the Map box: with POIs, with the
+//! overlay and with neither, on the tile map and on the braille map, and its toggle `zl`.
 
 use tuilibr::{frame::CellSize, pictures::shape::copies::Bitmap};
 
@@ -14,13 +14,13 @@ const CELL: CellSize = CellSize {
     height: 16,
 };
 
-/// The screen with the picture of the map in place, so the attribution row shows.
+/// The screen with the picture of the map in place, at the top of the column.
 fn with_picture(app: &mut App) -> Terminal<TestBackend> {
-    with_picture_of(app, 200)
+    with_picture_of(app, 200, 0)
 }
 
-/// The same on a screen of `width` cells, with the column scrolled to its end.
-fn with_picture_of(app: &mut App, width: u16) -> Terminal<TestBackend> {
+/// The same on a screen of `width` cells, with the column scrolled to `scroll`.
+fn with_picture_of(app: &mut App, width: u16, scroll: usize) -> Terminal<TestBackend> {
     let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
     drawn_with(app, &mut pictures, width, 34);
     let spec = app.map.wanted.clone().unwrap();
@@ -30,9 +30,10 @@ fn with_picture_of(app: &mut App, width: u16) -> Terminal<TestBackend> {
     )));
     app.map.rendered(spec, Ok(0), std::time::Instant::now());
     pictures.flush(&mut Vec::new()).unwrap();
-    // The attribution and the legend end the column.
-    app.detail_scroll = usize::MAX;
-    drawn_with(app, &mut pictures, width, 34)
+    app.detail_scroll = scroll;
+    let terminal = drawn_with(app, &mut pictures, width, 34);
+    app.detail_scroll = 0;
+    terminal
 }
 
 fn rgb([red, green, blue]: [u8; 3]) -> Color {
@@ -41,6 +42,9 @@ fn rgb([red, green, blue]: [u8; 3]) -> Color {
 
 /// The four POI groups of the legend.
 const GROUPS: &str = "● Water  ● Food  ● Sights  ● Stay & go";
+
+/// The two tracks of the ridge trip.
+const TRACKS: &str = "━ planned  ━ tracked";
 
 /// The colours of the cells with `symbol`, in the order of the screen.
 fn colors_of(terminal: &Terminal<TestBackend>, symbol: &str) -> Vec<Color> {
@@ -61,35 +65,48 @@ fn group_colors() -> Vec<Color> {
         .to_vec()
 }
 
-#[test]
-fn the_legend_is_hidden_until_g_l() {
-    let mut app = with_pois();
-    assert!(!screen(&with_picture(&mut app)).contains("● Water"));
-    assert!(!screen(&drawn(&mut app, 120, 34)).contains("● Water"));
+/// The row of the screen that holds `text`.
+fn row_with(terminal: &Terminal<TestBackend>, text: &str) -> String {
+    rows(terminal)
+        .into_iter()
+        .find(|row| row.contains(text))
+        .unwrap_or_default()
 }
 
 #[test]
-fn the_braille_map_names_the_pois_only() {
+fn the_legend_shows_in_the_bottom_border_of_the_map_until_z_l() {
     let mut app = with_pois();
+    let terminal = with_picture(&mut app);
+    let row = row_with(&terminal, GROUPS);
+    // The bottom border of the Map box: the corner, the line, then the legend.
+    assert!(row.contains("╰─"), "{row}");
+    assert!(row.contains(&format!("─ {TRACKS}  {GROUPS}")), "{row}");
+    assert!(row.contains(" ─╯"), "{row}");
     app.apply(Action::ToggleLegend);
+    assert!(!screen(&with_picture(&mut app)).contains("● Water"));
+    assert!(!screen(&drawn(&mut app, 120, 34)).contains(TRACKS));
+}
+
+#[test]
+fn the_braille_map_names_the_tracks_and_the_pois() {
+    let mut app = with_pois();
     let terminal = drawn(&mut app, 120, 34);
-    let text = screen(&terminal);
-    assert!(text.contains(GROUPS), "{text}");
-    assert!(!text.contains("Nature reserve"), "{text}");
+    let row = row_with(&terminal, GROUPS);
+    assert!(row.contains(&format!("{TRACKS}  {GROUPS}")), "{row}");
+    assert!(row.contains("╰─"), "{row}");
+    assert!(!screen(&terminal).contains("Nature reserve"));
     assert_eq!(colors_of(&terminal, "●"), group_colors());
 }
 
 #[test]
-fn the_tile_map_names_the_pois_and_the_overlay_below_the_picture() {
+fn the_tile_map_names_the_pois_and_the_overlay() {
     let mut app = with_pois();
-    app.apply(Action::ToggleLegend);
     let terminal = with_picture(&mut app);
     let text = screen(&terminal);
     assert!(
         text.contains(&format!("{GROUPS}  ■ Nature reserve  ■ National park")),
         "{text}"
     );
-    assert!(text.contains("© "), "the attribution stays: {text}");
     assert_eq!(colors_of(&terminal, "●"), group_colors());
     assert_eq!(
         colors_of(&terminal, "■"),
@@ -100,12 +117,13 @@ fn the_tile_map_names_the_pois_and_the_overlay_below_the_picture() {
 #[test]
 fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
     let mut app = on_ridge();
-    app.apply(Action::ToggleLegend);
     let text = screen(&with_picture(&mut app));
-    assert!(text.contains("■ Nature reserve  ■ National park"), "{text}");
+    assert!(
+        text.contains(&format!("{TRACKS}  ■ Nature reserve  ■ National park")),
+        "{text}"
+    );
     assert!(!text.contains("● Water"), "{text}");
     let mut app = with_pois();
-    app.apply(Action::ToggleLegend);
     app.apply(Action::ToggleAreas);
     let text = screen(&with_picture(&mut app));
     assert!(text.contains("● Water"), "{text}");
@@ -113,12 +131,13 @@ fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
 }
 
 #[test]
-fn without_pois_and_without_the_overlay_the_legend_shows_nothing() {
+fn without_pois_and_without_the_overlay_the_legend_names_the_tracks() {
     let mut app = on_ridge();
     app.apply(Action::ToggleAreas);
-    app.apply(Action::ToggleLegend);
-    assert!(app.status.text.contains("nothing to name"));
-    let text = screen(&with_picture(&mut app));
+    let terminal = with_picture(&mut app);
+    let row = row_with(&terminal, TRACKS);
+    assert!(row.contains(&format!("─ {TRACKS} ─╯")), "{row}");
+    let text = screen(&terminal);
     assert!(!text.contains("● Water") && !text.contains("■"), "{text}");
 }
 
@@ -151,34 +170,25 @@ fn below_zoom_8_the_legend_names_no_overlay_colour() {
             longitude: 14.5,
         },
     );
-    app.apply(Action::ToggleLegend);
     let text = screen(&with_picture(&mut app));
-    assert!(text.contains("areas from zoom 8"), "{text}");
     assert!(text.contains("● Water"), "{text}");
     assert!(!text.contains("Nature reserve"), "{text}");
+    let end = screen(&with_picture_of(&mut app, 200, usize::MAX));
+    assert!(end.contains("areas from zoom 8"), "{end}");
 }
 
 #[test]
-fn the_legend_never_cuts_the_attribution() {
+fn a_narrow_map_box_shows_no_legend_and_keeps_its_border() {
     let mut app = with_pois();
-    let id = app.selected().unwrap().id;
-    for adventure in app
-        .adventures
+    app.adventures
         .iter_mut()
-        .filter(|adventure| adventure.id == id)
-    {
-        adventure.map_layer = MapLayer::BasemapDe;
-    }
-    let without = screen(&with_picture_of(&mut app, 120));
-    let row = without
-        .lines()
-        .find(|row| row.contains("GeoBasis-DE"))
-        .unwrap();
-    let (_, tail) = row.split_once('©').unwrap();
-    let credit = format!("©{}", tail.trim_end_matches(['│', ' ']));
-    app.apply(Action::ToggleLegend);
-    let text = screen(&with_picture_of(&mut app, 120));
-    assert!(text.contains(&credit), "{text}");
-    // The legend needs more cells than the row has left, so it stays out.
+        .for_each(|adventure| adventure.map_layer = MapLayer::BasemapDe);
+    let terminal = with_picture_of(&mut app, 90, 0);
+    let text = screen(&terminal);
+    // The legend needs more cells than the border has, so it stays out.
     assert!(!text.contains("● Water"), "{text}");
+    assert!(
+        rows(&terminal).iter().any(|row| row.contains("╰──")),
+        "{text}"
+    );
 }

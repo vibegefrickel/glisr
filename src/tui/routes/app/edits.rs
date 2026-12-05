@@ -69,6 +69,30 @@ impl App {
         Some(Command::Edit(Edit::Rename(id, name.to_owned())))
     }
 
+    /// `:kind`: the only track of the selected adventure becomes tracked, or planned. With both
+    /// tracks or without a track, the message row says why nothing changes.
+    pub(crate) fn kind_command(&mut self) -> Option<Command> {
+        let adventure = self.selected()?;
+        let kinds: Vec<TrackKind> = TrackKind::ALL
+            .into_iter()
+            .filter(|&kind| adventure.track(kind).is_some())
+            .collect();
+        let [kind] = kinds[..] else {
+            let text = if kinds.is_empty() {
+                "no track, so no kind to change"
+            } else {
+                "both tracks exist: :split one first"
+            };
+            self.status.error = Some(text.to_owned());
+            return None;
+        };
+        let other = match kind {
+            TrackKind::Planned => TrackKind::Tracked,
+            TrackKind::Tracked => TrackKind::Planned,
+        };
+        Some(Command::Edit(Edit::Kind(adventure.id, other)))
+    }
+
     /// Opens the draft of the notes before or after the trip with the stored text.
     pub(super) fn note_prompt(&mut self, id: AdventureId, note: NoteKind) {
         let Some(adventure) = self.adventure_by_id(id) else {
@@ -163,7 +187,11 @@ impl App {
             .and_then(|id| self.adventure_by_id(id))
             .map_or_else(String::new, |adventure| adventure.name.clone());
         self.adventures = adventures;
-        if let Edit::RemoveAdventure(id) | Edit::RemoveTrack(id, _) | Edit::Split(id, _) = *edit {
+        if let Edit::RemoveAdventure(id)
+        | Edit::RemoveTrack(id, _)
+        | Edit::Kind(id, _)
+        | Edit::Split(id, _) = *edit
+        {
             self.drop_shapes(id);
             self.map.reset();
         }
@@ -248,6 +276,7 @@ impl App {
             }
             Edit::ChangeOutdooractive(_, None) => "outdooractive link removed".to_owned(),
             Edit::RemoveAdventure(_) => format!("removed \"{old_name}\""),
+            Edit::Kind(id, kind) => format!("\"{}\" has a {} track now", name(*id), kind.key()),
             Edit::RemoveTrack(_, kind) => {
                 format!("removed the {} track of \"{old_name}\"", kind.key())
             }

@@ -29,6 +29,9 @@ pub(crate) enum Command {
     Help,
     /// The import of a GPX file of the Routes tab. It has no key.
     Import,
+    /// The kind of the only track of an adventure of the Routes tab: planned or tracked. It has
+    /// no key.
+    Kind,
     /// The merge of two adventures of the Routes tab, or of two items of the Gear tab.
     Merge,
     /// `q`.
@@ -79,7 +82,7 @@ const TRANSPORT_TAB: Spec = plain("transport", "go to the Transport tab", Comman
 const WEATHER_TAB: Spec = plain("weather", "go to the Weather tab", Command::Weather);
 
 /// The commands of the Routes tab, in the order of Tab and `:help`.
-const ROUTES: [Spec; 13] = [
+const ROUTES: [Spec; 14] = [
     DELETE,
     GEAR,
     plain("group", "toggle a solo or a group trip", Command::Group),
@@ -88,6 +91,11 @@ const ROUTES: [Spec; 13] = [
         "import",
         "import a GPX file into the adventure",
         Command::Import,
+    ),
+    plain(
+        "kind",
+        "make the only track tracked or planned",
+        Command::Kind,
     ),
     plain("merge", "merge the adventure into another", Command::Merge),
     QUIT,

@@ -24,6 +24,11 @@ impl Store {
         self.edit(|connection| insert_adventure(connection, name))
     }
 
+    /// `glisr route regions`: the region of the adventure, or none.
+    pub(crate) fn set_region(&self, id: AdventureId, region: Option<&str>) -> Result<()> {
+        self.edit(|connection| set(connection, id, "region = ?2", region))
+    }
+
     /// `R`: the new name of the adventure.
     pub(crate) fn rename_adventure(&self, id: AdventureId, name: &str) -> Result<()> {
         self.edit(|connection| set(connection, id, "name = ?2", name))
@@ -96,6 +101,29 @@ impl Store {
     }
 
     /// `x` with `p` or `t`: removes that track. The adventure keeps its other track.
+    /// `:kind`: the only track of the adventure gets `kind`. An adventure with both tracks is an
+    /// error, because the two kinds are unique per adventure.
+    pub(crate) fn set_track_kind(&self, id: AdventureId, kind: TrackKind) -> Result<()> {
+        self.edit(|connection| {
+            ensure_adventure(connection, id)?;
+            let count: i64 = connection.query_row(
+                "SELECT COUNT(*) FROM tracks WHERE adventure_id = ?1",
+                [id.0],
+                |row| row.get(0),
+            )?;
+            anyhow::ensure!(
+                count == 1,
+                "the adventure {} has {count} tracks, and :kind needs one",
+                id.0
+            );
+            connection.execute(
+                "UPDATE tracks SET kind = ?2 WHERE adventure_id = ?1",
+                (id.0, kind.key()),
+            )?;
+            touch(connection, id.0)
+        })
+    }
+
     pub(crate) fn remove_track(&self, id: AdventureId, kind: TrackKind) -> Result<()> {
         self.edit(|connection| {
             ensure_adventure(connection, id)?;

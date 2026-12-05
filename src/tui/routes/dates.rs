@@ -1,19 +1,14 @@
 //! The dates of an adventure in the prompt of `d`, in spoken words (`tuilibr::time::Spoken`):
 //! `18.5.2026`, `tomorrow`, `in 2 days` or `next sat` for one day, and two days with `to`,
 //! `bis`, `until` or a dash between them for several days: `sat to mon`, `18.5.-20.5.`. The empty
-//! text removes the dates. The spoken times of the Transport tab share `in_days`.
+//! text removes the dates. `tuilibr::time::Spoken` reads `in 2 days` itself.
 
-use std::borrow::Cow;
-
-use jiff::{ToSpan, civil::Date};
+use jiff::civil::Date;
 use tuilibr::time::Spoken;
 
 /// The example of the errors.
-const EXAMPLE: &str =
-    "write a day as 18.5.2026, tomorrow, in 2 days or next sat, or the days as sat to mon";
-
-/// The most days of `in 30 days`. A larger number is no date.
-const MOST_DAYS: i64 = 30;
+const EXAMPLE: &str = "write a day as 18.5.2026, 20260518, tomorrow, in 2 days or next sat, or the \
+                       days as sat to mon";
 
 /// The words and the dashes between the first and the last day.
 const LINKS: [&str; 5] = [" to ", " bis ", " until ", "–", "-"];
@@ -54,39 +49,15 @@ fn range(text: &str, today: Date) -> Option<(Date, Date)> {
     })
 }
 
-/// `text` with the first `in 2 days` as the date that `Spoken` reads, as `7.12.2026`, because
-/// `Spoken` has no words for a count of days. The count goes from 1 to `MOST_DAYS`. Without
-/// these words, the text stays as it is.
-pub(crate) fn in_days(text: &str, today: Date) -> Cow<'_, str> {
-    let mut words: Vec<&str> = text.split_whitespace().collect();
-    let found = words.windows(3).enumerate().find_map(|(at, window)| {
-        let [lead, count, unit] = window else {
-            return None;
-        };
-        let days = count
-            .parse::<i64>()
-            .ok()
-            .filter(|days| (1..=MOST_DAYS).contains(days))?;
-        let is_days = ["day", "days"]
-            .iter()
-            .any(|word| unit.eq_ignore_ascii_case(word));
-        (lead.eq_ignore_ascii_case("in") && is_days)
-            .then(|| today.checked_add(days.days()).ok())
-            .flatten()
-            .map(|date| (at, date))
-    });
-    let Some((at, date)) = found else {
-        return Cow::Borrowed(text);
-    };
-    let date = day_text(date);
-    words.splice(at..at + 3, [date.as_str()]);
-    Cow::Owned(words.join(" "))
-}
-
-/// One day in spoken words: a date and no time and no other word.
+/// One day in spoken words: a date and no time and no other word. Eight digits are a compact
+/// date, `20260901`.
 fn day(text: &str, today: Date) -> Result<Date, String> {
     let text = text.trim();
-    let spoken = Spoken::parse(&in_days(text, today), today)?;
+    if text.len() == 8 && text.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Date::strptime("%Y%m%d", text)
+            .map_err(|error| format!("\"{text}\" is no date: {error}"));
+    }
+    let spoken = Spoken::parse(text, today)?;
     match spoken.date {
         Some(date) if spoken.time.is_none() && spoken.rest.is_empty() => Ok(date),
         _ => Err(format!("\"{text}\" is no date: {EXAMPLE}")),
@@ -145,22 +116,15 @@ mod tests {
     }
 
     #[test]
-    fn in_days_writes_a_date_for_one_to_thirty_days() {
-        let today = today();
+    fn eight_digits_are_a_compact_date() {
+        let range = Some((date(2026, 9, 1), date(2026, 9, 3)));
+        assert_eq!(read("20260901-20260903"), Ok(range));
+        assert_eq!(read("20260901 to 20260903"), Ok(range));
         assert_eq!(
-            in_days("Bern, in 2 days 16:00", today),
-            "Bern, 1.12.2026 16:00"
+            read("20260901"),
+            Ok(Some((date(2026, 9, 1), date(2026, 9, 1))))
         );
-        assert_eq!(in_days("in 30 days", today), "29.12.2026");
-        for text in [
-            "in 0 days",
-            "in 31 days",
-            "in two days",
-            "Bern in 2 weeks",
-            "in 2",
-        ] {
-            assert_eq!(in_days(text, today), text);
-        }
+        read("20261301").unwrap_err();
     }
 
     #[test]

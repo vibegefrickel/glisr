@@ -232,6 +232,27 @@ fn remove_track_keeps_the_other_track() {
 }
 
 #[test]
+fn the_kind_of_the_only_track_changes_and_both_tracks_refuse() {
+    let bench = Bench::new();
+    let ridge = bench.both_tracks("Ridge");
+    let error = bench
+        .store
+        .set_track_kind(ridge, TrackKind::Tracked)
+        .unwrap_err();
+    assert!(error.to_string().contains("has 2 tracks"), "{error}");
+    bench.store.remove_track(ridge, TrackKind::Tracked).unwrap();
+    bench
+        .store
+        .set_track_kind(ridge, TrackKind::Tracked)
+        .unwrap();
+    assert!(bench.touched(ridge));
+    let adventure = bench.adventure(ridge);
+    assert_eq!(adventure.tracks.len(), 1);
+    assert_eq!(adventure.tracks[0].kind, TrackKind::Tracked);
+    assert_eq!(adventure.tracks[0].stats, stats(5000));
+}
+
+#[test]
 fn the_links_of_an_adventure_add_update_move_and_go_away() {
     let bench = Bench::new();
     let ridge = bench.store.add_adventure("Ridge").unwrap();

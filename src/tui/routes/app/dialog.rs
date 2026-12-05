@@ -38,6 +38,8 @@ pub(crate) enum Edit {
     ChangeOutdooractive(AdventureId, Option<String>),
     RemoveAdventure(AdventureId),
     RemoveTrack(AdventureId, TrackKind),
+    /// `:kind`: the only track of the adventure gets this kind.
+    Kind(AdventureId, TrackKind),
     /// `:split`: moves the track of the kind into a new adventure.
     Split(AdventureId, TrackKind),
     AddLink(AdventureId, LinkDraft),
@@ -61,6 +63,7 @@ impl Edit {
             | Self::ChangeOutdooractive(id, _)
             | Self::RemoveAdventure(id)
             | Self::RemoveTrack(id, _)
+            | Self::Kind(id, _)
             | Self::Split(id, _)
             | Self::AddLink(id, _)
             | Self::UpdateLink(id, ..)

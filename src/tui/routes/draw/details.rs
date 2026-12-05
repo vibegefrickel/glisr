@@ -25,7 +25,7 @@ use crate::{
                 activity_icon, below,
                 boxes::{self, Placed},
                 forecast,
-                map::{self, Credit},
+                map::{self, Credit, Legend},
                 track_style,
             },
             format,
@@ -281,7 +281,7 @@ fn draw_column(
             .filter(|&row| row < usize::from(area.height))
             .map(|row| area.y + tuilibr::cells::to_u16(row))
     };
-    let credit = draw_map_rows(
+    let (credit, legend) = draw_map_rows(
         frame,
         app,
         pictures,
@@ -290,6 +290,15 @@ fn draw_column(
         (map_box, area, scroll),
         ends.credit.is_some(),
     );
+    if let Some(y) = row_of(map_box.end().saturating_sub(1)) {
+        let border = Rect {
+            x: area.x + map_box.x,
+            y,
+            width: map_box.width,
+            height: 1,
+        };
+        legend.draw(frame, border);
+    }
     if let (Some(credit), Some(y)) = (credit, ends.credit.and_then(row_of)) {
         credit.draw(
             frame,
@@ -356,7 +365,7 @@ fn visible(placed: &Placed, area: Rect, scroll: usize) -> Option<Rect> {
 
 /// Draws the rows of the map in view inside the frame of `map_box`. A map out of view still
 /// draws without a row when the column ends with the attribution, so the attribution comes.
-/// Returns the attribution of the tile map.
+/// Returns the attribution of the tile map and the legend of the bottom border.
 fn draw_map_rows(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -365,12 +374,12 @@ fn draw_map_rows(
     adventure: &Adventure,
     (map_box, area, scroll): (&Placed, Rect, usize),
     credit: bool,
-) -> Option<Credit> {
+) -> (Option<Credit>, Legend) {
     let map = map_box.top + 1..map_box.end().saturating_sub(1);
     app.map_view.drawn = None;
     let shown = map.start.max(scroll)..map.end.min(scroll + usize::from(area.height));
     if shown.is_empty() && !credit {
-        return None;
+        return (None, Legend::default());
     }
     let window = map::Window {
         rows: tuilibr::cells::to_u16(map.len()),
@@ -382,7 +391,7 @@ fn draw_map_rows(
             height: tuilibr::cells::to_u16(shown.len()),
         },
     };
-    let credit = map::draw_map(
+    let drawn_map = map::draw_map(
         frame,
         app,
         pictures,
@@ -394,7 +403,7 @@ fn draw_map_rows(
         // `=` and `-` act only on a map in view.
         app.map_view.drawn = None;
     }
-    credit
+    drawn_map
 }
 
 /// Keeps the scroll of the column of `len` rows in its range, and shows the focused box after a

@@ -111,6 +111,10 @@ pub(super) enum RouteCommand {
     },
     /// Show the adventures with the stats of their tracks.
     List,
+    /// Look up the region of each adventure again at the start of its track: the village, else
+    /// the town, else the city. Shows the changes, asks y, and writes a backup of the database
+    /// first. Between two adventures, glisr waits 1.1 s for Nominatim.
+    Regions,
 }
 
 /// The kind of the track: one of the two flags.
@@ -293,6 +297,16 @@ fn run_route(
             &mut out,
         ),
         RouteCommand::List => tracks::list::list(store, &mut out),
+        RouteCommand::Regions => {
+            let client = http::http_client(Duration::from_secs(30))?;
+            let services = tracks::import::Services {
+                client: &client,
+                elevation: sites.elevation,
+                reverse: sites.reverse,
+                pause: sites.pause,
+            };
+            runtime()?.block_on(tracks::regions::run(&services, store, &mut input, &mut out))
+        }
     }
 }
 

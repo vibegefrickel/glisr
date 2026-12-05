@@ -171,16 +171,35 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
     test with a zigzag of 4000 points.
 - The categories and their OSM tags:
 
-  | Category | OSM tags |
-  |---|---|
-  | supermarket | `shop=supermarket` |
-  | bakery | `shop=bakery` |
-  | drinking_water | `amenity=drinking_water` |
-  | water_tap | `man_made=water_tap`, `amenity=water_point` |
-  | cemetery | `landuse=cemetery`, `amenity=grave_yard` |
-  | train_station | `railway=station`, `railway=halt` |
-  | shelter | `amenity=shelter` without `shelter_type=public_transport`, `tourism=wilderness_hut` |
-  | trekking_site | `tourism=camp_site` with `backcountry=yes` or `camp_site=basic` |
+  | Category | Group | OSM tags |
+  |---|---|---|
+  | supermarket | Food | `shop=supermarket` |
+  | bakery | Food | `shop=bakery` |
+  | fuel | Water | `amenity=fuel` |
+  | late_shop | Food | `shop=convenience`, `shop=kiosk` |
+  | restaurant | Food | `amenity=restaurant` |
+  | cafe | Food | `amenity=cafe` |
+  | drinking_water | Water | `amenity=drinking_water` |
+  | water_tap | Water | `man_made=water_tap`, `amenity=water_point` |
+  | spring | Water | `natural=spring`, drinkable or not |
+  | cemetery | Water | `landuse=cemetery`, `amenity=grave_yard` |
+  | viewpoint | Sights | `tourism=viewpoint` |
+  | castle | Sights | `historic=castle` |
+  | ruins | Sights | `historic=ruins` |
+  | monument | Sights | `historic=monument` |
+  | old_tree | Sights | `denotation=natural_monument` with `natural=tree` |
+  | peak | Sights | `natural=peak` |
+  | attraction | Sights | `tourism=attraction` |
+  | train_station | Stay & go | `railway=station`, `railway=halt` |
+  | shelter | Stay & go | `amenity=shelter` without `shelter_type=public_transport`, `tourism=wilderness_hut` |
+  | trekking_site | Stay & go | `tourism=camp_site` with `backcountry=yes` or `camp_site=basic` |
+
+  The groups have their own colours (2026-12-05): Water cyan `#0891b2`, Food amber `#f59e0b`,
+  Sights green `#16a34a`, Stay & go grey `#6b7280`. The maintainer carries a water filter, so
+  every spring counts as water. The list has no `historic=memorial` and no wayside crosses,
+  because OSM has very many of them. The query asks for `denotation=natural_monument`, not for
+  every tree. A supermarket is Food, a fuel station with a shop is Water, and a shelter with a
+  viewpoint is a viewpoint.
 
   If an element matches more than one category, the first category of the config gets it.
 - The crate `opening-hours` gets maintenance: version 2.1.6 came out on 2026-11-14, under MIT
@@ -501,7 +520,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   `../tuilibr/docs/plan.md`, and the other apps follow it.
 - **The region is the village** (2026-12-05). The reverse lookup of Nominatim takes the village,
   else the town, else the city, else the hamlet. A village of a town keeps its own name:
-  Großbothen, not Grimma. Stored regions stay until the user changes them.
+  Hopfgarten, not Frohburg. Stored regions stay. `glisr route regions` looks them up again,
+  asks `y` and writes a backup of the database first.
 - **The import has no key** (2026-12-05). `:import` and `glisr route import` import a GPX file.
   `i` enters a box.
 - **The forecast of an adventure** (2026-12-05). The Forecast box shows the daily forecast of
@@ -554,11 +574,14 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **The search fields.** The search has two fields. `from` is the start, and a `from` without a
   place is home, the first starred Weather place. `to` is the destination. Each field can hold a
   spoken time, as `Bern tomorrow around 11` or `Berlin, tomorrow at 9`, and
-  `tuilibr::time::Spoken` parses it. A comma after the place is no part of its name. Only one
-  field can hold the date, and only one field can hold the time. Tab changes the field. `gt`
+  `tuilibr::time::Spoken` parses it. A comma after the place is no part of its name. A date in one
+  field and a time in the other make one moment. When both fields hold a date or both hold a
+  time, `from` is the way there and `to` the way back (2026-12-05): Enter searches the way there,
+  and `a` saves it and searches the way back at once. Tab changes the field. `gt`
   fills both fields, and the user can change both. Both fields take the name of a Weather place
-  with completion (the starred places first), a name of the Open-Meteo search (several hits open
-  the picker of `PLAN.md`) or `lat, lon`.
+  with completion (the starred places first), a name of the geocoder of Transitous (2026-12-05: the
+  stops first, a place near a stop drops, several hits open the picker of `PLAN.md`) or
+  `lat, lon`. `in 2 days` is a date.
 - **The right pane.** The results and a saved transport have the header of the other tabs: the
   icon box, the places in bold, 3 rows of facts and the rule under them. The icon shows the
   kind of vehicle that takes more than half of the minutes of both ways: train, bus or walk,
@@ -863,7 +886,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `i` `e` Esc | Routes, a box | enter the box, leave it. Inside the Map box, `h` `j` `k` `l` pan, and `m` and `a` change the layer and the overlay |
 | `zm` | Routes | the next tile layer |
 | `za` | Routes | toggles the overlay of the protected areas |
-| `zl` | Routes | shows or hides the legend of the map colours, off at the start |
+| `zl` | Routes | hides or shows the legend of the map colours in the bottom border of the Map box, on at the start |
 | `=` `-` | Routes, the Map box | the tile map zooms one level, from the fit to zoom 17 |
 | `0` | Routes, the Map box | the tile map fits the tracks again and leaves the POI box |
 | Ctrl+wheel | Routes, the map | zooms at the pointer |
@@ -882,6 +905,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `D` | Routes | toggles `planned` and `done` |
 | `t` | Routes | the next activity: hike, bike, fastpack |
 | `:group` | Routes | toggles a solo trip and a group trip |
+| `:kind` | Routes | makes the only track tracked or planned (2026-12-05). With both tracks, `:split` one first |
 | `:import` | Routes | the file picker (yazi, `routes.file_picker`) for one GPX file, in the folder of the last import. Without a picker or after a failed picker, a path prompt. It always asks for the kind: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
 | `r` | Routes, the boxes of the POIs and the areas | fetches the areas and the POIs of the track again. `:reload` does the same from everywhere |
 | `s` | Transport | focuses the search. Enter on the search does the same. Enter in the search runs it, Esc leaves it, `→` takes the completion |

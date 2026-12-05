@@ -402,7 +402,7 @@ fn inside_a_box_a_key_that_the_box_does_not_use_does_nothing() {
     }
     // `?` and the view keys of `z` stay.
     app.apply(Action::ToggleLegend);
-    assert!(app.legend);
+    assert!(!app.legend);
     app.apply(Action::Help);
     assert_eq!(app.overlay, Some(Overlay::Help));
 }

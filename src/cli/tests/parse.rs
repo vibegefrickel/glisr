@@ -53,6 +53,8 @@ fn the_route_commands_parse_and_need_one_kind() {
     cli(&["route", "import", "ridge.gpx"]).unwrap_err();
     cli(&["route", "import", "a.gpx", "b.gpx", "--planned"]).unwrap();
     cli(&["route", "import", "--planned"]).unwrap_err();
+    cli(&["route", "regions"]).unwrap();
+    cli(&["route", "regions", "Ridge"]).unwrap_err();
     cli(&[
         "route",
         "import",

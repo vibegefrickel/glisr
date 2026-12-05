@@ -30,7 +30,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     or `:rename new name` renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`), `e`
     edits the notes, `D` toggles planned and done, `t` changes the activity (hike, bike, fastpack),
     `:group` switches between a solo and a group trip, `:split` asks `p` or `t` and moves that track
-    into a new adventure, and `x` or `:delete` asks `y` (the adventure), `p` or `t` (one track).
+    into a new adventure, `:kind` makes the only track tracked or planned, and `x` or `:delete` asks `y` (the adventure), `p` or `t` (one track).
   - The Links box shows only the URLs. Inside the box, the links take the keys of the list links
     of Gear. `oa` opens the
     Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
@@ -40,24 +40,29 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
     "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
     planning. The overlay of the map shows the Naturschutzgebiete in red and the Nationalparke in
-    purple. `za` shows or hides the overlay. `zl` shows or hides a legend of the colours of
-    the POIs and the overlay. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
+    purple. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
+    of the colours of the tracks, the POIs and the overlay, and `zl` hides it. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
     the tracks again, and inside the box `m` and `a` change the layer and the overlay. The elevation profile
     shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
-  - The box `Along the track` lists the named shops, the water, the stations and the shelters
-    within 1 km of the track from OpenStreetMap, with the km along the track and the distance from it, for example `0.9km`, `11km` and
-    `400m`. `Enter`
-    centres the map on one, `og` opens it in Google Maps, and `r` fetches the areas and the POIs
-    again.
+  - The box `Along the track` lists the named water places, food shops, restaurants, sights,
+    stations and shelters within 1 km of the track from OpenStreetMap, with the km along the
+    track and the distance from it, for example `0.9km`, `11km` and `400m`. Each category word
+    has the colour of its group: Water cyan, Food amber, Sights green, Stay & go grey. The map
+    dots and the `zl` legend use the same colours. `Enter` centres the map on one, `og` opens it
+    in Google Maps, and `r` fetches the areas and the POIs again. An adventure with POIs from an
+    older glisr keeps them until `r` fetches them again.
 - **Transport** searches trips with [Transitous](https://transitous.org/sources/) and keeps the
   ones that you save. Transitous asks for light use.
   - The search sits at the top of the list. It has two fields: `from` and `to`. Each field holds
     a place and can hold a spoken time, as `Bern tomorrow around 11` or `Berlin, tomorrow at 9`.
-    Only one field can hold the date, and only one field can hold the time. A `from` without a
+    When both fields hold a date or both hold a time, `from` holds the way there and `to` holds
+    the way back: Enter searches the way there, and `a` saves a result and then searches the way
+    back at once. A way back before the way there is an error. A `from` without a
     place is home, the first starred Weather place. `s` or Enter focuses the search, Tab changes the field, `→`
-    takes the completion, and Enter searches. A place is a Weather place, a place name or
-    `lat, lon`.
+    takes the completion, and Enter searches. A place is a station, a Weather place or
+    `lat, lon`. glisr asks the geocoder of Transitous for the other names, with the stations
+    first. `in 2 days` is a date, here and in `d` of Routes.
   - `at 11` departs at 11:00, `around 11` departs from 10:30, and `by 18` arrives by 18:00. A
     bare hour after a place is part of the name, so write `Bern at 18`. A line without a time
     departs now. A date without a time departs at 7:00. A dim row under the line shows the time
@@ -158,6 +163,10 @@ install into another prefix. `just uninstall` removes the binary.
 - `glisr route split <adventure> --planned|--tracked [--yes]` moves the track into a new
   adventure with its POIs, areas and Outdooractive link. It asks `y` first, and `--yes` skips
   the question. In the Routes tab, `:split` does the same.
+- `glisr route regions` looks up the region of each adventure again at the start of its track:
+  the village, else the town, else the city. It shows each change and asks `y`. Before the
+  write, it puts a backup `glisr-before-regions-<time>.sqlite3` next to the database. Between
+  two adventures, it waits 1.1 s for Nominatim.
 - `glisr paths` shows where glisr keeps its files.
 
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its
@@ -201,12 +210,14 @@ fade = 0.35             # the blend of the tiles toward white: 0.0 none, 1.0 whi
 
 [routes]
 brouter_profile = "hiking-mountain"   # the profile of `ob`: letters, digits, `-`, `_` and `.`
-file_picker = "auto"    # the picker of `i`: auto (yazi on PATH), none (type the path), or a
+file_picker = "auto"    # the picker of `:import`: auto (yazi on PATH), none (type the path), or a
                         # command with {out} (the chooser file) and {dir}, as
                         # "lf -selection-path={out} {dir}"
 
 [pois]
-categories = ["supermarket", "bakery", "drinking_water", "water_tap", "cemetery",
+categories = ["supermarket", "bakery", "fuel", "late_shop", "restaurant", "cafe",
+              "drinking_water", "water_tap", "spring", "cemetery",
+              "viewpoint", "castle", "ruins", "monument", "old_tree", "peak", "attraction",
               "train_station", "shelter", "trekking_site"]
 corridor_m = 1000       # the corridor along the track, from 100 to 2000 m
 ```

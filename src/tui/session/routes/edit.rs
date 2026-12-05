@@ -35,6 +35,7 @@ fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<Adventure
         Edit::ChangeOutdooractive(id, None) => store.remove_outdooractive_url(*id)?,
         Edit::RemoveAdventure(id) => store.remove_adventure(*id)?,
         Edit::RemoveTrack(id, kind) => store.remove_track(*id, *kind)?,
+        Edit::Kind(id, kind) => store.set_track_kind(*id, *kind)?,
         Edit::AddLink(id, LinkDraft { label, url }) => {
             store.add_adventure_link(*id, label, url)?;
         }

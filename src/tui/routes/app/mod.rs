@@ -197,7 +197,8 @@ pub(crate) struct App {
     pub(crate) areas: Fetches,
     /// `za`: the areas show on the map. On at the start.
     pub(crate) area_overlay: bool,
-    /// `zl`: the legend of the map colours shows. Off at the start.
+    /// `zl`: the legend of the map colours shows in the bottom border of the Map box. On at the
+    /// start.
     pub(crate) legend: bool,
     /// The fetches of the POIs.
     pub(crate) pois: Fetches,
@@ -268,7 +269,7 @@ impl App {
             map: MapState::default(),
             areas: Fetches::default(),
             area_overlay: true,
-            legend: false,
+            legend: true,
             pois: Fetches::default(),
             forecasts: Forecasts::default(),
             poi_focus: None,

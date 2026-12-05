@@ -12,6 +12,7 @@ pub(crate) mod import;
 pub(crate) mod list;
 mod matching;
 pub(crate) mod merge;
+pub(crate) mod regions;
 pub(crate) mod shape;
 pub(crate) mod split;
 pub(crate) mod stats;

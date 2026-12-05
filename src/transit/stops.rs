@@ -47,7 +47,11 @@ pub(crate) async fn stops(
     at: Coordinate,
 ) -> Result<Vec<Hit>> {
     let place = format!("{},{}", at.latitude, at.longitude);
-    let url = http::url(site, REVERSE_PATH, &[("place", &place), ("type", "STOP")])?;
+    let url = http::url(
+        site,
+        REVERSE_PATH,
+        &[("place", &place), ("type", "STOP"), ("language", "en")],
+    )?;
     let answer: Vec<StopJson> = http::get_json(client, url).await?;
     Ok(nearest(answer, at))
 }
@@ -55,7 +59,7 @@ pub(crate) async fn stops(
 /// The stations and places of `name`: the stops first, one per name, then the places that are
 /// not near a stop, each in the order of the answer, with the town as the region.
 pub(crate) async fn geocode(client: &reqwest::Client, site: &str, name: &str) -> Result<Vec<Hit>> {
-    let url = http::url(site, GEOCODE_PATH, &[("text", name)])?;
+    let url = http::url(site, GEOCODE_PATH, &[("text", name), ("language", "en")])?;
     let answer: Vec<StopJson> = http::get_json(client, url).await?;
     Ok(stops_first(answer))
 }
@@ -173,7 +177,7 @@ mod tests {
         );
         let request = &server.requests()[0];
         assert!(
-            request.contains("place=50.917%2C14.15&type=STOP"),
+            request.contains("place=50.917%2C14.15&type=STOP&language=en"),
             "{request}"
         );
     }
@@ -199,6 +203,8 @@ mod tests {
         );
         let request = &server.requests()[0];
         assert!(request.contains("text=Fernhill+Hbf"), "{request}");
+        // glisr is English only, so the areas come as `Germany`, not as `Deutschland`.
+        assert!(request.contains("language=en"), "{request}");
         assert!(
             server.heads()[0].contains(&format!("user-agent: {}", http::USER_AGENT)),
             "{:?}",

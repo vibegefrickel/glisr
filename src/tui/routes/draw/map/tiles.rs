@@ -4,7 +4,6 @@
 use ratatui::{Frame, layout::Rect, widgets::Paragraph};
 use tuilibr::pictures::kitty::protocol::Crop;
 
-use super::legend::Legend;
 use crate::{
     map::{
         MapSpec,
@@ -36,17 +35,14 @@ fn credit(layer: MapLayer, low_zoom: bool, width: usize, year: i16) -> String {
     format!("{short} · areas from z{OVERLAY_MIN_ZOOM} · {SOURCES_POINTER}")
 }
 
-/// The text of the attribution row, or why the picture does not show, and the legend.
+/// The text of the attribution row, or why the picture does not show.
 pub(in crate::tui::routes::draw) struct Credit {
     text: String,
-    /// The legend shows only beside the attribution of a picture in view.
-    legend: Option<Legend>,
 }
 
 impl Credit {
-    /// Draws the text into `row` with one cell of margin, and the legend right of it.
+    /// Draws the text into `row` with one cell of margin.
     pub(in crate::tui::routes::draw) fn draw(&self, frame: &mut Frame<'_>, row: Rect) {
-        let used = u16::try_from(display_width(&self.text)).unwrap_or(u16::MAX);
         frame.render_widget(
             Paragraph::new(self.text.as_str()).style(frame::note()),
             Rect {
@@ -55,18 +51,6 @@ impl Credit {
                 ..row
             },
         );
-        if let Some(legend) = &self.legend {
-            // The legend takes only the cells right of the attribution, with one cell between.
-            let gap = used.saturating_add(2);
-            legend.draw(
-                frame,
-                Rect {
-                    x: row.x.saturating_add(gap),
-                    width: row.width.saturating_sub(gap),
-                    ..row
-                },
-            );
-        }
     }
 }
 
@@ -77,7 +61,7 @@ pub(super) fn draw_tiles(
     app: &mut App,
     pictures: &mut PictureCache,
     spec: MapSpec,
-    (width, year, low_zoom, legend): (u16, i16, bool, Legend),
+    (width, year, low_zoom): (u16, i16, bool),
 ) -> (bool, Credit) {
     let layer = spec.layer;
     let shown = place(app, pictures, &spec);
@@ -89,10 +73,9 @@ pub(super) fn draw_tiles(
     } else {
         format!("Loading the {} tiles…", layer.name())
     };
-    let legend = (shown && error.is_none()).then_some(legend);
     // The session decides if the picture needs a task: a picture with gaps loads again later.
     app.map.wanted = Some(spec);
-    (shown, Credit { text, legend })
+    (shown, Credit { text })
 }
 
 /// Places the rows of the box in view with a crop of the picture in the store. Until the

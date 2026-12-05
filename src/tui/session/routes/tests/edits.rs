@@ -295,6 +295,31 @@ async fn t_cycles_the_activity_and_group_toggles_the_group_through_the_store() {
 }
 
 #[tokio::test]
+async fn kind_swaps_the_kind_of_the_only_track_through_the_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    run_command(&mut session, LineCommand::Kind);
+    assert_eq!(
+        session.app.status.error.as_deref(),
+        Some("both tracks exist: :split one first")
+    );
+    session.edit(&crate::tui::routes::app::Edit::RemoveTrack(
+        ridge,
+        TrackKind::Tracked,
+    ));
+    let kinds = |session: &Session| -> Vec<TrackKind> {
+        let adventure = stored(session, ridge).unwrap();
+        adventure.tracks.iter().map(|track| track.kind).collect()
+    };
+    assert_eq!(kinds(&session), [TrackKind::Planned]);
+    run_command(&mut session, LineCommand::Kind);
+    assert_eq!(kinds(&session), [TrackKind::Tracked]);
+    assert_eq!(session.app.status.text, "\"Ridge\" has a tracked track now");
+    run_command(&mut session, LineCommand::Kind);
+    assert_eq!(kinds(&session), [TrackKind::Planned]);
+}
+
+#[tokio::test]
 async fn x_asks_and_y_removes_the_adventure_and_the_cursor_lands_on_a_neighbour() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session(&dir);

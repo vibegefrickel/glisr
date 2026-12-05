@@ -11,8 +11,6 @@ use jiff::{
 };
 use tuilibr::time::{Anchor, Spoken};
 
-use crate::tui::routes::dates;
-
 /// The departure on a day without a time, and of the way there of `gt`.
 pub(crate) const LEAVE_AT: Time = Time::constant(7, 0, 0, 0);
 /// The margin of `around`, and how far a time without a date can be before the clock.
@@ -89,7 +87,7 @@ const LEADS: [&str; 2] = ["to", "nach"];
 /// Parses `line` on `today`. A lead word before the destination and a comma after the name, as
 /// in `Berlin, tomorrow`, are no part of the name.
 pub(crate) fn parse(line: &str, today: Date) -> Result<Spoken, String> {
-    let mut spoken = Spoken::parse(&dates::in_days(line, today), today)?;
+    let mut spoken = Spoken::parse(line, today)?;
     spoken.rest = spoken.rest.trim_end_matches([',', ' ']).to_owned();
     if let Some((lead, name)) = spoken.rest.split_once(' ')
         && LEADS.iter().any(|word| lead.eq_ignore_ascii_case(word))

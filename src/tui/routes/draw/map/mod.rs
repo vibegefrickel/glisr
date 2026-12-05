@@ -16,6 +16,8 @@
 
 mod braille;
 mod legend;
+
+pub(super) use legend::Legend;
 mod tiles;
 
 pub(in crate::tui::routes::draw) use tiles::Credit;
@@ -49,7 +51,6 @@ use crate::{
             app::{App, Drawn, top_track},
             draw::map::{
                 braille::{draw_braille, draw_braille_pins},
-                legend::Legend,
                 tiles::draw_tiles,
             },
         },
@@ -80,14 +81,14 @@ pub(super) fn draw_map(
     adventure: &Adventure,
     window: Window,
     year: i16,
-) -> Option<Credit> {
+) -> (Option<Credit>, Legend) {
     let whole = Rect {
         y: 0,
         height: window.rows,
         ..window.area
     };
     let screen = std::mem::replace(frame.buffer_mut(), Buffer::empty(whole));
-    let credit = draw_whole(frame, app, pictures, adventure, (whole, window), year);
+    let drawn_map = draw_whole(frame, app, pictures, adventure, (whole, window), year);
     let drawn = std::mem::replace(frame.buffer_mut(), screen);
     let buffer = frame.buffer_mut();
     for (row, y) in (window.cut..).zip(window.area.top()..window.area.bottom()) {
@@ -97,7 +98,7 @@ pub(super) fn draw_map(
             }
         }
     }
-    credit
+    drawn_map
 }
 
 /// Draws the tracks into `area`, the whole map inside the frame of its box. An area of
@@ -110,15 +111,15 @@ fn draw_whole(
     adventure: &Adventure,
     (area, window): (Rect, Window),
     year: i16,
-) -> Option<Credit> {
+) -> (Option<Credit>, Legend) {
     if area.height < 3 || area.width < 3 {
-        return None;
+        return (None, Legend::default());
     }
     let inner = area;
     let text = inner.inner(Margin::new(1, 0));
     let Some(shapes) = app.shapes.get(&adventure.id) else {
         frame.render_widget(Paragraph::new(LOADING).style(frame::note()), text);
-        return None;
+        return (None, Legend::default());
     };
     let Some((south_west, north_east)) = app
         .focus_of(adventure.id)
@@ -127,17 +128,19 @@ fn draw_whole(
     else {
         let note = "No track yet. `glisr route import <file.gpx>` adds one.";
         frame.render_widget(Paragraph::new(note).style(frame::note()), text);
-        return None;
+        return (None, Legend::default());
     };
     let strokes = strokes(adventure, shapes);
     let pins = pins(app, adventure);
     let cell = pictures.cell_size();
-    let fit = Fit::new(
+    let Some(fit) = Fit::new(
         south_west,
         north_east,
         (inner.width, inner.height),
         (cell.width, cell.height),
-    )?;
+    ) else {
+        return (None, Legend::default());
+    };
     let wanted = app.area_overlay && bfn::touches_germany((south_west, north_east));
     let pois = !pins.is_empty();
     let mut credit = None;
@@ -159,23 +162,18 @@ fn draw_whole(
             overlay,
             pins: pins.clone(),
         });
-        // The legend names only the overlay that the picture shows.
-        let legend = Legend::new(app.legend, pois, overlay);
         if let Some(spec) = spec {
-            let (shown, row) = draw_tiles(
-                app,
-                pictures,
-                spec,
-                (area.width, year, wanted && low, legend),
-            );
+            let (shown, row) = draw_tiles(app, pictures, spec, (area.width, year, wanted && low));
             credit = Some(row);
             if shown {
-                return credit;
+                // The legend names only the overlay that the picture shows.
+                return (credit, Legend::new(app.legend, adventure, pois, overlay));
             }
         }
     }
+    let legend = Legend::new(app.legend, adventure, pois, false);
     let Some(shapes) = app.shapes.get(&adventure.id) else {
-        return credit;
+        return (credit, legend);
     };
     // While the tiles load, the braille map shows the box of the zoom and the pan.
     let (south_west, north_east) = zoomed_box(app).unwrap_or((south_west, north_east));
@@ -185,17 +183,11 @@ fn draw_whole(
         (inner.width, inner.height),
         (cell.width, cell.height),
     ) else {
-        return credit;
+        return (credit, legend);
     };
     draw_braille(frame, shapes, &strokes, viewport, inner);
     draw_braille_pins(frame, &pins, viewport, inner);
-    let last = Rect {
-        y: inner.bottom() - 1,
-        height: 1,
-        ..inner
-    };
-    Legend::new(app.legend, pois, false).draw(frame, last);
-    credit
+    (credit, legend)
 }
 
 /// The frame of the picture: the fit of the tracks with the zoom and the centre of the view,

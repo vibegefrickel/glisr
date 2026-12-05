@@ -117,7 +117,8 @@ src/main.rs        the start: logging, the TLS provider, the tokio runtime, the 
 src/cli/           clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
                    `glisr weather list`, `glisr weather add`, `glisr route import`,
                    `glisr route export`, `glisr route list`, `glisr route merge`,
-                   `glisr route split`, `glisr paths`, and the run of each command (mod.rs),
+                   `glisr route split`, `glisr route regions`, `glisr paths`, and the run of each
+                   command (mod.rs),
                    tests.rs
 src/paths.rs       the file names on the XDG directories of `tuilibr::dirs::AppDirs`
 src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item, ClosetCategory,
@@ -128,7 +129,8 @@ src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item
                    TrackSource, Stats, Coordinate, and the import targets AdventureTarget,
                    TrackDraft. trip.rs: Direction, TransitStop (with its point), Leg, Itinerary,
                    Trip, TripDraft, Transport, TransportId, TransportKind, Way.
-                   area.rs: AreaSource, AreaClass, AreaSection. poi.rs: Poi, PoiCategory
+                   area.rs: AreaSource, AreaClass, AreaSection. poi.rs: Poi, PoiCategory,
+                   PoiGroup
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the searches
                    and the names of the Weather tab, `ShapesLoaded`, `MapRendered`, `ImportLoaded`,
                    `ImportDrafted` and `PlacesFound` of the Routes tab, `TripsFound` and
@@ -172,15 +174,16 @@ src/tracks/        the GPX file: the read, the points, the elevations, the appen
                    on the plan (matching/, pure), the split of an adventure (split/, with the pure
                    plan in plan.rs), the merge of two adventures (merge/, with the pure plan in
                    plan.rs), `glisr route import` (import/mod.rs) and its steps `load`, `join` and
-                   `draft`, one file each (import/load.rs, join.rs, draft.rs), which `i` of the
+                   `draft`, one file each (import/load.rs, join.rs, draft.rs), which `:import` of the
                    Routes tab shares, the join outside the loop (import/loaded.rs), tests/ with one
                    file per topic, `glisr route export` (export.rs), `glisr route list` (list.rs),
+                   `glisr route regions` with the backup of the store first (regions.rs),
                    the URL of brouter-web (brouter.rs, pure), the lines and the elevation series of
                    the Routes tab and their per-kind result `Shapes` (shape.rs), the adventure
                    lookup and the stats summary (mod.rs), the days of an append (import/days.rs,
                    pure), fixtures/ with invented GPX files
 src/transit/       the plan request of Transitous (mod.rs), the read of an itinerary of MOTIS 2
-                   (itinerary.rs, pure), the stops near a point for `gt` (stops.rs), the URLs of
+                   (itinerary.rs, pure), the stops near a point for `gt` and the geocode of a name (stops.rs), the URLs of
                    bahn.de and l.de (booking.rs, pure), fixtures/
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
 src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
@@ -188,7 +191,8 @@ src/map/           the tile map of the Routes tab: the tile math (tiles/, pure),
                    pure), the tile cache with the expiry and the cap (cache/), the fetch through the
                    cache (fetch/), the picture with the softened tiles, the WMS overlay of the BfN,
                    and the tracks (render/, pure, with the lines and the dots of the tracks and the
-                   POIs in strokes.rs). layer.rs also holds the WMS of the BfN (`TileLayer`)
+                   POIs in strokes.rs, the colours of the POI groups in `poi_color`). layer.rs also holds
+                   the WMS of the BfN (`TileLayer`)
 src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of the
                    GeoJSON answer in geojson.rs and the `Intersects` filters along the track in
                    filter.rs), Overpass (overpass.rs), the parts of a track near a region, the
@@ -323,6 +327,13 @@ A milestone that adds a module adds its line here.
   ends the POI fetch, and the `PoisFetched` with the note keeps the stored POIs. `App::stops`
   depends on the view: a change of the stops goes through `cursor_place` and `restore_cursor`, so
   the cursor keeps its line.
+- A POI category gets its group from `PoiCategory::group`: Water, Food, Sights or Stay & go. The
+  colour of the group comes only from `map::render::poi_color`, for the tile map, the braille
+  map, the legend and the box. The order of `PoiCategory::ALL` decides the category of an
+  element with two tags: supermarket, bakery and fuel come first. The tree rule asks for
+  `denotation=natural_monument` with `also: natural=tree`, because a query for every
+  `natural=tree` gets every street tree of a town. The cursor row of a details box patches each
+  span with the selection, because the colour of a span wins over the style of its line.
 - No test asks the BfN or Overpass. The session tests of Routes set `Session::area_sites` to `None`,
   and a test of the areas sets `AreaSites::below(server.base())`. The WMS overlay uses
   `Sources::below` with `<base>/wms`. The BfN wants the parameter order `SERVICE`, `REQUEST`,
@@ -364,7 +375,8 @@ A milestone that adds a module adds its line here.
   (`session::mouse_drags`), and only there `changes_screen` draws for them. Ctrl+wheel keeps the
   focus, and a drag keeps the list focus during the pick of `:merge`.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
-  search sets `Session::site` and `Session::place_site` to the test server and `App::zone` to
+  search sets `Session::site` to the test server, which also serves the geocoder
+  `/api/v1/geocode`, and `App::zone` to
   UTC. `gt` asks `/api/v1/reverse-geocode` of `Session::site` for the stops near the track end,
   so a test of `gt` serves it too. An app test of `gt` without the stops calls `tests::gt`. The
   bar of the Transport tab shows `transitous.org/sources`, so a test of it draws 140 cells or
@@ -373,10 +385,14 @@ A milestone that adds a module adds its line here.
   test of the order sets `App::clock`.
 - The search of the Transport tab has two fields. `SearchForm::from` is the start, and a start
   without a place is home (`App::home`). `SearchForm::line` is the destination. Both fields go
-  through `when::parse` and can hold a spoken time. `when::read` merges the date and the time of
-  both fields and refuses a date or a time in both. `App::start_name` reads only the start. `gt` fills both, and Tab changes the field. `s` gives the keys
-  to the line. A start name that is no Weather place asks the place search, as the destination
-  does. A bare hour after a place is a word of the place: `Bern 18` searches the place
+  through `when::parse` and can hold a spoken time. `when::read` merges a date in one field and a
+  time in the other. When both fields hold a date or both hold a time, it gives the way back
+  (`when::Back`), and a way back before the way there is an error. `Search::back` carries it,
+  `Command::Save` hands it to `App::saved`, and `saved` runs the search of the way back through
+  `search_back(id, Some(back))`. `App::start_name` reads only the start. `gt` fills both, and Tab changes the field. `s` gives the keys
+  to the line. A start name that is no Weather place asks the geocoder of Transitous, as the
+  destination does. `transit::stops::geocode` puts the stops first and drops a place within
+  500 m of a stop and a stop of the same name within 500 m. A bare hour after a place is a word of the place: `Bern 18` searches the place
   `Bern 18`, and `Bern at 18` departs at 18:00. When the name of a `gt` search holds a date or a
   time, `fill_search` shows an error, and the save links no adventure (`App::attachment`). A
   test of the search keeps home starred.
@@ -525,14 +541,18 @@ A milestone that adds a module adds its line here.
 - Inside a box of the Routes details, only `?`, the `z` keys and the commands reach the tab.
   `:`, `H` and `L` stay global. Every other key that the box does not use does nothing. The
   commands have no focus: `:delete` runs `App::delete_command`, and `:reload` runs
-  `App::fetch_key`. `CommandTab::tab_command` runs `:import`, `:merge`, `:split`, `:group`,
-  `:rename` and `:template`, and a session test can call it directly.
+  `App::fetch_key`. `CommandTab::tab_command` runs `:import`, `:kind`, `:merge`, `:split`,
+  `:group`, `:rename` and `:template`, and a session test can call it directly. `:kind` changes
+  only the kind of the only track (`Store::set_track_kind`), because the kinds are unique per
+  adventure.
 - The map draws no band along the sections of the areas. `za` toggles the overlay of the BfN
   only. The profile gets its rows before the map (`details::map_rows`). The map draws inside
   the frame of its box. A draw test finds a box with `box_rows(rows, title)`.
-- The legend of `zl` is one row, never over the picture: right of the attribution on the tile map,
-  in the last map row of the braille map. It draws only when the cells hold it, so the
-  attribution never shrinks. The area entries need the overlay in the picture. The short credit
+- The legend is one row in the bottom border of the Map box, right aligned, and on at the start.
+  `zl` hides it. It names the tracks, the POI groups and the areas that the map shows, and it
+  draws only when the border holds it. The area entries need the overlay in the picture.
+  `draw_map` returns the `Legend` next to the `Credit`, and `draw_column` draws it into the
+  border row when that row is in view. The short credit
   of the layer with `? sources` is the last line of the column, after a free row, and it scrolls
   with the column. The full credits are on the second page of the help. `draw_map`
   returns its `Credit`, and `draw_column` draws it at that line. A map out of view still gets a

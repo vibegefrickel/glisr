@@ -95,6 +95,10 @@ impl CommandTab for Session {
                 self.run_app(|app| app.rename_command(args));
                 return;
             }
+            Command::Kind => {
+                self.run_app(App::kind_command);
+                return;
+            }
             _ => return,
         };
         self.run_action(action);

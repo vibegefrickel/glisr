@@ -58,6 +58,22 @@ impl Store {
         Ok(store)
     }
 
+    /// Writes a copy of the database next to it, before a command that changes many rows. The
+    /// name holds `label` and the UTC time: `glisr-before-regions-2026-12-05-143000.sqlite3`.
+    pub(crate) fn backup(&self, label: &str) -> Result<PathBuf> {
+        let stamp = jiff::Timestamp::now().strftime("%Y-%m-%d-%H%M%S");
+        let path = self
+            .path
+            .with_file_name(format!("glisr-before-{label}-{stamp}.sqlite3"));
+        let target = path
+            .to_str()
+            .with_context(|| format!("{} is not UTF-8", path.display()))?;
+        self.connect()?
+            .execute("VACUUM INTO ?1", [target])
+            .with_context(|| format!("cannot write the backup {target}"))?;
+        Ok(path)
+    }
+
     /// Opens a connection with foreign keys on, because SQLite sets this per connection.
     fn connect(&self) -> Result<Connection> {
         let connection = Connection::open(&self.path)

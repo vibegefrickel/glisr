@@ -124,6 +124,7 @@ impl Session {
             Command::Delete => self.command_tab(tab).delete(!bang),
             Command::Reload => self.command_tab(tab).reload(),
             Command::Import
+            | Command::Kind
             | Command::Merge
             | Command::Split
             | Command::Group
