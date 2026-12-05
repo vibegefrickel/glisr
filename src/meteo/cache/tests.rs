@@ -19,7 +19,7 @@ async fn forecast() -> Forecast {
     .await;
     let client = crate::http::http_client(Duration::from_secs(5)).unwrap();
     let places = [leipzig_place()];
-    let mut fetched = crate::meteo::forecast::fetch(&client, server.base(), &places, 12)
+    let mut fetched = crate::meteo::forecast::fetch(&client, server.base(), &places, 12, 0)
         .await
         .unwrap();
     fetched.forecasts.remove(0).1

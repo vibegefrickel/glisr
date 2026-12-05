@@ -51,17 +51,18 @@ struct Address {
 }
 
 impl Answer {
-    /// The city, else the town, else the village, else the hamlet. No such name is an error:
-    /// the place keeps its coordinates as its name.
+    /// The village, else the town, else the city, else the hamlet: the most specific place that a
+    /// hiker knows. A village of a town (Großbothen of Grimma) keeps its own name. No such name is
+    /// an error: the place keeps its coordinates as its name.
     fn into_closest_name(self) -> anyhow::Result<ClosestName> {
         if let Some(error) = self.error {
             bail!("Nominatim has no place here: {error}");
         }
         let address = self.address.unwrap_or_default();
         let Some(name) = address
-            .city
+            .village
             .or(address.town)
-            .or(address.village)
+            .or(address.city)
             .or(address.hamlet)
         else {
             bail!("Nominatim has no town or village here");
@@ -175,11 +176,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_city_comes_before_the_town_and_the_village() {
-        let body = r#"{"address":{"hamlet":"d","village":"c","town":"b","city":"a"}}"#;
+    async fn the_village_comes_before_the_town_and_the_city() {
+        let body =
+            r#"{"address":{"hamlet":"d","village":"Großbothen","town":"Grimma","city":"a"}}"#;
+        assert_eq!(lookup(body).await.unwrap().name, "Großbothen");
+        let body = r#"{"address":{"hamlet":"d","town":"Grimma","city":"a"}}"#;
+        assert_eq!(lookup(body).await.unwrap().name, "Grimma");
+        let body = r#"{"address":{"hamlet":"d","city":"a"}}"#;
         assert_eq!(lookup(body).await.unwrap().name, "a");
-        let body = r#"{"address":{"hamlet":"d","village":"c","town":"b"}}"#;
-        assert_eq!(lookup(body).await.unwrap().name, "b");
     }
 
     #[tokio::test]

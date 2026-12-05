@@ -100,7 +100,7 @@ fn a_track_row_names_its_kind() {
 }
 
 #[test]
-fn a_track_row_counts_its_areas_and_the_km_inside() {
+fn a_track_row_names_no_areas_and_the_area_stats_count_them() {
     let mut done = adventure(Status::Done, None, None);
     let section = |name: &str, from_m: u32, to_m: u32| AreaSection {
         source: crate::model::AreaSource::Bfn,
@@ -113,7 +113,7 @@ fn a_track_row_counts_its_areas_and_the_km_inside() {
     done.tracks[1].areas = vec![section("Invented Moor", 41_200, 44_000)];
     assert_eq!(
         track_row(TrackKind::Tracked, &done).as_deref(),
-        Some("tracked  62.1 km · ↑980 m ↓950 m · 1 area, 2.8 km")
+        Some("tracked  62.1 km · ↑980 m ↓950 m")
     );
     done.tracks[1]
         .areas

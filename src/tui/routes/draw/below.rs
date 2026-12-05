@@ -100,7 +100,7 @@ pub(super) fn packing_lines(app: &App, adventure: &Adventure) -> Vec<Line<'stati
 }
 
 /// The indent of the stops under the departure of a way that does not fit one line.
-const WAY_INDENT: &str = "       ";
+const WAY_INDENT: &str = "   ";
 
 /// One line for the way there and one for the way back in `width` cells: the departure, the
 /// first stop, the last stop and the changes. A way that does not fit puts its stops on the
@@ -113,15 +113,16 @@ pub(super) fn transport_lines(
     let Some(transport) = app.transport(adventure.id) else {
         return vec![Line::from(Span::styled("No transport", frame::note()))];
     };
-    let mut lines = way_lines("there", &transport.there, app, width);
+    let mut lines = way_lines("⇒", &transport.there, app, width);
     match &transport.back {
-        Some(trip) => lines.extend(way_lines("back ", trip, app, width)),
-        None => lines.push(Line::from(Span::styled("back   none", frame::note()))),
+        Some(trip) => lines.extend(way_lines("⇐", trip, app, width)),
+        None => lines.push(Line::from(Span::styled("⇐  none", frame::note()))),
     }
     lines
 }
 
-/// One way of a transport: `there  Mon 18 May 06:12  Ashford → Fernhill · 1 transfer`. The
+/// One way of a transport: `⇒  Mon 18 May 06:12  Ashford → Fernhill · 1 transfer`, with `⇐`
+/// for the way back. The
 /// stops are those of the first and the last ride, or the places of the search without a ride.
 /// In fewer than `width` cells, the stops wrap under the departure and the changes.
 fn way_lines(word: &str, trip: &Trip, app: &App, width: usize) -> Vec<Line<'static>> {
@@ -209,14 +210,23 @@ pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<
     let mark = Style::new()
         .fg(no_night_color())
         .add_modifier(Modifier::BOLD);
+    let ranges: Vec<String> = areas
+        .iter()
+        .map(|area| format!("{}—{}km", short_km(area.from_m), short_km(area.to_m)))
+        .collect();
+    // The ranges align right at their `km`.
+    let range_width = ranges
+        .iter()
+        .map(|range| display_width(range))
+        .max()
+        .unwrap_or(0);
     let mut lines: Vec<Line<'static>> = areas
         .iter()
-        .map(|area| {
+        .zip(ranges)
+        .map(|(area, range)| {
             let mut spans = vec![
                 Span::raw(format!(
-                    "km {:>5.1}–{:>5.1}  {:<4}  ",
-                    f64::from(area.from_m) / 1000.0,
-                    f64::from(area.to_m) / 1000.0,
+                    "{range:>range_width$}  {:<4}  ",
                     area.class.short()
                 )),
                 Span::raw(area.name.clone()),
@@ -235,6 +245,13 @@ pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<
         )));
     }
     lines
+}
+
+/// Metres as km with one decimal, without a `.0`: `4`, `16.2`, `18`.
+fn short_km(metres: u32) -> String {
+    let km = format!("{:.1}", f64::from(metres) / 1000.0);
+    km.strip_suffix(".0")
+        .map_or_else(|| km.clone(), str::to_owned)
 }
 
 /// The profile in `width` columns: the legend, then the curve of each track with the elevation
@@ -417,4 +434,17 @@ pub(super) fn text_lines(text: &str, width: usize) -> Vec<Line<'static>> {
         lines.pop();
     }
     lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::short_km;
+
+    #[test]
+    fn the_short_km_drop_a_zero_decimal() {
+        assert_eq!(short_km(4_000), "4");
+        assert_eq!(short_km(16_240), "16.2");
+        assert_eq!(short_km(17_980), "18");
+        assert_eq!(short_km(0), "0");
+    }
 }

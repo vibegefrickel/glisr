@@ -52,15 +52,19 @@ fn find(terminal: &Terminal<TestBackend>, symbol: char) -> Option<(usize, usize)
 }
 
 #[test]
-fn the_box_lists_only_the_named_pois_with_their_opening_hours() {
+fn the_box_lists_only_the_named_pois_without_their_opening_hours() {
     let mut app = with_pois();
     let text = screen(&drawn(&mut app, 120, 100));
     assert!(text.contains("Along the track"), "{text}");
     // The tap has no name, so it does not show.
-    assert!(!text.contains("km  12.4"), "{text}");
-    let bakery = text.lines().find(|line| line.contains("km  38.9")).unwrap();
+    assert!(!text.contains("12km"), "{text}");
+    let bakery = text.lines().find(|line| line.contains("39km")).unwrap();
     assert!(bakery.contains("bakery    Invented Bakery"), "{bakery}");
-    assert!(bakery.contains("Mo-Sa 06:00-12:00  400 m off"), "{bakery}");
+    assert!(bakery.contains(" 400m"), "{bakery}");
+    assert!(
+        !bakery.contains("Mo-Sa") && !bakery.contains(" off"),
+        "{bakery}"
+    );
 }
 
 #[test]
@@ -110,7 +114,7 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     let terminal = drawn(&mut app, 120, 100);
     let (column, row) = find(&terminal, '◆').unwrap();
     let text = screen(&terminal);
-    assert!(text.contains("◆ km  38.9"), "{text}");
+    assert!(text.contains("◆   39km"), "{text}");
     // The map fills the frame of its box: the ◆ sits in its middle.
     let rows = rows(&terminal);
     let (top, bottom) = box_rows(&rows, "Map").unwrap();
@@ -146,7 +150,7 @@ fn a_poi_beyond_the_box_after_enter_has_no_mark() {
     app.apply(Action::Enter);
     let terminal = drawn(&mut app, 120, 100);
     let text = screen(&terminal);
-    assert!(text.contains("◆ km  12.4"), "{text}");
+    assert!(text.contains("◆   12km"), "{text}");
     // The bakery lies 4 km north-east of the tap and the third POI 4 km south-east, beyond the
     // box of 1500 m.
     assert_eq!(rows(&terminal).join("").matches('•').count(), 0);

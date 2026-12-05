@@ -25,7 +25,8 @@ const DAILY: &str = "weather_code,temperature_2m_max,temperature_2m_min,precipit
                      precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,\
                      wind_gusts_10m_max,snowfall_sum,uv_index_max,sunshine_duration,sunrise,sunset";
 
-/// One request fetches all places. The answers come in the order of `places`. A failure of the
+/// One request fetches all places. `past_days` adds the days before today, for the weather of a
+/// past trip, and 0 asks only the forecast. The answers come in the order of `places`. A failure of the
 /// request or of the structure of the answer is one error for all places. A place without a
 /// usable hour drops out alone and shows in `Fetched::dropped`.
 pub(crate) async fn fetch(
@@ -33,6 +34,7 @@ pub(crate) async fn fetch(
     base: &str,
     places: &[Place],
     forecast_days: i64,
+    past_days: i64,
 ) -> anyhow::Result<Fetched> {
     if places.is_empty() {
         return Ok(Fetched::default());
@@ -40,19 +42,20 @@ pub(crate) async fn fetch(
     let latitudes = join(places, |place| place.latitude);
     let longitudes = join(places, |place| place.longitude);
     let days = forecast_days.to_string();
-    let url = http::url(
-        base,
-        "/v1/forecast",
-        &[
-            ("latitude", &latitudes),
-            ("longitude", &longitudes),
-            ("current", CURRENT),
-            ("hourly", HOURLY),
-            ("daily", DAILY),
-            ("timezone", "auto"),
-            ("forecast_days", &days),
-        ],
-    )?;
+    let past = past_days.to_string();
+    let mut query = vec![
+        ("latitude", latitudes.as_str()),
+        ("longitude", longitudes.as_str()),
+        ("current", CURRENT),
+        ("hourly", HOURLY),
+        ("daily", DAILY),
+        ("timezone", "auto"),
+        ("forecast_days", days.as_str()),
+    ];
+    if past_days > 0 {
+        query.push(("past_days", past.as_str()));
+    }
+    let url = http::url(base, "/v1/forecast", &query)?;
     let value: Value = http::get_json(client, url).await?;
     let labels: Vec<String> = places.iter().map(|place| place.id().to_string()).collect();
     let results = Answer::from_value(value)?.into_forecasts(Timestamp::now(), &labels);

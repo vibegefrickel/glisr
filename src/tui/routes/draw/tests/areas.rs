@@ -63,21 +63,18 @@ fn rgb([red, green, blue]: [u8; 3]) -> Color {
 }
 
 #[test]
-fn the_header_counts_the_areas_and_the_section_lists_them_with_the_mark() {
+fn the_header_names_no_areas_and_the_section_lists_them_with_the_mark() {
     let mut app = with_areas();
     app.pane = Pane::Details;
     app.detail_follow = true;
     let text = screen(&drawn(&mut app, 120, 100));
-    assert!(text.contains("· 2 areas, 6.1 km"), "{text}");
+    assert!(!text.contains("· 2 areas"), "{text}");
     assert!(text.contains("Protected areas"), "{text}");
     assert!(
-        text.contains("km  41.2– 44.0  NSG   Invented Moor  no night"),
+        text.contains("41.2—44km  NSG   Invented Moor  no night"),
         "{text}"
     );
-    assert!(
-        text.contains("km  50.0– 53.3  NR    Invented Marsh"),
-        "{text}"
-    );
+    assert!(text.contains("50—53.3km  NR    Invented Marsh"), "{text}");
     assert!(!text.contains("Invented Marsh  no night"), "{text}");
     assert!(text.contains("2 areas, 6.1 km inside"), "{text}");
     assert!(!text.contains("not suitable for planning"), "{text}");

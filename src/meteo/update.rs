@@ -22,7 +22,7 @@ pub(crate) async fn fetch_and_cache(
     paths: &Paths,
 ) -> anyhow::Result<Fetched> {
     let client = http::http_client(TIMEOUT)?;
-    let fetched = forecast::fetch(&client, site, places, days).await?;
+    let fetched = forecast::fetch(&client, site, places, days, 0).await?;
     for (id, forecast) in &fetched.forecasts {
         if let Err(error) = cache::write(paths, id, forecast) {
             tracing::warn!(error = format!("{error:#}"), %id, "write the cache");

@@ -150,8 +150,9 @@ fn the_header_holds_the_adventure_its_facets_and_its_tracks_and_the_map_follows(
     // The status shows nowhere: the list groups the adventures by it.
     assert!(!rows[1].contains("done"), "{}", rows[1]);
     // Without pictures, the glyph of the activity stands on the second row of the header.
+    // The facets, then the time of the transport there.
     assert!(
-        rows[2].contains("│ \u{f0d7f}  hike · multi-day · solo "),
+        rows[2].contains("│ \u{f0d7f}  hike · multi-day · solo · transport "),
         "{}",
         rows[2]
     );

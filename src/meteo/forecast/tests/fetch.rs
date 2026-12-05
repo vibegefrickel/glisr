@@ -14,7 +14,7 @@ async fn fetch_asks_once_for_all_places_and_names_the_ids() {
     let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG_LISBOA))]).await;
     let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
     let places = leipzig_and_lisboa();
-    let fetched = fetch(&client, server.base(), &places, 12).await.unwrap();
+    let fetched = fetch(&client, server.base(), &places, 12, 0).await.unwrap();
     let forecasts = &fetched.forecasts;
     assert!(fetched.dropped.is_empty());
     let ids: Vec<_> = forecasts.iter().map(|(id, _)| id.to_string()).collect();
@@ -42,7 +42,7 @@ async fn fetch_asks_once_for_all_places_and_names_the_ids() {
 async fn fetch_of_one_place_parses_the_object() {
     let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG))]).await;
     let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
-    let fetched = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
+    let fetched = fetch(&client, server.base(), &[place(51.34, 12.37)], 12, 0)
         .await
         .unwrap();
     assert_eq!(fetched.forecasts.len(), 1);
@@ -54,7 +54,7 @@ async fn fetch_without_places_sends_no_request() {
     let server = Server::start(vec![]).await;
     let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
     assert!(
-        fetch(&client, server.base(), &[], 12)
+        fetch(&client, server.base(), &[], 12, 0)
             .await
             .unwrap()
             .forecasts
@@ -67,7 +67,7 @@ async fn fetch_without_places_sends_no_request() {
 async fn fetch_with_a_wrong_number_of_forecasts_is_an_error() {
     let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG))]).await;
     let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
-    let error = fetch(&client, server.base(), &leipzig_and_lisboa(), 12)
+    let error = fetch(&client, server.base(), &leipzig_and_lisboa(), 12, 0)
         .await
         .unwrap_err();
     assert!(format!("{error:#}").contains("1 forecasts for 2 places"));
@@ -77,7 +77,7 @@ async fn fetch_with_a_wrong_number_of_forecasts_is_an_error() {
 async fn fetch_reports_the_status_of_the_server() {
     let server = Server::start(vec![("/v1/forecast", Reply::status(429))]).await;
     let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
-    let error = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
+    let error = fetch(&client, server.base(), &[place(51.34, 12.37)], 12, 0)
         .await
         .unwrap_err();
     assert!(format!("{error:#}").contains("429"));
@@ -92,7 +92,7 @@ async fn fetch_keeps_the_other_places_when_one_has_no_usable_hour() {
     }
     let server = Server::start(vec![("/v1/forecast", Reply::ok(value.to_string()))]).await;
     let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
-    let fetched = fetch(&client, server.base(), &leipzig_and_lisboa(), 12)
+    let fetched = fetch(&client, server.base(), &leipzig_and_lisboa(), 12, 0)
         .await
         .unwrap();
     let ids: Vec<_> = fetched
@@ -122,7 +122,7 @@ async fn fetch_of_a_single_place_without_a_usable_hour_drops_it() {
     }
     let server = Server::start(vec![("/v1/forecast", Reply::ok(value.to_string()))]).await;
     let client = http::http_client(std::time::Duration::from_secs(5)).unwrap();
-    let fetched = fetch(&client, server.base(), &[place(51.34, 12.37)], 12)
+    let fetched = fetch(&client, server.base(), &[place(51.34, 12.37)], 12, 0)
         .await
         .unwrap();
     assert!(fetched.forecasts.is_empty());

@@ -393,8 +393,9 @@ A milestone that adds a module adds its line here.
   `ListKind`, and `kind_icon` and `kind_color` of the Gear tab give the picture. The nights and
   the season of a trip are pure functions of `tui/routes/format`, and the store keeps neither.
 - The details header of Routes does not scroll, because Kitty cannot clip its picture. Its 4
-  rows hold the name with the dates and the region, the facets, and one row per track. The
-  status shows nowhere, because the list groups the adventures by it. The map follows the header
+  rows hold the name with the dates and the region, the facets with the base weight, the time of
+  the transport there and back and the weather of the trip (`forecast::summary`), and one row
+  per track without the areas. The status shows nowhere, because the list groups the adventures by it. The map follows the header
   without a second rule. The short header holds only the name line and moves the facets and the
   rows of the tracks into the column. A cut list entry shows no picture.
 - Below the header, the details are framed boxes: Map, Elevation, then a grid of two columns. Its
@@ -459,8 +460,9 @@ A milestone that adds a module adds its line here.
 - No test asks Open-Meteo for the forecast of an adventure. The session tests of Routes and the
   hub builders `session_on` and `session_with` set `Session::forecast_site` to `None`. A
   forecast test sets it to the test server. `routes::Session::new` already calls
-  `follow_selection`, so give invented adventures no dates, or dates outside today to today +
-  15. One forecast fetch runs at a time. A forecast stays fresh for 1 hour (`FRESH`), an error
+  `follow_selection`, so give invented adventures no dates, or dates outside the 92 days before
+  today to today + 15. A past trip asks the same request with `past_days`
+  (`meteo::route::past_days`), and the box then shows the weather that was. One forecast fetch runs at a time. A forecast stays fresh for 1 hour (`FRESH`), an error
   for `FETCH_PAUSE`. A result with another `meteo::route::Stamp` (days and start point) drops.
   `ForecastState::NoTrack` ("No track for a forecast") is a dated adventure without a track. The
   forecast keeps no cache file.

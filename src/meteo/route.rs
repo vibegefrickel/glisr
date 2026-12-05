@@ -1,5 +1,6 @@
 //! The daily forecast at the start of the track of an adventure, for the Routes tab. It asks
-//! the forecast of one place at the start point and keeps no cache file.
+//! the forecast of one place at the start point and keeps no cache file. For a past trip, the
+//! same request gives the weather that was, up to `PAST_DAYS` days back.
 
 use anyhow::anyhow;
 use jiff::{ToSpan, civil::Date};
@@ -12,6 +13,9 @@ use crate::{
 
 /// Open-Meteo forecasts 16 days: today and the 15 days after it.
 pub(crate) const DAYS: i64 = 16;
+
+/// The forecast API of Open-Meteo gives the weather of up to 92 days before today.
+pub(crate) const PAST_DAYS: i64 = 92;
 
 /// What the forecast of an adventure depends on: its days and the start of its track. A result
 /// with another stamp belongs to an adventure that changed.
@@ -50,18 +54,33 @@ pub(crate) fn days(adventure: &Adventure) -> Option<(Date, Date)> {
     Some((start, adventure.end_date.unwrap_or(start).max(start)))
 }
 
-/// `true` when the days from `start` to `end` overlap the forecast days from `today`.
+/// `true` when the days from `start` to `end` overlap the days of Open-Meteo around `today`: the
+/// `PAST_DAYS` before it, today and the 15 days after it.
 pub(crate) fn in_range(start: Date, end: Date, today: Date) -> bool {
+    let first = today.saturating_sub(PAST_DAYS.days());
     let last = today.saturating_add((DAYS - 1).days());
-    start <= last && end >= today
+    start <= last && end >= first
 }
 
-/// The forecast of the 16 days at `point`. A point without a usable hour is an error with the
-/// reason of the drop.
-pub(crate) async fn fetch(site: &str, point: Coordinate) -> anyhow::Result<Forecast> {
+/// The days before today that the fetch for a trip from `start` asks: 0 for a trip from today
+/// on, at most `PAST_DAYS`.
+pub(crate) fn past_days(start: Date, today: Date) -> i64 {
+    let before = today
+        .since(start)
+        .map_or(0, |span| i64::from(span.get_days()));
+    before.clamp(0, PAST_DAYS)
+}
+
+/// The forecast of the 16 days at `point`, and of the `past_days` before today. A point without
+/// a usable hour is an error with the reason of the drop.
+pub(crate) async fn fetch(
+    site: &str,
+    point: Coordinate,
+    past_days: i64,
+) -> anyhow::Result<Forecast> {
     let client = http::http_client(TIMEOUT)?;
     let place = Place::at(point.latitude, point.longitude);
-    let mut fetched = forecast::fetch(&client, site, &[place], DAYS).await?;
+    let mut fetched = forecast::fetch(&client, site, &[place], DAYS, past_days).await?;
     if let Some((_, forecast)) = fetched.forecasts.pop() {
         return Ok(forecast);
     }
@@ -177,22 +196,37 @@ mod tests {
     }
 
     #[test]
-    fn the_range_is_today_and_the_fifteen_days_after_it() {
+    fn the_range_is_the_92_days_before_today_today_and_the_fifteen_days_after_it() {
         let today = date(12, 5);
         assert!(in_range(date(12, 1), date(12, 5), today));
         assert!(in_range(date(12, 20), date(12, 24), today));
-        assert!(!in_range(date(12, 1), date(12, 4), today));
+        assert!(in_range(date(12, 1), date(12, 2), today));
+        assert!(in_range(date(9, 1), date(9, 4), today));
+        assert!(!in_range(date(9, 1), date(9, 3), today));
         assert!(!in_range(date(12, 21), date(12, 24), today));
+    }
+
+    #[test]
+    fn a_past_trip_asks_the_days_since_its_start_at_most_92() {
+        let today = date(12, 5);
+        assert_eq!(past_days(date(12, 1), today), 4);
+        assert_eq!(past_days(date(12, 5), today), 0);
+        assert_eq!(past_days(date(12, 20), today), 0);
+        assert_eq!(past_days(date(8, 1), today), PAST_DAYS);
     }
 
     #[tokio::test]
     async fn fetch_asks_for_sixteen_days_at_the_point() {
         let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG))]).await;
-        let forecast = fetch(server.base(), POINT).await.unwrap();
+        let forecast = fetch(server.base(), POINT, 0).await.unwrap();
         assert_eq!(forecast.days.len(), 12);
         let request = &server.requests()[0];
         assert!(request.contains("forecast_days=16"), "{request}");
         assert!(request.contains("latitude=51.34"), "{request}");
+        assert!(!request.contains("past_days"), "{request}");
+        fetch(server.base(), POINT, 4).await.unwrap();
+        let request = &server.requests()[1];
+        assert!(request.contains("past_days=4"), "{request}");
     }
 
     #[tokio::test]
@@ -203,7 +237,7 @@ mod tests {
             value["hourly"]["temperature_2m"][row] = Value::Null;
         }
         let server = Server::start(vec![("/v1/forecast", Reply::ok(value.to_string()))]).await;
-        let error = fetch(server.base(), POINT).await.unwrap_err();
+        let error = fetch(server.base(), POINT, 0).await.unwrap_err();
         assert!(
             error.to_string().starts_with("no day with a usable hour"),
             "{error}"
@@ -213,7 +247,7 @@ mod tests {
     #[tokio::test]
     async fn a_failed_request_is_an_error() {
         let server = Server::start(vec![("/v1/forecast", Reply::status(500))]).await;
-        let error = fetch(server.base(), POINT).await.unwrap_err();
+        let error = fetch(server.base(), POINT, 0).await.unwrap_err();
         assert!(format!("{error:#}").contains("500"), "{error:#}");
     }
 }

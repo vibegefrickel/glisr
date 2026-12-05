@@ -451,7 +451,9 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **Opening hours** (2026-11-27). `cargo deny` rejects `chrono`, so glisr cannot use the crate
   `opening-hours`. glisr shows the tag `opening_hours` as OSM gives it, with the spaces joined,
   cut to 18 cells with `…`. glisr does not show `open` or `closed`. On 2026-11-29 the
-  maintainer kept the raw tag: no own parser and no deny exception for `chrono`.
+  maintainer kept the raw tag: no own parser and no deny exception for `chrono`. On 2026-12-05
+  the box `Along the track` dropped the tag, because the narrow grid column left the names only
+  2 or 3 cells. The store keeps the tag. The distance from the track shows as `400m`.
 - **A POI on the map.** `Enter` on a POI shows the box of ±1.5 km around the POI, through the
   shared fit of `chart::fit`. The normal view keeps the fit of the tracks. After a reload of the
   areas or the POIs, the inner cursor of the box keeps its line. On a POI, the cursor keeps the
@@ -497,12 +499,17 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   never enters a box, and it only edits. Inside a box, only the `z` prefix, `gg` of the inner
   cursors and `og` of the POIs start. The rule is item 14 of the decisions in
   `../tuilibr/docs/plan.md`, and the other apps follow it.
+- **The region is the village** (2026-12-05). The reverse lookup of Nominatim takes the village,
+  else the town, else the city, else the hamlet. A village of a town keeps its own name:
+  Großbothen, not Grimma. Stored regions stay until the user changes them.
 - **The import has no key** (2026-12-05). `:import` and `glisr route import` import a GPX file.
   `i` enters a box.
 - **The forecast of an adventure** (2026-12-05). The Forecast box shows the daily forecast of
   Open-Meteo at the first point of the planned track, else of the tracked track, for the days of
   the adventure in the next 16 days. The forecast stays in memory only. It stays fresh for 1
   hour, and an error for 30 s. An adventure without a track shows "No track for a forecast".
+  A trip in the last 92 days gets the weather that was, through `past_days` of the same request
+  (2026-12-05). An older trip shows "No weather data".
 
 - **Links.** On the heading `Links` and on a link, `a` `e` `x` `J` `K` and Enter work on the
   links. On the heading, only `a` acts, so a stray `x` there cannot remove the adventure. On
@@ -752,8 +759,9 @@ an adventure becomes a one-way transport. The trips keep their ids.
 
 Each entry of the list and the details header show the Phosphor icon of the activity, in the
 picture and the colour of the matching list kind (2026-11-29). The header holds the name with the
-dates and the region, the facets (`hike · overnighter · winter · solo`) and one row per track
-(2026-12-05). It shows no status, because the list groups the adventures by it, and nothing at
+dates and the region, the facets (`hike · overnighter · winter · solo`) with the base weight,
+the time of the transport there and back and the weather of the trip, and one row per track
+without the areas (2026-12-05). It shows no status, because the list groups the adventures by it, and nothing at
 the right edge. It does not scroll. A low pane gets a short header with the name line, and the
 facets and the rows of the tracks move into the column. The migration to schema 14 guessed the activity once from the name (`rad` only at a
 word start) and the speed of the tracked track.
@@ -764,7 +772,7 @@ track in red on top of the dimmed planned track.
 ```
  Planned                      2 ⎸ Rennsteig, May 2026 · 18–20 May 2026 · Hörschel
    Frankenweg · 14 Jun          ⎸ hike · multi-day · solo
-   Kelten II · no date          ⎸ ━ planned 169.3 km ↑3420 m ↓3180 m · 2 areas, 6.1 km
+   Kelten II · no date          ⎸ ━ planned 169.3 km ↑3420 m ↓3180 m
 ────────────────────────────────⎸ ━ tracked 174.8 km ↑3611 m ↓3390 m · 41:20 h, moving 33:05 h
  Done                        11 ⎸──────────────────────────────────────────────────────────
  ▸ Rennsteig, May 2026          ⎸

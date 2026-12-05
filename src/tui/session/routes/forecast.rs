@@ -31,9 +31,10 @@ impl Session {
             return;
         }
         self.app.forecasts.loading = Some(id);
+        let past_days = route::past_days(stamp.start, self.app.today());
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let result = route::fetch(&site, stamp.point)
+            let result = route::fetch(&site, stamp.point, past_days)
                 .await
                 .map_err(|error| format!("{error:#}"));
             if let Err(error) = &result {

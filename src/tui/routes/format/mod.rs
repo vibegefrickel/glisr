@@ -108,8 +108,8 @@ pub(crate) fn second_row(adventure: &Adventure) -> String {
 }
 
 /// The stats row of one track in the header: `tracked  174.8 km · ↑3611 m ↓3390 m · 41:20 h,
-/// moving 33:05 h · 2 areas, 6.1 km`. The heights stay out, because the heading of the profile
-/// shows them.
+/// moving 33:05 h`. The heights stay out, because the profile shows them, and the areas stay
+/// out, because their box shows them.
 pub(crate) fn track_row(kind: TrackKind, adventure: &Adventure) -> Option<String> {
     let track = adventure.track(kind)?;
     let stats = Stats {
@@ -117,8 +117,7 @@ pub(crate) fn track_row(kind: TrackKind, adventure: &Adventure) -> Option<String
         highest_m: None,
         ..track.stats
     };
-    let areas = area_stats(&track.areas).map_or_else(String::new, |text| format!(" · {text}"));
-    Some(format!("{:<7}  {}{areas}", kind.key(), summary(&stats)))
+    Some(format!("{:<7}  {}", kind.key(), summary(&stats)))
 }
 
 /// `2 areas, 6.1 km`: the number of the areas and the km of the track inside them. `None`

@@ -74,7 +74,7 @@ fn a_wide_pane_puts_eight_boxes_in_a_grid_of_two_columns() {
         assert_eq!(last.matches("╰─").count(), 2, "{title}: {last}");
     }
     assert!(
-        rows.iter().any(|row| row.contains("No forecast yet")),
+        rows.iter().any(|row| row.contains("No weather data")),
         "{rows:#?}"
     );
 }
@@ -150,11 +150,11 @@ fn the_transport_the_links_and_the_packing_list_show_their_summary() {
     app.adventures[index].list_id = Some(ListId(1));
     let text = screen(&drawn(&mut app, 220, 80));
     assert!(
-        text.contains("there  Mon 18 May 06:12  Ashford Hbf → Fernhill · direct"),
+        text.contains("⇒  Mon 18 May 06:12  Ashford Hbf → Fernhill · direct"),
         "{text}"
     );
     assert!(
-        text.contains("back   Wed 20 May 15:00  Fernhill → Ashford Hbf · direct"),
+        text.contains("⇐  Wed 20 May 15:00  Fernhill → Ashford Hbf · direct"),
         "{text}"
     );
     assert!(text.contains("Invented Ridge Kit · base 4200 g"), "{text}");
@@ -165,7 +165,7 @@ fn the_transport_the_links_and_the_packing_list_show_their_summary() {
     );
     app.transports = vec![ridge_transport(false)];
     let text = screen(&drawn(&mut app, 220, 80));
-    assert!(text.contains("back   none"), "{text}");
+    assert!(text.contains("⇐  none"), "{text}");
 }
 
 #[test]
@@ -236,12 +236,9 @@ fn a_long_way_wraps_its_stops_in_a_box_of_the_narrowest_grid() {
     let rows = rows(&drawn(&mut app, 90, 140));
     assert!(app.detail_grid, "{rows:#?}");
     let text = rows.join("\n");
-    assert!(text.contains("there  Mon 18 May 06:12 · direct"), "{text}");
-    assert!(text.contains("       Invented Central Station →"), "{text}");
-    assert!(
-        text.contains("       Invented-Valley-Upper-Village"),
-        "{text}"
-    );
+    assert!(text.contains("⇒  Mon 18 May 06:12 · direct"), "{text}");
+    assert!(text.contains("   Invented Central Station →"), "{text}");
+    assert!(text.contains("   Invented-Valley-Upper-Village"), "{text}");
     let cut = rows
         .iter()
         .any(|row| row.contains("Invented") && row.contains('…'));

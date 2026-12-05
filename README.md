@@ -22,7 +22,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     Packing list, `i` opens the tab or the picker. On the notes, `i` or `e` opens the editor.
     Inside the boxes of the POIs and the links, `gg` goes to the first entry.
   - The Forecast box shows the daily forecast at the start of the track for the days of the
-    adventure in the next 16 days.
+    adventure in the next 16 days. For a trip in the last 92 days, it shows the weather that
+    was.
   - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `zm` changes the
     layer. Without Kitty graphics, the map is in braille.
   - `glisr route import` or `:import` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
@@ -45,7 +46,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
   - The box `Along the track` lists the named shops, the water, the stations and the shelters
-    within 1 km of the track from OpenStreetMap, with the km and the tag `opening_hours`. `Enter`
+    within 1 km of the track from OpenStreetMap, with the km along the track and the distance from it, for example `0.9km`, `11km` and
+    `400m`. `Enter`
     centres the map on one, `og` opens it in Google Maps, and `r` fetches the areas and the POIs
     again.
 - **Transport** searches trips with [Transitous](https://transitous.org/sources/) and keeps the

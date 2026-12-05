@@ -3,6 +3,7 @@
 //! header stays, because Kitty cannot clip its picture. The focused box gets the accent border.
 //! The map scrolls row by row as the text does: the picture shows its rows in view with a crop.
 
+use jiff::SignedDuration;
 use ratatui::{
     Frame,
     buffer::Buffer,
@@ -23,11 +24,13 @@ use crate::{
             draw::{
                 activity_icon, below,
                 boxes::{self, Placed},
+                forecast,
                 map::{self, Credit},
                 track_style,
             },
             format,
         },
+        transport::format as transport_format,
     },
 };
 
@@ -115,7 +118,7 @@ fn draw_header(
                 width: areas.text.width.saturating_sub(1),
                 ..areas.text
             };
-            let lines = title_lines(adventure, usize::from(text.width));
+            let lines = title_lines(app, adventure, usize::from(text.width));
             frame.render_widget(Paragraph::new(lines), text);
             return Some((areas.below.y.saturating_sub(1), areas.below, true));
         }
@@ -158,10 +161,10 @@ fn draw_short_header(
 /// The rows of the full header: the name with the dates and the region, the facets, and one row
 /// per track. The 4 rows of the header hold them, so the map follows the header directly. The
 /// status shows nowhere, because the list groups the adventures by it.
-fn title_lines(adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
+fn title_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let mut lines = vec![
         spread(name_line(adventure), Vec::new(), width),
-        facets_line(adventure),
+        facets_line(app, adventure),
     ];
     lines.extend(track_lines(adventure, width));
     lines
@@ -180,9 +183,26 @@ fn name_line(adventure: &Adventure) -> Vec<Span<'static>> {
     ]
 }
 
-/// The facets of the adventure: the activity, the length, the season and the group.
-fn facets_line(adventure: &Adventure) -> Line<'static> {
-    Line::from(Span::styled(format::facets(adventure), frame::note()))
+/// The facets of the adventure (the activity, the length, the season and the group), then the
+/// base weight of the packing list, the time of the transport there and back, and the weather of
+/// its days. A missing value leaves its part out.
+fn facets_line(app: &App, adventure: &Adventure) -> Line<'static> {
+    let base = app
+        .packing_list(adventure)
+        .map(|list| format!("base {}", list.base));
+    let transport = app.transport(adventure.id).map(|transport| {
+        let back = transport.back.iter().map(|trip| trip.itinerary.duration());
+        let total = std::iter::once(transport.there.itinerary.duration())
+            .chain(back)
+            .fold(SignedDuration::ZERO, SignedDuration::saturating_add);
+        format!("transport {}", transport_format::duration(total))
+    });
+    let parts: Vec<String> = std::iter::once(format::facets(adventure))
+        .chain(base)
+        .chain(transport)
+        .chain(forecast::summary(app, adventure))
+        .collect();
+    Line::from(Span::styled(parts.join(" · "), frame::note()))
 }
 
 /// The style of the name.
@@ -203,7 +223,7 @@ fn draw_column(
     (area, full_header): (Rect, bool),
 ) {
     let text_area = text_area(area);
-    let header = header_lines(adventure, usize::from(text_area.width), full_header);
+    let header = header_lines(app, adventure, usize::from(text_area.width), full_header);
     let rest = area
         .height
         .saturating_sub(tuilibr::cells::to_u16(header.len()));
@@ -419,11 +439,16 @@ fn draw_lines(buffer: &mut Buffer, lines: &[Line<'static>], skip: usize, area: R
 
 /// The top of the column. The full header holds these rows, so the column starts with the map.
 /// Below the short header, the facets and the rows of the tracks come first.
-fn header_lines(adventure: &Adventure, width: usize, full_header: bool) -> Vec<Line<'static>> {
+fn header_lines(
+    app: &App,
+    adventure: &Adventure,
+    width: usize,
+    full_header: bool,
+) -> Vec<Line<'static>> {
     if full_header {
         return Vec::new();
     }
-    std::iter::once(facets_line(adventure))
+    std::iter::once(facets_line(app, adventure))
         .chain(track_lines(adventure, width))
         .collect()
 }

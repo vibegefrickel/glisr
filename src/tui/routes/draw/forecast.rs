@@ -5,7 +5,7 @@
 use ratatui::text::{Line, Span};
 
 use crate::{
-    meteo::codes,
+    meteo::{codes, route},
     model::{Adventure, Day},
     tui::{
         frame::{self, truncate_width},
@@ -22,18 +22,50 @@ pub(super) fn forecast_lines(app: &App, adventure: &Adventure, width: usize) -> 
             frame::note(),
         ))]
     };
+    // A trip in the past gets the weather that was, and no forecast.
+    let past = route::days(adventure).is_some_and(|(_, end)| end < app.today());
+    let out_of_range = if past {
+        "No weather data"
+    } else {
+        "No forecast yet"
+    };
     match app.forecast(adventure.id) {
         ForecastState::NoDates => note("No dates".to_owned()),
-        ForecastState::OutOfRange => note("No forecast yet".to_owned()),
+        ForecastState::OutOfRange => note(out_of_range.to_owned()),
         ForecastState::NoTrack => note("No track for a forecast".to_owned()),
         ForecastState::Loading => note("Loading the forecast …".to_owned()),
         ForecastState::Failed(error) => note(format!("No forecast: {error}")),
-        ForecastState::Days(days) if days.is_empty() => note("No forecast yet".to_owned()),
+        ForecastState::Days(days) if days.is_empty() => note(out_of_range.to_owned()),
         ForecastState::Days(days) => days
             .into_iter()
             .map(|day| Line::from(truncate_width(&day_text(day), width)))
             .collect(),
     }
+}
+
+/// The weather of all days of the adventure in one text, for the header: the condition of the
+/// worst day, the highest and the lowest temperature, and the rain sum. `None` without days.
+pub(super) fn summary(app: &App, adventure: &Adventure) -> Option<String> {
+    let ForecastState::Days(days) = app.forecast(adventure.id) else {
+        return None;
+    };
+    let (first, rest) = days.split_first()?;
+    let mut whole = (*first).clone();
+    for day in rest {
+        whole.weather_code = whole.weather_code.max(day.weather_code);
+        whole.temperature_max = whole.temperature_max.max(day.temperature_max);
+        whole.temperature_min = whole.temperature_min.min(day.temperature_min);
+        whole.precipitation_sum += day.precipitation_sum;
+        whole.precipitation_probability_max = whole
+            .precipitation_probability_max
+            .max(day.precipitation_probability_max);
+    }
+    Some(format!(
+        "{} {} {}",
+        codes::condition(whole.weather_code).text,
+        format::day_temperatures(&whole),
+        format::header_rain(&whole)
+    ))
 }
 
 /// One day: `Fri 20 Nov  Rain  ▲11 ▼8  3.6 mm 82%  ↙ 23—45 km/h`.
@@ -51,6 +83,8 @@ fn day_text(day: &Day) -> String {
 #[cfg(test)]
 mod tests {
     use std::time::Instant;
+
+    use jiff::ToSpan;
 
     use super::*;
     use crate::{
@@ -76,6 +110,20 @@ mod tests {
             app.forecast_fetched(app.adventures[0].id, stamp, result, Instant::now());
         }
         texts(&forecast_lines(&app, &app.adventures[0], width))
+    }
+
+    #[test]
+    fn the_summary_takes_the_worst_day_the_extremes_and_the_rain_sum() {
+        let mut app = app();
+        app.adventures[0].start_date = Some(jiff::civil::date(2026, 11, 20));
+        app.adventures[0].end_date = Some(jiff::civil::date(2026, 11, 21));
+        assert_eq!(summary(&app, &app.adventures[0]), None);
+        let stamp = Stamp::of(&app.adventures[0]).unwrap();
+        app.forecast_fetched(app.adventures[0].id, stamp, Ok(forecast(4)), Instant::now());
+        assert_eq!(
+            summary(&app, &app.adventures[0]).as_deref(),
+            Some("Slight rain showers ▲10 ▼6 7.2 mm 82%")
+        );
     }
 
     #[test]
@@ -110,8 +158,11 @@ mod tests {
         let line =
             |app: &App, index: usize| texts(&forecast_lines(app, &app.adventures[index], 60));
         assert_eq!(line(&app, 1), ["No dates"]);
-        assert_eq!(line(&app, 0), ["No forecast yet"]);
+        // The trip of the fixture lies more than 92 days back.
+        assert_eq!(line(&app, 0), ["No weather data"]);
         let today = app.today();
+        app.adventures[0].start_date = Some(today.saturating_add(20.days()));
+        assert_eq!(line(&app, 0), ["No forecast yet"]);
         app.adventures[0].start_date = Some(today);
         app.adventures[0].end_date = None;
         assert_eq!(line(&app, 0), ["Loading the forecast …"]);
@@ -121,7 +172,7 @@ mod tests {
         let failed = lines_of((day, day), Some(Err("no network".to_owned())), 60);
         assert_eq!(failed, ["No forecast: no network"]);
         // A forecast without a day of the adventure is no forecast yet.
-        let later = jiff::civil::date(2026, 11, 25);
+        let later = today.saturating_add(3.days());
         assert_eq!(
             lines_of((later, later), Some(Ok(forecast(4))), 60),
             ["No forecast yet"]
