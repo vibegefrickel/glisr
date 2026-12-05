@@ -3,6 +3,8 @@
 //! have their own tests.
 
 mod command;
+mod command_actions;
+mod command_delete;
 mod event_loop;
 mod links;
 mod prefix;

@@ -22,6 +22,8 @@ mod rows;
 mod split;
 mod tracks;
 mod trips;
+mod trips_migration;
+mod trips_rules;
 
 use std::path::PathBuf;
 

@@ -1,22 +1,8 @@
 //! The command line of `:` in each tab: open, close, Tab, the errors, `:help`, `:quit`, the tab
 //! commands, `:delete` with its question and `:reload`.
 
-use tuilibr::text_field::TextField;
-
-use super::{transport_links::give_transport, *};
-use crate::{
-    geo::search::Hit,
-    http::server::{Reply, Server},
-    import,
-    model::Place,
-    tui::{
-        gear::app::Selection,
-        routes::app::{DetailBox, Pane},
-        session::command::{CommandTab, NOTHING_SELECTED},
-        transport::app::{Field, PlacePicker},
-        weather::app::tests::places,
-    },
-};
+use super::*;
+use crate::{import, model::Place, tui::session::command::CommandTab};
 
 /// The CSV fixture of the import, with invented gear.
 const EXAMPLE: &str = concat!(
@@ -32,7 +18,7 @@ fn import_list(dir: &tempfile::TempDir, name: &str) {
 
 /// A session with `places` in the Weather tab and the lists `Test Trip` and `Second Trip` in the
 /// store and in the Gear tab. No fetch starts, because only the loop starts it.
-fn session_with_places(
+pub(super) fn session_with_places(
     dir: &tempfile::TempDir,
     places: Vec<Place>,
 ) -> (Session, mpsc::UnboundedReceiver<Msg>) {
@@ -49,14 +35,14 @@ fn session_with_places(
 }
 
 /// Types `:`, then `line`, then Enter. The result is `true` when the session quits.
-fn command(session: &mut Session, line: &str) -> bool {
+pub(super) fn command(session: &mut Session, line: &str) -> bool {
     press(session, ":");
     press(session, line);
     session.on_event(&key(KeyCode::Enter))
 }
 
 /// The name in the mode block of the current tab.
-fn mode(session: &Session) -> &'static str {
+pub(super) fn mode(session: &Session) -> &'static str {
     match session.bar.current {
         Tab::Weather => session.weather.app.mode().name(),
         Tab::Routes => session.routes.app.mode().name(),
@@ -66,7 +52,7 @@ fn mode(session: &Session) -> &'static str {
 }
 
 /// The message of the current tab: the error, else the text.
-fn message(session: &Session) -> String {
+pub(super) fn message(session: &Session) -> String {
     let (text, error) = match session.bar.current {
         Tab::Weather => (
             &session.weather.app.status.text,
@@ -245,321 +231,4 @@ fn quit_quits_and_the_tab_commands_change_the_tab() {
         assert_eq!(session.bar.current, tab, "{line}");
     }
     assert!(command(&mut session, "quit"));
-}
-
-#[test]
-fn delete_asks_before_it_removes_the_selected_place() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with_places(&dir, places());
-    let count = session.weather.app.places.len();
-    let first = session.weather.app.selected_place().unwrap().id();
-    command(&mut session, "delete");
-    assert_eq!(mode(&session), "CONFIRM");
-    // `n` is no answer: the question stays, and Esc keeps the place.
-    press(&mut session, "n");
-    assert_eq!(mode(&session), "CONFIRM");
-    session.on_event(&key(KeyCode::Esc));
-    assert_eq!(session.weather.app.places.len(), count);
-    command(&mut session, "delete");
-    press(&mut session, "y");
-    assert_eq!(session.weather.app.places.len(), count - 1);
-    assert!(
-        session
-            .weather
-            .app
-            .places
-            .iter()
-            .all(|place| place.id() != first)
-    );
-    command(&mut session, "delete!");
-    assert_eq!(mode(&session), "NORMAL");
-    assert_eq!(session.weather.app.places.len(), count - 2);
-    let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
-    assert_eq!(store.places().unwrap().len(), count - 2);
-}
-
-#[test]
-fn delete_without_a_selection_says_so_in_each_tab() {
-    let (_dir, mut session) = session();
-    session.gear.app.select(Selection::Closet);
-    for tab in Tab::ALL {
-        session.change_tab(tab);
-        command(&mut session, "delete");
-        assert_eq!(mode(&session), "NORMAL", "{tab:?}");
-        assert_eq!(message(&session), NOTHING_SELECTED, "{tab:?}");
-    }
-}
-
-#[test]
-fn delete_in_the_gear_tab_runs_x_of_the_view() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with_places(&dir, Vec::new());
-    session.change_tab(Tab::Gear);
-    let list = session.gear.app.library.lists[0].id;
-    session.gear.app.select(Selection::List(list));
-    command(&mut session, "delete");
-    assert_eq!(mode(&session), "CONFIRM");
-    assert!(drawn(&mut session).contains("remove the list Test Trip"));
-    press(&mut session, "n");
-    session.on_event(&key(KeyCode::Esc));
-    assert_eq!(session.gear.app.library.lists.len(), 2);
-    command(&mut session, "delete");
-    press(&mut session, "y");
-    assert_eq!(session.gear.app.library.lists.len(), 1);
-    let list = session.gear.app.library.lists[0].id;
-    session.gear.app.select(Selection::List(list));
-    command(&mut session, "delete!");
-    assert_eq!(mode(&session), "NORMAL");
-    assert!(session.gear.app.library.lists.is_empty());
-}
-
-#[tokio::test]
-async fn delete_in_the_routes_tab_removes_the_adventure_of_the_view() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with(&dir, &adventures());
-    session.change_tab(Tab::Routes);
-    let count = session.routes.app.adventures.len();
-    command(&mut session, "delete");
-    assert_eq!(mode(&session), "CONFIRM");
-    assert!(drawn(&mut session).contains("with its tracks"));
-    press(&mut session, "n");
-    session.on_event(&key(KeyCode::Esc));
-    assert_eq!(session.routes.app.adventures.len(), count);
-    command(&mut session, "delete");
-    press(&mut session, "y");
-    assert_eq!(session.routes.app.adventures.len(), count - 1);
-    command(&mut session, "delete!");
-    assert_eq!(mode(&session), "NORMAL");
-    assert_eq!(session.routes.app.adventures.len(), count - 2);
-    let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
-    assert_eq!(store.adventures().unwrap().len(), count - 2);
-}
-
-#[tokio::test]
-async fn delete_in_the_transport_tab_removes_the_selected_transport() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with(&dir, &adventures());
-    give_transport(&dir, &[AdventureId(1), AdventureId(2)]);
-    session.change_tab(Tab::Transport);
-    press(&mut session, "j");
-    command(&mut session, "delete");
-    assert_eq!(mode(&session), "CONFIRM");
-    press(&mut session, "n");
-    session.on_event(&key(KeyCode::Esc));
-    assert_eq!(session.transport.app.transports.len(), 2);
-    command(&mut session, "delete");
-    press(&mut session, "y");
-    assert_eq!(session.transport.app.transports.len(), 1);
-    command(&mut session, "delete!");
-    assert_eq!(mode(&session), "NORMAL");
-    assert!(session.transport.app.transports.is_empty());
-}
-
-/// Hits of a place name that wait while a dialog is open.
-fn waiting_hits() -> PlacePicker {
-    PlacePicker {
-        field: Field::To,
-        stops: false,
-        hits: vec![Hit {
-            name: "Fernhill".to_owned(),
-            region: None,
-            country: None,
-            country_code: None,
-            latitude: 50.0,
-            longitude: 10.0,
-            timezone: None,
-        }],
-        filter: TextField::default(),
-        cursor: 0,
-    }
-}
-
-#[tokio::test]
-async fn hits_that_arrive_under_the_line_wait_until_the_command_closes() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with(&dir, &adventures());
-    give_transport(&dir, &[AdventureId(1), AdventureId(2)]);
-    session.change_tab(Tab::Transport);
-    // `:help`: the hits wait under the box, and the key that closes it opens them.
-    press(&mut session, ":help");
-    session.transport.app.ready = Some(waiting_hits());
-    session.on_event(&key(KeyCode::Enter));
-    assert_eq!(mode(&session), "HELP");
-    assert!(session.transport.app.ready.is_some());
-    press(&mut session, "z");
-    assert_eq!(mode(&session), "PICK");
-    session.on_event(&key(KeyCode::Esc));
-    session.on_event(&key(KeyCode::Esc));
-    // `:delete`: the question is about the transport in view, and the hits wait.
-    press(&mut session, "jj");
-    press(&mut session, ":delete");
-    session.transport.app.ready = Some(waiting_hits());
-    session.on_event(&key(KeyCode::Enter));
-    assert_eq!(mode(&session), "CONFIRM");
-    let screen = drawn(&mut session);
-    assert!(screen.contains("Remove the transport"), "{screen}");
-    session.on_event(&key(KeyCode::Esc));
-    assert_eq!(mode(&session), "PICK");
-    assert_eq!(session.transport.app.transports.len(), 2);
-    // Esc on the line lets the waiting hits open too.
-    session.on_event(&key(KeyCode::Esc));
-    session.on_event(&key(KeyCode::Esc));
-    press(&mut session, ":");
-    session.transport.app.ready = Some(waiting_hits());
-    session.on_event(&key(KeyCode::Esc));
-    assert_eq!(mode(&session), "PICK");
-}
-
-#[tokio::test]
-async fn reload_fetches_the_places_and_the_areas_as_r_does() {
-    let dir = tempfile::tempdir().unwrap();
-    let server = Server::start(vec![("/v1/forecast", Reply::ok(ONE_PLACE))]).await;
-    let (mut session, _messages) = session_with_places(&dir, places());
-    session.weather.site = server.base().to_owned();
-    assert!(!session.weather.app.fetching);
-    command(&mut session, "reload");
-    assert!(session.weather.app.fetching);
-    // `Lake Loop` has no track, so `:reload` says that it has no areas. The command has no
-    // focus: it works in the list and in every box, while `r` works only in two boxes.
-    let (mut session, _messages) = session_with(&dir, &adventures());
-    session.change_tab(Tab::Routes);
-    session.routes.app.select(1);
-    command(&mut session, "reload");
-    assert!(
-        message(&session).contains("so no areas"),
-        "{}",
-        message(&session)
-    );
-    session.routes.app.pane = Pane::Details;
-    session.routes.app.focus(DetailBox::Map);
-    command(&mut session, "reload");
-    assert!(
-        message(&session).contains("so no areas"),
-        "{}",
-        message(&session)
-    );
-}
-
-#[tokio::test]
-async fn delete_in_the_details_removes_the_adventure_and_on_the_links_box_the_link() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with(&dir, &adventures());
-    session.change_tab(Tab::Routes);
-    let count = session.routes.app.adventures.len();
-    // Enter gives the focus to the Map box, and `:delete` asks for the adventure.
-    session.on_event(&key(KeyCode::Enter));
-    assert_eq!(session.routes.app.focused_box(), Some(DetailBox::Map));
-    command(&mut session, "delete");
-    assert_eq!(mode(&session), "CONFIRM");
-    assert!(drawn(&mut session).contains("with its tracks"));
-    session.on_event(&key(KeyCode::Esc));
-    // Inside the Map box, `:delete!` removes it at once.
-    session.on_event(&key(KeyCode::Enter));
-    press(&mut session, "i");
-    assert_eq!(session.routes.app.inside_box(), Some(DetailBox::Map));
-    command(&mut session, "delete!");
-    assert_eq!(session.routes.app.adventures.len(), count - 1);
-    // On the Links box, `:delete` asks for the link under the cursor.
-    let with_link = session
-        .routes
-        .app
-        .order
-        .iter()
-        .position(|&index| !session.routes.app.adventures[index].links.is_empty())
-        .unwrap();
-    session.routes.app.select(with_link);
-    session.routes.app.pane = Pane::Details;
-    session.routes.app.focus(DetailBox::Links);
-    command(&mut session, "delete");
-    assert_eq!(session.routes.app.inside_box(), Some(DetailBox::Links));
-    assert!(drawn(&mut session).contains("remove the link"));
-    session.on_event(&key(KeyCode::Esc));
-    assert_eq!(session.routes.app.adventures.len(), count - 1);
-}
-
-#[tokio::test]
-async fn rename_takes_the_new_name_or_opens_the_prompt() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with(&dir, &adventures());
-    session.change_tab(Tab::Routes);
-    let id = session.routes.app.selected().unwrap().id;
-    let old = session.routes.app.selected().unwrap().name.clone();
-    command(&mut session, "rename");
-    assert_eq!(mode(&session), "EDIT");
-    assert!(drawn(&mut session).contains(&old));
-    session.on_event(&key(KeyCode::Esc));
-    command(&mut session, "rename  Coast walk ");
-    assert_eq!(mode(&session), "NORMAL");
-    assert_eq!(session.routes.app.selected().unwrap().id, id);
-    assert_eq!(session.routes.app.selected().unwrap().name, "Coast walk");
-    let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
-    let stored = store.adventures().unwrap();
-    let renamed = stored.iter().find(|adventure| adventure.id == id).unwrap();
-    assert_eq!(renamed.name, "Coast walk");
-}
-
-#[tokio::test]
-async fn merge_split_and_group_run_the_actions_without_a_key() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with(&dir, &adventures());
-    session.change_tab(Tab::Routes);
-    let id = session.routes.app.selected().unwrap().id;
-    command(&mut session, "merge");
-    assert_eq!(mode(&session), "MERGE");
-    session.on_event(&key(KeyCode::Esc));
-    command(&mut session, "split");
-    assert!(message(&session).ends_with("A split needs a planned and a tracked track."));
-    let group = session.routes.app.selected().unwrap().group;
-    command(&mut session, "group");
-    assert_eq!(session.routes.app.selected().unwrap().id, id);
-    assert_eq!(session.routes.app.selected().unwrap().group, !group);
-    // The commands of the Routes tab are unknown in the other tabs.
-    session.change_tab(Tab::Weather);
-    command(&mut session, "split");
-    assert_eq!(message(&session), "unknown command: split");
-    session.change_tab(Tab::Routes);
-    command(&mut session, "merge!");
-    assert_eq!(message(&session), "no ! for :merge");
-}
-
-#[test]
-fn template_and_merge_of_the_gear_tab_run_the_actions_without_a_key() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with_places(&dir, Vec::new());
-    session.change_tab(Tab::Gear);
-    let list = session.gear.app.library.lists[0].id;
-    session.gear.app.select(Selection::List(list));
-    let template = session.gear.app.library.list(list).unwrap().template;
-    command(&mut session, "template");
-    assert_eq!(
-        session.gear.app.library.list(list).unwrap().template,
-        !template
-    );
-    session.gear.app.select(Selection::Closet);
-    session.gear.app.pane = crate::tui::gear::app::Pane::Content;
-    let item = session
-        .gear
-        .app
-        .content_lines()
-        .iter()
-        .position(|line| matches!(line, crate::tui::gear::app::ContentLine::Item(_)))
-        .unwrap();
-    session.gear.app.select_line(item);
-    command(&mut session, "merge");
-    assert_eq!(mode(&session), "PICK");
-}
-
-#[test]
-fn template_and_merge_of_the_gear_tab_without_a_target_say_so() {
-    let dir = tempfile::tempdir().unwrap();
-    let (mut session, _messages) = session_with_places(&dir, Vec::new());
-    session.change_tab(Tab::Gear);
-    let list = session.gear.app.library.lists[0].id;
-    session.gear.app.select(Selection::List(list));
-    command(&mut session, "merge");
-    assert_eq!(message(&session), "no item selected to merge");
-    session.gear.app.select(Selection::Closet);
-    command(&mut session, "template");
-    assert_eq!(message(&session), "no list selected to change");
-    assert_eq!(mode(&session), "NORMAL");
 }
