@@ -180,3 +180,18 @@ fn a_series_without_points_stays_blank_beside_another_one() {
     );
     assert_eq!(chart(&[&[], &[]], 40, 4), None);
 }
+
+#[test]
+fn a_cut_keeps_the_points_of_its_distances_and_the_extent_joins_the_series() {
+    let series = [
+        (0.0, 300.0),
+        (1000.0, 320.0),
+        (2000.0, 350.0),
+        (3000.0, 310.0),
+    ];
+    assert_eq!(cut(&series, (1000.0, 2500.0)), &series[1..3]);
+    assert!(cut(&series, (3500.0, 4000.0)).is_empty());
+    let other = [(500.0, 400.0), (3500.0, 420.0)];
+    assert_eq!(extent(&[&series[1..3], &other]), Some((500.0, 3500.0)));
+    assert_eq!(extent(&[&[]]), None);
+}

@@ -10,6 +10,7 @@ use ratatui::{
 use crate::{
     chart::profile,
     model::{Adventure, TrackKind, Trip},
+    tracks::shape::Shape,
     tui::{
         frame::{self, display_width},
         routes::{
@@ -238,7 +239,8 @@ pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<
 
 /// The profile in `width` columns: the legend, then the curve of each track with the elevation
 /// axis at the left and the distance axis under it. The tracked track draws over the dimmed
-/// planned track. The profile fits the `below` rows, within the bounds of `profile_rows`.
+/// planned track. The profile fits the `below` rows, within the bounds of `profile_rows`. After a
+/// zoom or a pan of the tile map, it shows the part inside the box (`zoomed_chart`).
 pub(super) fn profile_lines(
     app: &App,
     adventure: &Adventure,
@@ -259,16 +261,21 @@ pub(super) fn profile_lines(
         .into_iter()
         .filter(|&kind| adventure.track(kind).is_some() && shapes.get(kind).is_some())
         .collect();
-    let series: Vec<&[(f64, f64)]> = kinds
-        .iter()
-        .filter_map(|&kind| shapes.get(kind))
-        .map(|shape| shape.series.as_slice())
-        .collect();
+    let shown: Vec<&Shape> = kinds.iter().filter_map(|&kind| shapes.get(kind)).collect();
     let mut lines = legend(adventure, &kinds, width);
-    let rows = profile_rows(below, lines.len());
-    let Some(chart) = profile::chart(&series, width, rows) else {
-        let text = format!("The {} track has no elevations.", top.key());
-        return vec![Line::from(Span::styled(text, frame::note()))];
+    let cut = zoomed_chart(app, &shown, &lines, (width, below));
+    let chart = if let Some((legend, chart)) = cut {
+        lines = legend;
+        chart
+    } else {
+        let series: Vec<&[(f64, f64)]> =
+            shown.iter().map(|shape| shape.series.as_slice()).collect();
+        let rows = profile_rows(below, lines.len());
+        let Some(chart) = profile::chart(&series, width, rows) else {
+            let text = format!("The {} track has no elevations.", top.key());
+            return vec![Line::from(Span::styled(text, frame::note()))];
+        };
+        chart
     };
     let styles: Vec<Style> = kinds
         .iter()
@@ -283,6 +290,42 @@ pub(super) fn profile_lines(
     lines.push(Line::from(Span::styled(chart.base, axis)));
     lines.push(Line::from(Span::styled(chart.distances, axis)));
     lines
+}
+
+/// The profile of the part of each track inside the box of the zoomed or panned map, with the
+/// shown range at the end of `legend`: `km 12.0–18.4`. Each track keeps its own distances, so
+/// the curves stay aligned as at the fit. `None` at the fit, without a track point inside the
+/// box, and when the parts do not give a curve.
+fn zoomed_chart(
+    app: &App,
+    shown: &[&Shape],
+    legend: &[Line<'static>],
+    (width, below): (usize, usize),
+) -> Option<(Vec<Line<'static>>, profile::Chart)> {
+    let spans: Vec<Option<(f64, f64)>> = shown
+        .iter()
+        .map(|shape| app.map_view.track_span(&shape.lines))
+        .collect();
+    if spans.iter().all(Option::is_none) {
+        return None;
+    }
+    let series: Vec<&[(f64, f64)]> = shown
+        .iter()
+        .zip(spans)
+        .map(|(shape, span)| span.map_or(&[][..], |span| profile::cut(&shape.series, span)))
+        .collect();
+    let (first, last) = profile::extent(&series)?;
+    let range = format!("km {:.1}–{:.1}", first / 1000.0, last / 1000.0);
+    let mut legend = legend.to_vec();
+    match legend.last_mut() {
+        Some(line) if line.width() + LEGEND_GAP.len() + display_width(&range) <= width => {
+            line.push_span(Span::raw(LEGEND_GAP));
+            line.push_span(Span::styled(range, frame::heading()));
+        }
+        _ => legend.push(Line::from(Span::styled(range, frame::heading()))),
+    }
+    let chart = profile::chart(&series, width, profile_rows(below, legend.len()))?;
+    Some((legend, chart))
 }
 
 /// The row `row` of the `curves`, each cell from the last curve with a dot in it, in the style

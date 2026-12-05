@@ -35,7 +35,7 @@ fn climb(length_m: f64, climb_m: f64) -> Vec<(f64, f64)> {
 
 /// The rows of the profile on the screen, from the legend to the distances, without the border
 /// of the pane.
-fn profile_rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
+pub(super) fn profile_rows(terminal: &Terminal<TestBackend>) -> Vec<String> {
     let rows = rows(terminal);
     let start = rows
         .iter()

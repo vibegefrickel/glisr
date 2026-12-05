@@ -12,6 +12,7 @@ mod merge;
 mod navigation;
 mod pois;
 mod split;
+mod zoom;
 
 use crossterm::event::KeyCode;
 use jiff::civil::date;

@@ -1,5 +1,6 @@
 //! The zoom, the pan and the crop of the tile map: the crop of a scrolled map, `+`, `-` and
-//! `0`, Ctrl and the wheel at the pointer, and the drag that moves the crop.
+//! `0`, Ctrl and the wheel at the pointer, the drag that moves the crop, and the profile of the
+//! part of the track inside the box.
 
 use std::time::Instant;
 
@@ -280,4 +281,39 @@ fn zero_and_another_adventure_bring_the_fit_back() {
     app.select(0);
     app.follow_selection();
     assert_eq!(app.map_view, MapView::default());
+}
+
+#[test]
+fn a_zoom_cuts_the_profile_to_the_box_and_zero_shows_the_whole_track() {
+    let (mut app, mut pictures, _, _) = shown();
+    let whole = profile::profile_rows(&drawn_with(&mut app, &mut pictures, 100, 34));
+    assert!(whole[1].ends_with("300–940 m"), "{whole:#?}");
+    assert!(whole.last().unwrap().ends_with(" 11.7 km"), "{whole:#?}");
+    app.pane = Pane::Details;
+    app.apply(Action::ZoomIn);
+    let cut = profile::profile_rows(&drawn_with(&mut app, &mut pictures, 100, 34));
+    // The legend keeps the numbers of the whole track and adds the range of the box.
+    assert_eq!(cut[0], whole[0]);
+    assert_eq!(cut[1], format!("{}   km 3.9–9.1", whole[1]));
+    // The axes show the real km and the heights of the range.
+    assert!(cut[2].starts_with("750 m ┤"), "{cut:#?}");
+    assert!(cut.last().unwrap().starts_with("       3.9 "), "{cut:#?}");
+    assert!(cut.last().unwrap().ends_with(" 9.1 km"), "{cut:#?}");
+    app.apply(Action::FitMap);
+    let fit = profile::profile_rows(&drawn_with(&mut app, &mut pictures, 100, 34));
+    assert_eq!(fit, whole);
+}
+
+#[test]
+fn the_profile_keeps_the_cut_while_the_map_is_out_of_view() {
+    let (mut app, mut pictures, _, _) = shown();
+    app.pane = Pane::Details;
+    app.apply(Action::ZoomIn);
+    drawn_with(&mut app, &mut pictures, 100, 34);
+    // The scroll moves the box of the map with its borders out of the column.
+    app.detail_scroll = usize::from(app.map_view.drawn.unwrap().cells.1) + 2;
+    let rows = profile::profile_rows(&drawn_with(&mut app, &mut pictures, 100, 34));
+    assert_eq!(app.map_view.drawn, None);
+    assert!(rows[1].ends_with("   km 3.9–9.1"), "{rows:#?}");
+    assert!(rows.last().unwrap().ends_with(" 9.1 km"), "{rows:#?}");
 }

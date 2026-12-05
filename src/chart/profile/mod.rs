@@ -69,6 +69,25 @@ pub(crate) fn sample(series: &[(f64, f64)], count: usize) -> Option<Vec<f64>> {
     Some(values)
 }
 
+/// The first and the last distance of all `series`, for one distance axis. `None` when every
+/// series is empty.
+pub(crate) fn extent(series: &[&[(f64, f64)]]) -> Option<(f64, f64)> {
+    let ends = series
+        .iter()
+        .filter_map(|points| Some((points.first()?.0, points.last()?.0)));
+    let first = ends.clone().map(|(start, _)| start).reduce(f64::min)?;
+    let last = ends.map(|(_, end)| end).reduce(f64::max)?;
+    Some((first, last))
+}
+
+/// The points of `series` from the distance `from` to the distance `to`, both included. The
+/// distance of `series` rises.
+pub(crate) fn cut(series: &[(f64, f64)], (from, to): (f64, f64)) -> &[(f64, f64)] {
+    let start = series.partition_point(|&(distance, _)| distance < from);
+    let end = series.partition_point(|&(distance, _)| distance <= to);
+    &series[start..end.max(start)]
+}
+
 /// The lowest and the highest elevation of `values`, for the scale of the curve.
 pub(crate) fn range(values: &[f64]) -> Option<Range> {
     let lowest = values.iter().copied().reduce(f64::min)?;
@@ -134,11 +153,7 @@ pub(crate) fn chart(series: &[&[(f64, f64)]], width: usize, rows: usize) -> Opti
     let curve_width = width
         .checked_sub(label_width + TICK_COLUMNS)
         .filter(|&columns| columns > 0 && rows > 0)?;
-    let ends = series
-        .iter()
-        .filter_map(|points| Some((points.first()?.0, points.last()?.0)));
-    let first = ends.clone().map(|(start, _)| start).reduce(f64::min)?;
-    let last = ends.map(|(_, end)| end).reduce(f64::max)?;
+    let (first, last) = extent(series)?;
     let curves: Vec<Option<Vec<String>>> = series
         .iter()
         .map(|points| part_curve(points, (first, last), range, (curve_width, rows)))

@@ -37,10 +37,8 @@ use crate::{
     },
     chart::{fit::Fit, track::Viewport},
     map::{
-        self, MapSpec, Pin, Stroke,
-        layer::OVERLAY_MIN_ZOOM,
-        render::NO_NIGHT_COLOR,
-        tiles::{MAX_ZOOM, MapFrame},
+        self, MapSpec, Pin, Stroke, layer::OVERLAY_MIN_ZOOM, render::NO_NIGHT_COLOR,
+        tiles::MapFrame,
     },
     model::{Adventure, Coordinate, TrackKind},
     tracks::shape::Shapes,
@@ -210,10 +208,8 @@ fn view_frame(
     cell: (u16, u16),
 ) -> MapFrame {
     let view = &mut app.map_view;
-    let steps = view.steps.min(MAX_ZOOM.saturating_sub(fitted.zoom));
-    let centre = view.centre.unwrap_or_else(|| fitted.centre_share());
-    let zoom = fitted.zoom + steps;
-    let boxed = MapFrame::around(centre, zoom, fitted.scale, (fitted.width, fitted.height));
+    view.fit = Some(fitted);
+    let boxed = view.boxed(&fitted);
     let margin = map::capped_margin(&boxed, (inner.width, inner.height), cell);
     let grown = (inner.width + 2 * margin.0, inner.height + 2 * margin.1);
     // The rows of the box in view: the window without the rows above it and the rows below the box.
@@ -232,17 +228,18 @@ fn view_frame(
         },
         margin,
     });
-    MapFrame::around(centre, zoom, fitted.scale, map::picture_size(grown, cell))
+    MapFrame::around(
+        boxed.centre_share(),
+        boxed.zoom,
+        fitted.scale,
+        map::picture_size(grown, cell),
+    )
 }
 
 /// The south-west and the north-east corner of the box of the tile map after a zoom or a pan.
-/// `None` for the fit of the tracks and without a tile map.
+/// `None` for the fit of the tracks and before the first tile map.
 fn zoomed_box(app: &App) -> Option<(Coordinate, Coordinate)> {
-    let view = &app.map_view;
-    if view.steps == 0 && view.centre.is_none() {
-        return None;
-    }
-    let frame = &view.drawn.as_ref()?.frame;
+    let frame = app.map_view.zoomed_frame()?;
     let (width, height) = (f64::from(frame.width), f64::from(frame.height));
     Some((
         frame.coordinate_at((0.0, height)),

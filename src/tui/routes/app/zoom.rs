@@ -3,13 +3,15 @@
 //! and `h` `j` `k` `l` inside the map box move it a quarter of the box. The picture has a margin
 //! around the box, so a drag moves only the crop. When the drag ends or the crop reaches the
 //! margin, the map takes the new centre and the next picture draws around it. The braille map
-//! ignores the zoom and the pan.
+//! ignores the zoom and the pan. The profile shows the part of the track inside the box.
 
 use crossterm::event::{KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 
 use crate::{
     map::tiles::{MAX_ZOOM, MapFrame, zoom_at},
+    model::Coordinate,
+    tracks::stats::distance,
     tui::routes::{
         app::{App, Pane},
         keys::Action,
@@ -30,6 +32,9 @@ pub(crate) struct MapView {
     pub(crate) drag: Option<Position>,
     /// The tile map of the last draw. `None` while the tile map does not show.
     pub(crate) drawn: Option<Drawn>,
+    /// The frame of the fit of the tracks at the last draw of the tile map. It stays when the
+    /// map leaves the view, so the profile keeps the cut of the zoom and the pan.
+    pub(crate) fit: Option<MapFrame>,
 }
 
 /// The place of the tile map in the last draw.
@@ -97,6 +102,31 @@ impl Drawn {
 }
 
 impl MapView {
+    /// The frame of the box at the steps and the centre of the view over `fit`, the frame of
+    /// the fit of the tracks. The tile map and the profile share it, so both show one box.
+    pub(crate) fn boxed(&self, fit: &MapFrame) -> MapFrame {
+        let steps = self.steps.min(MAX_ZOOM.saturating_sub(fit.zoom));
+        let centre = self.centre.unwrap_or_else(|| fit.centre_share());
+        MapFrame::around(centre, fit.zoom + steps, fit.scale, (fit.width, fit.height))
+    }
+
+    /// The frame of the box after a zoom or a pan, from the steps and the centre of now, so the
+    /// profile follows a key before the next draw. It also holds while the map is out of view.
+    /// `None` for the fit of the tracks and before the first tile map. The pan of a drag moves
+    /// only the crop and counts after the release.
+    pub(crate) fn zoomed_frame(&self) -> Option<MapFrame> {
+        if self.steps == 0 && self.centre.is_none() {
+            return None;
+        }
+        Some(self.boxed(self.fit.as_ref()?))
+    }
+
+    /// The distances of the part of `lines` inside the box after a zoom or a pan, for the
+    /// profile. `None` for the fit, without a tile map and without a point inside.
+    pub(crate) fn track_span(&self, lines: &[Vec<Coordinate>]) -> Option<(f64, f64)> {
+        shown_span(lines, &self.zoomed_frame()?)
+    }
+
     /// The pan ends: the map takes the place under the box as its new centre, so the next
     /// picture draws around it.
     fn settle(&mut self) {
@@ -237,4 +267,28 @@ impl App {
         }
         true
     }
+}
+
+/// The distance from the start of `lines` to the first and to the last point inside `frame`,
+/// in metres. The distance counts as in the series of `Shape`: the gap between two segments
+/// adds none. A track that leaves the box and comes back spans both parts. `None` without a
+/// point inside.
+pub(super) fn shown_span(lines: &[Vec<Coordinate>], frame: &MapFrame) -> Option<(f64, f64)> {
+    let (width, height) = (f64::from(frame.width), f64::from(frame.height));
+    let mut along = 0.0;
+    let mut span: Option<(f64, f64)> = None;
+    for line in lines {
+        let mut previous: Option<Coordinate> = None;
+        for &point in line {
+            if let Some(previous) = previous {
+                along += distance(previous, point);
+            }
+            previous = Some(point);
+            let (x, y) = frame.pixel(point);
+            if (0.0..=width).contains(&x) && (0.0..=height).contains(&y) {
+                span = Some(span.map_or((along, along), |(first, _)| (first, along)));
+            }
+        }
+    }
+    span
 }
