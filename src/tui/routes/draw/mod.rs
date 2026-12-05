@@ -4,6 +4,7 @@
 mod below;
 mod boxes;
 mod details;
+mod forecast;
 mod list;
 pub(in crate::tui::routes) mod map;
 mod pois;

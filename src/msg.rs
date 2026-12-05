@@ -5,7 +5,8 @@ use crate::{
     areas::{self, Stamp},
     geo::{reverse::ClosestName, search::Hit},
     map::{MapPicture, MapSpec},
-    model::{AdventureId, Fetched, PlaceId, TrackDraft, TrackKind},
+    meteo::route,
+    model::{AdventureId, Fetched, Forecast, PlaceId, TrackDraft, TrackKind},
     pois,
     tracks::{import::Loaded, shape::Shapes},
     transit::{Found, Search},
@@ -78,6 +79,14 @@ pub(crate) enum Msg {
         kind: TrackKind,
         stamp: Stamp,
         result: Result<pois::Fetched, String>,
+    },
+    /// The fetch of the daily forecast at the start of the track of the adventure `id` ended.
+    /// `stamp` names the days and the start point at the start, so the loop drops the result
+    /// for a changed adventure.
+    RouteForecastFetched {
+        id: AdventureId,
+        stamp: route::Stamp,
+        result: Result<Forecast, String>,
     },
 }
 

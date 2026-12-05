@@ -48,7 +48,9 @@ fn session_on(dir: &Path, start: Start) -> (Session, mpsc::UnboundedReceiver<Msg
     let store = Store::open(paths.database_file()).unwrap();
     let (tx, messages) = mpsc::unbounded_channel();
     let data = (library(), Vec::new(), Vec::new());
-    let session = Session::new(&config(), paths, store, data, start, tx);
+    let mut session = Session::new(&config(), paths, store, data, start, tx);
+    // No test asks Open-Meteo for the forecast of an adventure.
+    session.routes.forecast_site = None;
     (session, messages)
 }
 
@@ -197,7 +199,9 @@ fn session_with(
     let (store, adventures) = stored(dir, adventures);
     let (tx, messages) = mpsc::unbounded_channel();
     let data = (library(), Vec::new(), adventures);
-    let session = Session::new(&config(), paths, store, data, Start::without_kitty(), tx);
+    let mut session = Session::new(&config(), paths, store, data, Start::without_kitty(), tx);
+    // No test asks Open-Meteo for the forecast of an adventure.
+    session.routes.forecast_site = None;
     (session, messages)
 }
 

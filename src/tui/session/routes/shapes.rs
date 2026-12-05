@@ -18,9 +18,10 @@ impl Session {
     /// Follows the selected adventure after each change: the view of `Tab` goes back to "both"
     /// for another adventure, and the load of its shapes starts, if the app has none and no
     /// task loads them. The task sends `Msg::ShapesLoaded`. With the shapes, a track without
-    /// areas or without POIs starts their fetch.
+    /// areas or without POIs starts their fetch. The forecast needs no shape.
     pub(super) fn follow_selection(&mut self) {
         self.app.follow_selection();
+        self.follow_forecast();
         let Some(adventure) = self.app.selected() else {
             return;
         };

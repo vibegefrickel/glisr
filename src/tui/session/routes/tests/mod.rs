@@ -3,6 +3,7 @@
 mod areas;
 mod detail_links;
 mod edits;
+mod forecast;
 mod import;
 mod links;
 mod map;
@@ -74,9 +75,10 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>) {
         tx,
         dir.path().join("tiles"),
     );
-    // No test asks the BfN or Overpass. The tests of the areas set the test server.
+    // No test asks the BfN, Overpass or Open-Meteo. The tests of each fetch set the test server.
     session.area_sites = None;
     session.poi_site = None;
+    session.forecast_site = None;
     (session, messages)
 }
 

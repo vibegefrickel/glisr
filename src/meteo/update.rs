@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// One answer for 20 places takes about a second. A slow network gets some room.
-const TIMEOUT: Duration = Duration::from_secs(20);
+pub(super) const TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The forecasts of `places` and the places that dropped out. A failed cache write costs only
 /// the next start, so it goes to the log.

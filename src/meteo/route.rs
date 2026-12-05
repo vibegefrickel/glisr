@@ -1,0 +1,219 @@
+//! The daily forecast at the start of the track of an adventure, for the Routes tab. It asks
+//! the forecast of one place at the start point and keeps no cache file.
+
+use anyhow::anyhow;
+use jiff::{ToSpan, civil::Date};
+
+use crate::{
+    http,
+    meteo::{forecast, update::TIMEOUT},
+    model::{Adventure, Coordinate, Forecast, Place, TrackKind},
+};
+
+/// Open-Meteo forecasts 16 days: today and the 15 days after it.
+pub(crate) const DAYS: i64 = 16;
+
+/// What the forecast of an adventure depends on: its days and the start of its track. A result
+/// with another stamp belongs to an adventure that changed.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Stamp {
+    pub(crate) start: Date,
+    pub(crate) end: Date,
+    pub(crate) point: Coordinate,
+}
+
+impl Stamp {
+    /// The stamp of `adventure` now: `None` without a start date or without a track. The
+    /// planned track comes before the tracked track.
+    pub(crate) fn of(adventure: &Adventure) -> Option<Self> {
+        let (start, end) = days(adventure)?;
+        let track = adventure
+            .track(TrackKind::Planned)
+            .or_else(|| adventure.track(TrackKind::Tracked))?;
+        Some(Self {
+            start,
+            end,
+            point: track.stats.start,
+        })
+    }
+
+    /// `true` for a day of the adventure.
+    pub(crate) fn contains(self, date: Date) -> bool {
+        (self.start..=self.end).contains(&date)
+    }
+}
+
+/// The first and the last day of `adventure`. Without an end date, or with an end before the
+/// start, the adventure lasts one day.
+pub(crate) fn days(adventure: &Adventure) -> Option<(Date, Date)> {
+    let start = adventure.start_date?;
+    Some((start, adventure.end_date.unwrap_or(start).max(start)))
+}
+
+/// `true` when the days from `start` to `end` overlap the forecast days from `today`.
+pub(crate) fn in_range(start: Date, end: Date, today: Date) -> bool {
+    let last = today.saturating_add((DAYS - 1).days());
+    start <= last && end >= today
+}
+
+/// The forecast of the 16 days at `point`. A point without a usable hour is an error with the
+/// reason of the drop.
+pub(crate) async fn fetch(site: &str, point: Coordinate) -> anyhow::Result<Forecast> {
+    let client = http::http_client(TIMEOUT)?;
+    let place = Place::at(point.latitude, point.longitude);
+    let mut fetched = forecast::fetch(&client, site, &[place], DAYS).await?;
+    if let Some((_, forecast)) = fetched.forecasts.pop() {
+        return Ok(forecast);
+    }
+    let reason = fetched.dropped.pop().map_or_else(
+        || "Open-Meteo sent no forecast".to_owned(),
+        |dropped| dropped.reason,
+    );
+    Err(anyhow!(reason))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::*;
+    use crate::{
+        http::server::{Reply, Server},
+        model::{AdventureId, MapLayer, Stats, Status, Track},
+    };
+
+    const LEIPZIG: &str = include_str!("fixtures/leipzig.json");
+    const POINT: Coordinate = Coordinate {
+        latitude: 51.34,
+        longitude: 12.37,
+    };
+
+    fn date(month: i8, day: i8) -> Date {
+        Date::new(2026, month, day).unwrap()
+    }
+
+    fn track(kind: TrackKind, latitude: f64) -> Track {
+        let point = Coordinate {
+            latitude,
+            longitude: 10.0,
+        };
+        Track {
+            kind,
+            file_names: vec!["ridge.gpx".to_owned()],
+            stats: Stats {
+                distance_m: 1000,
+                ascent_m: 0,
+                descent_m: 0,
+                lowest_m: None,
+                highest_m: None,
+                total_s: None,
+                moving_s: None,
+                start: point,
+                end: point,
+                south_west: point,
+                north_east: point,
+            },
+            areas: Vec::new(),
+            area_marks: Vec::new(),
+            pois: Vec::new(),
+        }
+    }
+
+    fn adventure(start: Option<Date>, end: Option<Date>, tracks: Vec<Track>) -> Adventure {
+        Adventure {
+            id: AdventureId(1),
+            name: "Ridge Trail".to_owned(),
+            status: Status::Planned,
+            start_date: start,
+            end_date: end,
+            region: None,
+            notes: String::new(),
+            post_notes: String::new(),
+            links: Vec::new(),
+            outdooractive_url: None,
+            tracks,
+            map_layer: MapLayer::default(),
+            list_id: None,
+            activity: crate::model::Activity::default(),
+            group: false,
+        }
+    }
+
+    #[test]
+    fn the_stamp_takes_the_start_of_the_planned_track_first() {
+        let both = vec![
+            track(TrackKind::Tracked, 47.0),
+            track(TrackKind::Planned, 48.0),
+        ];
+        let stamp = Stamp::of(&adventure(Some(date(12, 5)), None, both)).unwrap();
+        assert!((stamp.point.latitude - 48.0).abs() < f64::EPSILON);
+        assert_eq!((stamp.start, stamp.end), (date(12, 5), date(12, 5)));
+        let tracked = vec![track(TrackKind::Tracked, 47.0)];
+        let stamp = Stamp::of(&adventure(Some(date(12, 5)), None, tracked)).unwrap();
+        assert!((stamp.point.latitude - 47.0).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn an_adventure_without_a_start_date_or_a_track_has_no_stamp() {
+        let tracks = vec![track(TrackKind::Planned, 48.0)];
+        assert_eq!(Stamp::of(&adventure(None, Some(date(12, 5)), tracks)), None);
+        assert_eq!(
+            Stamp::of(&adventure(Some(date(12, 5)), None, Vec::new())),
+            None
+        );
+    }
+
+    #[test]
+    fn an_end_before_the_start_gives_one_day() {
+        let reversed = adventure(Some(date(12, 5)), Some(date(12, 1)), Vec::new());
+        assert_eq!(days(&reversed), Some((date(12, 5), date(12, 5))));
+        let stamp = Stamp {
+            start: date(12, 5),
+            end: date(12, 7),
+            point: POINT,
+        };
+        assert!(stamp.contains(date(12, 7)));
+        assert!(!stamp.contains(date(12, 8)));
+    }
+
+    #[test]
+    fn the_range_is_today_and_the_fifteen_days_after_it() {
+        let today = date(12, 5);
+        assert!(in_range(date(12, 1), date(12, 5), today));
+        assert!(in_range(date(12, 20), date(12, 24), today));
+        assert!(!in_range(date(12, 1), date(12, 4), today));
+        assert!(!in_range(date(12, 21), date(12, 24), today));
+    }
+
+    #[tokio::test]
+    async fn fetch_asks_for_sixteen_days_at_the_point() {
+        let server = Server::start(vec![("/v1/forecast", Reply::ok(LEIPZIG))]).await;
+        let forecast = fetch(server.base(), POINT).await.unwrap();
+        assert_eq!(forecast.days.len(), 12);
+        let request = &server.requests()[0];
+        assert!(request.contains("forecast_days=16"), "{request}");
+        assert!(request.contains("latitude=51.34"), "{request}");
+    }
+
+    #[tokio::test]
+    async fn a_point_without_a_usable_hour_is_an_error_with_the_reason() {
+        let mut value: Value = serde_json::from_str(LEIPZIG).unwrap();
+        let rows = value["hourly"]["time"].as_array().map_or(0, Vec::len);
+        for row in 0..rows {
+            value["hourly"]["temperature_2m"][row] = Value::Null;
+        }
+        let server = Server::start(vec![("/v1/forecast", Reply::ok(value.to_string()))]).await;
+        let error = fetch(server.base(), POINT).await.unwrap_err();
+        assert!(
+            error.to_string().starts_with("no day with a usable hour"),
+            "{error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_failed_request_is_an_error() {
+        let server = Server::start(vec![("/v1/forecast", Reply::status(500))]).await;
+        let error = fetch(server.base(), POINT).await.unwrap_err();
+        assert!(format!("{error:#}").contains("500"), "{error:#}");
+    }
+}

@@ -9,6 +9,7 @@ mod editor;
 mod edits;
 mod fetches;
 mod filter;
+mod forecast;
 mod import;
 mod links;
 mod lists;
@@ -48,6 +49,7 @@ use crate::{
 pub(crate) use details::{DetailBox, GRID};
 pub(crate) use dialog::{Edit, Prompt, Question};
 pub(crate) use fetches::{Fetches, PAUSE as FETCH_PAUSE, TrackKey};
+pub(crate) use forecast::{ForecastState, Forecasts};
 pub(crate) use links::{LIST_PICKER_TITLE, ListPicker};
 pub(crate) use lists::Line;
 pub(crate) use map::MapState;
@@ -189,6 +191,8 @@ pub(crate) struct App {
     pub(crate) legend: bool,
     /// The fetches of the POIs.
     pub(crate) pois: Fetches,
+    /// The daily forecasts at the start of the tracks, one per adventure.
+    pub(crate) forecasts: Forecasts,
     /// `Enter` on a POI: the map shows the POI in its centre. Esc and another adventure end it.
     pub(crate) poi_focus: Option<PoiFocus>,
     /// The zoom and the pan of the tile map. Another adventure resets them.
@@ -256,6 +260,7 @@ impl App {
             area_overlay: true,
             legend: false,
             pois: Fetches::default(),
+            forecasts: Forecasts::default(),
             poi_focus: None,
             map_view: MapView::default(),
             lists: Vec::new(),

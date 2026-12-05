@@ -69,9 +69,9 @@ impl Session {
                 self.fetch = None;
                 self.app.fetching = false;
             }
-            // The Routes tab takes `ShapesLoaded`, `MapRendered`, `AreasFetched`, `PoisFetched`
-            // and the import messages, and the Transport tab `TripsFound` and
-            // `TransportPlacesFound`.
+            // The Routes tab takes `ShapesLoaded`, `MapRendered`, `AreasFetched`, `PoisFetched`,
+            // `RouteForecastFetched` and the import messages, and the Transport tab `TripsFound`
+            // and `TransportPlacesFound`.
             Msg::FetchEnded(_)
             | Msg::ShapesLoaded { .. }
             | Msg::MapRendered { .. }
@@ -81,6 +81,7 @@ impl Session {
             | Msg::TransportPlacesFound { .. }
             | Msg::AreasFetched { .. }
             | Msg::PoisFetched { .. }
+            | Msg::RouteForecastFetched { .. }
             | Msg::PlacesFound { .. } => {
                 return false;
             }

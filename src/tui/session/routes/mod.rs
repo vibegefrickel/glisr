@@ -8,6 +8,7 @@ mod areas;
 mod command;
 mod edit;
 mod editor;
+mod forecast;
 mod import;
 mod map;
 mod picker;
@@ -82,6 +83,9 @@ pub(crate) struct Session {
     /// The Overpass interpreter of the POIs. A test points it at the test server, or turns the
     /// fetch off with `None`.
     poi_site: Option<Interpreter>,
+    /// The forecast API of the Forecast box. A test points it at the test server, or turns the
+    /// fetch off with `None`.
+    pub(super) forecast_site: Option<String>,
     /// The categories and the corridor of the POIs, from the config.
     pois_config: PoisConfig,
     /// The place search of Open-Meteo for `ob`. A test points it at the test server.
@@ -126,6 +130,7 @@ impl Session {
             zone: TimeZone::system(),
             area_sites: Some(AreaSites::default()),
             poi_site: Some(Interpreter::default()),
+            forecast_site: Some(crate::meteo::forecast::BASE_URL.to_owned()),
             pois_config: config.pois.clone(),
             place_site: search::BASE_URL.to_owned(),
             removed: Vec::new(),
@@ -298,6 +303,9 @@ impl Session {
                 stamp,
                 result,
             } => return self.pois_fetched(id, kind, &stamp, result),
+            Msg::RouteForecastFetched { id, stamp, result } => {
+                return self.forecast_fetched(id, stamp, result);
+            }
             Msg::PlacesFound { query, result } => return self.app.places_found(&query, result),
             _ => return false,
         };
