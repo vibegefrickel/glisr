@@ -468,6 +468,17 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   box of the POIs shows only the named POIs, and the Links box shows only the URLs. The box
   frame replaces the rule under the map. This replaces the cursor below the map and the side by
   side layout of the notes.
+- **Keymap rule (three tiers)** (2026-12-05). Single keys act on the focused item, with the same
+  verb in every tab and box: `a` adds, `x` removes, `e` edits, `J`/`K` move, `r` loads again. In
+  the Routes details, a key of one box works only in that box. Inside a box, a key that the box
+  does not use does nothing. Inside the Map box, `m` and `a` change the layer and the areas, and
+  `h` `j` `k` `l` pan. The prefixes have one meaning each: `g` goes (`gg`, `gp`, `gw`, `gt`, Gear
+  `gr`), `o` opens outside glisr (`oa`, `oA`, `ob`, `og`, `od`, `ol`, Weather `oo`), and `z`
+  changes the view (`zm`, `za`, `zl`, Gear `zo`). Rare, destructive or parameterized actions are
+  commands with completion (`:merge`, `:split`, `:group`, `:rename`, `:import`, `:delete`, Gear
+  `:merge` and `:template`). A command has no focus. One table per tab feeds the key handler and
+  the hint of a pending prefix in the status bar. `B` stays a key in every tab. The rule is item
+  14 of the decisions in `../tuilibr/docs/plan.md`, and the other apps follow it.
 - **The import has no key** (2026-12-05). `:import` and `glisr route import` import a GPX file.
   `i` enters a box.
 - **The forecast of an adventure** (2026-12-05). The Forecast box shows the daily forecast of
@@ -811,40 +822,41 @@ The adventure `Rennsteig, May 2026` is selected. The right pane shows both track
 
 ## Keys
 
-The keys of `PLAN.md` stay where they make sense. `g` holds the views and the jumps to the
-other tabs. `o` holds the external websites.
+The keymap follows the rule of three tiers (2026-12-05, see the decision "Keymap rule"). `g`
+holds the jumps, `o` the external websites and `z` the view. Rare actions are commands.
 
 | Key | Where | What |
 |---|---|---|
 | `H` `L` | all tabs | the previous or the next tab |
-| `:` | all tabs | the command line (2026-11-27): `:delete`, `:delete!`, `:reload` (Weather, Routes), `:weather`, `:routes`, `:transport`, `:gear`, `:help`, `:quit`. A command runs the action of its key |
+| `:` | all tabs | the command line (2026-11-27): `:delete`, `:delete!`, `:reload` (Weather, Routes), `:weather`, `:routes`, `:transport`, `:gear`, `:help`, `:quit`. Routes adds `:import`, `:merge`, `:split`, `:group` and `:rename [name]`. Gear adds `:merge` and `:template`. The line shows the matching names while the user types |
 | `s` `J` `K` | Weather | stars a place, moves it one step |
 | `Tab` | Routes, both panes | the next view: both, planned, tracked |
 | `Tab` | Transport | the other pane. In the search, the other field: from or to |
-| `j` `k` | Routes, the right pane | the cursor in the part below the map |
-| `gm` | Routes | the next tile layer |
-| `ga` | Routes | toggles the overlay of the protected areas |
-| `gl` | Routes | shows or hides the legend of the map colours, off at the start |
-| `=` `-` | Routes, details pane | the tile map zooms one level, from the fit to zoom 17 |
-| `0` | Routes, both panes | the tile map fits the tracks again and leaves the POI box |
+| `h` `j` `k` `l` | Routes, the right pane | the focus of the boxes. `h` in the left column gives the focus to the list |
+| `i` `e` Esc | Routes, a box | enter the box, leave it. Inside the Map box, `h` `j` `k` `l` pan, and `m` and `a` change the layer and the overlay |
+| `zm` | Routes | the next tile layer |
+| `za` | Routes | toggles the overlay of the protected areas |
+| `zl` | Routes | shows or hides the legend of the map colours, off at the start |
+| `=` `-` | Routes, the Map box | the tile map zooms one level, from the fit to zoom 17 |
+| `0` | Routes, the Map box | the tile map fits the tracks again and leaves the POI box |
 | Ctrl+wheel | Routes, the map | zooms at the pointer |
 | left drag | Routes, the map | pans the map. The release loads the picture at the new centre |
 | `gp` | Routes, Transport | opens the packing list of the adventure in the Gear tab |
 | `gw` | Routes | opens the start point of the adventure in the Weather tab |
 | `gt` | Routes | without a transport, fills the search of the way there. Without a way back, does what `R` does. With both ways, selects the transport |
 | `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, it opens a picker. In Gear, it also works on a row of the lists table. Enter on an adventure line of the details opens it too |
-| `M` | Routes, the list | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels. The question shows the share of the recording on each planned track that the merge can keep |
-| `S` | Routes, the view planned or tracked | moves the track of the view into a new adventure after `y`. Esc keeps all |
-| `p` | Routes | the picker of the templates. Enter links a fresh copy `<adventure>, <d.m.yyyy>`, and `No packing list` removes the link |
+| `:merge` | Routes | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels. The question shows the share of the recording on each planned track that the merge can keep |
+| `:split` | Routes | moves the track of the view into a new adventure after `y`. Esc keeps all |
+| `i` `e` | Routes, the Packing list box | the picker of the templates. Enter links a fresh copy `<adventure>, <d.m.yyyy>`, and `No packing list` removes the link |
 | `a` | Routes | a name prompt for a new adventure |
-| `R` | Routes | renames the adventure |
+| `R` | Routes | renames the adventure. `:rename new name` renames at once |
 | `d` | Routes | a prompt for the dates in spoken words: `18.5.2026`, `next sat`, `sat to mon`, `18.5.-20.5.` |
 | `e` | Routes | the draft of the notes. In the view "tracked", the draft of the post-trip notes |
 | `D` | Routes | toggles `planned` and `done` |
 | `t` | Routes | the next activity: hike, bike, fastpack |
-| `T` | Routes | toggles a solo trip and a group trip |
-| `i` | Routes | the file picker (yazi, `routes.file_picker`) for one GPX file, in the folder of the last import. Without a picker or after a failed picker, a path prompt. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
-| `r` | Routes | fetches the areas and the POIs of the track again |
+| `:group` | Routes | toggles a solo trip and a group trip |
+| `:import` | Routes | the file picker (yazi, `routes.file_picker`) for one GPX file, in the folder of the last import. Without a picker or after a failed picker, a path prompt. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
+| `r` | Routes, the boxes of the POIs and the areas | fetches the areas and the POIs of the track again. `:reload` does the same from everywhere |
 | `s` | Transport | focuses the search. Enter on the search does the same. Enter in the search runs it, Esc leaves it, `→` takes the completion |
 | `a` | Transport, a result | saves the result: a new transport, the way there of `gt`, or the way back of `R`. It asks before a replace. Enter does the same. An equal saved way refuses it |
 | `R` | Transport, a transport | searches the way back, from the end of the way there |
@@ -857,6 +869,8 @@ other tabs. `o` holds the external websites.
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
 | `Enter` | Routes, a POI | centres the map on the POI. Esc, `0`, `Tab` or another adventure shows the whole track |
+| `zo` | Gear | the next order of the rows |
+| `oo` | Weather | opens the place in the browser: OSM in the places pane, Open-Meteo in the weather pane |
 | `od` | Transport | opens bahn.de with the result under the cursor or the selected way |
 | `ol` | Transport | opens the trip planner of l.de |
 

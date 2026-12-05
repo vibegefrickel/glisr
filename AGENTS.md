@@ -105,7 +105,7 @@ config, data and state directories below one root.
   `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
-  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`) reaches 90
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `tui/prefix`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
   changed.
 
@@ -137,7 +137,7 @@ src/msg.rs         Msg: what the background tasks send to the TUI loop: the fore
 src/totals/        the weight totals of a list and of a category, pure (mod.rs), tests.rs
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a Library
                    (load.rs), the edits (items.rs, rows.rs, lists.rs with the template rule, the
-                   unpack and the copy of `p`), the links of a list and of an adventure (links.rs),
+                   unpack and the copy of the Packing list box), the links of a list and of an adventure (links.rs),
                    the edits with a new category or closet category in one transaction (drafts.rs),
                    the places of the Weather tab (places.rs), the saved transports of the Transport
                    tab, the way there and the way back of each, with an optional link to an
@@ -225,15 +225,17 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    lookups, the commands and the messages. routes/: the reset of the view of `Tab`,
                    shapes.rs: `follow_selection` and the load of the track shapes in
                    `spawn_blocking`, one task at a time, map.rs: the task of the map with the fetch,
-                   the render and the trim, edit.rs: the edits, the layer of `gm`, the packing list
-                   of `p` and the merge of `M` through the store, editor.rs: Ctrl-G, import.rs: the
+                   the render and the trim, edit.rs: the edits, the layer of `zm`, the packing list
+                   of the Packing list box and the merge of `:merge` through the store, editor.rs: Ctrl-G, import.rs: the
                    two tasks of `:import` and the save, picker.rs: the file picker of `:import`
                    through the lend, places.rs: the place search of `ob`, pois.rs: the
                    task of the POIs and `r`, forecast.rs: the task of the forecast of the
                    selected adventure), gear/, weather/ and routes/ (one tab each)
-src/tui/command/   the command line of `:`: the commands of each tab, the parse with `!`, the
-                   completion of Tab, the line and its view (mod.rs, pure), the box of `:help`
-                   (help.rs), tests.rs
+src/tui/command/   the command line of `:`: one table of `frame::CommandSpec` per tab, the parse,
+                   the completion and the live names through the helpers of tuilibr, the line and
+                   its view (mod.rs, pure), the box of `:help` (help.rs), tests.rs
+src/tui/prefix.rs  the `Pair` tables of the prefix keys `g`, `o` and `z`, which feed the key handler
+                   and the hint in the status bar, pure
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter, the
                    status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs, order.rs
                    (the `o` order of the rows), edit/ with the Edit type and the edit keys per view,
@@ -250,8 +252,8 @@ src/tui/weather/   app/ (the state: the places, the navigation, the filter, the 
 src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for the message row,
                    the mode and the overlay, view.rs for the views of `Tab` and `top_track`,
                    shapes.rs for the cache of the shapes of the last 8 adventures, filter.rs for the
-                   `/` filter, merge.rs for the pick and the question of `M`, map.rs for the state
-                   of the map picture, links.rs for the picker of `p`, `gp`, `gw` and the open of
+                   `/` filter, merge.rs for the pick and the question of `:merge`, map.rs for the state
+                   of the map picture, links.rs for the picker of the Packing list box, `gp`, `gw` and the open of
                    `gr`, dialog.rs for the prompts, the draft of the notes and the questions,
                    details.rs for the boxes of the details (`DetailBox`, `GRID`), the focus, `i`
                    `e` Esc and the inner cursors of the POIs and the links, edits.rs for the
@@ -262,7 +264,7 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    `og`), zoom.rs for the zoom, the pan and the margin of the tile map (`MapView`,
                    `Drawn`), draw/pois.rs for `Along the track`, draw/ (list, details with the
                    header, map/ with the tiles and the attribution (tiles.rs), the braille map
-                   (braille.rs) and the legend of `gl` (legend.rs), below.rs with the contents of
+                   (braille.rs) and the legend of `zl` (legend.rs), below.rs with the contents of
                    the boxes: the profile, its legend and its reserve of rows, the areas, the
                    transport, the links, the packing list and the notes, boxes.rs with the layout
                    of the boxes, forecast.rs with the lines of the Forecast box, status),
@@ -348,10 +350,11 @@ A milestone that adds a module adds its line here.
   `PictureCache` (`tests/zoom.rs`, `crop_of`).
 - `App::map_view` belongs to the adventure in view. `follow_selection`, `0`, `Enter` on a POI, Esc
   and `Tab` reset it. The draw writes `map_view.drawn`, and it is `None` while the tile map is not
-  in view. `=` and `-` then show an error, and `0` still leaves the POI box.
+  in view. `=` and `-` then show an error, and `0` still leaves the POI box. `=`, `-` and `0`
+  work only in the Map box.
 - The session passes the left drag and the left release only to the Routes tab
   (`session::mouse_drags`), and only there `changes_screen` draws for them. Ctrl+wheel keeps the
-  focus, and a drag keeps the list focus during the pick of `M`.
+  focus, and a drag keeps the list focus during the pick of `:merge`.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` and `Session::place_site` to the test server and `App::zone` to
   UTC. `gt` asks `/api/v1/reverse-geocode` of `Session::site` for the stops near the track end,
@@ -371,7 +374,7 @@ A milestone that adds a module adds its line here.
   test of the search keeps home starred.
 - A test that rolls the schema back below version 13 drops `rows.packed` and `lists.template`
   first. A test list without a year in its name is a template, from `add_list`, the import and
-  a migration. Only template lists show in the picker of `p`. The copy of `p` takes the list
+  a migration. Only template lists show in the picker of the Packing list box. Its copy takes the list
   kind of the adventure activity. `t` changes the kind of a linked trip list, never of a linked
   template. Both set `routes::Session::gear_stale`, and `share_links` then loads the library of
   the Gear tab again.
@@ -484,10 +487,22 @@ A milestone that adds a module adds its line here.
   question of `x` with a `y` key. Enter closes the line, runs the command, then calls
   `CommandTab::after_command`: a waiting question or waiting results open only there, never in
   `close_command_line`. Else the `y` of `:delete!` can answer another question.
-- The map draws no band along the sections of the areas. `ga` toggles the overlay of the BfN
+- The keymap has three tiers: single keys on the focused item, the prefixes `g` (go), `o` (open
+  outside glisr) and `z` (view), and commands for rare actions. One `Pair` table per tab
+  (`PREFIXES` in each `keys` module) feeds the key handler and the hint, and one `CommandSpec`
+  table feeds the command line. Each `KeyMap` lives in its `App` (`app.keys`) and takes the
+  pending prefix once at the top of `action`. A second key that does not complete a prefix only
+  drops it, and a click and the wheel drop it too. The hint shows only in the normal mode. In
+  the box mode of the Routes tab, only the hint of `z` shows.
+- Inside a box of the Routes details, only `?`, the `z` keys and the commands reach the tab.
+  `:`, `H` and `L` stay global. Every other key that the box does not use does nothing. The
+  commands have no focus: `:delete` runs `App::delete_command`, and `:reload` runs
+  `App::fetch_key`. `CommandTab::tab_command` runs `:import`, `:merge`, `:split`, `:group`,
+  `:rename` and `:template`, and a session test can call it directly.
+- The map draws no band along the sections of the areas. `za` toggles the overlay of the BfN
   only. The profile gets its rows before the map (`details::map_rows`). The map draws inside
   the frame of its box. A draw test finds a box with `box_rows(rows, title)`.
-- The legend of `gl` is one row, never over the picture: right of the attribution on the tile map,
+- The legend of `zl` is one row, never over the picture: right of the attribution on the tile map,
   in the last map row of the braille map. It draws only when the cells hold it, so the
   attribution never shrinks. The area entries need the overlay in the picture. The attribution
   is the last line of the column, after a free row, and it scrolls with the column. `draw_map`

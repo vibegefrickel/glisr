@@ -7,7 +7,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   hourly curves and the sun times. It replaces the separate app wettr.
 - **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
   bikepacking, with the weight totals and a bar chart per category. A list without a year in
-  its name is a template, and `T` changes the mark. Space checks off a row while you pack, and
+  its name is a template, and `:template` changes the mark. `zo` gives the next order of the
+  rows, and `:merge` merges an item into another. Space checks off a row while you pack, and
   `U` unpacks the list.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
   The tab shows the stats, the tracks on a map and the elevation profile.
@@ -20,13 +21,13 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     editor.
   - The Forecast box shows the daily forecast at the start of the track for the days of the
     adventure in the next 16 days.
-  - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `g m` changes the
+  - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `zm` changes the
     layer. Without Kitty graphics, the map is in braille.
   - `glisr route import` or `:import` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
-    renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`), `e`
+    or `:rename new name` renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`), `e`
     edits the notes, `D` toggles planned and done, `t` changes the activity (hike, bike, fastpack),
-    `T` switches between a solo and a group trip, `S` splits the track of the view into a new
-    adventure, and `x` removes it or one track.
+    `:group` switches between a solo and a group trip, `:split` splits the track of the view into
+    a new adventure, and `x` or `:delete` removes it or one track.
   - The Links box shows only the URLs. Inside the box, the links take the keys of the list links
     of Gear. `oa` opens the
     Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
@@ -36,9 +37,9 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
     "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
     planning. The overlay of the map shows the Naturschutzgebiete in red and the Nationalparke in
-    purple. `g a` shows or hides the overlay. `g l` shows or hides a legend of the colours of
-    the POIs and the overlay. In the details pane, `=` and `-` zoom the tile map one level, and
-    `0` fits the tracks again. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
+    purple. `za` shows or hides the overlay. `zl` shows or hides a legend of the colours of
+    the POIs and the overlay. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
+    the tracks again, and inside the box `m` and `a` change the layer and the overlay. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
   - The box `Along the track` lists the named shops, the water, the stations and the shelters
     within 1 km of the track from OpenStreetMap, with the km and the tag `opening_hours`. `Enter`
@@ -75,7 +76,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - `o d` opens bahn.de for the selected way, `o l` opens l.de, `g r` opens the linked
     adventure in Routes and `g p` its packing list.
 
-The tabs link to each other. In Routes, `p` links a copy of a template as the packing list of the
+The tabs link to each other. In Routes, `i` or `e` on the Packing list box links a copy of a template as the packing list of the
 adventure, `g p` opens that list in Gear, and `g w` opens the weather at the start point. If no
 place exists there, `g w` adds one. In Gear, `g r` on a list opens its adventure in Routes.
 
@@ -147,12 +148,12 @@ install into another prefix. `just uninstall` removes the binary.
   times.
 - `glisr route merge <from> <into>` merges one adventure into another: the tracks, the links,
   the notes and the dates. It asks `y` first. If both have a planned track, it asks which one
-  stays. Two tracked tracks join as segments of several days. In the Routes tab, `M` does the
+  stays. Two tracked tracks join as segments of several days. In the Routes tab, `:merge` does the
   same: it marks the selected adventure, `j` `k` pick the target and Enter asks. The question
   shows how much of the recording lies on each planned track that the merge can keep.
 - `glisr route split <adventure> --planned|--tracked [--yes]` moves the track into a new
   adventure with its POIs, areas and Outdooractive link. It asks `y` first, and `--yes` skips
-  the question. In the Routes tab, `S` does the same in the view planned or tracked.
+  the question. In the Routes tab, `:split` does the same.
 - `glisr paths` shows where glisr keeps its files.
 
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its
