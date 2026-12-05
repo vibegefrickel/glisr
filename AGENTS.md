@@ -105,7 +105,7 @@ config, data and state directories below one root.
   `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
-  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `tui/prefix`) reaches 90
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `tui/prefix`, `tui/prompt`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
   changed.
 
@@ -218,7 +218,9 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    glyph, the tab group of the bar), links.rs (pure: the request `Navigate` of a tab
                    for another tab, and the packing lists and the linked adventures that the loop
                    shares at each tab change), picker.rs (the keys and the box of the picker of
-                   `PLAN.md`, for Gear and Routes), web.rs (the link prompt parse, the check of a
+                   `PLAN.md`, for Gear and Routes), prompt.rs (pure: the keys and the label of a
+                   prompt for Gear and Routes, the question of a removal for Gear and Weather),
+                   web.rs (the link prompt parse, the check of a
                    web URL and the open with `open`, for Gear and Routes), sources.rs (the second page of
                    the help: the data sources with their full credits), clock.rs, pictures/ (the
                    shared picture store: the icons and the one map picture, `PictureKey`), session/
@@ -436,6 +438,10 @@ A milestone that adds a module adds its line here.
 - The inner cursors of the POIs and the links keep their line after a reload through
   `inner_place` and `restore_inner`. A POI goes by its OSM id, a link by its id. The box of the
   POIs shows and counts only the POIs with a name (`App::named_pois`).
+- A prompt keeps its text on an error, and the error takes the place of its label until the
+  next key (`prompt::label`). `Store::set_notes` takes the stored text that the edit started
+  from and refuses the write when the store holds another text. After a refusal, the notes prompt
+  opens again with the new stored text, a blank line and the draft.
 - `i` has no import. In the details, only `i` enters the focused box. `e` edits: on the boxes
   of the notes, it opens the editor, as `i` does. Inside the Links box, it edits the link under
   the cursor. On the other boxes, `e` does nothing. In the list, `i` does nothing. Only `:import` and `glisr route import` import a GPX file. A routes session test runs
