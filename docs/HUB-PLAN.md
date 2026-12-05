@@ -454,8 +454,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   maintainer kept the raw tag: no own parser and no deny exception for `chrono`.
 - **A POI on the map.** `Enter` on a POI shows the box of ±1.5 km around the POI, through the
   shared fit of `chart::fit`. The normal view keeps the fit of the tracks. After a reload of the
-  areas or the POIs and after `Tab`, the cursor below the map keeps its line. On a POI, the
-  cursor keeps the POI by its OSM id.
+  areas or the POIs, the inner cursor of the box keeps its line. On a POI, the cursor keeps the
+  POI by its OSM id.
 
 ### The edits of the Routes tab
 
@@ -468,6 +468,16 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   box of the POIs shows only the named POIs, and the Links box shows only the URLs. The box
   frame replaces the rule under the map. This replaces the cursor below the map and the side by
   side layout of the notes.
+- **One track view** (2026-12-05). The view of `Tab` is gone. The tracked track is on top, else
+  the planned track, and the POIs and the areas follow it. With a tracked track, the planned
+  track is dim under the red tracked track, and the red has an alpha of 0.75, so the blue shows
+  through where they overlap. The profile shows both curves on one scale, without the label
+  "Elevation of the … track". `x` asks `y`, `p` or `t`. `:split` and `:import` ask `p` or `t`.
+- **The credits in the help** (2026-12-05). On the help, `?` or Tab shows a second page with the
+  full credit of each data source of the tab (Weather, Routes, Transport). The details column
+  of Routes ends with the short credit of the map layer and `? sources`, because the rules of
+  OSM ask for a credit at the map. The BfN line and the credit lines of the areas and the POIs
+  are gone. The Transport bar keeps `transitous.org/sources`.
 - **Keymap rule (three tiers)** (2026-12-05). Single keys act on the focused item, with the same
   verb in every tab and box: `a` adds, `x` removes, `e` edits, `J`/`K` move, `r` loads again. In
   the Routes details, a key of one box works only in that box. Inside a box, a key that the box
@@ -739,11 +749,12 @@ facets (`hike · overnighter · winter · solo`) and the status, the dates line 
 of the tracks move into the column. The migration to schema 14 guessed the activity once from the name (`rad` only at a
 word start) and the speed of the tracked track.
 
-The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks.
+The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks: the tracked
+track in red on top of the dimmed planned track.
 
 ```
  Planned                      2 ⎸ Rennsteig, May 2026 · hike · multi-day · solo       done
-   Frankenweg · 14 Jun          ⎸ 18–20 May 2026 · Hörschel                     Tab: both ▸
+   Frankenweg · 14 Jun          ⎸ 18–20 May 2026 · Hörschel
    Kelten II · no date          ⎸ ━ planned 169.3 km ↑3420 m ↓3180 m · 2 areas, 6.1 km
 ────────────────────────────────⎸ ━ tracked 174.8 km ↑3611 m ↓3390 m · 41:20 h, moving 33:05 h
  Done                        11 ⎸──────────────────────────────────────────────────────────
@@ -830,7 +841,6 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `H` `L` | all tabs | the previous or the next tab |
 | `:` | all tabs | the command line (2026-11-27): `:delete`, `:delete!`, `:reload` (Weather, Routes), `:weather`, `:routes`, `:transport`, `:gear`, `:help`, `:quit`. Routes adds `:import`, `:merge`, `:split`, `:group` and `:rename [name]`. Gear adds `:merge` and `:template`. The line shows the matching names while the user types |
 | `s` `J` `K` | Weather | stars a place, moves it one step |
-| `Tab` | Routes, both panes | the next view: both, planned, tracked |
 | `Tab` | Transport | the other pane. In the search, the other field: from or to |
 | `h` `j` `k` `l` | Routes, the right pane | the focus of the boxes. `h` in the left column gives the focus to the list |
 | `i` `e` Esc | Routes, a box | enter the box, leave it. Inside the Map box, `h` `j` `k` `l` pan, and `m` and `a` change the layer and the overlay |
@@ -846,7 +856,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `gt` | Routes | without a transport, fills the search of the way there. Without a way back, does what `R` does. With both ways, selects the transport |
 | `gr` | Transport, a list in Gear | opens the adventure in the Routes tab. From a list with several adventures, it opens a picker. In Gear, it also works on a row of the lists table. Enter on an adventure line of the details opens it too |
 | `:merge` | Routes | merges the selected adventure into another: `j` `k` pick, Enter asks, `y` or `o` answers, Esc cancels. The question shows the share of the recording on each planned track that the merge can keep |
-| `:split` | Routes | moves the track of the view into a new adventure after `y`. Esc keeps all |
+| `:split` | Routes | asks `p` or `t`, then moves that track into a new adventure after `y`. Esc keeps all |
 | `i` `e` | Routes, the Packing list box | the picker of the templates. Enter links a fresh copy `<adventure>, <d.m.yyyy>`, and `No packing list` removes the link |
 | `a` | Routes | a name prompt for a new adventure |
 | `R` | Routes | renames the adventure. `:rename new name` renames at once |
@@ -855,20 +865,20 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `D` | Routes | toggles `planned` and `done` |
 | `t` | Routes | the next activity: hike, bike, fastpack |
 | `:group` | Routes | toggles a solo trip and a group trip |
-| `:import` | Routes | the file picker (yazi, `routes.file_picker`) for one GPX file, in the folder of the last import. Without a picker or after a failed picker, a path prompt. The view selects the kind. The view "both" asks for it: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
+| `:import` | Routes | the file picker (yazi, `routes.file_picker`) for one GPX file, in the folder of the last import. Without a picker or after a failed picker, a path prompt. It always asks for the kind: `p` or `t`, Esc cancels. A question of the import waits for `y` or `n` |
 | `r` | Routes, the boxes of the POIs and the areas | fetches the areas and the POIs of the track again. `:reload` does the same from everywhere |
 | `s` | Transport | focuses the search. Enter on the search does the same. Enter in the search runs it, Esc leaves it, `→` takes the completion |
 | `a` | Transport, a result | saves the result: a new transport, the way there of `gt`, or the way back of `R`. It asks before a replace. Enter does the same. An equal saved way refuses it |
 | `R` | Transport, a transport | searches the way back, from the end of the way there |
 | `A` | Transport, a transport | links it to an adventure through the picker, and asks when the adventure has a transport. On a linked transport, removes the link |
-| `x` | Routes | removes the adventure after `y`. In the view "planned" or "tracked", removes only that track after `y` |
+| `x` | Routes | asks: `y` removes the adventure, `p` the planned track, `t` the tracked track. Only the keys of the tracks that exist show |
 | `x` | Transport | removes the selected transport with both ways after `y` |
 | `j` `k` | Transport, the right pane | on a transport: the box of the way there or of the way back |
 | `ob` | Routes | opens brouter-web at the whole track. Without a track, a prompt for a place name or coordinates |
 | `oA` | Routes | the prompt with the stored Outdooractive URL. Enter stores a new URL. The empty text removes it |
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
-| `Enter` | Routes, a POI | centres the map on the POI. Esc, `0`, `Tab` or another adventure shows the whole track |
+| `Enter` | Routes, a POI | centres the map on the POI. Esc, `0` or another adventure shows the whole track |
 | `zo` | Gear | the next order of the rows |
 | `oo` | Weather | opens the place in the browser: OSM in the places pane, Open-Meteo in the weather pane |
 | `od` | Transport | opens bahn.de with the result under the cursor or the selected way |

@@ -213,7 +213,8 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    for another tab, and the packing lists and the linked adventures that the loop
                    shares at each tab change), picker.rs (the keys and the box of the picker of
                    `PLAN.md`, for Gear and Routes), web.rs (the link prompt parse, the check of a
-                   web URL and the open with `open`, for Gear and Routes), clock.rs, pictures/ (the
+                   web URL and the open with `open`, for Gear and Routes), sources.rs (the second page of
+                   the help: the data sources with their full credits), clock.rs, pictures/ (the
                    shared picture store: the icons and the one map picture, `PictureKey`), session/
                    (mod.rs: `H`, `L`, the tab clicks, `navigate`, `share_links` and the dispatch of
                    the events and the messages, command.rs: the run of the command line and the
@@ -250,7 +251,7 @@ src/tui/weather/   app/ (the state: the places, the navigation, the filter, the 
                    curve and the bars, the icons, the wind and the hour axis, header/ with the sun
                    row, icon, status), mouse/, keys, format, help
 src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for the message row,
-                   the mode and the overlay, view.rs for the views of `Tab` and `top_track`,
+                   the mode and the overlay,
                    shapes.rs for the cache of the shapes of the last 8 adventures, filter.rs for the
                    `/` filter, merge.rs for the pick and the question of `:merge`, map.rs for the state
                    of the map picture, links.rs for the picker of the Packing list box, `gp`, `gw` and the open of
@@ -348,8 +349,8 @@ A milestone that adds a module adds its line here.
   and a new spec. Until the new picture comes, a picture that differs only in its frame stands in
   with its crop (`MapSpec::same_scene`). A draw test reads the crop from the flush of
   `PictureCache` (`tests/zoom.rs`, `crop_of`).
-- `App::map_view` belongs to the adventure in view. `follow_selection`, `0`, `Enter` on a POI, Esc
-  and `Tab` reset it. The draw writes `map_view.drawn`, and it is `None` while the tile map is not
+- `App::map_view` belongs to the adventure in view. `follow_selection`, `0`, `Enter` on a POI and
+  Esc reset it. The draw writes `map_view.drawn`, and it is `None` while the tile map is not
   in view. `=` and `-` then show an error, and `0` still leaves the POI box. `=`, `-` and `0`
   work only in the Map box.
 - The session passes the left drag and the left release only to the Routes tab
@@ -385,7 +386,7 @@ A milestone that adds a module adds its line here.
   `ListKind`, and `kind_icon` and `kind_color` of the Gear tab give the picture. The nights and
   the season of a trip are pure functions of `tui/routes/format`, and the store keeps neither.
 - The details header of Routes does not scroll, because Kitty cannot clip its picture. Its 4
-  rows hold the name with the facets, the dates with the view of `Tab`, and one row per track.
+  rows hold the name with the facets, the dates, and one row per track.
   The map follows the header without a second rule. The short header moves the dates line and
   the rows of the tracks into the column. A cut list entry shows no picture.
 - Below the header, the details are framed boxes: Map, Elevation, a grid of two columns, Notes
@@ -422,9 +423,19 @@ A milestone that adds a module adds its line here.
   removes its links from `gear.app.adventures` at once. A removal or a merge of the adventure of
   a pending `:import` ends the import (`adventure_gone`). The join of `:import` runs outside the loop
   (`tracks::import::loaded`).
-- The view of `Tab` belongs to one adventure. Only `App::follow_selection` resets it. The session
+- The Routes tab has one track view. The track on top is the tracked track, else the planned
+  track (`top_track` in `app/mod.rs`). The POIs, the areas, `r` and the fetch stamps use it.
+  `App::follow_selection` resets the map of another adventure (`App::followed`). The session
   calls it after each event and each message. A new path that changes the selection outside
   the session must call it too.
+- The planned track under a tracked track is dim (`UNDER_MODIFIER`, `UNDER_ALPHA`). The tracked
+  track has the alpha `TRACKED_ALPHA`. The tile render draws all edges before the lines, so the
+  blue line shows through the red line. The profile draws both tracks on one scale
+  (`chart::profile::chart` takes several series).
+- `x` asks `y` (the adventure), `p` or `t` (one track), with only the keys of the tracks that
+  exist. `:split` asks `p` or `t`, then `y`. `:import` always asks `p` or `t`.
+- On the keys page of the help, `?` or Tab shows the data sources (`Overlay::Sources`). Any other
+  key closes the help. Gear has no sources page.
 - An import, an edit or a merge marks a running map task as stale (`MapState::stale`) and keeps
   `loading`, so no second task starts. The session drops the `MapRendered` of a stale task without
   a picture.
@@ -504,8 +515,9 @@ A milestone that adds a module adds its line here.
   the frame of its box. A draw test finds a box with `box_rows(rows, title)`.
 - The legend of `zl` is one row, never over the picture: right of the attribution on the tile map,
   in the last map row of the braille map. It draws only when the cells hold it, so the
-  attribution never shrinks. The area entries need the overlay in the picture. The attribution
-  is the last line of the column, after a free row, and it scrolls with the column. `draw_map`
+  attribution never shrinks. The area entries need the overlay in the picture. The short credit
+  of the layer with `? sources` is the last line of the column, after a free row, and it scrolls
+  with the column. The full credits are on the second page of the help. `draw_map`
   returns its `Credit`, and `draw_column` draws it at that line. A map out of view still gets a
   `draw_map` call without rows, so the credit stays, and `map_view.drawn` then goes back to
   `None`. A draw test reads the credit with `end_screen`.

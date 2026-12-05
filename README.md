@@ -11,7 +11,10 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   rows, and `:merge` merges an item into another. Space checks off a row while you pack, and
   `U` unpacks the list.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
-  The tab shows the stats, the tracks on a map and the elevation profile.
+  The tab shows the stats, the tracks on a map and the elevation profile. With only a planned
+  track, the map shows it in blue. With a tracked track, the tracked track is red on top of the
+  dimmed planned track, and the blue shows through where the two overlap. The profile shows
+  both curves on one scale.
   - Below the header, the details are boxes: the map, the elevation, then a grid with Along the
     track, Transport, Protected areas, Forecast, Links and Packing list, then the notes and the
     post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
@@ -26,8 +29,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - `glisr route import` or `:import` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
     or `:rename new name` renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`), `e`
     edits the notes, `D` toggles planned and done, `t` changes the activity (hike, bike, fastpack),
-    `:group` switches between a solo and a group trip, `:split` splits the track of the view into
-    a new adventure, and `x` or `:delete` removes it or one track.
+    `:group` switches between a solo and a group trip, `:split` asks `p` or `t` and moves that track
+    into a new adventure, and `x` or `:delete` asks `y` (the adventure), `p` or `t` (one track).
   - The Links box shows only the URLs. Inside the box, the links take the keys of the list links
     of Gear. `oa` opens the
     Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
@@ -127,8 +130,7 @@ install into another prefix. `just uninstall` removes the binary.
   `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
 - `glisr route import <file.gpx>... --planned|--tracked [--to ADVENTURE] [--name NAME]` imports
   GPX files as tracks, one after the other. In the Routes tab, `:import` does the same for one file.
-  - `:import` imports a GPX file into the selected adventure. In the view "both", `p` or `t` gives the
-    kind. The file picker (yazi) opens in the folder of the last import, else in the home
+  - `:import` imports a GPX file into the selected adventure. `p` or `t` gives the kind. The file picker (yazi) opens in the folder of the last import, else in the home
     folder. Pick one file. Without a picker, or after a failed picker, a prompt takes the path.
   - Between two files, glisr waits 1.1 s, because Nominatim allows one request a second. Give all
     files to one command, not to a shell loop.
@@ -162,6 +164,9 @@ item into the closet category `Unsorted`. Sort it from there with `c` in the clo
 
 ### Commands
 
+`?` shows the keys of the tab. On that help, `?` or Tab shows the data sources of the tab with
+their full credits. The details column of Routes ends with the short credit of the map layer.
+
 `:` opens the command line in each tab. Tab completes a name, and with several matches the
 message row shows the names. Esc closes the line.
 
@@ -174,8 +179,8 @@ message row shows the names. Esc closes the line.
 | `:help` | all | Shows the commands of the tab. `?` shows the keys. |
 | `:quit` | all | Quits glisr, as `q` does. |
 
-`:delete` removes the selected place in Weather, the adventure, the track of the view or the
-link under the cursor in Routes, the selected transport in Transport, and the row, item, category,
+`:delete` removes the selected place in Weather, the adventure, one track or the link under
+the cursor in Routes, the selected transport in Transport, and the row, item, category,
 link or list of the view in Gear.
 
 ## Configuration
