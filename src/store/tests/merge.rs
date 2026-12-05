@@ -19,6 +19,7 @@ fn empty() -> MergeSeen {
         post_notes: String::new(),
         start_date: None,
         end_date: None,
+        parts: Vec::new(),
         status: Status::Planned,
     }
 }
@@ -34,6 +35,7 @@ pub(super) fn merge(from: AdventureId, into: AdventureId) -> AdventureMerge {
         post_notes: String::new(),
         start_date: None,
         end_date: None,
+        parts: Vec::new(),
         status: Status::Planned,
         seen_from: empty(),
         seen_into: empty(),
@@ -345,4 +347,38 @@ fn a_merge_keeps_the_activity_and_the_group_of_into() {
     assert_eq!(adventures.len(), 1);
     assert_eq!(adventures[0].activity, Activity::Fastpack);
     assert!(!adventures[0].group);
+}
+
+#[test]
+fn a_change_of_the_parts_after_the_read_stops_the_merge_and_a_merge_writes_its_parts() {
+    let bench = Bench::new();
+    let into = bench.store.add_adventure("Ridge").unwrap();
+    let from = bench.store.add_adventure("Ridge part 2").unwrap();
+    let first = (date(2026, 5, 2), date(2026, 5, 3));
+    let second = (date(2026, 5, 16), date(2026, 5, 17));
+    bench.store.set_ranges(into, &[first, second]).unwrap();
+    let plan = read(&bench, from, into);
+    // The span stays, and only the parts change.
+    let moved = (date(2026, 5, 9), date(2026, 5, 10));
+    bench
+        .store
+        .set_ranges(into, &[first, moved, second])
+        .unwrap();
+    let error = bench.store.merge_adventures(&plan).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "\"Ridge\" changed after the read of the merge, nothing merged"
+    );
+
+    let plan = AdventureMerge {
+        start_date: Some(first.0),
+        end_date: Some(second.1),
+        parts: vec![first, second],
+        ..read(&bench, from, into)
+    };
+    bench.store.merge_adventures(&plan).unwrap();
+    let adventures = bench.store.adventures().unwrap();
+    assert_eq!(adventures.len(), 1);
+    assert_eq!(adventures[0].parts, vec![first, second]);
+    assert_eq!(bench.count("adventure_parts"), 2);
 }

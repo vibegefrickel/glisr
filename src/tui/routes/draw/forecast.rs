@@ -23,7 +23,7 @@ pub(super) fn forecast_lines(app: &App, adventure: &Adventure, width: usize) -> 
         ))]
     };
     // A trip in the past gets the weather that was, and no forecast.
-    let past = route::days(adventure).is_some_and(|(_, end)| end < app.today());
+    let past = route::days(adventure, app.today()).is_some_and(|(_, end)| end < app.today());
     let out_of_range = if past {
         "No weather data"
     } else {
@@ -106,7 +106,7 @@ mod tests {
         app.adventures[0].start_date = Some(dates.0);
         app.adventures[0].end_date = Some(dates.1);
         if let Some(result) = result {
-            let stamp = Stamp::of(&app.adventures[0]).unwrap();
+            let stamp = Stamp::of(&app.adventures[0], app.today()).unwrap();
             app.forecast_fetched(app.adventures[0].id, stamp, result, Instant::now());
         }
         texts(&forecast_lines(&app, &app.adventures[0], width))
@@ -118,7 +118,7 @@ mod tests {
         app.adventures[0].start_date = Some(jiff::civil::date(2026, 11, 20));
         app.adventures[0].end_date = Some(jiff::civil::date(2026, 11, 21));
         assert_eq!(summary(&app, &app.adventures[0]), None);
-        let stamp = Stamp::of(&app.adventures[0]).unwrap();
+        let stamp = Stamp::of(&app.adventures[0], app.today()).unwrap();
         app.forecast_fetched(app.adventures[0].id, stamp, Ok(forecast(4)), Instant::now());
         assert_eq!(
             summary(&app, &app.adventures[0]).as_deref(),

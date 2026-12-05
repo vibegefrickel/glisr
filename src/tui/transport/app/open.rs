@@ -86,7 +86,7 @@ impl App {
         let (date, time, anchor) = if let Some(back) = back {
             (back.date, back.time, back.anchor)
         } else if let Some(adventure) = self.transport_adventure(transport) {
-            (last_day(adventure), Some(HOME_BY), Anchor::By)
+            (last_day(adventure, self.today()), Some(HOME_BY), Anchor::By)
         } else {
             let (date, time) = hour_after(there.itinerary.arrival, &self.zone);
             (Some(date), Some(time), Anchor::At)
@@ -143,7 +143,7 @@ impl App {
             .filter(|region| !region.trim().is_empty())
             .unwrap_or_else(|| adventure.name.clone());
         let spoken = Spoken {
-            date: adventure.start_date,
+            date: adventure.range_on(self.today()).map(|(start, _)| start),
             time: Some(LEAVE_AT),
             anchor: Anchor::At,
             rest: track.clone(),
@@ -176,11 +176,13 @@ impl App {
     }
 }
 
-/// The last day of the adventure: its end date, else the day after its start, an overnighter.
-fn last_day(adventure: &Adventure) -> Option<Date> {
-    adventure
-        .end_date
-        .or_else(|| adventure.start_date.and_then(|start| start.tomorrow().ok()))
+/// The last day of the range of the adventure on `today` (`Adventure::range_on`), else the day
+/// after its start, an overnighter.
+fn last_day(adventure: &Adventure, today: Date) -> Option<Date> {
+    match adventure.range_on(today) {
+        Some((_, end)) if adventure.end_date.is_some() => Some(end),
+        _ => adventure.start_date.and_then(|start| start.tomorrow().ok()),
+    }
 }
 
 /// The start point of the track for the way there: the planned track first, else the tracked

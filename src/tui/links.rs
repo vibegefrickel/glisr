@@ -93,12 +93,13 @@ pub(crate) fn start_place(adventure: &Adventure) -> Option<Place> {
     Some(place)
 }
 
-/// `gw`: the start place of `adventure`, and the start date of a planned adventure for the
-/// scroll of the forecast. `None` without a track.
-pub(crate) fn weather_request(adventure: &Adventure) -> Option<Navigate> {
+/// `gw`: the start place of `adventure`, and the start of its range on `today` of a planned
+/// adventure for the scroll of the forecast. `None` without a track.
+pub(crate) fn weather_request(adventure: &Adventure, today: Date) -> Option<Navigate> {
     let place = start_place(adventure)?;
     let day = adventure
-        .start_date
+        .range_on(today)
+        .map(|(start, _)| start)
         .filter(|_| adventure.status == Status::Planned);
     Some(Navigate::Weather { place, day })
 }
@@ -147,6 +148,7 @@ mod tests {
             status: Status::Planned,
             start_date: Some(date(2026, 6, 14)),
             end_date: None,
+            parts: Vec::new(),
             region: Some("Example Valley".to_owned()),
             notes: String::new(),
             post_notes: String::new(),
@@ -215,15 +217,25 @@ mod tests {
     #[test]
     fn the_weather_request_carries_the_start_date_of_a_planned_adventure_only() {
         let mut trip = adventure(1, None);
-        assert_eq!(weather_request(&trip), None);
+        let today = date(2026, 6, 1);
+        assert_eq!(weather_request(&trip, today), None);
         trip.tracks = vec![track(TrackKind::Planned, 50.5)];
-        let Some(Navigate::Weather { place, day }) = weather_request(&trip) else {
+        let Some(Navigate::Weather { place, day }) = weather_request(&trip, today) else {
             panic!("a request for the Weather tab");
         };
         assert_eq!(place.latitude, 50.5);
         assert_eq!(day, Some(date(2026, 6, 14)));
+        // A trip in parts scrolls to the first part that ends today or later.
+        trip.parts = vec![
+            (date(2026, 5, 2), date(2026, 5, 3)),
+            (date(2026, 6, 14), date(2026, 6, 15)),
+        ];
+        let Some(Navigate::Weather { day, .. }) = weather_request(&trip, today) else {
+            panic!("a request for the Weather tab");
+        };
+        assert_eq!(day, Some(date(2026, 6, 14)));
         trip.status = Status::Done;
-        let Some(Navigate::Weather { day, .. }) = weather_request(&trip) else {
+        let Some(Navigate::Weather { day, .. }) = weather_request(&trip, today) else {
             panic!("a request for the Weather tab");
         };
         assert_eq!(day, None);

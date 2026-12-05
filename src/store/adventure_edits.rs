@@ -16,7 +16,9 @@ use super::{
     tracks::{append_link, outdooractive_label},
     trips::detach_all,
 };
-use crate::model::{Activity, AdventureId, ListId, MapLayer, NoteKind, Status, TrackKind};
+use crate::model::{
+    Activity, AdventureId, DateRange, ListId, MapLayer, NoteKind, Status, TrackKind,
+};
 
 impl Store {
     /// `a`: a new adventure with the status `planned`, no dates and no tracks.
@@ -34,19 +36,16 @@ impl Store {
         self.edit(|connection| set(connection, id, "name = ?2", name))
     }
 
-    /// `d`: the first and the last day of the adventure, or no dates with `None`.
+    /// The save of a transport: the first and the last day of the adventure as one range, or no
+    /// dates with `None`. The parts go.
     pub(crate) fn set_dates(&self, id: AdventureId, days: Option<(Date, Date)>) -> Result<()> {
-        let (start, end) = days.map_or((None, None), |(start, end)| {
-            (Some(start.to_string()), Some(end.to_string()))
-        });
-        self.edit(|connection| {
-            let changed = connection.execute(
-                "UPDATE adventures SET start_date = ?2, end_date = ?3, updated_at = ?4
-                 WHERE id = ?1",
-                (id.0, start, end, now()),
-            )?;
-            expect_changed(changed, &format!("the adventure {}", id.0))
-        })
+        self.set_ranges(id, days.as_slice())
+    }
+
+    /// `d`: the sorted ranges without overlap, or no dates with none. Two or more ranges make a
+    /// trip in parts.
+    pub(crate) fn set_ranges(&self, id: AdventureId, ranges: &[DateRange]) -> Result<()> {
+        self.edit(|connection| write_ranges(connection, id, ranges))
     }
 
     /// `e`: the notes before or after the trip.
@@ -192,4 +191,43 @@ fn set(
         (id.0, value, now()),
     )?;
     expect_changed(changed, &format!("the adventure {}", id.0))
+}
+
+/// Writes the span of `ranges` into the adventure row, and the ranges into `adventure_parts`
+/// only for 2 or more, and stamps `updated_at`. The caller holds the transaction and sorts the
+/// ranges.
+pub(super) fn write_ranges(
+    connection: &Connection,
+    id: AdventureId,
+    ranges: &[DateRange],
+) -> Result<()> {
+    let start = ranges.first().map(|(start, _)| start.to_string());
+    let end = ranges.last().map(|(_, end)| end.to_string());
+    let changed = connection.execute(
+        "UPDATE adventures SET start_date = ?2, end_date = ?3, updated_at = ?4 WHERE id = ?1",
+        (id.0, start, end, now()),
+    )?;
+    expect_changed(changed, &format!("the adventure {}", id.0))?;
+    write_parts(connection, id, ranges)
+}
+
+/// Replaces the parts of the adventure: the ranges for 2 or more, else none.
+pub(super) fn write_parts(
+    connection: &Connection,
+    id: AdventureId,
+    ranges: &[DateRange],
+) -> Result<()> {
+    connection.execute(
+        "DELETE FROM adventure_parts WHERE adventure_id = ?1",
+        [id.0],
+    )?;
+    if ranges.len() > 1 {
+        let mut insert = connection.prepare(
+            "INSERT INTO adventure_parts (adventure_id, start_date, end_date) VALUES (?1, ?2, ?3)",
+        )?;
+        for (start, end) in ranges {
+            insert.execute((id.0, start.to_string(), end.to_string()))?;
+        }
+    }
+    Ok(())
 }

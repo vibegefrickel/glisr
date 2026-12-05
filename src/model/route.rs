@@ -151,8 +151,12 @@ pub(crate) struct Adventure {
     pub(crate) id: AdventureId,
     pub(crate) name: String,
     pub(crate) status: Status,
+    /// The span of all date ranges: the first start and the last end.
     pub(crate) start_date: Option<Date>,
     pub(crate) end_date: Option<Date>,
+    /// The date ranges of a trip in 2 or more parts, sorted. Empty for a trip in one range.
+    /// Read the ranges through `Adventure::ranges`.
+    pub(crate) parts: Vec<DateRange>,
     /// The closest name of the start, from Nominatim.
     pub(crate) region: Option<String>,
     /// The notes before the trip.
@@ -174,6 +178,53 @@ pub(crate) struct Adventure {
     pub(crate) activity: Activity,
     /// `true` for a trip with other people, `false` for a solo trip. `:group` toggles it.
     pub(crate) group: bool,
+}
+
+/// The first and the last day of one range. One day has the same first and last day.
+pub(crate) type DateRange = (Date, Date);
+
+impl Adventure {
+    /// The track of `kind`, if the adventure has one.
+    pub(crate) fn track(&self, kind: TrackKind) -> Option<&Track> {
+        self.tracks.iter().find(|track| track.kind == kind)
+    }
+
+    /// The date ranges in their order: the parts, else the one range of the span, else none. A
+    /// start without an end reads as one day.
+    pub(crate) fn ranges(&self) -> Vec<DateRange> {
+        if !self.parts.is_empty() {
+            return self.parts.clone();
+        }
+        self.start_date
+            .map(|start| (start, self.end_date.unwrap_or(start)))
+            .into_iter()
+            .collect()
+    }
+
+    /// The range of the forecast and the transport on `today`: the first range that ends today
+    /// or later, else the last range.
+    pub(crate) fn range_on(&self, today: Date) -> Option<DateRange> {
+        let ranges = self.ranges();
+        ranges
+            .iter()
+            .find(|(_, end)| *end >= today)
+            .or_else(|| ranges.last())
+            .copied()
+    }
+}
+
+/// Sorts the ranges and joins each range that overlaps or touches the one before it. A gap of one
+/// free day or more keeps two ranges apart. The merge and the import share this rule.
+pub(crate) fn joined(mut ranges: Vec<DateRange>) -> Vec<DateRange> {
+    ranges.sort();
+    let mut joined: Vec<DateRange> = Vec::new();
+    for (start, end) in ranges {
+        match joined.last_mut() {
+            Some(last) if start <= last.1.tomorrow().unwrap_or(last.1) => last.1 = last.1.max(end),
+            _ => joined.push((start, end)),
+        }
+    }
+    joined
 }
 
 /// How an adventure moves: on foot, by bike, or fast and light on foot.
@@ -276,13 +327,6 @@ impl MapLayer {
     }
 }
 
-impl Adventure {
-    /// The track of `kind`, if the adventure has one.
-    pub(crate) fn track(&self, kind: TrackKind) -> Option<&Track> {
-        self.tracks.iter().find(|track| track.kind == kind)
-    }
-}
-
 /// The adventure that takes an imported track.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum AdventureTarget {
@@ -332,6 +376,8 @@ pub(crate) struct AdventureMerge {
     pub(crate) post_notes: String,
     pub(crate) start_date: Option<Date>,
     pub(crate) end_date: Option<Date>,
+    /// The date ranges of a merged trip in 2 or more parts, as `Adventure::parts`.
+    pub(crate) parts: Vec<DateRange>,
     pub(crate) status: Status,
     /// The rows of `from` that the plan read.
     pub(crate) seen_from: MergeSeen,
@@ -353,6 +399,7 @@ pub(crate) struct MergeSeen {
     pub(crate) post_notes: String,
     pub(crate) start_date: Option<Date>,
     pub(crate) end_date: Option<Date>,
+    pub(crate) parts: Vec<DateRange>,
     pub(crate) status: Status,
 }
 
@@ -370,6 +417,7 @@ impl MergeSeen {
             post_notes: adventure.post_notes.clone(),
             start_date: adventure.start_date,
             end_date: adventure.end_date,
+            parts: adventure.parts.clone(),
             status: adventure.status,
         }
     }

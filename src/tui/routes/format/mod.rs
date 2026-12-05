@@ -5,7 +5,7 @@ use jiff::civil::Date;
 
 use crate::{
     areas::sections,
-    model::{Adventure, AreaSection, Stats, Status, TrackKind},
+    model::{Adventure, AreaSection, DateRange, Stats, Status, TrackKind},
     tracks::summary,
 };
 
@@ -28,11 +28,45 @@ pub(crate) fn dates(start: Option<Date>, end: Option<Date>) -> String {
     }
 }
 
-/// The days from the start date to the end date, both included: `1 day`, `3 days`. `None`
-/// without both dates.
+/// The dates of each range of the adventure, joined by `, `. When all ranges share one year,
+/// only the last range writes it: `2–3 May, 16–17 May 2026`.
+pub(crate) fn adventure_dates(adventure: &Adventure) -> String {
+    let ranges = adventure.ranges();
+    if ranges.len() < 2 {
+        return dates(adventure.start_date, adventure.end_date);
+    }
+    let year = ranges[0].0.year();
+    let one_year = ranges
+        .iter()
+        .all(|(start, end)| start.year() == year && end.year() == year);
+    let suffix = format!(" {year}");
+    let last = ranges.len() - 1;
+    ranges
+        .iter()
+        .enumerate()
+        .map(|(index, &(start, end))| {
+            let text = dates(Some(start), Some(end));
+            match text.strip_suffix(&suffix) {
+                Some(short) if one_year && index < last => short.to_owned(),
+                _ => text,
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The days from the start date to the end date, both included: `1 day`, `3 days`. A trip in
+/// parts counts the days of each part. `None` without both dates.
 pub(crate) fn days(adventure: &Adventure) -> Option<String> {
-    let (start, end) = (adventure.start_date?, adventure.end_date?);
-    let count = start.until(end).ok()?.get_days().max(0) + 1;
+    let count = if adventure.parts.is_empty() {
+        span_days((adventure.start_date?, adventure.end_date?))?
+    } else {
+        adventure
+            .parts
+            .iter()
+            .map(|&range| span_days(range))
+            .sum::<Option<i32>>()?
+    };
     Some(if count == 1 {
         "1 day".to_owned()
     } else {
@@ -54,6 +88,26 @@ pub(crate) fn nights(start: Option<Date>, end: Option<Date>) -> Option<&'static 
     })
 }
 
+/// The days of one range, both ends included.
+fn span_days((start, end): DateRange) -> Option<i32> {
+    Some(start.until(end).ok()?.get_days().max(0) + 1)
+}
+
+/// The nights of each part: one kind with the count when all parts share it, `overnighter ×2`,
+/// else the count of the parts, `2 parts`. A trip in one range gives its `nights`.
+fn trip_kind(adventure: &Adventure) -> Option<String> {
+    let Some((first, rest)) = adventure.parts.split_first() else {
+        return nights(adventure.start_date, adventure.end_date).map(str::to_owned);
+    };
+    let kind = |&(start, end): &DateRange| nights(Some(start), Some(end));
+    let count = adventure.parts.len();
+    Some(if rest.iter().all(|part| kind(part) == kind(first)) {
+        format!("{} ×{count}", kind(first)?)
+    } else {
+        format!("{count} parts")
+    })
+}
+
 /// The season of the start date: `winter` from December to February, `summer` from June to
 /// August. `None` for the other months and without a start date.
 pub(crate) fn season(start: Option<Date>) -> Option<&'static str> {
@@ -67,10 +121,10 @@ pub(crate) fn season(start: Option<Date>) -> Option<&'static str> {
 /// The facets of the trip in one line: `hike · overnighter · winter · solo`.
 pub(crate) fn facets(adventure: &Adventure) -> String {
     let party = if adventure.group { "group" } else { "solo" };
-    std::iter::once(adventure.activity.key())
-        .chain(nights(adventure.start_date, adventure.end_date))
-        .chain(season(adventure.start_date))
-        .chain([party])
+    std::iter::once(adventure.activity.key().to_owned())
+        .chain(trip_kind(adventure))
+        .chain(season(adventure.start_date).map(str::to_owned))
+        .chain([party.to_owned()])
         .collect::<Vec<_>>()
         .join(" · ")
 }
@@ -80,10 +134,7 @@ pub(crate) fn facets(adventure: &Adventure) -> String {
 pub(crate) fn second_row(adventure: &Adventure) -> String {
     let (kind, first) = match adventure.status {
         Status::Done => (TrackKind::Tracked, None),
-        Status::Planned => (
-            TrackKind::Planned,
-            Some(dates(adventure.start_date, adventure.end_date)),
-        ),
+        Status::Planned => (TrackKind::Planned, Some(adventure_dates(adventure))),
     };
     let track = adventure
         .track(kind)

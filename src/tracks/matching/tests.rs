@@ -20,6 +20,7 @@ fn planned(id: i64, start: Coordinate, start_date: Option<Date>) -> Adventure {
         status: Status::Planned,
         start_date,
         end_date: None,
+        parts: Vec::new(),
         region: None,
         notes: String::new(),
         post_notes: String::new(),
@@ -195,4 +196,20 @@ fn the_percent_rounds() {
     assert_eq!(percent(0.264), 26);
     assert_eq!(percent(0.296), 30);
     assert_eq!(percent(1.0), 100);
+}
+
+#[test]
+fn a_day_inside_the_second_part_matches_and_a_day_in_the_gap_does_not() {
+    let start = at(50.9, 10.3);
+    let first = (date(2026, 5, 2), date(2026, 5, 3));
+    let second = (date(2026, 5, 16), date(2026, 5, 22));
+    let adventures = [Adventure {
+        end_date: Some(second.1),
+        parts: vec![first, second],
+        ..planned(1, start, Some(first.0))
+    }];
+    let found = planned_match(&adventures, start, date(2026, 5, 21), |_| true).unwrap();
+    assert_eq!(found.id, AdventureId(1));
+    assert!(planned_match(&adventures, start, date(2026, 5, 10), |_| true).is_none());
+    assert!(planned_match(&adventures, start, date(2026, 5, 14), |_| true).is_some());
 }

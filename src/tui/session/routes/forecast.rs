@@ -21,7 +21,7 @@ impl Session {
         let Some(adventure) = self.app.selected() else {
             return;
         };
-        let Some(stamp) = Stamp::of(adventure) else {
+        let Some(stamp) = Stamp::of(adventure, self.app.today()) else {
             return;
         };
         let id = adventure.id;

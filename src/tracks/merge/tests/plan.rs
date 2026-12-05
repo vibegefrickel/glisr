@@ -31,6 +31,7 @@ fn adventure(id: i64, kinds: &[TrackKind]) -> Adventure {
         status: Status::Planned,
         start_date: None,
         end_date: None,
+        parts: Vec::new(),
         region: None,
         notes: String::new(),
         post_notes: String::new(),
@@ -124,6 +125,52 @@ fn the_dates_widen_to_the_earliest_start_and_the_latest_end() {
         dates(&from, &into),
         (Some(date(2026, 5, 1)), Some(date(2026, 5, 21)))
     );
+}
+
+#[test]
+fn a_merge_with_a_trip_in_parts_takes_the_ranges_of_both_and_joins_the_touching_ones() {
+    let first = (date(2026, 5, 2), date(2026, 5, 3));
+    let second = (date(2026, 5, 16), date(2026, 5, 17));
+    let mut into = adventure(1, &[]);
+    (into.start_date, into.end_date) = (Some(first.0), Some(second.1));
+    into.parts = vec![first, second];
+    let mut from = adventure(2, &[]);
+    (from.start_date, from.end_date) = (Some(date(2026, 5, 9)), Some(date(2026, 5, 9)));
+    let merge = plan(&from, &into, KeepPlanned::Into);
+    let middle = (date(2026, 5, 9), date(2026, 5, 9));
+    assert_eq!(merge.parts, vec![first, middle, second]);
+    assert_eq!(
+        (merge.start_date, merge.end_date),
+        (Some(first.0), Some(second.1))
+    );
+    // A range that touches or overlaps a part joins it.
+    (from.start_date, from.end_date) = (Some(date(2026, 5, 4)), Some(date(2026, 5, 5)));
+    let merge = plan(&from, &into, KeepPlanned::Into);
+    assert_eq!(merge.parts, vec![(first.0, date(2026, 5, 5)), second]);
+    // When all ranges join into one, the span is enough.
+    (from.start_date, from.end_date) = (Some(first.0), Some(second.1));
+    assert_eq!(plan(&from, &into, KeepPlanned::Into).parts, Vec::new());
+    // An adventure without dates adds no range.
+    let plain = adventure(3, &[]);
+    assert_eq!(plan(&from, &plain, KeepPlanned::Into).parts, Vec::new());
+}
+
+#[test]
+fn a_merge_of_two_plain_adventures_gives_parts_after_a_gap_and_one_range_when_they_touch() {
+    let first = (date(2026, 5, 2), date(2026, 5, 3));
+    let second = (date(2026, 5, 16), date(2026, 5, 17));
+    let mut into = adventure(1, &[]);
+    (into.start_date, into.end_date) = (Some(first.0), Some(first.1));
+    let mut from = adventure(2, &[]);
+    (from.start_date, from.end_date) = (Some(second.0), Some(second.1));
+    let merge = plan(&from, &into, KeepPlanned::Into);
+    assert_eq!(merge.parts, vec![first, second]);
+    assert_eq!(
+        (merge.start_date, merge.end_date),
+        (Some(first.0), Some(second.1))
+    );
+    (from.start_date, from.end_date) = (Some(date(2026, 5, 4)), Some(date(2026, 5, 5)));
+    assert_eq!(plan(&from, &into, KeepPlanned::Into).parts, Vec::new());
 }
 
 #[test]

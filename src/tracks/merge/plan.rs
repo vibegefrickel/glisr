@@ -1,10 +1,11 @@
 //! The pure part of a merge: what happens to each kind of track, the joined notes, the widened
-//! dates and the status.
+//! dates with the parts of both and the status.
 
 use jiff::civil::Date;
 
 use crate::model::{
-    Adventure, AdventureId, AdventureMerge, KeepPlanned, MergeSeen, Status, TrackKind,
+    Adventure, AdventureId, AdventureMerge, DateRange, KeepPlanned, MergeSeen, Status, TrackKind,
+    joined,
 };
 
 /// The merge of `from` into `into` without the joined tracked track, which needs the GPX files.
@@ -19,6 +20,7 @@ pub(crate) fn plan(from: &Adventure, into: &Adventure, keep: KeepPlanned) -> Adv
         post_notes: joined_text(&into.post_notes, &from.post_notes),
         start_date,
         end_date,
+        parts: parts(from, into),
         status: status(from, into),
         seen_from: MergeSeen::of(from),
         seen_into: MergeSeen::of(into),
@@ -89,6 +91,13 @@ fn widened(from: &Adventure, into: &Adventure) -> (Option<Date>, Option<Date>) {
         .min();
     let end = [from.end_date, into.end_date].into_iter().flatten().max();
     (start, end)
+}
+
+/// The ranges of both, joined where they overlap or touch. A gap gives a trip in parts, also for
+/// two adventures in one range each. One joined range keeps only the widened span.
+fn parts(from: &Adventure, into: &Adventure) -> Vec<DateRange> {
+    let joined = joined([from.ranges(), into.ranges()].concat());
+    if joined.len() < 2 { Vec::new() } else { joined }
 }
 
 /// The trip happened if one of the two adventures is `done`.

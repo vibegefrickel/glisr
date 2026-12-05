@@ -40,6 +40,7 @@ fn adventure(status: Status, start: Option<Date>, end: Option<Date>) -> Adventur
         status,
         start_date: start,
         end_date: end,
+        parts: Vec::new(),
         region: None,
         notes: String::new(),
         post_notes: String::new(),
@@ -177,4 +178,61 @@ fn the_facets_name_the_activity_the_nights_the_season_and_the_party() {
     walk.start_date = None;
     walk.activity = crate::model::Activity::Bike;
     assert_eq!(facets(&walk), "bike · group");
+}
+
+/// A planned adventure in the parts `parts`, with their span.
+fn in_parts(parts: Vec<DateRange>) -> Adventure {
+    let span = (
+        parts.first().map(|part| part.0),
+        parts.last().map(|part| part.1),
+    );
+    Adventure {
+        parts,
+        ..adventure(Status::Planned, span.0, span.1)
+    }
+}
+
+#[test]
+fn a_trip_in_parts_names_each_part_and_writes_one_shared_year_once() {
+    let weekends = in_parts(vec![
+        (date(2026, 5, 2), date(2026, 5, 3)),
+        (date(2026, 5, 16), date(2026, 5, 17)),
+    ]);
+    assert_eq!(adventure_dates(&weekends), "2–3 May, 16–17 May 2026");
+    let across = in_parts(vec![
+        (date(2026, 12, 30), date(2026, 12, 30)),
+        (date(2027, 1, 2), date(2027, 1, 3)),
+    ]);
+    assert_eq!(adventure_dates(&across), "30 Dec 2026, 2–3 Jan 2027");
+    let plain = adventure(
+        Status::Planned,
+        Some(date(2026, 5, 18)),
+        Some(date(2026, 5, 20)),
+    );
+    assert_eq!(adventure_dates(&plain), "18–20 May 2026");
+    assert!(second_row(&weekends).starts_with("2–3 May, 16–17 May 2026 · "));
+}
+
+#[test]
+fn the_facet_of_equal_parts_counts_them_and_mixed_parts_count_the_parts() {
+    let weekends = in_parts(vec![
+        (date(2026, 5, 2), date(2026, 5, 3)),
+        (date(2026, 5, 16), date(2026, 5, 17)),
+    ]);
+    assert_eq!(facets(&weekends), "hike · overnighter ×2 · solo");
+    let mixed = in_parts(vec![
+        (date(2026, 1, 2), date(2026, 1, 2)),
+        (date(2026, 1, 16), date(2026, 1, 19)),
+    ]);
+    assert_eq!(facets(&mixed), "hike · 2 parts · winter · solo");
+}
+
+#[test]
+fn a_done_trip_in_parts_counts_the_days_of_its_parts() {
+    let mut weekends = in_parts(vec![
+        (date(2026, 5, 2), date(2026, 5, 3)),
+        (date(2026, 5, 16), date(2026, 5, 17)),
+    ]);
+    weekends.status = Status::Done;
+    assert_eq!(days(&weekends).as_deref(), Some("4 days"));
 }

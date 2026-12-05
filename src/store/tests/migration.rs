@@ -20,7 +20,7 @@ fn a_version_1_file_gets_dense_item_positions_in_id_order() {
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE area_fetches; ALTER TABLE items DROP COLUMN position;
+            "DROP TABLE adventure_parts; DROP TABLE area_fetches; ALTER TABLE items DROP COLUMN position;
              ALTER TABLE rows DROP COLUMN review;
              ALTER TABLE lists DROP COLUMN kind;
              DROP TABLE list_links;
@@ -47,7 +47,7 @@ fn a_version_2_file_keeps_every_row_and_gets_review_off() {
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE area_fetches; ALTER TABLE rows DROP COLUMN review;
+            "DROP TABLE adventure_parts; DROP TABLE area_fetches; ALTER TABLE rows DROP COLUMN review;
              ALTER TABLE lists DROP COLUMN kind;
              DROP TABLE list_links;
              DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=2;",
@@ -73,7 +73,7 @@ fn a_version_3_file_keeps_every_list_and_makes_each_list_gear() {
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE area_fetches; ALTER TABLE lists DROP COLUMN kind; DROP TABLE list_links; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=3;",
+            "DROP TABLE adventure_parts; DROP TABLE area_fetches; ALTER TABLE lists DROP COLUMN kind; DROP TABLE list_links; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=3;",
         )
         .unwrap();
     Store::open(&bench.path).unwrap();
@@ -99,7 +99,7 @@ fn a_version_4_file_keeps_every_list_and_gives_each_list_no_links() {
     let before = bench.library();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("DROP TABLE area_fetches; DROP TABLE list_links; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=4;")
+        .execute_batch("DROP TABLE adventure_parts; DROP TABLE area_fetches; DROP TABLE list_links; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=4;")
         .unwrap();
     Store::open(&bench.path).unwrap();
     assert_eq!(bench.library(), before);
@@ -117,7 +117,7 @@ fn a_version_5_file_keeps_its_data_and_gets_an_empty_table_of_places() {
     let before = bench.library();
     Connection::open(&bench.path)
         .unwrap()
-        .execute_batch("DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=5;")
+        .execute_batch("DROP TABLE adventure_parts; DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures; DROP TABLE places; ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=5;")
         .unwrap();
     let store = Store::open(&bench.path).unwrap();
     assert_eq!(store.load().unwrap(), before);
@@ -135,7 +135,7 @@ fn a_version_6_file_keeps_its_places_and_gets_no_adventures() {
     Connection::open(&bench.path)
         .unwrap()
         .execute_batch(
-            "DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures;
+            "DROP TABLE adventure_parts; DROP TABLE area_fetches; DROP TABLE pois; DROP TABLE areas; DROP TABLE trips; DROP TABLE IF EXISTS transports; DROP TABLE adventure_links; DROP TABLE tracks; DROP TABLE adventures;
              ALTER TABLE rows DROP COLUMN packed; ALTER TABLE lists DROP COLUMN template; PRAGMA user_version=6;",
         )
         .unwrap();

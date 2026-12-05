@@ -42,6 +42,7 @@ fn ridge(tracked: &str, page: Option<&str>) -> Adventure {
         status: Status::Done,
         start_date: Some(date(2026, 5, 18)),
         end_date: Some(date(2026, 5, 19)),
+        parts: Vec::new(),
         region: None,
         notes: String::new(),
         post_notes: String::new(),

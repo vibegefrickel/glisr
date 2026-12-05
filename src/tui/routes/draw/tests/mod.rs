@@ -176,6 +176,28 @@ fn the_header_holds_the_adventure_its_facets_and_its_tracks_and_the_map_follows(
 }
 
 #[test]
+fn the_header_of_a_trip_in_parts_names_each_part_and_their_kind() {
+    let mut app = on_ridge();
+    let index = app.order[app.cursor];
+    let day = |day| jiff::civil::date(2026, 5, day);
+    let ridge = &mut app.adventures[index];
+    ridge.parts = vec![(day(2), day(3)), (day(16), day(17))];
+    (ridge.start_date, ridge.end_date) = (Some(day(2)), Some(day(17)));
+    let terminal = drawn(&mut app, 100, 34);
+    let rows = rows(&terminal);
+    assert!(
+        rows[1].contains("Ridge Trail · 2–3 May, 16–17 May 2026 · "),
+        "{}",
+        rows[1]
+    );
+    assert!(
+        rows[2].contains("hike · overnighter ×2 · solo"),
+        "{}",
+        rows[2]
+    );
+}
+
+#[test]
 fn a_low_pane_gets_the_short_header_and_the_facets_and_tracks_in_the_column() {
     let mut app = on_ridge();
     // The pane has 7 rows, one row fewer than the full header needs.

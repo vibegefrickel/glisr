@@ -8,7 +8,8 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::{
     Store,
-    adventures::ensure_adventure,
+    adventure_edits::write_parts,
+    adventures::{ensure_adventure, read_parts},
     now,
     tracks::{append_link, insert_track, update_adventure},
     trips::detach_all,
@@ -89,6 +90,7 @@ fn ensure_unchanged(connection: &Connection, id: AdventureId, seen: &MergeSeen) 
         },
     )?;
     let (tracks, file_hashes) = stored_tracks(connection, id)?;
+    let parts = read_parts(connection)?.remove(&id).unwrap_or_default();
     let date = |text: Option<String>| text.and_then(|text| text.parse().ok());
     let unchanged = Status::from_key(&status).is_some_and(|status| {
         let stored = MergeSeen {
@@ -98,6 +100,7 @@ fn ensure_unchanged(connection: &Connection, id: AdventureId, seen: &MergeSeen) 
             post_notes,
             start_date: date(start_date),
             end_date: date(end_date),
+            parts,
             status,
         };
         stored == *seen
@@ -208,5 +211,5 @@ fn merge_fields(connection: &Connection, merge: &AdventureMerge) -> Result<()> {
             now(),
         ],
     )?;
-    Ok(())
+    write_parts(connection, merge.into, &merge.parts)
 }

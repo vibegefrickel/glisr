@@ -94,6 +94,23 @@ async fn the_list_shows_the_planned_adventures_first_then_the_done_ones() {
 }
 
 #[tokio::test]
+async fn the_list_names_each_part_of_a_trip_in_parts() {
+    let bench = Bench::plain().await;
+    let id = bench.store.add_adventure("Ridge").unwrap();
+    let day = |day| date(2026, 5, day);
+    bench
+        .store
+        .set_ranges(id, &[(day(2), day(3)), (day(16), day(16))])
+        .unwrap();
+    let mut output = Vec::new();
+    list(&bench.store, &mut output).unwrap();
+    assert_eq!(
+        String::from_utf8(output).unwrap().lines().next(),
+        Some("  1  planned  hike      2026-05-02 – 2026-05-03, 2026-05-16  Ridge")
+    );
+}
+
+#[tokio::test]
 async fn a_closed_output_fails_after_the_save_of_an_import_and_after_the_write_of_an_export() {
     use crate::test_support::FailingWriter;
     let bench = Bench::plain().await;

@@ -329,6 +329,34 @@ async fn the_outbound_trip_dates_an_adventure_without_dates_as_an_overnighter() 
 }
 
 #[tokio::test]
+async fn the_way_back_keeps_the_parts_of_a_trip_in_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages, id) = session(&dir);
+    let _server = serve(&mut session, ONE_HIT).await;
+    let day = |year, month, day| jiff::civil::date(year, month, day);
+    let parts = [
+        (day(2020, 5, 2), day(2020, 5, 3)),
+        (day(2020, 5, 16), day(2020, 5, 17)),
+    ];
+    session.store.set_ranges(id, &parts).unwrap();
+    let adventures = session.store.adventures().unwrap();
+    session.share(&adventures, &[home()], &[]);
+    session.open_adventure(id);
+    take_nearest_stop(&mut session, &mut messages).await;
+    session.on_event(&key(KeyCode::Enter));
+    assert!(settle(&mut session, &mut messages).await);
+    press(&mut session, "a");
+    // The save of the way there fills the search of the way back.
+    session.on_event(&key(KeyCode::Enter));
+    assert!(settle(&mut session, &mut messages).await);
+    press(&mut session, "a");
+    assert!(session.store.transports().unwrap()[0].back.is_some());
+    let adventure = session.store.adventures().unwrap().remove(0);
+    assert_eq!(adventure.parts, parts.to_vec());
+    assert_eq!(adventure.end_date, Some(day(2020, 5, 17)));
+}
+
+#[tokio::test]
 async fn a_failed_stop_search_keeps_the_point_of_the_track() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, mut messages, id) = session(&dir);

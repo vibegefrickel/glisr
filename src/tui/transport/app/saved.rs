@@ -109,7 +109,7 @@ impl App {
             .chain(done)
             .map(|adventure| PickerChoice {
                 label: adventure.name.clone(),
-                detail: format::dates(adventure.start_date, adventure.end_date),
+                detail: crate::tui::routes::format::adventure_dates(adventure),
                 pick: adventure.id,
             })
             .filter(|choice| filter_matches(&picker.filter, &choice.label))

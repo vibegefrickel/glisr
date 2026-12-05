@@ -324,6 +324,10 @@ impl Session {
         else {
             return;
         };
+        // The dates of a trip in parts stay, because one range would replace the parts.
+        if !adventure.parts.is_empty() {
+            return;
+        }
         let day = draft
             .itinerary
             .departure

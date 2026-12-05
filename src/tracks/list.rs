@@ -41,10 +41,21 @@ fn ordered(adventures: &[Adventure]) -> Vec<&Adventure> {
 
 /// The head line of the adventure with its activity, then one line per track.
 fn lines(adventure: &Adventure) -> Vec<String> {
-    let dates = match (adventure.start_date, adventure.end_date) {
-        (Some(start), Some(end)) if start != end => format!("{start} – {end}"),
-        (Some(start), _) => start.to_string(),
-        (None, _) => "no date".to_owned(),
+    let ranges = adventure.ranges();
+    let dates = if ranges.is_empty() {
+        "no date".to_owned()
+    } else {
+        ranges
+            .iter()
+            .map(|&(start, end)| {
+                if start == end {
+                    start.to_string()
+                } else {
+                    format!("{start} – {end}")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
     };
     let region = adventure
         .region

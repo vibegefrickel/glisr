@@ -8,7 +8,7 @@ use super::lists::is_template_name;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 15;
+pub(super) const SCHEMA_VERSION: u32 = 16;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -75,6 +75,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 15 {
         migrate_to_v15(connection)?;
+    }
+    if current < 16 {
+        migrate_to_v16(connection)?;
     }
     Ok(())
 }
@@ -508,6 +511,23 @@ fn migrate_to_v15(connection: &mut Connection) -> Result<()> {
         "DROP TABLE trips;
          ALTER TABLE trips_v15 RENAME TO trips;
          PRAGMA user_version=15;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the date ranges of an adventure in parts. Only an adventure with 2 or more ranges has
+/// rows here. `adventures.start_date` and `end_date` keep the span of all ranges.
+fn migrate_to_v16(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE adventure_parts (
+             adventure_id INTEGER NOT NULL REFERENCES adventures(id) ON DELETE CASCADE,
+             start_date TEXT NOT NULL,
+             end_date TEXT NOT NULL,
+             PRIMARY KEY (adventure_id, start_date)
+         );
+         PRAGMA user_version=16;",
     )?;
     transaction.commit()?;
     Ok(())

@@ -161,6 +161,43 @@ async fn d_sets_one_day_a_range_and_the_empty_text_removes_the_dates() {
 }
 
 #[tokio::test]
+async fn d_with_two_ranges_stores_two_parts_and_one_range_removes_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    let broken = session.app.selected().unwrap().id;
+    type_text(&mut session, "d");
+    answer(&mut session, "20260516-20260517, 20260502-20260503");
+    let adventure = stored(&session, broken).unwrap();
+    let first = (date(2026, 5, 2), date(2026, 5, 3));
+    let second = (date(2026, 5, 16), date(2026, 5, 17));
+    assert_eq!(adventure.parts, vec![first, second]);
+    assert_eq!(
+        (adventure.start_date, adventure.end_date),
+        (Some(first.0), Some(second.1))
+    );
+    assert_eq!(session.app.status.text, "dates: 2–3 May, 16–17 May 2026");
+    type_text(&mut session, "d");
+    assert_eq!(
+        prompt_text(&session),
+        "2.5.2026-3.5.2026, 16.5.2026-17.5.2026"
+    );
+    clear_prompt(&mut session);
+    answer(&mut session, "2.5.2026-4.5.2026, 4.5.2026");
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("overlap"), "{error}");
+    assert_eq!(stored(&session, broken).unwrap().parts, vec![first, second]);
+    type_text(&mut session, "d");
+    clear_prompt(&mut session);
+    answer(&mut session, "2.5.2026-3.5.2026");
+    let adventure = stored(&session, broken).unwrap();
+    assert_eq!(adventure.parts, Vec::new());
+    assert_eq!(
+        (adventure.start_date, adventure.end_date),
+        (Some(first.0), Some(first.1))
+    );
+}
+
+#[tokio::test]
 async fn d_with_a_bad_text_or_a_reversed_range_shows_the_error_and_writes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session(&dir);

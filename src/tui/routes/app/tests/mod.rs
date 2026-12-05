@@ -78,6 +78,7 @@ fn adventure(
         status,
         start_date: dates.0,
         end_date: dates.1,
+        parts: Vec::new(),
         region: Some("Example Village".to_owned()),
         notes: String::new(),
         post_notes: String::new(),

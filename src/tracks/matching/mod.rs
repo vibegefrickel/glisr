@@ -1,6 +1,7 @@
 //! The planned adventure of a tracked track, and the share of the recording on a plan, pure. The
 //! match needs a planned start point within 5 km of the first point of the recording, a start date
-//! within 3 days of its first day, and a recording that follows the plan.
+//! within 3 days of its first day, and a recording that follows the plan. Each part of a trip in
+//! parts has its own start date, and a first day inside a part counts as its start date.
 
 use std::collections::HashMap;
 
@@ -30,6 +31,21 @@ pub(super) const NEAR_LINE_M: f64 = 200.0;
 /// plan of several days covers only a part of it.
 const LEAST_SHARE: f64 = 0.5;
 
+/// The fewest days between `date` and a start date of `adventure`. A day inside a part is 0
+/// days off. `None` without a date.
+fn days_off(adventure: &Adventure, date: Date) -> Option<i32> {
+    adventure
+        .ranges()
+        .into_iter()
+        .filter_map(|(first, last)| {
+            if !adventure.parts.is_empty() && (first..=last).contains(&date) {
+                return Some(0);
+            }
+            Some(first.until(date).ok()?.get_days().abs())
+        })
+        .min()
+}
+
 /// The planned adventure with the closest date, then the closest start, whose planned line
 /// `same_way` accepts. `None` without a match.
 pub(super) fn planned_match(
@@ -43,7 +59,7 @@ pub(super) fn planned_match(
         .filter(|adventure| adventure.status == Status::Planned)
         .filter_map(|adventure| {
             let planned = adventure.track(TrackKind::Planned)?;
-            let days = adventure.start_date?.until(date).ok()?.get_days().abs();
+            let days = days_off(adventure, date)?;
             let way = distance(planned.stats.start, start);
             (days <= NEAR_DAYS && way <= NEAR_START_M).then_some((days, way, adventure))
         })

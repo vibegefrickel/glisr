@@ -71,10 +71,10 @@ impl App {
         let Some(found) = self.adventure_by_id(adventure) else {
             return ForecastState::NoDates;
         };
-        let Some((start, end)) = route::days(found) else {
+        let Some((start, end)) = route::days(found, self.today()) else {
             return ForecastState::NoDates;
         };
-        let stamp = Stamp::of(found);
+        let stamp = Stamp::of(found, self.today());
         let entry = self
             .forecasts
             .entries
@@ -111,7 +111,10 @@ impl App {
         now: Instant,
     ) {
         self.forecasts.loading = None;
-        let current = self.adventure_by_id(id).and_then(Stamp::of);
+        let today = self.today();
+        let current = self
+            .adventure_by_id(id)
+            .and_then(|adventure| Stamp::of(adventure, today));
         if current != Some(stamp) {
             tracing::debug!(adventure = id.0, "drop the forecast of a changed adventure");
             return;
@@ -144,7 +147,7 @@ mod tests {
     }
 
     fn stamp(app: &App) -> Stamp {
-        Stamp::of(&app.adventures[0]).unwrap()
+        Stamp::of(&app.adventures[0], app.today()).unwrap()
     }
 
     #[test]

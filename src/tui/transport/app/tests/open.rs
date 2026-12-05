@@ -47,6 +47,38 @@ fn gt_with_a_way_there_fills_the_search_of_the_way_back_from_its_end() {
 }
 
 #[test]
+fn both_ways_of_a_trip_in_parts_take_the_first_part_that_ends_today_or_later() {
+    let mut app = valley_one_way();
+    let day = |month, day| jiff::civil::date(2026, month, day);
+    let valley = app
+        .adventures
+        .iter_mut()
+        .find(|adventure| adventure.id == AdventureId(3))
+        .unwrap();
+    // Today is 10 May, so the first part is past and the second part counts.
+    valley.parts = vec![
+        (day(5, 2), day(5, 3)),
+        (day(6, 14), day(6, 15)),
+        (day(7, 4), day(7, 5)),
+    ];
+    (valley.start_date, valley.end_date) = (Some(day(5, 2)), Some(day(7, 5)));
+    let parts = valley.parts.clone();
+    app.open_adventure(AdventureId(3));
+    assert_eq!(app.form.line.text(), "Ashford 15.6. by 18");
+
+    let mut app = super::app();
+    let valley = app
+        .adventures
+        .iter_mut()
+        .find(|adventure| adventure.id == AdventureId(3))
+        .unwrap();
+    valley.parts = parts;
+    (valley.start_date, valley.end_date) = (Some(day(5, 2)), Some(day(7, 5)));
+    gt(&mut app, AdventureId(3));
+    assert_eq!(app.form.line.text(), "Example Village 14.6. at 7");
+}
+
+#[test]
 fn r_without_an_adventure_departs_at_the_first_full_hour_after_the_arrival() {
     let mut app = app();
     app.apply(Action::SearchBack);

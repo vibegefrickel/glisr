@@ -155,6 +155,7 @@ mod tests {
             status: Status::Planned,
             start_date: None,
             end_date: None,
+            parts: Vec::new(),
             region: None,
             notes: String::new(),
             post_notes: String::new(),

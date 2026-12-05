@@ -1,10 +1,13 @@
 //! The dates of an adventure in the prompt of `d`, in spoken words (`tuilibr::time::Spoken`):
 //! `18.5.2026`, `tomorrow`, `in 2 days` or `next sat` for one day, and two days with `to`,
 //! `bis`, `until` or a dash between them for several days: `sat to mon`, `18.5.-20.5.`. The empty
-//! text removes the dates. `tuilibr::time::Spoken` reads `in 2 days` itself.
+//! text removes the dates. `tuilibr::time::Spoken` reads `in 2 days` itself. Commas separate the
+//! ranges of a trip in parts: `2.5.-3.5.2026, 16.5.-17.5.2026`.
 
 use jiff::civil::Date;
 use tuilibr::time::Spoken;
+
+use crate::model::DateRange;
 
 /// The example of the errors.
 const EXAMPLE: &str = "write a day as 18.5.2026, 20260518, tomorrow, in 2 days or next sat, or the \
@@ -34,6 +37,38 @@ pub(crate) fn parse(text: &str, today: Date) -> Result<Option<(Date, Date)>, Str
         ));
     }
     Ok(Some((start, end)))
+}
+
+/// The ranges of the typed text on `today`, separated by commas, each in a form of `parse`. The
+/// ranges come sorted. Two ranges that share a day are an error. The empty text gives none.
+pub(crate) fn parse_ranges(text: &str, today: Date) -> Result<Vec<DateRange>, String> {
+    let mut ranges = Vec::new();
+    for piece in text.split(',') {
+        ranges.extend(parse(piece, today)?);
+    }
+    ranges.sort();
+    if let Some(pair) = ranges.windows(2).find(|pair| pair[1].0 <= pair[0].1) {
+        return Err(format!(
+            "the ranges {} and {} overlap",
+            text_of(pair[0]),
+            text_of(pair[1])
+        ));
+    }
+    Ok(ranges)
+}
+
+/// The text of the ranges for the prompt, the reverse of `parse_ranges`.
+pub(crate) fn ranges_text(ranges: &[DateRange]) -> String {
+    ranges
+        .iter()
+        .map(|&range| text_of(range))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The text of one range.
+fn text_of((start, end): DateRange) -> String {
+    text(Some(start), Some(end))
 }
 
 /// The first split of `text` at a link whose two halves are each one day. A dash also stands
@@ -187,5 +222,42 @@ mod tests {
         assert_eq!(text(Some(end), Some(start)), "20.5.2026");
         assert_eq!(text(Some(start), Some(end)), "18.5.2026-20.5.2026");
         assert_eq!(read(&text(Some(start), Some(end))), Ok(Some((start, end))));
+    }
+
+    #[test]
+    fn commas_separate_the_ranges_and_the_ranges_come_sorted() {
+        let first = (date(2026, 5, 2), date(2026, 5, 3));
+        let second = (date(2026, 5, 16), date(2026, 5, 17));
+        let parts = parse_ranges("20260516-20260517, 20260502-20260503", today());
+        assert_eq!(parts, Ok(vec![first, second]));
+        let parts = parse_ranges("2.5.2026-3.5.2026,16.5.2026 to 17.5.2026,", today());
+        assert_eq!(parts, Ok(vec![first, second]));
+        assert_eq!(
+            parse_ranges("18.5.2026", today()),
+            Ok(vec![(date(2026, 5, 18), date(2026, 5, 18))])
+        );
+        assert_eq!(parse_ranges(" ", today()), Ok(Vec::new()));
+        assert_eq!(
+            ranges_text(&[first, second]),
+            "2.5.2026-3.5.2026, 16.5.2026-17.5.2026"
+        );
+        assert_eq!(
+            parse_ranges(&ranges_text(&[first, second]), today()),
+            Ok(vec![first, second])
+        );
+        assert_eq!(ranges_text(&[]), "");
+    }
+
+    #[test]
+    fn two_ranges_that_share_a_day_are_an_error() {
+        assert_eq!(
+            parse_ranges("2.5.2026-4.5.2026, 4.5.2026-6.5.2026", today()),
+            Err("the ranges 2.5.2026-4.5.2026 and 4.5.2026-6.5.2026 overlap".to_owned())
+        );
+        assert_eq!(
+            parse_ranges("2.5.2026-9.5.2026, 5.5.2026", today()),
+            Err("the ranges 2.5.2026-9.5.2026 and 5.5.2026 overlap".to_owned())
+        );
+        parse_ranges("2.5.2026, someday", today()).unwrap_err();
     }
 }

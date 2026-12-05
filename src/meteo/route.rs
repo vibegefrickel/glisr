@@ -27,10 +27,10 @@ pub(crate) struct Stamp {
 }
 
 impl Stamp {
-    /// The stamp of `adventure` now: `None` without a start date or without a track. The
+    /// The stamp of `adventure` on `today`: `None` without a start date or without a track. The
     /// planned track comes before the tracked track.
-    pub(crate) fn of(adventure: &Adventure) -> Option<Self> {
-        let (start, end) = days(adventure)?;
+    pub(crate) fn of(adventure: &Adventure, today: Date) -> Option<Self> {
+        let (start, end) = days(adventure, today)?;
         let track = adventure
             .track(TrackKind::Planned)
             .or_else(|| adventure.track(TrackKind::Tracked))?;
@@ -47,11 +47,11 @@ impl Stamp {
     }
 }
 
-/// The first and the last day of `adventure`. Without an end date, or with an end before the
-/// start, the adventure lasts one day.
-pub(crate) fn days(adventure: &Adventure) -> Option<(Date, Date)> {
-    let start = adventure.start_date?;
-    Some((start, adventure.end_date.unwrap_or(start).max(start)))
+/// The first and the last day of the range of `adventure` on `today` (`Adventure::range_on`).
+/// Without an end date, or with an end before the start, the range lasts one day.
+pub(crate) fn days(adventure: &Adventure, today: Date) -> Option<(Date, Date)> {
+    let (start, end) = adventure.range_on(today)?;
+    Some((start, end.max(start)))
 }
 
 /// `true` when the days from `start` to `end` overlap the days of Open-Meteo around `today`: the
@@ -145,6 +145,7 @@ mod tests {
             status: Status::Planned,
             start_date: start,
             end_date: end,
+            parts: Vec::new(),
             region: None,
             notes: String::new(),
             post_notes: String::new(),
@@ -164,20 +165,23 @@ mod tests {
             track(TrackKind::Tracked, 47.0),
             track(TrackKind::Planned, 48.0),
         ];
-        let stamp = Stamp::of(&adventure(Some(date(12, 5)), None, both)).unwrap();
+        let stamp = Stamp::of(&adventure(Some(date(12, 5)), None, both), date(12, 5)).unwrap();
         assert!((stamp.point.latitude - 48.0).abs() < f64::EPSILON);
         assert_eq!((stamp.start, stamp.end), (date(12, 5), date(12, 5)));
         let tracked = vec![track(TrackKind::Tracked, 47.0)];
-        let stamp = Stamp::of(&adventure(Some(date(12, 5)), None, tracked)).unwrap();
+        let stamp = Stamp::of(&adventure(Some(date(12, 5)), None, tracked), date(12, 5)).unwrap();
         assert!((stamp.point.latitude - 47.0).abs() < f64::EPSILON);
     }
 
     #[test]
     fn an_adventure_without_a_start_date_or_a_track_has_no_stamp() {
         let tracks = vec![track(TrackKind::Planned, 48.0)];
-        assert_eq!(Stamp::of(&adventure(None, Some(date(12, 5)), tracks)), None);
         assert_eq!(
-            Stamp::of(&adventure(Some(date(12, 5)), None, Vec::new())),
+            Stamp::of(&adventure(None, Some(date(12, 5)), tracks), date(12, 5)),
+            None
+        );
+        assert_eq!(
+            Stamp::of(&adventure(Some(date(12, 5)), None, Vec::new()), date(12, 5)),
             None
         );
     }
@@ -185,7 +189,10 @@ mod tests {
     #[test]
     fn an_end_before_the_start_gives_one_day() {
         let reversed = adventure(Some(date(12, 5)), Some(date(12, 1)), Vec::new());
-        assert_eq!(days(&reversed), Some((date(12, 5), date(12, 5))));
+        assert_eq!(
+            days(&reversed, date(12, 5)),
+            Some((date(12, 5), date(12, 5)))
+        );
         let stamp = Stamp {
             start: date(12, 5),
             end: date(12, 7),
@@ -213,6 +220,33 @@ mod tests {
         assert_eq!(past_days(date(12, 5), today), 0);
         assert_eq!(past_days(date(12, 20), today), 0);
         assert_eq!(past_days(date(8, 1), today), PAST_DAYS);
+    }
+
+    #[test]
+    fn a_trip_in_parts_takes_the_first_part_that_ends_today_or_later_else_the_last_part() {
+        let first = (date(11, 7), date(11, 8));
+        let second = (date(12, 5), date(12, 6));
+        let parts = Adventure {
+            parts: vec![first, second],
+            ..adventure(
+                Some(first.0),
+                Some(second.1),
+                vec![track(TrackKind::Planned, 48.0)],
+            )
+        };
+        assert_eq!(days(&parts, date(11, 1)), Some(first));
+        assert_eq!(days(&parts, date(11, 8)), Some(first));
+        assert_eq!(days(&parts, date(11, 9)), Some(second));
+        assert_eq!(days(&parts, date(12, 20)), Some(second));
+        let stamp = Stamp::of(&parts, date(11, 20)).unwrap();
+        assert_eq!((stamp.start, stamp.end), second);
+        assert_eq!(parts.ranges(), vec![first, second]);
+        let open = adventure(Some(date(12, 5)), None, Vec::new());
+        assert_eq!(open.ranges(), vec![(date(12, 5), date(12, 5))]);
+        assert_eq!(
+            adventure(None, None, Vec::new()).range_on(date(12, 5)),
+            None
+        );
     }
 
     #[tokio::test]

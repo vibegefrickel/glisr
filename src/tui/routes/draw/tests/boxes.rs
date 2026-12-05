@@ -180,7 +180,7 @@ fn the_forecast_box_shows_the_state_of_the_forecast() {
     app.adventures[index].start_date = Some(day);
     app.adventures[index].end_date = Some(day);
     let id = app.adventures[index].id;
-    let stamp = crate::meteo::route::Stamp::of(&app.adventures[index]).unwrap();
+    let stamp = crate::meteo::route::Stamp::of(&app.adventures[index], app.today()).unwrap();
     app.forecast_fetched(
         id,
         stamp,

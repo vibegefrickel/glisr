@@ -6,16 +6,17 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::{
     Store,
-    adventures::{ensure_adventure, insert_adventure},
+    adventure_edits::write_ranges,
+    adventures::{ensure_adventure, insert_adventure, read_ranges},
     now,
     positions::ADVENTURE_LINKS,
 };
-use crate::model::{AdventureId, AdventureTarget, Status, TrackDraft, TrackKind};
+use crate::model::{AdventureId, AdventureTarget, Status, TrackDraft, TrackKind, joined};
 
 impl Store {
     /// Writes an imported track in one transaction and returns the id of its adventure. The
     /// track replaces the track of the same kind. A tracked track sets the status `done` and
-    /// widens the dates of the adventure to its days.
+    /// widens the dates of the adventure to its days, or adds them as a new part after a gap.
     pub(crate) fn save_track(
         &self,
         target: &AdventureTarget,
@@ -137,14 +138,11 @@ pub(super) fn update_adventure(
             (id.0, Status::Done.key()),
         )?;
     }
-    if let Some((first, last)) = track.days {
-        // ISO dates sort as text, so MIN and MAX compare the days.
-        connection.execute(
-            "UPDATE adventures SET start_date = MIN(COALESCE(start_date, ?2), ?2),
-                 end_date = MAX(COALESCE(end_date, ?3), ?3)
-             WHERE id = ?1",
-            (id.0, first.to_string(), last.to_string()),
-        )?;
+    if let Some(days) = track.days {
+        // Days next to a range widen it, and days after a gap become a new part.
+        let mut ranges = read_ranges(connection, id)?;
+        ranges.push(days);
+        write_ranges(connection, id, &joined(ranges))?;
     }
     connection.execute(
         "UPDATE adventures SET region = COALESCE(region, ?2), updated_at = ?3 WHERE id = ?1",

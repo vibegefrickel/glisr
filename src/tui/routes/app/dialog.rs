@@ -3,11 +3,10 @@
 //! edit, one URL or one import.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use jiff::civil::Date;
 use tuilibr::text_field::{Edit as TextEdit, TextField, edit_for_key, line_edit_for_key};
 
 use crate::{
-    model::{Activity, AdventureId, LinkId, NoteKind, Status, TrackKind},
+    model::{Activity, AdventureId, DateRange, LinkId, NoteKind, Status, TrackKind},
     tracks::file::outdooractive_url,
     tui::{
         frame::{Choice, QuestionView, question_answer},
@@ -25,7 +24,8 @@ use crate::{
 pub(crate) enum Edit {
     AddAdventure(String),
     Rename(AdventureId, String),
-    Dates(AdventureId, Option<(Date, Date)>),
+    /// The sorted ranges, none to remove the dates.
+    Dates(AdventureId, Vec<DateRange>),
     Notes(AdventureId, NoteKind, String),
     Status(AdventureId, Status),
     Activity(AdventureId, Activity),
@@ -97,7 +97,7 @@ impl PromptKind {
         match self {
             Self::NewAdventure => "new adventure: ",
             Self::Rename(_) => "rename: ",
-            Self::Dates(_) => "dates (18.5.2026, next sat or sat to mon): ",
+            Self::Dates(_) => "dates (18.5.2026, next sat, sat to mon, commas between parts): ",
             Self::Notes(_, NoteKind::Before) => "notes: ",
             Self::Notes(_, NoteKind::After) => "post-trip notes: ",
             Self::NewLink(_) | Self::EditLink(..) => "link (label url): ",
@@ -247,7 +247,7 @@ impl App {
         let edit = match kind {
             PromptKind::NewAdventure => Edit::AddAdventure(name()?),
             PromptKind::Rename(id) => Edit::Rename(id, name()?),
-            PromptKind::Dates(id) => Edit::Dates(id, dates::parse(text, self.today())?),
+            PromptKind::Dates(id) => Edit::Dates(id, dates::parse_ranges(text, self.today())?),
             PromptKind::Notes(id, note) => Edit::Notes(id, note, text.to_owned()),
             PromptKind::NewLink(id) => Edit::AddLink(id, LinkDraft::parse(text)?),
             PromptKind::EditLink(id, link) => Edit::UpdateLink(id, link, LinkDraft::parse(text)?),

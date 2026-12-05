@@ -40,28 +40,6 @@ pub(crate) fn date(at: Timestamp, zone: &TimeZone) -> Date {
     at.to_zoned_datetime(zone.clone()).date()
 }
 
-/// The dates of the header: `18 May 2026`, `18 May – 20 May 2026`, or `no date`.
-pub(crate) fn dates(start: Option<Date>, end: Option<Date>) -> String {
-    let Some(start) = start else {
-        return "no date".to_owned();
-    };
-    match end.filter(|&end| end > start) {
-        None => start.strftime("%-d %b %Y").to_string(),
-        Some(end) if end.year() == start.year() => {
-            format!(
-                "{} – {}",
-                start.strftime("%-d %b"),
-                end.strftime("%-d %b %Y")
-            )
-        }
-        Some(end) => format!(
-            "{} – {}",
-            start.strftime("%-d %b %Y"),
-            end.strftime("%-d %b %Y")
-        ),
-    }
-}
-
 /// `2:30 h`.
 pub(crate) fn duration(time: SignedDuration) -> String {
     let minutes = time.as_mins().max(0);
@@ -343,18 +321,6 @@ mod tests {
         let even = [timed("RAIL", 30), timed("COACH", 30), timed("WALK", 10)];
         assert_eq!(mainly(&even), Mainly::Mixed);
         assert_eq!(mainly(std::iter::empty()), Mainly::Mixed);
-    }
-
-    #[test]
-    fn the_dates_stay_short_and_a_missing_start_gives_no_date() {
-        let day = |month, day| Some(civil_date(2026, month, day));
-        assert_eq!(dates(day(5, 18), day(5, 20)), "18 May – 20 May 2026");
-        assert_eq!(dates(day(5, 18), day(5, 18)), "18 May 2026");
-        assert_eq!(
-            dates(day(12, 30), Some(civil_date(2027, 1, 2))),
-            "30 Dec 2026 – 2 Jan 2027"
-        );
-        assert_eq!(dates(None, day(5, 18)), "no date");
     }
 
     /// A way from `origin` to `destination` with one train between the two stops.

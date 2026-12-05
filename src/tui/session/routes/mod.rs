@@ -259,7 +259,11 @@ impl Session {
             Some(Command::SetList { id, list }) => self.set_list(id, list),
             Some(Command::OpenList(list)) => self.navigation = Some(Navigate::Gear(list)),
             Some(Command::OpenWeather(id)) => {
-                self.navigation = self.app.adventure_by_id(id).and_then(weather_request);
+                let today = self.app.today();
+                self.navigation = self
+                    .app
+                    .adventure_by_id(id)
+                    .and_then(|adventure| weather_request(adventure, today));
             }
             Some(Command::OpenTransport(id)) => self.navigation = Some(Navigate::Transport(id)),
             Some(Command::SearchPlace(query)) => self.start_place_search(query),

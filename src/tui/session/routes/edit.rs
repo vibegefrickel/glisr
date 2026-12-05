@@ -24,7 +24,7 @@ fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<Adventure
         Edit::AddAdventure(name) => return store.add_adventure(name).map(Some),
         Edit::Split(id, kind) => return split::split(store, *id, *kind, zone).map(Some),
         Edit::Rename(id, name) => store.rename_adventure(*id, name)?,
-        Edit::Dates(id, days) => store.set_dates(*id, *days)?,
+        Edit::Dates(id, ranges) => store.set_ranges(*id, ranges)?,
         Edit::Notes(id, kind, text) => store.set_notes(*id, *kind, text)?,
         Edit::Status(id, status) => store.set_status(*id, *status)?,
         Edit::Activity(id, activity) => store.set_activity(*id, *activity)?,

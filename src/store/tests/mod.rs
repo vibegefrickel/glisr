@@ -14,6 +14,7 @@ mod merge;
 mod migration;
 mod open;
 mod packing;
+mod parts;
 mod places;
 mod pois;
 mod round_trip;
@@ -32,10 +33,22 @@ use crate::model::{
     ListId, RowId, RowPlace,
 };
 
-/// The text of `UNDO_V15`, for `concat!`.
+/// The text of `UNDO_V16`, for `concat!`.
+macro_rules! undo_v16 {
+    () => {
+        "DROP TABLE adventure_parts; "
+    };
+}
+
+/// Takes back step 16: the date ranges of the adventures in parts go.
+pub(super) const UNDO_V16: &str = undo_v16!();
+
+/// The text of `UNDO_V15`, for `concat!`. It takes back step 16 first.
 macro_rules! undo_v15 {
     () => {
-        "DROP TABLE trips; DROP TABLE transports;
+        concat!(
+            undo_v16!(),
+            "DROP TABLE trips; DROP TABLE transports;
         CREATE TABLE trips (
             id INTEGER PRIMARY KEY,
             adventure_id INTEGER REFERENCES adventures(id) ON DELETE SET NULL,
@@ -50,13 +63,14 @@ macro_rules! undo_v15 {
             CHECK (adventure_id IS NULL OR direction IS NOT NULL)
         );
         CREATE UNIQUE INDEX trips_attachment_idx ON trips(adventure_id, direction);"
+        )
     };
 }
 
-/// Takes back step 15: the trips get the table of version 14, without a row.
+/// Takes back steps 16 and 15: the trips get the table of version 14, without a row.
 pub(super) const UNDO_V15: &str = undo_v15!();
 
-/// Takes back steps 15 and 14, so a test can roll a file with adventures back below version 14.
+/// Takes back steps 16, 15 and 14, so a test can roll a file with adventures back below version 14.
 pub(super) const UNDO_V14: &str = concat!(
     undo_v15!(),
     " ALTER TABLE adventures DROP COLUMN activity; ALTER TABLE adventures DROP COLUMN group_trip;"

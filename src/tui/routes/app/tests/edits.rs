@@ -147,7 +147,7 @@ fn an_edit_that_moves_another_adventure_onto_the_row_of_the_cursor_resets_the_de
     let days = (date(2026, 7, 1), date(2026, 7, 2));
     adventures[3].start_date = Some(days.0);
     adventures[3].end_date = Some(days.1);
-    app.edited(adventures, &Edit::Dates(AdventureId(4), Some(days)), None);
+    app.edited(adventures, &Edit::Dates(AdventureId(4), vec![days]), None);
     assert_eq!(app.selected().unwrap().id, AdventureId(4));
     assert_eq!(app.cursor, 2);
     assert_eq!((app.detail_box, app.detail_scroll), (DetailBox::Map, 0));

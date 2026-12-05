@@ -31,7 +31,7 @@ impl App {
         match action {
             Action::Rename => self.prompt(PromptKind::Rename(id), &adventure.name),
             Action::Dates => {
-                let text = dates::text(adventure.start_date, adventure.end_date);
+                let text = dates::ranges_text(&adventure.ranges());
                 self.prompt(PromptKind::Dates(id), &text);
             }
             Action::Edit => self.note_prompt(id, NoteKind::Before),
@@ -257,7 +257,7 @@ impl App {
             Edit::Dates(id, _) => {
                 let adventure = self.adventure_by_id(*id);
                 let dates = adventure.map_or_else(String::new, |adventure| {
-                    crate::tui::routes::format::dates(adventure.start_date, adventure.end_date)
+                    crate::tui::routes::format::adventure_dates(adventure)
                 });
                 format!("dates: {dates}")
             }

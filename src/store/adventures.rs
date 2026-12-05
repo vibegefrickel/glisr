@@ -16,7 +16,8 @@ use super::{
     pois::read_pois,
 };
 use crate::model::{
-    Activity, Adventure, AdventureId, Coordinate, ListId, MapLayer, Stats, Status, Track, TrackKind,
+    Activity, Adventure, AdventureId, Coordinate, DateRange, ListId, MapLayer, Stats, Status,
+    Track, TrackKind,
 };
 
 impl Store {
@@ -25,6 +26,7 @@ impl Store {
         let connection = self.connect()?;
         let mut tracks = read_tracks(&connection)?;
         let mut links = read_links(&connection, Links::Adventures)?;
+        let mut parts = read_parts(&connection)?;
         let mut statement = connection.prepare(
             "SELECT id, name, status, start_date, end_date, region, notes, post_notes, map_layer,
                     list_id, outdooractive_url, activity, group_trip
@@ -46,6 +48,7 @@ impl Store {
                     .with_context(|| format!("the adventure {} has the status {status}", id.0))?,
                 start_date: date(row.get::<_, Option<String>>(3)?.as_deref())?,
                 end_date: date(row.get::<_, Option<String>>(4)?.as_deref())?,
+                parts: parts.remove(&id).unwrap_or_default(),
                 region: row.get(5)?,
                 notes: row.get(6)?,
                 post_notes: row.get(7)?,
@@ -174,13 +177,51 @@ fn track(row: &Row<'_>) -> Result<Track> {
     })
 }
 
+/// The date ranges of each adventure in parts, sorted by their start.
+pub(super) fn read_parts(connection: &Connection) -> Result<HashMap<AdventureId, Vec<DateRange>>> {
+    let mut statement = connection.prepare(
+        "SELECT adventure_id, start_date, end_date FROM adventure_parts
+         ORDER BY adventure_id, start_date",
+    )?;
+    let mut parts: HashMap<AdventureId, Vec<DateRange>> = HashMap::new();
+    let mut cursor = statement.query([])?;
+    while let Some(row) = cursor.next()? {
+        let start: String = row.get(1)?;
+        let end: String = row.get(2)?;
+        let range = (day(&start)?, day(&end)?);
+        parts
+            .entry(AdventureId(row.get(0)?))
+            .or_default()
+            .push(range);
+    }
+    Ok(parts)
+}
+
+/// The date ranges of one adventure, as `Adventure::ranges` gives them.
+pub(super) fn read_ranges(connection: &Connection, id: AdventureId) -> Result<Vec<DateRange>> {
+    if let Some(parts) = read_parts(connection)?.remove(&id) {
+        return Ok(parts);
+    }
+    let (start, end): (Option<String>, Option<String>) = connection.query_row(
+        "SELECT start_date, end_date FROM adventures WHERE id = ?1",
+        [id.0],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    let Some(start) = date(start.as_deref())? else {
+        return Ok(Vec::new());
+    };
+    Ok(vec![(start, date(end.as_deref())?.unwrap_or(start))])
+}
+
 /// An ISO date of the store.
 fn date(text: Option<&str>) -> Result<Option<Date>> {
-    text.map(|text| {
-        text.parse()
-            .with_context(|| format!("the store holds the date {text}"))
-    })
-    .transpose()
+    text.map(day).transpose()
+}
+
+/// One ISO date of the store that must be there, as in a part.
+fn day(text: &str) -> Result<Date> {
+    text.parse()
+        .with_context(|| format!("the store holds the date {text}"))
 }
 
 /// The tile layer of the column `map_layer`. An unknown key reads as the default layer with a

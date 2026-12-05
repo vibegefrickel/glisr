@@ -176,7 +176,7 @@ fn name_line(adventure: &Adventure) -> Vec<Span<'static>> {
         .region
         .as_ref()
         .map_or_else(String::new, |region| format!(" · {region}"));
-    let dates = format::dates(adventure.start_date, adventure.end_date);
+    let dates = format::adventure_dates(adventure);
     vec![
         Span::styled(adventure.name.clone(), bold()),
         Span::styled(format!(" · {dates}{region}"), frame::note()),

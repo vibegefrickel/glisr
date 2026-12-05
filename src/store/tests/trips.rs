@@ -469,7 +469,7 @@ fn a_version_14_file_makes_one_transport_per_adventure_and_one_per_lone_row() {
     let version: u32 = connection
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 15);
+    assert_eq!(version, crate::store::schema::SCHEMA_VERSION);
 }
 
 #[test]

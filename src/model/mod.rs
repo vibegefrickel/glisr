@@ -19,8 +19,8 @@ pub(crate) use gear::{
 pub(crate) use poi::{Poi, PoiCategory, PoiGroup};
 pub(crate) use route::{
     Activity, Adventure, AdventureId, AdventureMerge, AdventureSplit, AdventureTarget, Coordinate,
-    KeepPlanned, MapLayer, MergeSeen, NoteKind, Stats, Status, Track, TrackDraft, TrackKind,
-    TrackSource,
+    DateRange, KeepPlanned, MapLayer, MergeSeen, NoteKind, Stats, Status, Track, TrackDraft,
+    TrackKind, TrackSource, joined,
 };
 pub(crate) use trip::{
     Direction, Itinerary, Leg, TransitStop, Transport, TransportId, TransportKind, Trip, TripDraft,
