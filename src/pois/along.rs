@@ -109,6 +109,7 @@ mod tests {
             at_m: 0,
             off_m: 0,
             opening_hours: None,
+            tags: std::collections::BTreeMap::new(),
         }
     }
 

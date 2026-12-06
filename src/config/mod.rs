@@ -124,7 +124,7 @@ impl Default for PoisConfig {
     fn default() -> Self {
         Self {
             categories: PoiCategory::ALL.to_vec(),
-            corridor_m: 1000,
+            corridor_m: 500,
         }
     }
 }

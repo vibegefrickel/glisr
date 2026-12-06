@@ -17,7 +17,7 @@ use super::{
 };
 use crate::model::{
     Activity, Adventure, AdventureId, Coordinate, DateRange, ListId, MapLayer, Stats, Status,
-    Track, TrackKind,
+    Track, TrackKind, ranges_of,
 };
 
 impl Store {
@@ -202,18 +202,19 @@ pub(super) fn read_parts(
 
 /// The date ranges of one adventure, as `Adventure::ranges` gives them.
 pub(super) fn read_ranges(connection: &Connection, id: AdventureId) -> Result<Vec<DateRange>> {
-    if let Some(parts) = read_parts(connection, Some(id))?.remove(&id) {
-        return Ok(parts);
-    }
+    let parts = read_parts(connection, Some(id))?
+        .remove(&id)
+        .unwrap_or_default();
     let (start, end): (Option<String>, Option<String>) = connection.query_row(
         "SELECT start_date, end_date FROM adventures WHERE id = ?1",
         [id.0],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
-    let Some(start) = date(start.as_deref())? else {
-        return Ok(Vec::new());
-    };
-    Ok(vec![(start, date(end.as_deref())?.unwrap_or(start))])
+    Ok(ranges_of(
+        &parts,
+        date(start.as_deref())?,
+        date(end.as_deref())?,
+    ))
 }
 
 /// An ISO date of the store.

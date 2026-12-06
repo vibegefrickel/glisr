@@ -5,6 +5,7 @@
 
 pub(crate) mod along;
 pub(crate) mod categories;
+pub(crate) mod facts;
 pub(crate) mod query;
 
 use std::{collections::HashMap, time::Duration};
@@ -133,6 +134,7 @@ fn candidates(answer: Answer, categories: &[PoiCategory]) -> Vec<Poi> {
                 at_m: 0,
                 off_m: 0,
                 opening_hours: element.tags.remove("opening_hours"),
+                tags: facts::kept(&element.tags),
             })
         })
         .collect()

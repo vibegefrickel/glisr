@@ -11,7 +11,7 @@ use ratatui::layout::{Position, Rect};
 use crate::{
     map::tiles::{MAX_ZOOM, MapFrame, zoom_at},
     model::Coordinate,
-    tracks::stats::distance,
+    tracks::shape,
     tui::routes::{
         app::{App, Pane},
         keys::Action,
@@ -270,24 +270,15 @@ impl App {
 }
 
 /// The distance from the start of `lines` to the first and to the last point inside `frame`,
-/// in metres. The distance counts as in the series of `Shape`: the gap between two segments
-/// adds none. A track that leaves the box and comes back spans both parts. `None` without a
+/// in metres, by `shape::along`. A track that leaves the box and comes back spans both parts. `None` without a
 /// point inside.
 pub(super) fn shown_span(lines: &[Vec<Coordinate>], frame: &MapFrame) -> Option<(f64, f64)> {
     let (width, height) = (f64::from(frame.width), f64::from(frame.height));
-    let mut along = 0.0;
     let mut span: Option<(f64, f64)> = None;
-    for line in lines {
-        let mut previous: Option<Coordinate> = None;
-        for &point in line {
-            if let Some(previous) = previous {
-                along += distance(previous, point);
-            }
-            previous = Some(point);
-            let (x, y) = frame.pixel(point);
-            if (0.0..=width).contains(&x) && (0.0..=height).contains(&y) {
-                span = Some(span.map_or((along, along), |(first, _)| (first, along)));
-            }
+    for (&point, along) in shape::along(lines, |&point| point) {
+        let (x, y) = frame.pixel(point);
+        if (0.0..=width).contains(&x) && (0.0..=height).contains(&y) {
+            span = Some(span.map_or((along, along), |(first, _)| (first, along)));
         }
     }
     span

@@ -1,10 +1,13 @@
 //! The POIs of the selected adventure. The POIs come from the store. A track without POIs asks the
-//! network one time per run, and `r` asks again (`Fetches`). Inside the box `Along the track`,
-//! Enter centres the map on the POI under the cursor and `og` opens it in Google Maps. `0` in the
-//! Map box, Esc in the details and another adventure bring the map of the whole track back.
+//! network one time per run, and `r` asks again (`Fetches`). Inside a box of POIs,
+//! Enter centres the map on the POI under the cursor and opens its popup, `j` and `k` then move
+//! the popup from POI to POI, and `og`, `oo` and `ow` open the POI in Google Maps, on OSM and on
+//! its website. `0` in the Map box, Esc in the details and another adventure close the popup and
+//! bring the map of the whole track back.
 
 use crate::{
     model::{Adventure, AdventureId, Coordinate, Poi, TrackKind},
+    pois::facts,
     tui::routes::app::{App, Command, top_track},
 };
 
@@ -59,13 +62,9 @@ impl App {
         let Some(adventure) = self.selected() else {
             return;
         };
-        let Some(poi) = self.named_pois(adventure).get(index).copied() else {
+        let Some(poi) = self.focused_pois(adventure).get(index).copied() else {
             return;
         };
-        let text = format!(
-            "map: {} in the centre · Esc shows the whole track",
-            label(poi)
-        );
         let focus = PoiFocus {
             adventure: adventure.id,
             osm_id: poi.osm_id.clone(),
@@ -73,7 +72,8 @@ impl App {
         };
         self.poi_focus = Some(focus);
         self.reset_map_view();
-        self.status.text = text;
+        // The popup names the POI, and the message row keeps the keys of the popup.
+        self.status.text.clear();
         self.detail_scroll = 0;
         self.detail_follow = false;
     }
@@ -87,13 +87,34 @@ impl App {
 
     /// `og`: opens the POI under the cursor in Google Maps.
     pub(super) fn open_maps_key(&mut self) -> Option<Command> {
-        let Some(poi) = self.cursor_poi() else {
-            self.status.error = Some(
-                "og opens a POI: enter the box `Along the track` with i, then pick a POI."
-                    .to_owned(),
-            );
+        let url = maps_url(self.poi_for("og")?.at);
+        Some(Command::Open(url))
+    }
+
+    /// `oo`: opens the page of the POI under the cursor on openstreetmap.org.
+    pub(super) fn open_osm_key(&mut self) -> Option<Command> {
+        let url = facts::osm_url(self.poi_for("oo")?);
+        Some(Command::Open(url))
+    }
+
+    /// `ow`: opens the website of the POI under the cursor. A POI without one shows an error.
+    pub(super) fn open_website_key(&mut self) -> Option<Command> {
+        let poi = self.poi_for("ow")?;
+        let (url, name) = (facts::website(poi).map(str::to_owned), label(poi));
+        let Some(url) = url else {
+            self.status.error = Some(format!("{name} has no website in OSM."));
             return None;
         };
-        Some(Command::Open(maps_url(poi.at)))
+        Some(Command::Open(url))
+    }
+
+    /// The POI under the cursor for the open key `key`, else the error that says how to pick one.
+    fn poi_for(&mut self, key: &str) -> Option<&Poi> {
+        if self.cursor_poi().is_none() {
+            self.status.error = Some(format!(
+                "{key} opens a POI: enter a box of POIs with i, then pick a POI."
+            ));
+        }
+        self.cursor_poi()
     }
 }

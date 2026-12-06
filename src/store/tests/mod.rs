@@ -37,14 +37,25 @@ use crate::model::{
     ListId, RowId, RowPlace,
 };
 
-/// The text of `UNDO_V16`, for `concat!`.
-macro_rules! undo_v16 {
+/// The text of `UNDO_V18`, for `concat!`.
+macro_rules! undo_v18 {
     () => {
-        "DROP TABLE adventure_parts; "
+        "ALTER TABLE pois DROP COLUMN tags; "
     };
 }
 
-/// Takes back step 16: the date ranges of the adventures in parts go.
+/// Takes back step 18: the tags of the POIs go. Step 17 only removes rows and needs no undo.
+pub(super) const UNDO_V18: &str = undo_v18!();
+
+/// The text of `UNDO_V16`, for `concat!`. It takes back step 18 first.
+macro_rules! undo_v16 {
+    () => {
+        concat!(undo_v18!(), "DROP TABLE adventure_parts; ")
+    };
+}
+
+/// Takes back steps 18 and 16: the tags of the POIs and the date ranges of the adventures in
+/// parts go.
 pub(super) const UNDO_V16: &str = undo_v16!();
 
 /// The text of `UNDO_V15`, for `concat!`. It takes back step 16 first.

@@ -1,7 +1,7 @@
-//! The box `Along the track`: one line per POI with a name of the track on top, with the
-//! km, the category, the name and the distance from the track. A POI without a name does not
-//! show. The state of the fetch follows: a running fetch, an error or a note. The box shows no
-//! opening hours, because the name needs the room of the narrow grid column.
+//! The boxes of the POIs, one per group: one line per POI of the group on the track on top,
+//! with the km, the category, the name and the distance from the track. A POI without a name
+//! shows only its category. The state of the fetch follows: a running fetch, an error or a note.
+//! A box shows no opening hours, because the name needs the room of the narrow grid column.
 
 use ratatui::{
     style::{Color, Style},
@@ -24,19 +24,19 @@ pub(super) const fn group_color(group: PoiGroup) -> Color {
     Color::Rgb(red, green, blue)
 }
 
-/// The lines of the POIs, one per POI in the order of `App::named_pois`, and the lines of the
-/// state of the fetch after them.
+/// The lines of the POIs of `group`, one per POI in the order of `App::listed_pois`, and the
+/// lines of the state of the fetch after them. Each box of POIs names the state of the fetch.
 pub(super) fn poi_lines(
     app: &App,
     adventure: &Adventure,
-    width: usize,
-    text_lines: impl Fn(&str, usize) -> Vec<Line<'static>>,
+    group: PoiGroup,
+    (width, text_lines): (usize, impl Fn(&str, usize) -> Vec<Line<'static>>),
 ) -> Vec<Line<'static>> {
     let Some((kind, _)) = app.shown_pois(adventure) else {
         let text = "No track, so no POIs.";
         return vec![Line::from(Span::styled(text, frame::note()))];
     };
-    let pois = app.named_pois(adventure);
+    let pois = app.listed_pois(adventure, group);
     let key = (adventure.id, kind);
     let mut state = Vec::new();
     if app.pois.loading == Some(key) {
@@ -131,6 +131,7 @@ mod tests {
             at_m: 38_940,
             off_m: 400,
             opening_hours: None,
+            tags: std::collections::BTreeMap::new(),
         };
         let drawn = poi_line(&poi, false, 40);
         let line = text(&drawn);
@@ -142,6 +143,7 @@ mod tests {
         let short = Poi {
             name: Some("Shop".to_owned()),
             opening_hours: Some("Mo-Fr 07:00-18:00;\n  Sa 07:00-12:00".to_owned()),
+            tags: std::collections::BTreeMap::new(),
             ..poi
         };
         let line = text(&poi_line(&short, true, 70));
@@ -170,6 +172,7 @@ mod tests {
                 at_m: 900,
                 off_m: 40,
                 opening_hours: None,
+                tags: std::collections::BTreeMap::new(),
             };
             let line = poi_line(&poi, false, 40);
             assert_eq!(line.spans[1].content, word);

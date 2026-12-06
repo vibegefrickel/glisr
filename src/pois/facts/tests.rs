@@ -1,0 +1,119 @@
+use super::*;
+use crate::model::{Coordinate, PoiCategory};
+
+/// An invented POI of `category` at the metre `at_m`, with `tags`.
+fn poi(category: PoiCategory, at_m: u32, tags: &[(&str, &str)]) -> Poi {
+    Poi {
+        osm_id: format!("node/{at_m}"),
+        category,
+        name: None,
+        at: Coordinate {
+            latitude: 50.0,
+            longitude: 10.0,
+        },
+        at_m,
+        off_m: 40,
+        opening_hours: None,
+        tags: tags
+            .iter()
+            .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+            .collect(),
+    }
+}
+
+fn texts(facts: &[Fact]) -> Vec<String> {
+    facts
+        .iter()
+        .map(|fact| format!("{}: {}", fact.label, fact.value))
+        .collect()
+}
+
+#[test]
+fn the_fetch_keeps_only_the_tags_of_the_popup() {
+    let tags: HashMap<String, String> = [
+        ("drinking_water", "yes"),
+        ("amenity", "drinking_water"),
+        ("website", "https://example.org/tap"),
+    ]
+    .into_iter()
+    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+    .collect();
+    let kept = kept(&tags);
+    assert_eq!(
+        kept.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["drinking_water", "website"]
+    );
+}
+
+#[test]
+fn the_opening_hours_show_one_rule_per_line() {
+    let mut bakery = poi(PoiCategory::Bakery, 1_000, &[]);
+    bakery.opening_hours = Some("Mo-Fr 07:00-18:00; Sa 07:00-12:00;".to_owned());
+    assert_eq!(
+        texts(&facts(&bakery, &[], &[])),
+        ["open: Mo-Fr 07:00-18:00", ": Sa 07:00-12:00"]
+    );
+}
+
+#[test]
+fn the_tags_show_in_words_and_a_website_shows_its_host() {
+    let shelter = poi(
+        PoiCategory::Shelter,
+        0,
+        &[
+            ("shelter_type", "lean_to"),
+            ("fireplace", "yes"),
+            ("website", "https://www.example.org/hut?id=3"),
+            ("contact:website", "https://other.example.org"),
+            ("ele", "512"),
+            ("height", "about 20"),
+            ("cuisine", "german;regional"),
+        ],
+    );
+    assert_eq!(
+        texts(&facts(&shelter, &[], &[])),
+        [
+            "shelter: lean to",
+            "fireplace: yes",
+            "cuisine: german, regional",
+            "elevation: 512 m",
+            "height: about 20",
+            "website: example.org",
+        ]
+    );
+    assert_eq!(website(&shelter), Some("https://www.example.org/hut?id=3"));
+    let only_contact = poi(
+        PoiCategory::Cafe,
+        0,
+        &[("contact:website", "https://cafe.example")],
+    );
+    assert_eq!(website(&only_contact), Some("https://cafe.example"));
+    assert_eq!(
+        texts(&facts(&only_contact, &[], &[])),
+        ["website: cafe.example"]
+    );
+    assert_eq!(osm_url(&shelter), "https://www.openstreetmap.org/node/0");
+}
+
+#[test]
+fn the_track_elevation_comes_from_the_nearest_point_of_the_series() {
+    let series = [(0.0, 300.0), (900.0, 350.0), (1_200.0, 380.0)];
+    assert_eq!(elevation_at(&series, 1_000), Some(350.0));
+    assert_eq!(elevation_at(&series, 1_100), Some(380.0));
+    assert_eq!(elevation_at(&series, 5_000), Some(380.0));
+    assert_eq!(elevation_at(&[], 5_000), None);
+    let peak = poi(PoiCategory::Peak, 1_100, &[]);
+    assert_eq!(texts(&facts(&peak, &[], &series)), ["track at: 380 m"]);
+}
+
+#[test]
+fn the_next_water_is_the_nearest_water_point_ahead() {
+    let behind = poi(PoiCategory::Spring, 500, &[]);
+    let here = poi(PoiCategory::DrinkingWater, 2_000, &[]);
+    let food = poi(PoiCategory::Bakery, 3_000, &[]);
+    let far = poi(PoiCategory::Cemetery, 9_000, &[]);
+    let near = poi(PoiCategory::WaterTap, 8_100, &[]);
+    let pois = [&behind, &here, &food, &far, &near];
+    assert_eq!(texts(&facts(&here, &pois, &[])), ["next water: +6.1 km"]);
+    assert_eq!(next_water(&pois, &far), None);
+}

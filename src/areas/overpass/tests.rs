@@ -40,8 +40,8 @@ fn the_query_asks_along_each_part_and_for_the_areas_that_hold_its_start() {
     let texts = queries(&[morning, evening]).unwrap();
     let first = "(around:5,50.00000,10.00000,50.01000,10.01000,50.00000,10.02000)";
     let second = "(around:5,52.50000,13.40000,52.51000,13.41000)";
-    let boundary = "[\"boundary\"~\"^(protected_area|national_park)$\"]";
-    let reserve = "[\"leisure\"=\"nature_reserve\"]";
+    let boundary = "[~\"^(boundary|leisure)$\"~\"^(national_park|nature_reserve)$\"]";
+    let reserve = "[\"boundary\"=\"protected_area\"][\"protect_class\"=\"2\"]";
     assert_eq!(
         texts,
         [format!(
@@ -153,7 +153,7 @@ fn a_closed_way_gives_an_area_of_its_class() {
     let areas = parse(answer(&json!([
         { "type": "way", "id": 11, "tags": { "leisure": "nature_reserve", "name": "Invented Marsh" }, "geometry": positions(&SQUARE) },
         { "type": "way", "id": 12, "tags": { "boundary": "national_park" }, "geometry": positions(&SQUARE) },
-        { "type": "way", "tags": { "boundary": "protected_area", "protect_class": "5" }, "geometry": positions(&SQUARE) },
+        { "type": "way", "tags": { "boundary": "protected_area", "protect_class": "2" }, "geometry": positions(&SQUARE) },
     ])));
     let classes: Vec<AreaClass> = areas.iter().map(|area| area.class).collect();
     assert_eq!(
@@ -161,7 +161,7 @@ fn a_closed_way_gives_an_area_of_its_class() {
         [
             AreaClass::NatureReserve,
             AreaClass::NationalPark,
-            AreaClass::ProtectedArea
+            AreaClass::NationalPark
         ]
     );
     assert_eq!(areas[0].name, "Invented Marsh");
@@ -172,10 +172,10 @@ fn a_closed_way_gives_an_area_of_its_class() {
 }
 
 #[test]
-fn a_water_class_an_open_way_and_a_node_drop() {
+fn another_protected_area_an_open_way_and_a_node_drop() {
     let open = &SQUARE[..3];
     let areas = parse(answer(&json!([
-        { "type": "way", "tags": { "boundary": "protected_area", "protect_class": "12" }, "geometry": positions(&SQUARE) },
+        { "type": "way", "tags": { "boundary": "protected_area", "protect_class": "5" }, "geometry": positions(&SQUARE) },
         { "type": "way", "tags": { "leisure": "nature_reserve" }, "geometry": positions(open) },
         { "type": "node", "tags": { "leisure": "nature_reserve" } },
         { "type": "way", "tags": { "highway": "path" }, "geometry": positions(&SQUARE) },
@@ -196,7 +196,7 @@ fn a_relation_joins_its_outer_ways_and_keeps_its_hole() {
     ];
     let areas = parse(answer(&json!([{
         "type": "relation",
-        "tags": { "boundary": "protected_area", "name": "Invented Forest" },
+        "tags": { "leisure": "nature_reserve", "name": "Invented Forest" },
         "members": [
             { "type": "way", "role": "outer", "geometry": positions(&north) },
             { "type": "way", "role": "outer", "geometry": positions(&south) },

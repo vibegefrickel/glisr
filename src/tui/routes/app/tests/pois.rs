@@ -1,4 +1,4 @@
-//! The box `Along the track`: the inner cursor over the named POIs, Enter and Esc, `og`, and the
+//! The boxes of the POIs: the inner cursor over the POIs, Enter and Esc, `og`, and the
 //! end of the focus on another adventure.
 
 use super::*;
@@ -16,6 +16,7 @@ fn poi(osm_id: &str, at_m: u32, latitude: f64) -> Poi {
         at_m,
         off_m: 90,
         opening_hours: None,
+        tags: std::collections::BTreeMap::new(),
     }
 }
 
@@ -30,14 +31,14 @@ fn on_ridge() -> App {
         .pois = vec![poi("node/1", 1200, 50.05), poi("node/2", 5400, 50.07)];
     app.select(2);
     app.follow_selection();
-    inside(&mut app, DetailBox::Pois);
+    inside(&mut app, DetailBox::Pois(crate::model::PoiGroup::Water));
     app
 }
 
 #[test]
-fn the_inner_cursor_moves_over_the_named_pois_of_the_track_of_the_view() {
+fn the_inner_cursor_moves_over_the_listed_pois_of_the_track_of_the_view() {
     let mut app = on_ridge();
-    // A POI without a name does not show and does not count.
+    // A POI without a name lists and counts too.
     app.adventures[0].tracks[1].pois.insert(
         1,
         Poi {
@@ -47,19 +48,27 @@ fn the_inner_cursor_moves_over_the_named_pois_of_the_track_of_the_view() {
     );
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/1");
     app.apply(Action::Down);
-    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
+    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/9");
     assert!(app.detail_follow, "the next draw shows the line");
     app.apply(Action::Down);
-    assert_eq!(app.poi_cursor, 1, "the cursor stays on the last POI");
+    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
+    app.apply(Action::Down);
+    assert_eq!(app.poi_cursor, 2, "the cursor stays on the last POI");
     app.apply(Action::First);
     assert_eq!(app.poi_cursor, 0);
     app.apply(Action::Last);
-    assert_eq!(app.poi_cursor, 1);
+    assert_eq!(app.poi_cursor, 2);
     app.apply(Action::Up);
-    assert_eq!(app.poi_cursor, 0);
+    assert_eq!(app.poi_cursor, 1);
     // `h` inside the box moves nothing, and the focus stays.
     app.apply(Action::Left);
-    assert_eq!((app.pane, app.detail_box), (Pane::Details, DetailBox::Pois));
+    assert_eq!(
+        (app.pane, app.detail_box),
+        (
+            Pane::Details,
+            DetailBox::Pois(crate::model::PoiGroup::Water)
+        )
+    );
     // Outside the box, no POI is under the cursor.
     app.apply(Action::Back);
     assert_eq!(app.cursor_poi(), None);
@@ -75,22 +84,21 @@ fn enter_centres_the_map_on_the_poi_and_esc_brings_the_whole_track_back() {
     assert_eq!(focus.osm_id, "node/2");
     assert!((focus.at.latitude - 50.07).abs() < 1e-9);
     assert_eq!(app.detail_scroll, 0, "the map shows");
-    assert!(
-        app.status.text.contains("Invented Spring node/2"),
-        "{}",
-        app.status.text
-    );
+    assert!(app.status.text.is_empty(), "the popup names the POI");
     assert_eq!(app.focus_of(AdventureId(3)), None);
+    // With the popup open, `k` moves the popup to the POI before.
+    app.apply(Action::Up);
+    assert_eq!(app.focus_of(AdventureId(1)).unwrap().osm_id, "node/1");
     app.apply(Action::Back);
-    assert!(!app.in_box, "the first Esc leaves the box");
-    assert!(app.poi_focus.is_some());
-    app.apply(Action::Back);
-    assert_eq!(app.poi_focus, None);
+    assert_eq!(app.poi_focus, None, "the first Esc closes the popup");
+    assert!(app.in_box);
+    app.apply(Action::Up);
     assert_eq!(
-        app.pane,
-        Pane::Details,
-        "the second Esc only ends the focus"
+        app.poi_focus, None,
+        "without the popup, k only moves the cursor"
     );
+    app.apply(Action::Back);
+    assert!(!app.in_box, "the second Esc leaves the box");
     app.apply(Action::Back);
     assert_eq!(app.pane, Pane::Adventures);
 }
@@ -124,6 +132,35 @@ fn og_opens_the_poi_in_google_maps_and_elsewhere_says_how() {
     );
 }
 
+#[test]
+fn oo_opens_the_osm_page_and_ow_the_website_of_the_poi_under_the_cursor() {
+    let mut app = on_ridge();
+    assert_eq!(
+        app.apply(Action::OpenOsm),
+        Some(Command::Open(
+            "https://www.openstreetmap.org/node/1".to_owned()
+        ))
+    );
+    assert_eq!(app.apply(Action::OpenWebsite), None);
+    assert_eq!(
+        app.status.error.take().as_deref(),
+        Some("Invented Spring node/1 has no website in OSM.")
+    );
+    app.adventures[0].tracks[1].pois[0]
+        .tags
+        .insert("website".to_owned(), "https://spring.example".to_owned());
+    assert_eq!(
+        app.apply(Action::OpenWebsite),
+        Some(Command::Open("https://spring.example".to_owned()))
+    );
+    app.in_box = false;
+    for (action, key) in [(Action::OpenOsm, "oo"), (Action::OpenWebsite, "ow")] {
+        assert_eq!(app.apply(action), None);
+        let error = app.status.error.take().unwrap();
+        assert!(error.starts_with(&format!("{key} opens a POI")), "{error}");
+    }
+}
+
 /// The adventures of `app` with `pois` on the tracked track of Ridge Trail.
 fn with_pois(app: &App, pois: Vec<Poi>) -> Vec<Adventure> {
     let mut adventures = app.adventures.clone();
@@ -151,7 +188,10 @@ fn a_reload_with_other_pois_keeps_the_inner_cursor_on_its_poi() {
     );
     app.areas_stored(three);
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
-    assert_eq!((app.detail_box, app.in_box), (DetailBox::Pois, true));
+    assert_eq!(
+        (app.detail_box, app.in_box),
+        (DetailBox::Pois(crate::model::PoiGroup::Water), true)
+    );
     // The POI under the cursor went away: the cursor keeps its index within the new POIs.
     let gone = with_pois(&app, vec![poi("node/0", 100, 50.01)]);
     app.areas_stored(gone);
@@ -169,4 +209,26 @@ fn zero_ends_the_poi_focus_only_in_the_map_box() {
     app.focus(DetailBox::Map);
     app.apply(Action::FitMap);
     assert_eq!(app.poi_focus, None);
+}
+
+#[test]
+fn each_group_has_its_own_box_and_another_box_starts_its_cursor_at_the_top() {
+    let mut app = on_ridge();
+    app.adventures[0].tracks[1].pois.push(Poi {
+        category: PoiCategory::Bakery,
+        ..poi("node/5", 3000, 50.06)
+    });
+    // The box of the water lists only the two springs.
+    app.apply(Action::Down);
+    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
+    app.apply(Action::Down);
+    assert_eq!(app.poi_cursor, 1, "the bakery is not water");
+    app.apply(Action::Back);
+    app.apply(Action::Right);
+    app.apply(Action::EnterBox);
+    assert_eq!(
+        app.inside_box(),
+        Some(DetailBox::Pois(crate::model::PoiGroup::Food))
+    );
+    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/5");
 }

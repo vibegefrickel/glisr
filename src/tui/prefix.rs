@@ -1,9 +1,73 @@
 //! The prefix keys of every tab: `g` goes, `o` opens outside glisr and `z` changes the view. One
 //! table per tab feeds the key handler and the hint in the status bar, so the two cannot differ.
 
-use crossterm::event::KeyCode;
+use std::{marker::PhantomData, ops::ControlFlow};
+
+use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 
 use crate::tui::frame::{self, BarText, HelpView, PrefixKey, Section};
+
+/// Holds the first key of a pair, because one key event alone cannot tell `g g` from `g r`. Each
+/// tab maps its plain keys in its own `impl KeyMap<Action>`.
+#[derive(Debug)]
+pub(crate) struct KeyMap<A> {
+    pending: Option<&'static str>,
+    action: PhantomData<A>,
+}
+
+impl<A> Default for KeyMap<A> {
+    fn default() -> Self {
+        Self {
+            pending: None,
+            action: PhantomData,
+        }
+    }
+}
+
+impl<A: Copy> KeyMap<A> {
+    /// Drops the first key of a pair, so a key on another tab or a click cannot complete it.
+    pub(crate) const fn reset(&mut self) {
+        self.pending = None;
+    }
+
+    /// The prefix that waits for its second key, for the hint in the status bar.
+    pub(crate) const fn pending(&self) -> Option<&'static str> {
+        self.pending
+    }
+
+    /// The start that every tab shares: a release, the list key, a Ctrl key and the pairs of
+    /// `table` end the key here. A second key that does not complete a pair only drops it.
+    /// `Continue` hands a plain key to the tab.
+    pub(crate) fn step<'table>(
+        &mut self,
+        key: KeyEvent,
+        table: impl IntoIterator<Item = &'table Pair<A>>,
+        list: A,
+        control: impl FnOnce(KeyCode) -> Option<A>,
+    ) -> ControlFlow<Option<A>, KeyEvent>
+    where
+        A: 'table,
+    {
+        if key.kind == KeyEventKind::Release {
+            return ControlFlow::Break(None);
+        }
+        let pending = self.pending.take();
+        if frame::is_list_key(&key) {
+            return ControlFlow::Break(Some(list));
+        }
+        if key.modifiers.contains(KeyModifiers::CONTROL) {
+            return ControlFlow::Break(control(key.code));
+        }
+        if let Some(prefix) = pending {
+            return ControlFlow::Break(action(table, prefix, key.code));
+        }
+        if let Some(prefix) = start(table, key.code) {
+            self.pending = Some(prefix);
+            return ControlFlow::Break(None);
+        }
+        ControlFlow::Continue(key)
+    }
+}
 
 /// One key after a prefix, with its action.
 #[derive(Debug, Clone, Copy)]

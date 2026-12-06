@@ -94,8 +94,7 @@ pub(super) fn stamped_track(
     Ok(track)
 }
 
-/// The sections of each track, by the id of the track, each by the metre of its start. An
-/// unknown class reads as a plain protected area.
+/// The sections of each track, by the id of the track, each by the metre of its start.
 pub(super) fn read_areas(connection: &Connection) -> Result<HashMap<i64, Vec<AreaSection>>> {
     let mut statement = connection.prepare(
         "SELECT track_id, source, class, name, area_id, from_m, to_m FROM areas
@@ -109,7 +108,8 @@ pub(super) fn read_areas(connection: &Connection) -> Result<HashMap<i64, Vec<Are
         areas.entry(row.get(0)?).or_default().push(AreaSection {
             source: AreaSource::from_key(&source)
                 .with_context(|| format!("an area has the source {source}"))?,
-            class: AreaClass::from_key(&class).unwrap_or(AreaClass::ProtectedArea),
+            class: AreaClass::from_key(&class)
+                .with_context(|| format!("an area has the class {class}"))?,
             name: row.get(3)?,
             area_id: row.get(4)?,
             from_m: row.get(5)?,

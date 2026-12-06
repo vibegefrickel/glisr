@@ -108,22 +108,11 @@ fn trip_kind(adventure: &Adventure) -> Option<String> {
     })
 }
 
-/// The season of the start date: `winter` from December to February, `summer` from June to
-/// August. `None` for the other months and without a start date.
-pub(crate) fn season(start: Option<Date>) -> Option<&'static str> {
-    match start?.month() {
-        12 | 1 | 2 => Some("winter"),
-        6..=8 => Some("summer"),
-        _ => None,
-    }
-}
-
-/// The facets of the trip in one line: `hike · overnighter · winter · solo`.
+/// The facets of the trip in one line: `hike · overnighter · solo`.
 pub(crate) fn facets(adventure: &Adventure) -> String {
     let party = if adventure.group { "group" } else { "solo" };
     std::iter::once(adventure.activity.key().to_owned())
         .chain(trip_kind(adventure))
-        .chain(season(adventure.start_date).map(str::to_owned))
         .chain([party.to_owned()])
         .collect::<Vec<_>>()
         .join(" · ")

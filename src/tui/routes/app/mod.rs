@@ -176,7 +176,8 @@ pub(crate) struct App {
     pub(crate) detail_box: DetailBox,
     /// `true` inside the focused box, after `i`. Esc leaves the box.
     pub(crate) in_box: bool,
-    /// The inner cursors: an index into `named_pois` and into the links of the adventure.
+    /// The inner cursors: an index into the POIs of the focused box (`listed_pois`) and into the
+    /// links of the adventure.
     pub(crate) poi_cursor: usize,
     pub(crate) link_cursor: usize,
     /// `true` when the last draw put the boxes in a grid of two columns, for the moves of the
@@ -197,7 +198,7 @@ pub(crate) struct App {
     pub(crate) areas: Fetches,
     /// `za`: the areas show on the map. On at the start.
     pub(crate) area_overlay: bool,
-    /// `zl`: the legend of the map colours shows in the bottom border of the Map box. On at the
+    /// `zl`: the legend of the map colours shows in the bottom border of the Map box. Off at the
     /// start.
     pub(crate) legend: bool,
     /// The fetches of the POIs.
@@ -269,7 +270,7 @@ impl App {
             map: MapState::default(),
             areas: Fetches::default(),
             area_overlay: true,
-            legend: true,
+            legend: false,
             pois: Fetches::default(),
             forecasts: Forecasts::default(),
             poi_focus: None,
@@ -338,6 +339,8 @@ impl App {
             Action::ToggleAreas => self.toggle_areas(),
             Action::ToggleLegend => self.toggle_legend(),
             Action::OpenMaps => return self.open_maps_key(),
+            Action::OpenOsm => return self.open_osm_key(),
+            Action::OpenWebsite => return self.open_website_key(),
             Action::Merge => {
                 self.focus_adventures();
                 self.start_merge();

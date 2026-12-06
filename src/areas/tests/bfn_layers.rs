@@ -12,10 +12,7 @@ async fn a_track_in_germany_asks_only_the_bfn_and_names_a_full_layer() {
             route("Naturschutzgebiete").as_str(),
             Reply::ok(wfs(&[feature("Invented Moor", 10.05, 10.1, 50.05)])),
         ),
-        (
-            route("Landschaftsschutzgebiete").as_str(),
-            Reply::ok(wfs(&many)),
-        ),
+        (route("Nationalparke").as_str(), Reply::ok(wfs(&many))),
         ("/wfs", Reply::ok(wfs(&[]))),
     ])
     .await;
@@ -33,11 +30,11 @@ async fn a_track_in_germany_asks_only_the_bfn_and_names_a_full_layer() {
     assert_eq!(sections[0].area_id, "NSG01");
     let note = note.unwrap();
     assert!(
-        note.contains("The BfN layer Landschaftsschutzgebiete has 1000 areas or more here"),
+        note.contains("The BfN layer Nationalparke has 1000 areas or more here"),
         "{note}"
     );
     let requests = server.requests();
-    assert_eq!(requests.len(), 8, "{requests:?}");
+    assert_eq!(requests.len(), 2, "{requests:?}");
     assert!(requests.iter().all(|request| request.starts_with("/wfs?")));
     assert!(requests[0].starts_with("/wfs?SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&"));
     assert!(requests[0].contains("OUTPUTFORMAT=GEOJSON"));
@@ -52,7 +49,7 @@ async fn a_layer_that_fails_its_retry_ends_the_fetch_as_a_service_that_does_not_
                 route("Naturschutzgebiete").as_str(),
                 Reply::ok(wfs(&[feature("Invented Moor", 10.05, 10.1, 50.05)])),
             ),
-            (route("Vogelschutzgebiete").as_str(), Reply::status(status)),
+            (route("Nationalparke").as_str(), Reply::status(status)),
             ("/wfs", Reply::ok(wfs(&[]))),
         ])
         .await;
@@ -60,48 +57,45 @@ async fn a_layer_that_fails_its_retry_ends_the_fetch_as_a_service_that_does_not_
             .await
             .unwrap_err();
         assert!(error.starts_with("The BfN does not answer"), "{error}");
-        assert!(error.contains("Vogelschutzgebiete"), "{error}");
-        // The 5 layers before it get one request each, the failed request one retry, and the 2
-        // layers after it no request.
+        assert!(error.contains("Nationalparke"), "{error}");
+        // The failed request of the first layer gets one retry, and the layer after it gets no
+        // request.
         let requests = server.requests();
         let failed = requests
             .iter()
-            .filter(|request| request.contains(&route("Vogelschutzgebiete")))
+            .filter(|request| request.contains(&route("Nationalparke")))
             .count();
-        assert_eq!((failed, requests.len()), (2, 7), "{status}");
+        assert_eq!((failed, requests.len()), (2, 2), "{status}");
     }
 }
 
 #[tokio::test]
 async fn a_refused_request_and_an_answer_that_does_not_parse_get_no_retry() {
-    let server = Server::start(vec![
-        (route("Vogelschutzgebiete").as_str(), Reply::status(400)),
-        (route("Naturparke").as_str(), Reply::ok("not json")),
-        ("/wfs", Reply::ok(wfs(&[]))),
-    ])
-    .await;
-    let fetched = fetch(&AreaSites::below(server.base()), in_germany(), Vec::new())
-        .await
-        .unwrap();
-    let note = partial(&fetched);
-    assert!(
-        note.contains("The BfN layer Vogelschutzgebiete does not answer."),
-        "{note}"
-    );
-    assert!(
-        note.contains("The BfN layer Naturparke does not answer."),
-        "{note}"
-    );
-    let requests = server.requests();
-    let count = |layer: &str| {
-        requests
+    for (failing, reply) in [
+        ("Nationalparke", Reply::status(400)),
+        ("Naturschutzgebiete", Reply::ok("not json")),
+    ] {
+        let server = Server::start(vec![
+            (route(failing).as_str(), reply),
+            ("/wfs", Reply::ok(wfs(&[]))),
+        ])
+        .await;
+        let fetched = fetch(&AreaSites::below(server.base()), in_germany(), Vec::new())
+            .await
+            .unwrap();
+        let note = partial(&fetched);
+        assert!(
+            note.contains(&format!("The BfN layer {failing} does not answer.")),
+            "{note}"
+        );
+        let requests = server.requests();
+        let failed = requests
             .iter()
-            .filter(|request| request.contains(&route(layer)))
-            .count()
-    };
-    // 400 and a bad answer end the layer at once, and the next layers still go out.
-    assert_eq!((count("Vogelschutzgebiete"), count("Naturparke")), (1, 1));
-    assert_eq!(requests.len(), 8);
+            .filter(|request| request.contains(&route(failing)))
+            .count();
+        // 400 and a bad answer end the layer at once, and the other layer still goes out.
+        assert_eq!((failed, requests.len()), (1, 2), "{failing}");
+    }
 }
 
 #[tokio::test]
@@ -130,11 +124,11 @@ async fn a_long_track_asks_each_layer_once_per_filter_and_an_area_of_two_answers
         .map(|section| section.name.as_str())
         .collect();
     // Each layer gives the moor in each answer, and the drop by the id keeps one per layer.
-    assert_eq!(names, ["Invented Moor"; 8]);
+    assert_eq!(names, ["Invented Moor"; 2]);
     assert_eq!(note, None);
     let requests = server.requests();
-    assert!(requests.len() > 8 * 3, "{}", requests.len());
-    assert_eq!(requests.len() % 8, 0);
+    assert!(requests.len() > 2 * 3, "{}", requests.len());
+    assert_eq!(requests.len() % 2, 0);
     assert!(
         requests
             .iter()
@@ -161,7 +155,7 @@ async fn a_track_from_abroad_asks_the_bfn_only_near_germany_and_overpass_only_ab
         .unwrap();
     assert_eq!(complete(&fetched), (Vec::new(), None));
     let requests = server.requests();
-    assert_eq!(requests.len(), 9, "{requests:?}");
+    assert_eq!(requests.len(), 3, "{requests:?}");
     // The BfN gets the track from Madrid on, and nothing of Lisbon.
     assert!(
         requests[0].contains("%3Cgml%3AposList%3E40.40000+-3.70000+"),
@@ -197,5 +191,5 @@ async fn a_cut_answer_of_a_layer_is_a_network_failure_with_one_retry() {
         .iter()
         .filter(|request| request.contains(&route("Naturschutzgebiete")))
         .count();
-    assert_eq!((cut, requests.len()), (2, 4));
+    assert_eq!((cut, requests.len()), (2, 3));
 }

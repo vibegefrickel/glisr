@@ -1,14 +1,13 @@
 //! The key map: a key event becomes an action. The app state gives the action its meaning in
 //! the current pane.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use std::ops::ControlFlow;
+
+use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::{
     model::Flag,
-    tui::{
-        gear::frame,
-        prefix::{self, Pair, pair},
-    },
+    tui::prefix::{self, Pair, pair},
 };
 
 /// What a key asks for, before the pane gives it a meaning.
@@ -131,43 +130,17 @@ pub(crate) const PREFIXES: [Pair<Action>; 5] = [
     pair("y", "y", "copy", Action::Copy),
 ];
 
-/// Holds the first key of a pair, because one key event alone cannot tell `g g` from `g r`.
-#[derive(Debug, Default)]
-pub(crate) struct KeyMap {
-    pending: Option<&'static str>,
-}
+/// The key map of the tab: the shared start of `prefix::KeyMap`, then the plain keys.
+pub(crate) type KeyMap = prefix::KeyMap<Action>;
 
 impl KeyMap {
-    /// Drops the first key of a pair, so a key on another tab or a click cannot complete it.
-    pub(crate) fn reset(&mut self) {
-        *self = Self::default();
-    }
-
-    /// The prefix that waits for its second key, for the hint in the status bar.
-    pub(crate) const fn pending(&self) -> Option<&'static str> {
-        self.pending
-    }
-
     /// `None` for a key without a meaning and for the first key of a pair. A second key that
     /// does not complete the pair only drops it.
     pub(crate) fn action(&mut self, key: KeyEvent) -> Option<Action> {
-        if key.kind == KeyEventKind::Release {
-            return None;
-        }
-        let pending = self.pending.take();
-        if frame::is_list_key(&key) {
-            return Some(Action::ToggleList);
-        }
-        if key.modifiers.contains(KeyModifiers::CONTROL) {
-            return control_action(key.code);
-        }
-        if let Some(prefix) = pending {
-            return prefix::action(&PREFIXES, prefix, key.code);
-        }
-        if let Some(prefix) = prefix::start(&PREFIXES, key.code) {
-            self.pending = Some(prefix);
-            return None;
-        }
+        let key = match self.step(key, &PREFIXES, Action::ToggleList, control_action) {
+            ControlFlow::Break(action) => return action,
+            ControlFlow::Continue(key) => key,
+        };
         let action = match key.code {
             KeyCode::Char('j') | KeyCode::Down => Action::Down,
             KeyCode::Char('k') | KeyCode::Up => Action::Up,

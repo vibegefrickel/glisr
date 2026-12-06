@@ -31,6 +31,20 @@ fn a_click_selects_an_adventure_or_focuses_the_details() {
 }
 
 #[test]
+fn a_click_below_the_entries_leaves_the_box_as_h_does() {
+    let mut app = on_ridge();
+    drawn(&mut app, 100, 34);
+    app.pane = Pane::Details;
+    app.detail_box = DetailBox::Links;
+    app.in_box = true;
+    // The list ends on row 11, and its pane on row 30.
+    click(&mut app, 5, 25);
+    assert_eq!(app.pane, Pane::Adventures);
+    app.apply(Action::Right);
+    assert_eq!(app.inside_box(), None);
+}
+
+#[test]
 fn the_wheel_scrolls_the_pane_under_it_and_keeps_the_focus() {
     let mut app = on_ridge();
     drawn(&mut app, 100, 34);

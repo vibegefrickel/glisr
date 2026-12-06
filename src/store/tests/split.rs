@@ -48,6 +48,7 @@ fn both_tracks(bench: &Bench) -> AdventureId {
         at_m: 100,
         off_m: 20,
         opening_hours: None,
+        tags: std::collections::BTreeMap::new(),
     };
     store
         .replace_pois(

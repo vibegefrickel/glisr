@@ -115,7 +115,7 @@ impl Session {
     }
 
     /// The tab goes away: a pending first key of a pair drops.
-    pub(crate) fn left_tab(&mut self) {
+    pub(crate) const fn left_tab(&mut self) {
         self.app.keys.reset();
     }
 

@@ -130,7 +130,10 @@ fn the_picture_fills_the_box_and_the_attribution_shows_below() {
         cells.width * 8,
         cells.height * 16
     );
-    assert!(placement(&mut pictures).contains(&crop), "{crop}");
+    let out = placement(&mut pictures);
+    assert!(out.contains(&crop), "{crop}");
+    // The picture lies under the cells, so the popup of a POI with its ground covers it.
+    assert!(out.contains(",z=-1073741825"), "{out:?}");
     assert!(!has_dots(&terminal, cells));
     assert_eq!(app.map.wanted.as_ref(), Some(&spec));
     assert_eq!(app.map.next_load(Instant::now()), None);

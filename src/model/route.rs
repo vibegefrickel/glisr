@@ -206,16 +206,9 @@ impl Adventure {
         self.tracks.iter().find(|track| track.kind == kind)
     }
 
-    /// The date ranges in their order: the parts, else the one range of the span, else none. A
-    /// start without an end reads as one day.
+    /// The date ranges in their order (`ranges_of`).
     pub(crate) fn ranges(&self) -> Vec<DateRange> {
-        if !self.parts.is_empty() {
-            return self.parts.clone();
-        }
-        self.start_date
-            .map(|start| (start, self.end_date.unwrap_or(start)))
-            .into_iter()
-            .collect()
+        ranges_of(&self.parts, self.start_date, self.end_date)
     }
 
     /// The range of the forecast and the transport on `today`: the first range that ends today
@@ -228,6 +221,22 @@ impl Adventure {
             .or_else(|| ranges.last())
             .copied()
     }
+}
+
+/// The date ranges of an adventure: the parts, else the one range of the span, else none. A
+/// start without an end reads as one day. The model and the store share this rule.
+pub(crate) fn ranges_of(
+    parts: &[DateRange],
+    start: Option<Date>,
+    end: Option<Date>,
+) -> Vec<DateRange> {
+    if !parts.is_empty() {
+        return parts.to_vec();
+    }
+    start
+        .map(|start| (start, end.unwrap_or(start)))
+        .into_iter()
+        .collect()
 }
 
 /// Sorts the ranges and joins each range that overlaps or touches the one before it. A gap of one

@@ -8,7 +8,7 @@ use super::lists::is_template_name;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 16;
+pub(super) const SCHEMA_VERSION: u32 = 18;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -78,6 +78,12 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 16 {
         migrate_to_v16(connection)?;
+    }
+    if current < 17 {
+        migrate_to_v17(connection)?;
+    }
+    if current < 18 {
+        migrate_to_v18(connection)?;
     }
     Ok(())
 }
@@ -528,6 +534,31 @@ fn migrate_to_v16(connection: &mut Connection) -> Result<()> {
              PRIMARY KEY (adventure_id, start_date)
          );
          PRAGMA user_version=16;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Removes the areas of the classes that glisr no longer fetches. Only the Nationalparke and the
+/// Naturschutzgebiete of the BfN and the national parks and nature reserves of OSM stay.
+fn migrate_to_v17(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "DELETE FROM areas WHERE class NOT IN
+             ('nationalpark', 'naturschutzgebiet', 'national_park', 'nature_reserve');
+         PRAGMA user_version=17;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the OSM tags of a POI that its popup shows, as a JSON object. The POIs of an older fetch
+/// get them with the next fetch.
+fn migrate_to_v18(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE pois ADD COLUMN tags TEXT;
+         PRAGMA user_version=18;",
     )?;
     transaction.commit()?;
     Ok(())

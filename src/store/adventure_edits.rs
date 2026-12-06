@@ -32,9 +32,23 @@ impl Store {
     }
 
     /// The save of a transport: the first and the last day of the adventure as one range, or no
-    /// dates with `None`. The parts go.
+    /// dates with `None`. A trip in parts refuses, because one range would replace its parts.
+    /// The Transport tab checks its copy in memory, and this check covers a write of another
+    /// process since its last load.
     pub(crate) fn set_dates(&self, id: AdventureId, days: Option<(Date, Date)>) -> Result<()> {
-        self.set_ranges(id, days.as_slice())
+        self.edit(|connection| {
+            let parts: i64 = connection.query_row(
+                "SELECT COUNT(*) FROM adventure_parts WHERE adventure_id = ?1",
+                [id.0],
+                |row| row.get(0),
+            )?;
+            anyhow::ensure!(
+                parts == 0,
+                "the adventure {} is a trip in parts now, so its dates stay",
+                id.0
+            );
+            write_ranges(connection, id, days.as_slice())
+        })
     }
 
     /// `d`: the sorted ranges without overlap, or no dates with none. Two or more ranges make a

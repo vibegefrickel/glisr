@@ -92,13 +92,14 @@ impl PictureCache {
         self.store.insert(PictureKey::Map, bitmap);
     }
 
-    /// Places the part `crop` of the map picture on `cells`. A new crop sends no new pixels.
-    /// `false` when the store has no map.
+    /// Places the part `crop` of the map picture on `cells`, under the cells, so the popup of a
+    /// POI with its ground covers it. A new crop sends no new pixels. `false` when the store has
+    /// no map.
     pub(crate) fn place_map(&mut self, cells: Rect, crop: Crop) -> bool {
         if self.store.get(&PictureKey::Map).is_none() {
             return false;
         }
-        self.store.place_crop(&PictureKey::Map, cells, crop);
+        self.store.place_crop_under(&PictureKey::Map, cells, crop);
         true
     }
 

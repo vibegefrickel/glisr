@@ -126,7 +126,12 @@ impl App {
             self.select(index);
         } else if let Some(pane) = self.mouse.layout.pane(position).filter(|_| !self.merging()) {
             // The pick of a merge keeps the focus on the list.
-            self.pane = pane;
+            if pane == Pane::Adventures {
+                // As `h` does, so the next `l` does not land inside the box again.
+                self.focus_adventures();
+            } else {
+                self.pane = pane;
+            }
             if let Some(target) = self.mouse.layout.detail_box(position) {
                 self.focus(target);
                 // The box under the pointer shows already, so the column keeps its scroll.

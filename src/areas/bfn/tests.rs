@@ -51,37 +51,6 @@ fn a_multi_polygon_gives_an_area_with_its_name() {
 }
 
 #[test]
-fn the_field_zonierung_tells_the_core_zone() {
-    let zone = |zone: &str| {
-        json!({
-            "type": "Feature",
-            "properties": { "GmlID": "Zonierung.1", "OBJECTID": 1, "NAME": "Invented Reserve", "BFN_ID": "BR01", "ZONIERUNG": zone },
-            "geometry": { "type": "MultiPolygon", "coordinates": square() }
-        })
-    };
-    let areas = parse(
-        collection(&json!([
-            zone("Kernzone"),
-            zone("Pflegezone"),
-            zone("Entwicklungszone")
-        ])),
-        AreaClass::Biosphere,
-    );
-    let classes: Vec<AreaClass> = areas.iter().map(|area| area.class).collect();
-    assert_eq!(
-        classes,
-        [
-            AreaClass::BiosphereCore,
-            AreaClass::Biosphere,
-            AreaClass::Biosphere
-        ]
-    );
-    // The field counts only in the layer of the zones.
-    let other = parse(collection(&json!([zone("Kernzone")])), AreaClass::Ffh);
-    assert_eq!(other[0].class, AreaClass::Ffh);
-}
-
-#[test]
 fn a_polygon_without_a_name_and_a_point_and_a_bad_ring() {
     let areas = parse(
         collection(&json!([
@@ -90,7 +59,7 @@ fn a_polygon_without_a_name_and_a_point_and_a_bad_ring() {
             { "properties": {}, "geometry": { "type": "MultiPolygon", "coordinates": [[[["x", 1]]]] } },
             { "properties": {} },
         ])),
-        AreaClass::Ffh,
+        AreaClass::Naturschutzgebiet,
     );
     assert_eq!(areas.len(), 1);
     assert_eq!(areas[0].name, "unnamed area");
@@ -111,7 +80,7 @@ fn the_id_comes_from_bfn_id_then_gml_id_then_the_feature() {
             feature(Value::Null, json!({ "BFN_ID": 12 })),
             feature(json!("f.5"), json!({ "BFN_ID": true })),
         ])),
-        AreaClass::Naturpark,
+        AreaClass::Nationalpark,
     );
     let ids: Vec<&str> = areas.iter().map(|area| area.id.as_str()).collect();
     assert_eq!(ids, ["NLP01", "Naturparke.7", "31", "12", "f.5"]);
@@ -125,7 +94,7 @@ fn one_bad_feature_drops_alone_and_the_layer_keeps_the_others() {
         good,
     ]));
     assert_eq!(collection.features.total, 2);
-    let names: Vec<String> = parse(collection, AreaClass::Ffh)
+    let names: Vec<String> = parse(collection, AreaClass::Naturschutzgebiet)
         .into_iter()
         .map(|area| area.name)
         .collect();
@@ -145,7 +114,7 @@ fn a_feature_with_the_wrong_depth_or_a_bad_ring_drops() {
         { "properties": { "NAME": "Late type" }, "geometry": { "coordinates": [outer], "type": "Polygon" } },
     ]));
     assert_eq!(collection.features.total, 6);
-    let areas = parse(collection, AreaClass::Ffh);
+    let areas = parse(collection, AreaClass::Naturschutzgebiet);
     let names: Vec<&str> = areas.iter().map(|area| area.name.as_str()).collect();
     assert_eq!(names, ["Late type"]);
     // An answer that is no list of features is the error of the layer.
@@ -212,12 +181,12 @@ fn a_long_track_gives_several_filters_and_each_url_stays_below_the_limit() {
     }
     let longest = filters
         .iter()
-        .map(|filter| url(WFS, "Biosphaerenreservate_Zonierung", filter).unwrap())
+        .map(|filter| url(WFS, "Nationalparke", filter).unwrap())
         .map(|url| url.as_str().len())
         .max()
         .unwrap();
     assert!(longest > filter::URL_LIMIT - 100, "{longest}");
-    let first = url(WFS, "Naturparke", &filters[0]).unwrap();
+    let first = url(WFS, "Naturschutzgebiete", &filters[0]).unwrap();
     assert!(
         first.as_str().starts_with(
             "https://geodienste.bfn.de/ogc/wfs/schutzgebiet?SERVICE=WFS&REQUEST=GetFeature&VERSION=2.0.0&"

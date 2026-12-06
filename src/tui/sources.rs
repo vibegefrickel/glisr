@@ -4,7 +4,10 @@
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::Frame;
 
-use crate::tui::frame::{self, HelpView, Section, display_width};
+use crate::tui::{
+    frame::{self, HelpView, Section},
+    gear,
+};
 
 /// A group of sources under one heading: the name of each source and its full credit.
 pub(crate) type Group = (&'static str, Vec<(&'static str, String)>);
@@ -71,28 +74,12 @@ fn wrapped(sources: Vec<(&'static str, String)>) -> Vec<(&'static str, String)> 
     sources
         .into_iter()
         .flat_map(|(name, credit)| {
-            wrap(&credit, usize::from(TEXT_WIDTH))
+            gear::format::wrap(&credit, usize::from(TEXT_WIDTH))
                 .into_iter()
                 .enumerate()
                 .map(move |(index, line)| (if index == 0 { name } else { "" }, line))
         })
         .collect()
-}
-
-/// `text` wrapped at its spaces to `width` cells. A word longer than the width keeps its own
-/// line.
-fn wrap(text: &str, width: usize) -> Vec<String> {
-    let mut lines: Vec<String> = Vec::new();
-    for word in text.split_whitespace() {
-        match lines.last_mut() {
-            Some(line) if display_width(line) + 1 + display_width(word) <= width => {
-                line.push(' ');
-                line.push_str(word);
-            }
-            _ => lines.push(word.to_owned()),
-        }
-    }
-    lines
 }
 
 #[cfg(test)]
@@ -116,11 +103,6 @@ mod tests {
                 ("", "GeoNutzV".to_owned()),
             ]
         );
-        assert_eq!(
-            wrap("averyveryverylongword x", 5),
-            ["averyveryverylongword", "x"]
-        );
-        assert!(wrap("", 5).is_empty());
     }
 
     #[test]

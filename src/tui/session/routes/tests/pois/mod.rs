@@ -8,6 +8,7 @@ mod failures;
 use serde_json::json;
 
 use super::*;
+use crate::model::PoiGroup;
 use crate::{
     http::server::{Reply, Server},
     model::{Poi, PoiCategory},
@@ -216,19 +217,24 @@ async fn a_result_for_a_changed_track_drops() {
 }
 
 #[tokio::test]
-async fn the_box_shows_the_named_poi_where_enter_centres_the_map_and_og_opens_it() {
+async fn the_box_lists_the_pois_where_enter_centres_the_map_and_og_opens_it() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, _messages) = fetched(&dir, &server).await;
     session.on_event(&key(KeyCode::Char('l')));
     assert_eq!(session.app.pane, Pane::Details);
-    for code in ['j', 'j', 'i'] {
+    // `j` `j` focus the box of the water, and `l` the box of the food next to it.
+    for code in ['j', 'j', 'l', 'i'] {
         session.on_event(&key(KeyCode::Char(code)));
     }
-    assert_eq!(session.app.inside_box(), Some(DetailBox::Pois));
-    // The tap and the pub have no name, so only the bakery counts.
-    assert_eq!(session.app.cursor_poi().unwrap().osm_id, "node/3");
-    session.on_event(&key(KeyCode::Char('j')));
+    assert_eq!(
+        session.app.inside_box(),
+        Some(DetailBox::Pois(PoiGroup::Food))
+    );
+    // The tap has no name and lists in the box of the water. The pub is no category.
+    let adventure = session.app.selected().unwrap();
+    let water = session.app.listed_pois(adventure, PoiGroup::Water);
+    assert!(water.iter().any(|poi| poi.name.is_none()), "{water:?}");
     assert_eq!(session.app.cursor_poi().unwrap().osm_id, "node/3");
     session.on_event(&key(KeyCode::Enter));
     let id = session.app.selected().unwrap().id;
@@ -239,7 +245,7 @@ async fn the_box_shows_the_named_poi_where_enter_centres_the_map_and_og_opens_it
         opened(),
         ["https://www.google.com/maps/search/?api=1&query=50.906000%2C10.312000"]
     );
-    // The first Esc leaves the box, the second ends the focus.
+    // The first Esc closes the popup, the second leaves the box.
     session.on_event(&key(KeyCode::Esc));
     session.on_event(&key(KeyCode::Esc));
     assert_eq!(session.app.poi_focus, None);

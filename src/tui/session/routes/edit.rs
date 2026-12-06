@@ -82,10 +82,10 @@ impl Session {
             Err(error) => {
                 tracing::warn!(error = %error, "edit an adventure");
                 let mut message = format!("The edit failed: {error:#}");
-                if let Edit::Notes(id, kind, _, draft) = edit {
+                if let Edit::Notes(id, kind, started, draft) = edit {
                     // The prompt gets the text that the store holds now.
                     self.reload_adventures();
-                    self.app.notes_failed(*id, *kind, draft);
+                    self.app.notes_failed(*id, *kind, started, draft);
                     message.push_str(". Your text stays in the prompt.");
                 }
                 self.app.status.error = Some(message);

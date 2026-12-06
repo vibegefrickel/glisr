@@ -57,8 +57,8 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
             "r fetch the areas again · za areas on the map",
         ),
         (
-            DetailBox::Pois,
-            "j k move · enter centre the map · og google maps",
+            DetailBox::Pois(crate::model::PoiGroup::Water),
+            "j k move · enter show on the map · oo osm · og google maps",
         ),
         (
             DetailBox::Links,

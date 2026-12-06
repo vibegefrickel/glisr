@@ -105,7 +105,7 @@ config, data and state directories below one root.
   `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
-  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `tui/prefix`, `tui/prompt`) reaches 90
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `tui/prefix`, `tui/prompt`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
   changed.
 
@@ -206,7 +206,8 @@ src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, 
 src/pois/          the POIs along a track: the OSM tags of each category (categories.rs, pure), the
                    Overpass query with `around` in each tag statement and the simplified track
                    (query/, pure), the km and the distance from the track (along.rs, pure), the
-                   fetch (mod.rs)
+                   kept tags and the facts of the popup: the opening hours, the tags in words, the
+                   elevation of the track and the next water (facts/, pure), the fetch (mod.rs)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the braille
                    curve and the rounding of a range that the profile shares (braille/), the rain
                    bars (rain.rs), the hour axis and the distance axis of the profile (axis.rs) and
@@ -244,7 +245,8 @@ src/tui/command/   the command line of `:`: one table of `frame::CommandSpec` pe
                    the completion and the live names through the helpers of tuilibr, the line and
                    its view (mod.rs, pure), the box of `:help` (help.rs), tests.rs
 src/tui/prefix.rs  the `Pair` tables of the prefix keys `g`, `o` and `z`, which feed the key handler,
-                   the hint in the status bar and the section `Prefixes` of each help, pure
+                   the hint in the status bar and the section `Prefixes` of each help, and the
+                   shared `KeyMap<A>` with the start of each key (`step`), pure
 src/tui/gear/      app/ (the state: the entries, the content lines, the navigation, the filter, the
                    status, dialog.rs, editor.rs (the text of Ctrl-G), picker.rs, form.rs, order.rs
                    (the `o` order of the rows), edit/ with the Edit type and the edit keys per view,
@@ -269,10 +271,11 @@ src/tui/routes/    app/ (the state: the two groups and the cursor, status.rs for
                    adventure keys and the reload after an edit, editor.rs for Ctrl-G, import.rs for
                    `:import`, forecast.rs for the forecasts of the adventures in memory and
                    `App::forecast`, places.rs for the place search and the picker of `ob`, fetches.rs for the
-                   fetches of the areas and the POIs, pois.rs for the shown POIs, `Enter`, Esc and
-                   `og`), zoom.rs for the zoom, the pan and the margin of the tile map (`MapView`,
-                   `Drawn`) and the part of a track inside the box for the profile, draw/pois.rs for `Along the track`, draw/ (list, details with the
-                   header, map/ with the tiles and the attribution (tiles.rs), the braille map
+                   fetches of the areas and the POIs, pois.rs for the shown POIs, `Enter`, Esc,
+                   `og`, `oo` and `ow`), zoom.rs for the zoom, the pan and the margin of the tile map (`MapView`,
+                   `Drawn`) and the part of a track inside the box for the profile, draw/pois.rs for the four POI boxes, draw/ (list, details with the
+                   header, map/ with the tiles and the attribution (tiles.rs), the popup of a POI
+                   (popup.rs), the braille map
                    (braille.rs) and the legend of `zl` (legend.rs), below.rs with the contents of
                    the boxes: the profile, its legend and its reserve of rows, the areas, the
                    transport, the links, the packing list and the notes, boxes.rs with the layout
@@ -328,9 +331,7 @@ A milestone that adds a module adds its line here.
   `None`, and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets
   one Overpass request run at a time, for the areas and the POIs, and waits after 429, 502 or 504.
   The session drops a `PoisFetched` of a changed track (`Stamp`). The first remark of Overpass
-  ends the POI fetch, and the `PoisFetched` with the note keeps the stored POIs. `App::stops`
-  depends on the view: a change of the stops goes through `cursor_place` and `restore_cursor`, so
-  the cursor keeps its line.
+  ends the POI fetch, and the `PoisFetched` with the note keeps the stored POIs.
 - A POI category gets its group from `PoiCategory::group`: Water, Food, Sights or Stay & go. The
   colour of the group comes only from `map::render::poi_color`, for the tile map, the braille
   map, the legend and the box. The order of `PoiCategory::ALL` decides the category of an
@@ -406,6 +407,8 @@ A milestone that adds a module adds its line here.
   kind of the adventure activity. `t` changes the kind of a linked trip list, never of a linked
   template. Both set `routes::Session::gear_stale`, and `share_links` then loads the library of
   the Gear tab again.
+- A test that rolls the schema back below version 18 runs `UNDO_V18` of `store/tests/mod.rs`
+  first. `UNDO_V16` includes it.
 - A test that rolls the schema back below version 16 runs `UNDO_V16` of `store/tests/mod.rs`
   first, and `UNDO_V15` includes it. A hand-written roll-back that drops `adventures` drops
   `adventure_parts` first.
@@ -423,8 +426,8 @@ A milestone that adds a module adds its line here.
   first. `UNDO_V14` includes it. A test that drops `trips` without `UNDO_V14` also drops
   `transports`.
 - An adventure and its packing list share one icon set: `Activity::list_kind` gives the
-  `ListKind`, and `kind_icon` and `kind_color` of the Gear tab give the picture. The nights and
-  the season of a trip are pure functions of `tui/routes/format`, and the store keeps neither.
+  `ListKind`, and `kind_icon` and `kind_color` of the Gear tab give the picture. The nights of a
+  trip are a pure function of `tui/routes/format`, and the store does not keep them.
 - The details header of Routes does not scroll, because Kitty cannot clip its picture. Its 4
   rows hold the name with the dates and the region, the facets with the base weight, the time of
   the transport there and back and the weather of the trip (`forecast::summary`), and one row
@@ -439,8 +442,21 @@ A milestone that adds a module adds its line here.
   draws into a buffer of its own, and the map then draws its rows in view into the frame of its
   box.
 - The inner cursors of the POIs and the links keep their line after a reload through
-  `inner_place` and `restore_inner`. A POI goes by its OSM id, a link by its id. The box of the
-  POIs shows and counts only the POIs with a name (`App::named_pois`).
+  `inner_place` and `restore_inner`. A POI goes by its OSM id, a link by its id. Each POI group
+  has a box, `DetailBox::Pois(PoiGroup)`. A box lists and counts every POI of its group on the
+  track on top, also a POI without a name (`App::listed_pois`). The one inner cursor
+  `poi_cursor` reads the list of the focused box (`focused_pois`), and `App::focus` sets it to 0
+  in another box. The popup and its next water read all POIs of the track.
+- `Enter` on a POI opens its popup next to the centre of the map (`draw/map/popup.rs`). The popup
+  draws into the buffer of the whole map, so it scrolls with the map. It shows only while the POI
+  is in the centre: a pan or a zoom at the pointer hides it. The tile map lies under the cells
+  (`PictureCache::place_map` with `place_crop_under`). Thus only a cell with a ground other than
+  the default covers the picture, and the popup has the ground `Color::Black`. Inside the POIs,
+  `j` and `k` move the popup, and the first Esc closes it. The keys of the popup stand in the
+  message row (`poi_hint`), not in the popup.
+- The fetch keeps only the OSM tags of `pois::facts::KEPT` in `pois.tags`, as a JSON object.
+  `name` and `opening_hours` have columns of their own. A row of an older fetch has no tags until
+  `r`. `ow` opens the website through `web::open`, so a tag with another scheme never opens.
 - A prompt keeps its text on an error, and the error takes the place of its label until the
   next key (`prompt::label`). `Store::set_notes` takes the stored text that the edit started
   from and refuses the write when the store holds another text. After a refusal, the notes prompt
@@ -550,11 +566,12 @@ A milestone that adds a module adds its line here.
 - The keymap has three tiers: single keys on the focused item, the prefixes `g` (go), `o` (open
   outside glisr) and `z` (view), and commands for rare actions. One `Pair` table per tab
   (`PREFIXES` in each `keys` module) feeds the key handler and the hint, and one `CommandSpec`
-  table feeds the command line. Each `KeyMap` lives in its `App` (`app.keys`) and takes the
-  pending prefix once at the top of `action`. A second key that does not complete a prefix only
+  table feeds the command line. Each tab has `KeyMap = prefix::KeyMap<Action>` in its `App`
+  (`app.keys`). Its `action` calls `step` first: the release, the list key, Ctrl and the pairs
+  end there, and only a plain key goes on to the `match` of the tab. A second key that does not complete a prefix only
   drops it, and a click and the wheel drop it too. The hint shows only in the normal mode. Inside
   a box of the Routes details, only the pairs of `routes::keys::pairs` start a prefix: the `z`
-  keys, `gg` inside the POIs and the links, and `og` inside the POIs. The hint reads the same
+  keys, `gg` inside the POIs and the links, and `og`, `oo` and `ow` inside the POIs. The hint reads the same
   pairs. The place picker of `ob` (`App::places_found`) and the import question
   (`App::ask_import`) drop a waiting prefix. The pick of `:merge` keeps it, because it reads `gg`.
   The help of each tab builds its section `Prefixes` from `PREFIXES` (`prefix::with_help`), and a
@@ -570,8 +587,8 @@ A milestone that adds a module adds its line here.
 - The map draws no band along the sections of the areas. `za` toggles the overlay of the BfN
   only. The profile gets its rows before the map (`details::map_rows`). The map draws inside
   the frame of its box. A draw test finds a box with `box_rows(rows, title)`.
-- The legend is one row in the bottom border of the Map box, right aligned, and on at the start.
-  `zl` hides it. It names the tracks, the POI groups and the areas that the map shows, and it
+- The legend is one row in the bottom border of the Map box, right aligned, and off at the start.
+  `zl` shows it. It names the tracks, the POI groups and the areas that the map shows, and it
   draws only when the border holds it. The area entries need the overlay in the picture.
   `draw_map` returns the `Legend` next to the `Credit`, and `draw_column` draws it into the
   border row when that row is in view. The short credit

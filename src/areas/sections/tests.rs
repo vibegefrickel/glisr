@@ -100,7 +100,7 @@ fn the_gap_between_two_segments_adds_no_distance() {
     let second = east(9.955, 8);
     let found = sections(
         &[first.clone(), second.clone()],
-        &[area(AreaClass::Naturpark, "B", square())],
+        &[area(AreaClass::Nationalpark, "B", square())],
     );
     let offset = to_point(&first, 4);
     let from = offset + f64::midpoint(to_point(&second, 4), to_point(&second, 5));
@@ -122,7 +122,7 @@ fn a_hole_splits_the_section_and_a_short_gap_joins() {
     let line = east(9.955, 21);
     let found = sections(
         std::slice::from_ref(&line),
-        &[area(AreaClass::Ffh, "C", with_hole)],
+        &[area(AreaClass::Naturschutzgebiet, "C", with_hole)],
     );
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(found[0].to_m < found[1].from_m);
@@ -138,7 +138,10 @@ fn a_hole_splits_the_section_and_a_short_gap_joins() {
         .map(|step| at(50.05, 10.04 + f64::from(step) / 50_000.0))
         .collect();
     let with_narrow = Polygon::new(square().exterior().clone(), vec![narrow]);
-    let found = sections(&[dense], &[area(AreaClass::Ffh, "C", with_narrow)]);
+    let found = sections(
+        &[dense],
+        &[area(AreaClass::Naturschutzgebiet, "C", with_narrow)],
+    );
     assert_eq!(found.len(), 1, "{found:?}");
 }
 
@@ -151,7 +154,7 @@ fn the_sections_of_several_areas_sort_by_their_start() {
     let found = sections(
         &[line],
         &[
-            area(AreaClass::Landschaftsschutz, "Late", square()),
+            area(AreaClass::NatureReserve, "Late", square()),
             area(AreaClass::Naturschutzgebiet, "Early", west),
         ],
     );
@@ -163,12 +166,24 @@ fn the_sections_of_several_areas_sort_by_their_start() {
 fn an_empty_area_and_a_lone_point_give_no_section() {
     let empty = Area {
         shape: MultiPolygon::new(Vec::new()),
-        ..area(AreaClass::Ffh, "Empty", square())
+        ..area(AreaClass::Naturschutzgebiet, "Empty", square())
     };
     let lone = vec![at(50.05, 10.05)];
-    assert!(sections(&[lone], &[area(AreaClass::Ffh, "D", square()), empty]).is_empty());
-    assert!(sections(&[east(9.0, 5)], &[area(AreaClass::Ffh, "D", square())]).is_empty());
-    assert!(sections(&[], &[area(AreaClass::Ffh, "D", square())]).is_empty());
+    assert!(
+        sections(
+            &[lone],
+            &[area(AreaClass::Naturschutzgebiet, "D", square()), empty]
+        )
+        .is_empty()
+    );
+    assert!(
+        sections(
+            &[east(9.0, 5)],
+            &[area(AreaClass::Naturschutzgebiet, "D", square())]
+        )
+        .is_empty()
+    );
+    assert!(sections(&[], &[area(AreaClass::Naturschutzgebiet, "D", square())]).is_empty());
 }
 
 #[test]

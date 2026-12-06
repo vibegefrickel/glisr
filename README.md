@@ -16,7 +16,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   dimmed planned track, and the blue shows through where the two overlap. The profile shows
   both curves on one scale.
   - Below the header, the details are boxes: the map, the elevation, then a grid with Along the
-    track, Transport, Protected areas, Forecast, Links, Packing list, Notes and Post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
+    track, Protected areas, Transport, Forecast, Packing list, Links, Notes and Post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
     between the boxes, and `h` in the left column moves the focus to the list. `i` enters a box,
     and Esc leaves it. Inside the map, `h` `j` `k` `l` pan. On Transport, Forecast and
     Packing list, `i` opens the tab or the picker. On the notes, `i` or `e` opens the editor.
@@ -45,12 +45,15 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     the tracks again, and inside the box `m` and `a` change the layer and the overlay. The elevation profile
     shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
-  - The box `Along the track` lists the named water places, food shops, restaurants, sights,
-    stations and shelters within 1 km of the track from OpenStreetMap, with the km along the
-    track and the distance from it, for example `0.9km`, `11km` and `400m`. Each category word
+  - Four boxes list the POIs within 500 m of the track from OpenStreetMap, one box per group:
+    Water, Food, Sights, and Stay & go with the stations and the shelters. Each POI shows the km
+    along the track and the distance from it, for example `0.9km`, `11km` and `400m`. Each category word
     has the colour of its group: Water cyan, Food amber, Sights green, Stay & go grey. The map
-    dots and the `zl` legend use the same colours. `Enter` centres the map on one, `og` opens it
-    in Google Maps, and `r` fetches the areas and the POIs again. An adventure with POIs from an
+    dots and the `zl` legend use the same colours. `Enter` centres the map on one and opens its
+    popup with the opening hours, the details from OpenStreetMap, the elevation of the track and
+    the way to the next water. `j` and `k` move the popup to the next POI of the box. `og` opens the POI in
+    Google Maps, `oo` on OpenStreetMap and `ow` on its website. `r` fetches the areas and the POIs
+    again. An adventure with POIs from an
     older glisr keeps them until `r` fetches them again.
 - **Transport** searches trips with [Transitous](https://transitous.org/sources/) and keeps the
   ones that you save. Transitous asks for light use.
@@ -223,7 +226,7 @@ categories = ["supermarket", "bakery", "fuel", "late_shop", "restaurant", "cafe"
               "drinking_water", "water_tap", "spring", "cemetery",
               "viewpoint", "castle", "ruins", "monument", "old_tree", "peak", "attraction",
               "train_station", "shelter", "trekking_site"]
-corridor_m = 1000       # the corridor along the track, from 100 to 2000 m
+corridor_m = 500        # the corridor along the track, from 100 to 2000 m
 ```
 
 A wrong value stops glisr with an error. The error names the key and the allowed values.

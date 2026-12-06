@@ -28,44 +28,25 @@ impl AreaSource {
     }
 }
 
-/// The class of a protected area. The first nine are the layers of the BfN, the last three the
+/// The class of a protected area. The first two are the layers of the BfN, the last two the
 /// tags of OSM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum AreaClass {
     Naturschutzgebiet,
     Nationalpark,
-    Naturmonument,
-    /// The core zone of a Biosphaerenreservat.
-    BiosphereCore,
-    /// The other zones of a Biosphaerenreservat.
-    Biosphere,
-    Ffh,
-    Vogelschutz,
-    Landschaftsschutz,
-    Naturpark,
-    /// `boundary=national_park`, or `protect_class=2`.
+    /// `boundary=national_park`, or `boundary=protected_area` with `protect_class=2`.
     NationalPark,
     /// `leisure=nature_reserve`.
     NatureReserve,
-    /// Another `boundary=protected_area`.
-    ProtectedArea,
 }
 
 impl AreaClass {
     /// Every class, in the order of the list below the map.
-    pub(crate) const ALL: [Self; 12] = [
+    pub(crate) const ALL: [Self; 4] = [
         Self::Nationalpark,
-        Self::Naturmonument,
         Self::Naturschutzgebiet,
-        Self::BiosphereCore,
-        Self::Biosphere,
-        Self::Ffh,
-        Self::Vogelschutz,
-        Self::Landschaftsschutz,
-        Self::Naturpark,
         Self::NationalPark,
         Self::NatureReserve,
-        Self::ProtectedArea,
     ];
 
     /// Gives the stable key of the store.
@@ -73,16 +54,8 @@ impl AreaClass {
         match self {
             Self::Naturschutzgebiet => "naturschutzgebiet",
             Self::Nationalpark => "nationalpark",
-            Self::Naturmonument => "naturmonument",
-            Self::BiosphereCore => "biosphaere_kernzone",
-            Self::Biosphere => "biosphaere",
-            Self::Ffh => "ffh",
-            Self::Vogelschutz => "vogelschutz",
-            Self::Landschaftsschutz => "landschaftsschutz",
-            Self::Naturpark => "naturpark",
             Self::NationalPark => "national_park",
             Self::NatureReserve => "nature_reserve",
-            Self::ProtectedArea => "protected_area",
         }
     }
 
@@ -96,28 +69,13 @@ impl AreaClass {
         match self {
             Self::Naturschutzgebiet => "NSG",
             Self::Nationalpark | Self::NationalPark => "NP",
-            Self::Naturmonument => "NNM",
-            Self::BiosphereCore => "BR-K",
-            Self::Biosphere => "BR",
-            Self::Ffh => "FFH",
-            Self::Vogelschutz => "VSG",
-            Self::Landschaftsschutz => "LSG",
-            Self::Naturpark => "NRP",
             Self::NatureReserve => "NR",
-            Self::ProtectedArea => "PA",
         }
     }
 
-    /// The four classes of the "no night" mark: Naturschutzgebiet, Nationalpark, Nationales
-    /// Naturmonument and the core zone of a Biosphaerenreservat. The mark is no legal advice.
+    /// The two classes of the BfN get the "no night" mark. The mark is no legal advice.
     pub(crate) const fn no_night(self) -> bool {
-        matches!(
-            self,
-            Self::Naturschutzgebiet
-                | Self::Nationalpark
-                | Self::Naturmonument
-                | Self::BiosphereCore
-        )
+        matches!(self, Self::Naturschutzgebiet | Self::Nationalpark)
     }
 }
 
@@ -171,19 +129,14 @@ mod tests {
     }
 
     #[test]
-    fn four_classes_get_the_no_night_mark() {
+    fn the_classes_of_the_bfn_get_the_no_night_mark() {
         let marked: Vec<AreaClass> = AreaClass::ALL
             .into_iter()
             .filter(|class| class.no_night())
             .collect();
         assert_eq!(
             marked,
-            [
-                AreaClass::Nationalpark,
-                AreaClass::Naturmonument,
-                AreaClass::Naturschutzgebiet,
-                AreaClass::BiosphereCore
-            ]
+            [AreaClass::Nationalpark, AreaClass::Naturschutzgebiet]
         );
     }
 
@@ -191,7 +144,7 @@ mod tests {
     fn a_section_knows_its_length() {
         let section = AreaSection {
             source: AreaSource::Bfn,
-            class: AreaClass::Naturpark,
+            class: AreaClass::NatureReserve,
             name: "Invented Park".to_owned(),
             area_id: "NRP01".to_owned(),
             from_m: 1200,

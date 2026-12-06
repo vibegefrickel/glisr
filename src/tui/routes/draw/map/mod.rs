@@ -11,11 +11,12 @@
 //! picture gets the overlay of the BfN with the protected areas from zoom `OVERLAY_MIN_ZOOM` on.
 //! Below it, the credit row says so. The POIs
 //! of the track on top show as small dots. After Enter on a POI, the map shows the box of
-//! `FOCUS_M` around it, with the POI in the centre. The zoom and the pan of `app::zoom` change
+//! `FOCUS_M` around it, with the POI in the centre and its popup (`popup`). The zoom and the pan of `app::zoom` change
 //! the picture, not the braille map.
 
 mod braille;
 mod legend;
+mod popup;
 
 pub(super) use legend::Legend;
 mod tiles;
@@ -89,6 +90,7 @@ pub(super) fn draw_map(
     };
     let screen = std::mem::replace(frame.buffer_mut(), Buffer::empty(whole));
     let drawn_map = draw_whole(frame, app, pictures, adventure, (whole, window), year);
+    popup::draw_popup(frame, app, adventure, whole);
     let drawn = std::mem::replace(frame.buffer_mut(), screen);
     let buffer = frame.buffer_mut();
     for (row, y) in (window.cut..).zip(window.area.top()..window.area.bottom()) {

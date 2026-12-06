@@ -134,7 +134,7 @@ fn a_track_that_an_import_replaced_during_the_fetch_keeps_no_sections() {
 }
 
 #[test]
-fn a_new_import_of_the_track_drops_its_sections_and_an_unknown_class_reads_as_an_area() {
+fn a_new_import_of_the_track_drops_its_sections() {
     let bench = Bench::new();
     let id = with_track(&bench);
     bench
@@ -146,14 +146,7 @@ fn a_new_import_of_the_track_drops_its_sections_and_an_unknown_class_reads_as_an
             &bfn(&[section("Invented Moor", 0, 10)]),
         )
         .unwrap();
-    rusqlite::Connection::open(&bench.path)
-        .unwrap()
-        .execute("UPDATE areas SET class = 'wilderness'", [])
-        .unwrap();
-    assert_eq!(
-        areas_of(&bench, id, TrackKind::Planned)[0].class,
-        AreaClass::ProtectedArea
-    );
+    assert_eq!(bench.count("areas"), 1);
     bench
         .store
         .save_track(
@@ -162,6 +155,32 @@ fn a_new_import_of_the_track_drops_its_sections_and_an_unknown_class_reads_as_an
         )
         .unwrap();
     assert_eq!(bench.count("areas"), 0);
+}
+
+#[test]
+fn the_version_17_migration_keeps_only_the_national_parks_and_the_nature_reserves() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    bench
+        .store
+        .replace_areas(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &bfn(&[section("Moor", 100, 900), section("Heath", 1000, 1200)]),
+        )
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(&format!(
+            "{} UPDATE areas SET class = 'ffh' WHERE name = 'Heath'; PRAGMA user_version=16;",
+            super::UNDO_V18
+        ))
+        .unwrap();
+    let store = crate::store::Store::open(&bench.path).unwrap();
+    let adventures = store.adventures().unwrap();
+    let areas = &adventures[0].track(TrackKind::Planned).unwrap().areas;
+    assert_eq!(areas.as_slice(), [section("Moor", 100, 900)]);
 }
 
 #[test]

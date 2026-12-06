@@ -169,6 +169,7 @@ pub(super) fn ridge_pois() -> Vec<crate::model::Poi> {
             at_m: 1200,
             off_m: 90,
             opening_hours: None,
+            tags: std::collections::BTreeMap::new(),
         })
         .collect()
 }

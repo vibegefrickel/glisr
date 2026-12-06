@@ -149,27 +149,13 @@ fn the_nights_come_from_the_dates() {
 }
 
 #[test]
-fn the_season_comes_from_the_month_of_the_start() {
-    let season_of = |month| season(Some(date(2026, month, 1)));
-    let seasons: Vec<Option<&str>> = (1..=12).map(season_of).collect();
-    let (winter, summer) = (Some("winter"), Some("summer"));
-    assert_eq!(
-        seasons,
-        [
-            winter, winter, None, None, None, summer, summer, summer, None, None, None, winter
-        ]
-    );
-    assert_eq!(season(None), None);
-}
-
-#[test]
-fn the_facets_name_the_activity_the_nights_the_season_and_the_party() {
+fn the_facets_name_the_activity_the_nights_and_the_party() {
     let mut walk = adventure(
         Status::Planned,
         Some(date(2026, 1, 10)),
         Some(date(2026, 1, 11)),
     );
-    assert_eq!(facets(&walk), "hike · overnighter · winter · solo");
+    assert_eq!(facets(&walk), "hike · overnighter · solo");
     walk.activity = crate::model::Activity::Fastpack;
     walk.group = true;
     walk.start_date = Some(date(2026, 4, 10));
@@ -224,7 +210,7 @@ fn the_facet_of_equal_parts_counts_them_and_mixed_parts_count_the_parts() {
         (date(2026, 1, 2), date(2026, 1, 2)),
         (date(2026, 1, 16), date(2026, 1, 19)),
     ]);
-    assert_eq!(facets(&mixed), "hike · 2 parts · winter · solo");
+    assert_eq!(facets(&mixed), "hike · 2 parts · solo");
 }
 
 #[test]

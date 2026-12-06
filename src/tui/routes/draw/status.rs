@@ -11,7 +11,8 @@ use ratatui::{
 use tuilibr::time;
 
 use crate::{
-    model::Status,
+    model::{PoiGroup, Status},
+    pois::facts,
     tracks::merge,
     tui::{
         clock::Clock,
@@ -204,6 +205,7 @@ fn hint(app: &App, width: usize) -> String {
         Status::Done => "D planned",
     };
     let keys = match (app.inside_box(), app.focused_box()) {
+        (Some(DetailBox::Pois(_)), _) => return poi_hint(app),
         (Some(inside), _) => return inside_hint(inside).to_owned(),
         (None, Some(focused)) => {
             let enter = enter_hint(focused);
@@ -248,19 +250,36 @@ fn hint(app: &App, width: usize) -> String {
 const fn inside_hint(inside: DetailBox) -> &'static str {
     match inside {
         DetailBox::Map => "h j k l pan · = - zoom · 0 fit · m layer · a areas · esc leave · ? help",
-        DetailBox::Pois => {
-            "j k move · enter centre the map · og google maps · r fetch again · esc leave · ? help"
+        DetailBox::Pois(_) => {
+            "j k move · enter show on the map · oo osm · og google maps · r fetch again · esc leave · ? help"
         }
         DetailBox::Areas => "r fetch the areas again · za areas on the map · esc leave · ? help",
         _ => "a add link · e edit · x remove · J K move · enter open · esc leave · ? help",
     }
 }
 
+/// The keys inside the POIs. With the popup open, `j k` move the popup, `ow` shows only for a
+/// POI with a website, and Esc closes the popup.
+fn poi_hint(app: &App) -> String {
+    if app
+        .selected()
+        .and_then(|adventure| app.focus_of(adventure.id))
+        .is_none()
+    {
+        return inside_hint(DetailBox::Pois(PoiGroup::Water)).to_owned();
+    }
+    let website = app
+        .cursor_poi()
+        .and_then(facts::website)
+        .map_or("", |_| " · ow website");
+    format!("j k next POI · oo osm{website} · og google maps · esc close · ? help")
+}
+
 /// The keys of the focused box that work without `i`, with the separator before them.
 const fn box_hint(focused: DetailBox) -> &'static str {
     match focused {
         DetailBox::Map => " · = - zoom · 0 fit",
-        DetailBox::Pois | DetailBox::Areas => " · r fetch again",
+        DetailBox::Pois(_) | DetailBox::Areas => " · r fetch again",
         DetailBox::Links => " · a add link",
         _ => "",
     }

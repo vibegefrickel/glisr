@@ -40,16 +40,17 @@ fn corner_color(terminal: &Terminal<TestBackend>, title: &str) -> Option<Color> 
 }
 
 #[test]
-fn a_wide_pane_puts_eight_boxes_in_a_grid_of_two_columns() {
+fn a_wide_pane_puts_the_boxes_in_a_grid_of_two_columns() {
     let mut app = on_ridge();
     let rows = rows(&drawn(&mut app, 220, 140));
     assert!(app.detail_grid);
     let titles = titles(&rows);
     let row_of = |title: &str| titles.iter().find(|(_, each)| *each == title).unwrap().0;
     for (left, right) in [
-        ("Along the track", "Transport"),
-        ("Protected areas", "Forecast"),
-        ("Links", "Packing list"),
+        ("Water", "Food"),
+        ("Sights", "Stay & go"),
+        ("Transport", "Forecast"),
+        ("Packing list", "Links"),
         ("Notes", "Post-trip notes"),
     ] {
         assert_eq!(row_of(left), row_of(right), "{left} and {right}: {rows:#?}");
@@ -57,7 +58,9 @@ fn a_wide_pane_puts_eight_boxes_in_a_grid_of_two_columns() {
         assert!(line.find(left) < line.find(right), "{line}");
     }
     assert!(row_of("Map") < row_of("Elevation"));
-    assert!(row_of("Elevation") < row_of("Along the track"));
+    assert!(row_of("Elevation") < row_of("Water"));
+    assert!(row_of("Stay & go") < row_of("Protected areas"));
+    assert!(row_of("Protected areas") < row_of("Transport"));
     assert!(row_of("Links") < row_of("Notes"));
     // The two boxes of a row share the height of the taller one.
     let bottom = |title: &str| {
@@ -68,10 +71,11 @@ fn a_wide_pane_puts_eight_boxes_in_a_grid_of_two_columns() {
                 .position(|row| row.contains("╰─"))
                 .unwrap()
     };
-    assert_eq!(bottom("Along the track") + 1, row_of("Protected areas"));
-    for title in ["Along the track", "Notes"] {
+    assert_eq!(bottom("Water") + 1, row_of("Sights"));
+    assert_eq!(bottom("Protected areas") + 1, row_of("Transport"));
+    for (title, boxes) in [("Water", 2), ("Protected areas", 1), ("Notes", 2)] {
         let last = &rows[bottom(title)];
-        assert_eq!(last.matches("╰─").count(), 2, "{title}: {last}");
+        assert_eq!(last.matches("╰─").count(), boxes, "{title}: {last}");
     }
     assert!(
         rows.iter().any(|row| row.contains("No weather data")),
@@ -99,7 +103,7 @@ fn the_focused_box_gets_the_accent_and_the_unfocused_pane_none() {
     let mut app = on_ridge();
     let dim = Some(frame::box_color(false));
     let accent = Some(frame::accent());
-    let terminal = drawn(&mut app, 220, 80);
+    let terminal = drawn(&mut app, 220, 120);
     // The list has the focus, so no box shows the accent.
     for target in DetailBox::ALL {
         assert_ne!(
@@ -110,9 +114,9 @@ fn the_focused_box_gets_the_accent_and_the_unfocused_pane_none() {
     }
     app.apply(Action::Enter);
     app.focus(DetailBox::Transport);
-    let terminal = drawn(&mut app, 220, 80);
+    let terminal = drawn(&mut app, 220, 120);
     assert_eq!(corner_color(&terminal, "Transport"), accent);
-    assert_eq!(corner_color(&terminal, "Along the track"), dim);
+    assert_eq!(corner_color(&terminal, "Water"), dim);
     assert_eq!(corner_color(&terminal, "Map"), dim);
     // A click on a box focuses it.
     let box_at = app
@@ -136,7 +140,7 @@ fn the_focused_box_gets_the_accent_and_the_unfocused_pane_none() {
 fn the_transport_the_links_and_the_packing_list_show_their_summary() {
     let mut app = on_ridge();
     app.zone = TimeZone::UTC;
-    let text = screen(&drawn(&mut app, 220, 80));
+    let text = screen(&drawn(&mut app, 220, 120));
     assert!(text.contains("No transport"), "{text}");
     assert!(text.contains("No packing list"), "{text}");
     app.transports = vec![ridge_transport(true)];
@@ -148,7 +152,7 @@ fn the_transport_the_links_and_the_packing_list_show_their_summary() {
     }];
     let index = app.order[app.cursor];
     app.adventures[index].list_id = Some(ListId(1));
-    let text = screen(&drawn(&mut app, 220, 80));
+    let text = screen(&drawn(&mut app, 220, 120));
     assert!(
         text.contains("⇒  Mon 18 May 06:12  Ashford Hbf → Fernhill · direct"),
         "{text}"
@@ -164,7 +168,7 @@ fn the_transport_the_links_and_the_packing_list_show_their_summary() {
         "a link shows only its URL: {text}"
     );
     app.transports = vec![ridge_transport(false)];
-    let text = screen(&drawn(&mut app, 220, 80));
+    let text = screen(&drawn(&mut app, 220, 120));
     assert!(text.contains("⇐  none"), "{text}");
 }
 
@@ -174,7 +178,7 @@ fn the_forecast_box_shows_the_state_of_the_forecast() {
     let index = app.order[app.cursor];
     app.adventures[index].start_date = None;
     app.adventures[index].end_date = None;
-    let text = screen(&drawn(&mut app, 220, 80));
+    let text = screen(&drawn(&mut app, 220, 120));
     assert!(text.contains("No dates"), "{text}");
     let day = jiff::civil::date(2026, 11, 20);
     app.adventures[index].start_date = Some(day);
@@ -187,7 +191,7 @@ fn the_forecast_box_shows_the_state_of_the_forecast() {
         Err("HTTP status 500".to_owned()),
         std::time::Instant::now(),
     );
-    let text = screen(&drawn(&mut app, 220, 80));
+    let text = screen(&drawn(&mut app, 220, 120));
     assert!(text.contains("No forecast: HTTP status 500"), "{text}");
     app.forecast_fetched(
         id,
@@ -195,7 +199,7 @@ fn the_forecast_box_shows_the_state_of_the_forecast() {
         Ok(crate::tui::weather::app::tests::forecast(4)),
         std::time::Instant::now(),
     );
-    let text = screen(&drawn(&mut app, 220, 80));
+    let text = screen(&drawn(&mut app, 220, 120));
     assert!(text.contains("Fri 20 Nov  Slight rain showers"), "{text}");
     assert!(!text.contains("No forecast"), "{text}");
 }

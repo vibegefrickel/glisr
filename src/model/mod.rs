@@ -20,7 +20,7 @@ pub(crate) use poi::{Poi, PoiCategory, PoiGroup};
 pub(crate) use route::{
     Activity, Adventure, AdventureId, AdventureMerge, AdventureSplit, AdventureTarget, Coordinate,
     DateRange, KeepPlanned, MapLayer, MergeSeen, NoteKind, Stats, Status, Track, TrackDraft,
-    TrackKind, TrackSource, joined,
+    TrackKind, TrackSource, joined, ranges_of,
 };
 pub(crate) use trip::{
     Direction, Itinerary, Leg, TransitStop, Transport, TransportId, TransportKind, Trip, TripDraft,

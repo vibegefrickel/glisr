@@ -1,6 +1,8 @@
 //! The key map: the vim keys and the arrows, the edit keys, the pending keys of `g`, `d` and `y`,
 //! and the keys that do nothing.
 
+use crossterm::event::{KeyEventKind, KeyModifiers};
+
 use super::*;
 
 fn press(code: KeyCode) -> KeyEvent {

@@ -159,11 +159,13 @@ fn a_running_fetch_an_error_and_a_note_show_above_the_stored_areas() {
     app.areas.ended(key, None);
     app.areas.noted(
         key,
-        Some("The BfN layer Naturparke does not answer.".to_owned()),
+        Some("The BfN layer Naturschutzgebiete does not answer.".to_owned()),
     );
     let text = screen(&drawn(&mut app, 120, 100));
     assert!(
-        text.contains("The BfN layer Naturparke does not answer. r fetches the areas again."),
+        text.contains(
+            "The BfN layer Naturschutzgebiete does not answer. r fetches the areas again."
+        ),
         "{text}"
     );
     app.areas.noted((key.0, TrackKind::Planned), None);

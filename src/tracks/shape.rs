@@ -17,25 +17,33 @@ pub(crate) struct Shape {
 impl Shape {
     /// The shape of the segments of a GPX file.
     pub(crate) fn of(segments: &[Vec<Point>]) -> Self {
-        let mut along = 0.0;
-        let mut series = Vec::new();
-        for segment in segments {
-            let mut previous: Option<Coordinate> = None;
-            for point in segment {
-                if let Some(previous) = previous {
-                    along += distance(previous, point.coordinate);
-                }
-                previous = Some(point.coordinate);
-                if let Some(elevation) = point.elevation {
-                    series.push((along, elevation));
-                }
-            }
-        }
+        let series = along(segments, |point| point.coordinate)
+            .filter_map(|(point, metres)| point.elevation.map(|elevation| (metres, elevation)))
+            .collect();
         Self {
             lines: super::lines(segments),
             series,
         }
     }
+}
+
+/// Each item of `segments` with its distance from the start in metres. The gap between two
+/// segments adds no distance. The series of `Shape` and the cut of the profile share this rule.
+pub(crate) fn along<'a, T>(
+    segments: &'a [Vec<T>],
+    coordinate: impl Fn(&T) -> Coordinate + 'a,
+) -> impl Iterator<Item = (&'a T, f64)> + 'a {
+    segments
+        .iter()
+        .flat_map(|segment| segment.iter().enumerate())
+        .scan((0.0, None), move |(total, previous), (index, item)| {
+            let point = coordinate(item);
+            if let Some(previous) = previous.filter(|_| index > 0) {
+                *total += distance(previous, point);
+            }
+            *previous = Some(point);
+            Some((item, *total))
+        })
 }
 
 /// The shapes of the tracks of one adventure. A track that did not load has none, and its

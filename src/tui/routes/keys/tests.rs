@@ -1,5 +1,7 @@
 //! The keys of the Routes tab and the actions that they give.
 
+use crossterm::event::{KeyEventKind, KeyModifiers};
+
 use super::*;
 
 fn press(map: &mut KeyMap, code: KeyCode, modifiers: KeyModifiers) -> Option<Action> {
@@ -93,6 +95,23 @@ fn o_opens_outside_glisr() {
     );
     assert_eq!(pair_of(&mut map, 'o', 'b'), Some(Action::OpenBrouter));
     assert_eq!(pair_of(&mut map, 'o', 'g'), Some(Action::OpenMaps));
+    assert_eq!(pair_of(&mut map, 'o', 'o'), Some(Action::OpenOsm));
+    assert_eq!(pair_of(&mut map, 'o', 'w'), Some(Action::OpenWebsite));
+}
+
+#[test]
+fn inside_the_pois_only_the_open_keys_of_a_poi_start_with_o() {
+    let opens = |inside| {
+        pairs(Some(inside))
+            .filter(|pair| pair.key.prefix == "o")
+            .map(|pair| pair.action)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        opens(DetailBox::Pois(crate::model::PoiGroup::Water)),
+        [Action::OpenMaps, Action::OpenOsm, Action::OpenWebsite]
+    );
+    assert!(opens(DetailBox::Links).is_empty());
 }
 
 #[test]

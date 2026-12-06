@@ -16,6 +16,7 @@ fn poi(osm_id: &str, at_m: u32, opening_hours: Option<&str>) -> Poi {
         at_m,
         off_m: 120,
         opening_hours: opening_hours.map(str::to_owned),
+        tags: std::collections::BTreeMap::new(),
     }
 }
 
@@ -167,4 +168,33 @@ fn a_row_with_an_old_key_loads_next_to_a_new_category() {
         ..poi("node/1", 0, None)
     };
     assert_eq!(pois_of(&bench, id), [tap, tree]);
+}
+
+#[test]
+fn the_tags_of_a_poi_load_again_and_a_row_without_tags_has_none() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let spring = Poi {
+        tags: [("drinking_water", "yes"), ("seasonal", "yes")]
+            .into_iter()
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .collect(),
+        ..poi("node/3", 2000, None)
+    };
+    let stamp = bench.store.stamp(id, TrackKind::Planned);
+    let pois = [spring.clone(), poi("node/4", 3000, None)];
+    bench
+        .store
+        .replace_pois(id, TrackKind::Planned, &stamp, &pois)
+        .unwrap();
+    assert_eq!(pois_of(&bench, id)[0], spring);
+    // A row of an older fetch and a broken text both read as no tags.
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(
+            "UPDATE pois SET tags = NULL WHERE osm_id = 'node/3';
+             UPDATE pois SET tags = 'not json' WHERE osm_id = 'node/4';",
+        )
+        .unwrap();
+    assert!(pois_of(&bench, id).iter().all(|poi| poi.tags.is_empty()));
 }

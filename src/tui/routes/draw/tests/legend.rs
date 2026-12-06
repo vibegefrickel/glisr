@@ -1,5 +1,6 @@
 //! The legend of the map colours in the bottom border of the Map box: with POIs, with the
 //! overlay and with neither, on the tile map and on the braille map, and its toggle `zl`.
+//! The tests set `App::legend`, because the legend is off at the start.
 
 use tuilibr::{frame::CellSize, pictures::shape::copies::Bitmap};
 
@@ -74,8 +75,10 @@ fn row_with(terminal: &Terminal<TestBackend>, text: &str) -> String {
 }
 
 #[test]
-fn the_legend_shows_in_the_bottom_border_of_the_map_until_z_l() {
+fn the_legend_shows_in_the_bottom_border_of_the_map_after_z_l() {
     let mut app = with_pois();
+    assert!(!screen(&with_picture(&mut app)).contains("● Water"));
+    app.apply(Action::ToggleLegend);
     let terminal = with_picture(&mut app);
     let row = row_with(&terminal, GROUPS);
     // The bottom border of the Map box: the corner, the line, then the legend.
@@ -90,6 +93,7 @@ fn the_legend_shows_in_the_bottom_border_of_the_map_until_z_l() {
 #[test]
 fn the_braille_map_names_the_tracks_and_the_pois() {
     let mut app = with_pois();
+    app.legend = true;
     let terminal = drawn(&mut app, 120, 34);
     let row = row_with(&terminal, GROUPS);
     assert!(row.contains(&format!("{TRACKS}  {GROUPS}")), "{row}");
@@ -101,6 +105,7 @@ fn the_braille_map_names_the_tracks_and_the_pois() {
 #[test]
 fn the_tile_map_names_the_pois_and_the_overlay() {
     let mut app = with_pois();
+    app.legend = true;
     let terminal = with_picture(&mut app);
     let text = screen(&terminal);
     assert!(
@@ -117,6 +122,7 @@ fn the_tile_map_names_the_pois_and_the_overlay() {
 #[test]
 fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
     let mut app = on_ridge();
+    app.legend = true;
     let text = screen(&with_picture(&mut app));
     assert!(
         text.contains(&format!("{TRACKS}  ■ Nature reserve  ■ National park")),
@@ -124,6 +130,7 @@ fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
     );
     assert!(!text.contains("● Water"), "{text}");
     let mut app = with_pois();
+    app.legend = true;
     app.apply(Action::ToggleAreas);
     let text = screen(&with_picture(&mut app));
     assert!(text.contains("● Water"), "{text}");
@@ -133,6 +140,7 @@ fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
 #[test]
 fn without_pois_and_without_the_overlay_the_legend_names_the_tracks() {
     let mut app = on_ridge();
+    app.legend = true;
     app.apply(Action::ToggleAreas);
     let terminal = with_picture(&mut app);
     let row = row_with(&terminal, TRACKS);
@@ -159,6 +167,7 @@ fn set_box(app: &mut App, south_west: Coordinate, north_east: Coordinate) {
 #[test]
 fn below_zoom_8_the_legend_names_no_overlay_colour() {
     let mut app = with_pois();
+    app.legend = true;
     set_box(
         &mut app,
         Coordinate {
@@ -180,6 +189,7 @@ fn below_zoom_8_the_legend_names_no_overlay_colour() {
 #[test]
 fn a_narrow_map_box_shows_no_legend_and_keeps_its_border() {
     let mut app = with_pois();
+    app.legend = true;
     app.adventures
         .iter_mut()
         .for_each(|adventure| adventure.map_layer = MapLayer::BasemapDe);

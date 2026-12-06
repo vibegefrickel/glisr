@@ -1,10 +1,11 @@
 //! The key map of the Routes tab: a key event becomes an action. The app state gives the action
 //! its meaning in the current pane.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use std::ops::ControlFlow;
+
+use crossterm::event::{KeyCode, KeyEvent};
 
 use crate::tui::{
-    frame,
     prefix::{self, Pair, pair},
     routes::app::DetailBox,
 };
@@ -80,6 +81,10 @@ pub(crate) enum Action {
     OpenBrouter,
     /// `og`: opens the POI under the cursor in Google Maps.
     OpenMaps,
+    /// `oo`: opens the page of the POI under the cursor on openstreetmap.org.
+    OpenOsm,
+    /// `ow`: opens the website of the POI under the cursor, when OSM knows one.
+    OpenWebsite,
     /// `:import`: the import of a GPX file into the adventure. No key runs it.
     Import,
     /// `i`: enters the focused box of the details. In the list, it does nothing.
@@ -105,7 +110,7 @@ impl Action {
 }
 
 /// The keys after a prefix, for the key handler and for the hint in the status bar.
-pub(crate) const PREFIXES: [Pair<Action>; 11] = [
+pub(crate) const PREFIXES: [Pair<Action>; 13] = [
     pair("g", "g", "top", Action::First),
     pair("g", "p", "list", Action::OpenList),
     pair("g", "w", "weather", Action::OpenWeather),
@@ -119,63 +124,42 @@ pub(crate) const PREFIXES: [Pair<Action>; 11] = [
     ),
     pair("o", "b", "brouter", Action::OpenBrouter),
     pair("o", "g", "google maps", Action::OpenMaps),
+    pair("o", "o", "osm", Action::OpenOsm),
+    pair("o", "w", "website", Action::OpenWebsite),
     pair("z", "m", "map layer", Action::NextLayer),
     pair("z", "a", "areas", Action::ToggleAreas),
     pair("z", "l", "legend", Action::ToggleLegend),
 ];
 
+/// The keys that open the POI under the cursor outside glisr.
+const POI_OPENS: [Action; 3] = [Action::OpenMaps, Action::OpenOsm, Action::OpenWebsite];
+
 /// The pairs that work where the cursor is: all of them outside a box. Inside a box, the `z`
-/// keys, `gg` inside the POIs and the links, and `og` inside the POIs. So the hint names only
-/// the keys that work.
+/// keys, `gg` inside the POIs and the links, and `og`, `oo` and `ow` inside the POIs. So the
+/// hint names only the keys that work.
 pub(crate) fn pairs(inside: Option<DetailBox>) -> impl Iterator<Item = &'static Pair<Action>> {
     PREFIXES.iter().filter(move |pair| {
         inside.is_none_or(|inside| {
-            let cursor = matches!(inside, DetailBox::Pois | DetailBox::Links);
+            let cursor = matches!(inside, DetailBox::Pois(_) | DetailBox::Links);
             pair.key.prefix == "z"
                 || (cursor && pair.action == Action::First)
-                || (inside == DetailBox::Pois && pair.action == Action::OpenMaps)
+                || (matches!(inside, DetailBox::Pois(_)) && POI_OPENS.contains(&pair.action))
         })
     })
 }
 
-/// Holds the first key of a pair.
-#[derive(Debug, Default)]
-pub(crate) struct KeyMap {
-    pending: Option<&'static str>,
-}
+/// The key map of the tab: the shared start of `prefix::KeyMap`, then the plain keys.
+pub(crate) type KeyMap = prefix::KeyMap<Action>;
 
 impl KeyMap {
-    /// Drops the first key of a pair, so a key on another tab or a click cannot complete it.
-    pub(crate) fn reset(&mut self) {
-        *self = Self::default();
-    }
-
-    /// The prefix that waits for its second key, for the hint in the status bar.
-    pub(crate) const fn pending(&self) -> Option<&'static str> {
-        self.pending
-    }
-
     /// `None` for a key without a meaning and for the first key of a pair. A second key that
     /// does not complete the pair only drops it. Inside the box `inside`, only the `pairs` of
     /// that box start a prefix, so `g` and `o` do nothing there.
     pub(crate) fn action(&mut self, key: KeyEvent, inside: Option<DetailBox>) -> Option<Action> {
-        if key.kind == KeyEventKind::Release {
-            return None;
-        }
-        let pending = self.pending.take();
-        if frame::is_list_key(&key) {
-            return Some(Action::ToggleList);
-        }
-        if key.modifiers.contains(KeyModifiers::CONTROL) {
-            return control_action(key.code);
-        }
-        if let Some(prefix) = pending {
-            return prefix::action(pairs(inside), prefix, key.code);
-        }
-        if let Some(prefix) = prefix::start(pairs(inside), key.code) {
-            self.pending = Some(prefix);
-            return None;
-        }
+        let key = match self.step(key, pairs(inside), Action::ToggleList, control_action) {
+            ControlFlow::Break(action) => return action,
+            ControlFlow::Continue(key) => key,
+        };
         let action = match key.code {
             KeyCode::Char('j') | KeyCode::Down => Action::Down,
             KeyCode::Char('k') | KeyCode::Up => Action::Up,

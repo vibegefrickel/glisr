@@ -3,6 +3,7 @@
 //! links.
 
 use super::*;
+use crate::model::PoiGroup;
 use crate::{map::tiles::MapFrame, tui::routes::app::dialog::PromptKind};
 
 /// Ridge Trail with the focus on the map box in the details.
@@ -30,30 +31,30 @@ fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
     use Action::{Down, Left, Right, Up};
     let mut app = on_ridge();
     assert_eq!(
-        walk(&mut app, &[Down, Down, Right, Down, Down, Left, Up, Right]),
+        walk(&mut app, &[Down, Down, Right, Down, Down, Down, Right, Up]),
         [
             DetailBox::Elevation,
-            DetailBox::Pois,
+            DetailBox::Pois(PoiGroup::Water),
+            DetailBox::Pois(PoiGroup::Food),
+            DetailBox::Pois(PoiGroup::StayAndGo),
+            DetailBox::Areas,
             DetailBox::Transport,
             DetailBox::Forecast,
-            DetailBox::PackingList,
-            DetailBox::Links,
             DetailBox::Areas,
-            DetailBox::Forecast,
         ]
     );
     assert!(app.detail_follow, "the next draw shows the focused box");
     assert_eq!(
-        walk(&mut app, &[Right, Down, Down, Down, Left, Right, Left, Up]),
+        walk(&mut app, &[Down, Right, Down, Down, Left, Right, Left, Up]),
         [
+            DetailBox::Transport,
             DetailBox::Forecast,
-            DetailBox::PackingList,
-            DetailBox::PostNotes,
-            DetailBox::PostNotes,
-            DetailBox::Notes,
-            DetailBox::PostNotes,
-            DetailBox::Notes,
             DetailBox::Links,
+            DetailBox::PostNotes,
+            DetailBox::Notes,
+            DetailBox::PostNotes,
+            DetailBox::Notes,
+            DetailBox::PackingList,
         ]
     );
     app.apply(Action::Last);
@@ -67,7 +68,7 @@ fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
     assert_eq!(app.pane, Pane::Adventures);
     // `h` in the left column too.
     app.apply(Right);
-    app.detail_box = DetailBox::Areas;
+    app.detail_box = DetailBox::Transport;
     app.apply(Left);
     assert_eq!(app.pane, Pane::Adventures);
     // The notes stand side by side: `h` from the notes gives the focus to the list.
@@ -81,7 +82,7 @@ fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
 fn j_and_k_go_through_the_boxes_in_reading_order_in_one_column() {
     let mut app = on_ridge();
     app.detail_grid = false;
-    let mut actions = vec![Action::Down; 10];
+    let mut actions = vec![Action::Down; DetailBox::ALL.len()];
     actions.extend([Action::Up, Action::Right]);
     let mut expected = DetailBox::ALL[1..].to_vec();
     expected.extend([DetailBox::PostNotes, DetailBox::Notes, DetailBox::Notes]);
@@ -94,7 +95,7 @@ fn j_and_k_go_through_the_boxes_in_reading_order_in_one_column() {
 fn i_enters_a_box_with_a_mode_and_esc_leaves_it() {
     for target in [
         DetailBox::Map,
-        DetailBox::Pois,
+        DetailBox::Pois(PoiGroup::Water),
         DetailBox::Areas,
         DetailBox::Links,
     ] {
@@ -168,7 +169,7 @@ fn e_enters_no_box_and_does_nothing_on_a_box_without_an_edit() {
     for target in [
         DetailBox::Map,
         DetailBox::Elevation,
-        DetailBox::Pois,
+        DetailBox::Pois(PoiGroup::Water),
         DetailBox::Transport,
         DetailBox::Areas,
         DetailBox::Forecast,
@@ -213,7 +214,11 @@ fn the_keys_of_the_adventure_keep_working_in_normal_mode() {
     app.apply(Action::EnterBox);
     app.apply(Action::Down);
     assert_eq!(app.inside_box(), Some(DetailBox::Areas));
-    for target in [DetailBox::Map, DetailBox::Pois, DetailBox::Areas] {
+    for target in [
+        DetailBox::Map,
+        DetailBox::Pois(PoiGroup::Water),
+        DetailBox::Areas,
+    ] {
         app.focus(target);
         app.apply(Action::EnterBox);
         assert_eq!(app.apply(Action::Edit), None);
@@ -321,7 +326,7 @@ fn the_link_keys_work_inside_the_links_and_the_cursor_keeps_its_link() {
 /// The boxes that a box-local key must leave alone.
 const OTHER_BOXES: [DetailBox; 4] = [
     DetailBox::Elevation,
-    DetailBox::Pois,
+    DetailBox::Pois(PoiGroup::Water),
     DetailBox::Links,
     DetailBox::Notes,
 ];
@@ -354,7 +359,11 @@ fn the_zoom_keys_work_only_in_the_map_box() {
 #[test]
 fn the_link_keys_work_only_in_the_links_box() {
     let mut app = on_ridge();
-    for target in [DetailBox::Map, DetailBox::Pois, DetailBox::Notes] {
+    for target in [
+        DetailBox::Map,
+        DetailBox::Pois(PoiGroup::Water),
+        DetailBox::Notes,
+    ] {
         app.focus(target);
         for action in [
             Action::Add,
@@ -402,7 +411,7 @@ fn inside_a_box_a_key_that_the_box_does_not_use_does_nothing() {
     }
     // `?` and the view keys of `z` stay.
     app.apply(Action::ToggleLegend);
-    assert!(!app.legend);
+    assert!(app.legend);
     app.apply(Action::Help);
     assert_eq!(app.overlay, Some(Overlay::Help));
 }
@@ -437,10 +446,10 @@ fn the_z_keys_work_in_the_list_in_a_box_and_inside_a_box() {
     app.pane = Pane::Details;
     app.focus(DetailBox::Notes);
     assert!(set_layer(app.apply(Action::NextLayer)));
-    inside(&mut app, DetailBox::Pois);
+    inside(&mut app, DetailBox::Pois(PoiGroup::Water));
     assert!(set_layer(app.apply(Action::NextLayer)));
     let shown = app.area_overlay;
     app.apply(Action::ToggleAreas);
     assert_eq!(app.area_overlay, !shown);
-    assert_eq!(app.inside_box(), Some(DetailBox::Pois));
+    assert_eq!(app.inside_box(), Some(DetailBox::Pois(PoiGroup::Water)));
 }

@@ -9,36 +9,29 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-12-04
-- Commit: 290221f
-- Done (290221f): `i` opens the file picker of tuilibr (`tuilibr::programs::picker`, tuilibr
-  8b711fd). The typed prompt is the fallback: for `none`, for `auto` without yazi, and after a
-  failed picker. The loop lends the terminal through the trait `session::Lend`. The opus
-  pre-review found one issue (no cache folder on a fresh profile), and the worker fixed it.
-- Done (28185a2): the `from` field of Transport takes a spoken time too. Only one field holds
-  the date, and only one holds the time. The leg boxes take only their rows, and the row
-  `on the track` is gone.
-- Done (9950ded): H10. A transport is one unit: the way there and an optional way back. Schema
-  15 adds `transports`. `R` searches the way back, `A` links without a direction, `x` removes
-  both ways, and `gt` follows the three states. The opus pre-review found one issue, and the
-  worker fixed it.
-- Done (ae25c99): `+` `-` `0` zoom in both panes. The attribution and the legend of `gl` sit in
-  the last row of the Routes pane. The header holds the track rows, and the map follows it
-  directly. A wide pane shows the areas and the POIs side by side.
-- Done (61c193c and earlier): the two search fields of Transport, H9, the row scroll of the map
-  and the master plan.
-- Open (user, blocks the live test): back up the database, then `just install`. The first start
-  migrates to schema 15. Adventure 106 must show one transport "back from another place".
-- Open (user): look at the new Routes header, the attribution row and the Transport tab in
-  Ghostty. Test `+` and `-` on adventure 106. Commits ae25c99, 61c193c and earlier have the
-  message ".".
-- Open (user): row 2 of a transport entry cuts in a 40-cell list pane. A shorter form, as
-  `18 May 06:12 – 20 May`, is a candidate. The kind compares stop names exactly.
-- Open (user): the BfN WMS answered "no PNG picture" for adventure 106 on 2026-12-04.
-- Open (user): commit tuilibr 8b711fd and 089969b before glisr 290221f. schnattr moves
-  `src/tui/attach.rs` to the same picker in its own worker.
-- Open (user): test `i` with yazi in Ghostty, and the Transport search `Berlin, tomorrow at 9`.
-- Health: `just check` is green on 290221f (the merge check). No worker is live.
+- Date: 2026-12-06
+- Commit: a4e2305
+- Done (290221f..a4e2305, 32 commits): the framed detail boxes with a focus, the daily forecast
+  of an adventure, one keymap rule (keys, `g` `o` `z`, commands), one track view, the profile
+  that follows the map, four POI groups, Transitous stations and the search there and back.
+- Done: the trips in parts (schema 16, `adventure_parts`), the guarded notes write, the stamped
+  fetch writes, `glisr backup`, the shared format helpers and the split of the test modules.
+- Done (uncommitted): only the Nationalparke and the Naturschutzgebiete. The BfN gets 2 layers,
+  Overpass only national parks and nature reserves, and schema 17 deletes the other areas.
+- Done (uncommitted): the box order Water and Food, Sights and Stay & go, Protected areas,
+  Transport and Forecast, Packing list and Links, Notes and Post-trip notes.
+- Done (uncommitted): the popup of a POI with its OSM facts, `oo` and `ow`, one box per POI
+  group, and the POIs without a name (schema 18, `pois.tags`).
+- Done (uncommitted): the six review fixes (`last_day`, the picker prefix, `notes_failed`, the
+  click on the empty list, the guard of `set_dates`, `days_off`) and the four shared rules
+  (`prefix::KeyMap`, one `wrap`, `shape::along`, `ranges_of`).
+- Open (agent): nothing from the review.
+- Open (user): back up the database, then `just install`. The first start migrates to schema 18.
+  Then `r` on each track with POIs fetches the OSM facts of the popup.
+- Open (user): test the new boxes, the forecast, `d` with parts and `i` with yazi in Ghostty.
+  Six commits have the message ".".
+- Open (user): row 2 of a transport entry cuts in a 40-cell list pane.
+- Health: `just check` is green with the uncommitted changes (2031 tests). No worker is live.
 
 ## The workflow of the maintainer
 
@@ -273,7 +266,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **Offline data.** The areas, the POIs and the trips of an adventure go into SQLite. Outdoors,
   glisr shows them without a network. `r` fetches the areas and the POIs again.
 - **Open keys.** `o` and a second letter open an external website: `ob` brouter-web, `oa`
-  Outdooractive, `og` Google Maps, `od` bahn.de, `ol` l.de.
+  Outdooractive, `og` Google Maps, `oo` OpenStreetMap, `ow` the website of a POI, `od` bahn.de,
+  `ol` l.de.
 
 ### The Weather tab
 
@@ -427,13 +421,15 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   no OSM area. glisr asks Overpass only for a track with a point outside Germany. A simplified
   outline of Germany from Natural Earth (public domain) decides that. glisr shows the class of
   each area. The maintainer decides where a night is allowed.
-- **The "no night" mark.** Four classes get the mark: Naturschutzgebiet, Nationalpark, Nationales
-  Naturmonument and the core zone of a Biosphaerenreservat. The list shows a mark. The other
-  classes show without a mark. The mark is no legal advice.
+- **Only two classes** (2026-12-06). The maintainer plans only around the Nationalparke and the
+  Naturschutzgebiete. glisr asks the WFS of the BfN only for these two layers. Abroad, it asks
+  Overpass only for `boundary=national_park`, `boundary=protected_area` with `protect_class=2`
+  and `leisure=nature_reserve`. Schema 17 deletes the stored areas of the other classes.
+- **The "no night" mark.** The two classes of the BfN get the mark. The national parks and the
+  nature reserves of OSM show without a mark. The mark is no legal advice.
 - **The overlay of the map** (2026-12-05). The overlay of the BfN shows only the
   Naturschutzgebiete in red and the Nationalparke in purple. The WMS has only its default style,
-  and the hatchings and the dots of the other classes hid the map. The list below the map keeps
-  all classes.
+  and the hatchings and the dots of the other classes hid the map.
 - **No band along the track** (2026-11-27). The map draws no section of an area along the
   track, in no view. `ga` shows or hides the overlay of the BfN only. The section list below the
   map, the header count and the "no night" mark stay.
@@ -463,7 +459,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **POIs in Routes.** Overpass gives the POIs in a corridor along the track, sorted by the km of
   the track. The default categories are supermarket, bakery, drinking water, water tap,
   cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
-  the list. `pois.corridor_m` changes the corridor: 1000 m by default, from 100 to 2000. A
+  the list. `pois.corridor_m` changes the corridor: 500 m by default (1000 m until 2026-12-06), from 100
+  to 2000. A
   failed fetch and an answer with a `remark` keep the stored POIs and show the error or the
   note. A long track with several queries keeps no partial result: when one query fails, the
   stored POIs stay, and `r` fetches all again (2026-11-29, the same rule as a failed area source).
@@ -471,23 +468,32 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   `opening-hours`. glisr shows the tag `opening_hours` as OSM gives it, with the spaces joined,
   cut to 18 cells with `…`. glisr does not show `open` or `closed`. On 2026-11-29 the
   maintainer kept the raw tag: no own parser and no deny exception for `chrono`. On 2026-12-05
-  the box `Along the track` dropped the tag, because the narrow grid column left the names only
+  the box of the POIs dropped the tag, because the narrow grid column left the names only
   2 or 3 cells. The store keeps the tag. The distance from the track shows as `400m`.
 - **A POI on the map.** `Enter` on a POI shows the box of ±1.5 km around the POI, through the
   shared fit of `chart::fit`. The normal view keeps the fit of the tracks. After a reload of the
   areas or the POIs, the inner cursor of the box keeps its line. On a POI, the cursor keeps the
   POI by its OSM id.
+- **The popup of a POI.** `Enter` also opens a popup next to the POI in the centre of the map.
+  The popup shows the category, the km, the distance from the track, the opening hours and the
+  kept OSM tags in words. It also shows the elevation of the track at the POI and the km to the
+  next water point. The tile map lies under the cells, so the popup covers only its own cells.
+  The keys of the popup stand in the message row. A POI without a name lists too, because most
+  taps, springs and shelters in OSM have no name.
 
 ### The edits of the Routes tab
 
 - **The boxes of the details** (2026-12-05). Below the header, the details are framed boxes with
-  a focus: the map, the elevation, a grid of two columns (Along the track and Transport,
-  Protected areas and Forecast, Links and Packing list, Notes and Post-trip notes). Below 44 cells per
+  a focus: the map, the elevation, a grid of two columns (Water and Food, Sights and Stay & go,
+  Protected areas over both columns, Transport and Forecast, Packing list and Links, Notes and
+  Post-trip notes, order of 2026-12-06).
+  Below 44 cells per
   column, the grid has one column, Notes before Post-trip notes. `h` `j` `k` `l` move the focus,
-  `i` enters a box, and Esc leaves it. The Map, Along the track, Protected areas and Links boxes have
+  `i` enters a box, and Esc leaves it. The Map, the four POI boxes, Protected areas and Links have
   an inner mode. Transport, Forecast, Packing list and the notes act at once on `i`. On the notes, `e` opens
   the editor too. The
-  box of the POIs shows only the named POIs, and the Links box shows only the URLs. The box
+  POI boxes list every POI of their group, also a POI without a name. One box per group keeps
+  each list short. Another POI box starts its cursor at the top. The Links box shows only the URLs. The box
   frame replaces the rule under the map. This replaces the cursor below the map and the side by
   side layout of the notes.
 - **One track view** (2026-12-05). The view of `Tab` is gone. The tracked track is on top, else
@@ -509,7 +515,7 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   the Routes details, a key of one box works only in that box. Inside a box, a key that the box
   does not use does nothing. Inside the Map box, `m` and `a` change the layer and the areas, and
   `h` `j` `k` `l` pan. The prefixes have one meaning each: `g` goes (`gg`, `gp`, `gw`, `gt`, Gear
-  `gr`), `o` opens outside glisr (`oa`, `oA`, `ob`, `og`, `od`, `ol`, Weather `oo`), and `z`
+  `gr`), `o` opens outside glisr (`oa`, `oA`, `ob`, `og`, Routes `oo` and `ow`, `od`, `ol`, Weather `oo`), and `z`
   changes the view (`zm`, `za`, `zl`, Gear `zo`). Rare, destructive or parameterized actions are
   commands with completion (`:merge`, `:split`, `:group`, `:rename`, `:import`, `:delete`, Gear
   `:merge` and `:template`). A command has no focus. One table per tab feeds the key handler and
@@ -671,7 +677,10 @@ Schema version 10 adds `areas.area_id`. Schema version 11 adds `area_fetches`. S
 makes a transport stand alone. Schema version 13 adds `rows.packed` and `lists.template`, and
 version 14 the activity and the group of an adventure. Schema version 15 adds `transports`: a
 transport holds the way there and an optional way back. Schema version 16 adds `adventure_parts`:
-the ranges of a trip in parts. Every id is an `INTEGER PRIMARY KEY`.
+the ranges of a trip in parts. Schema version 17 deletes the areas of every class except
+`nationalpark`, `naturschutzgebiet`, `national_park` and `nature_reserve`. Schema version 18
+adds `pois.tags`: the OSM tags that the popup of a POI shows. Every id is an
+`INTEGER PRIMARY KEY`.
 
 ```sql
 CREATE TABLE places (                      -- schema v6
@@ -763,7 +772,8 @@ CREATE TABLE pois (
     at_m INTEGER NOT NULL,                 -- the closest point of the track, from the start
     off_m INTEGER NOT NULL,                -- the distance from the track
     opening_hours TEXT,                    -- the OSM tag, as received
-    fetched_at TEXT NOT NULL
+    fetched_at TEXT NOT NULL,
+    tags TEXT                              -- schema v18: the kept OSM tags, a JSON object
 );
 CREATE TABLE transports (                  -- schema v15: one unit per adventure
     id INTEGER PRIMARY KEY,
@@ -802,7 +812,7 @@ an adventure becomes a one-way transport. The trips keep their ids.
 
 Each entry of the list and the details header show the Phosphor icon of the activity, in the
 picture and the colour of the matching list kind (2026-11-29). The header holds the name with the
-dates and the region, the facets (`hike · overnighter · winter · solo`) with the base weight,
+dates and the region, the facets (`hike · overnighter · solo`) with the base weight,
 the time of the transport there and back and the weather of the trip, and one row per track
 without the areas (2026-12-05). It shows no status, because the list groups the adventures by it, and nothing at
 the right edge. It does not scroll. A low pane gets a short header with the name line, and the
@@ -829,9 +839,10 @@ track in red on top of the dimmed planned track.
                                 ⎸  200 m ┤
                                 ⎸        └┬────┬────┬────┬────┬───┬
                                 ⎸         0    50   100  150      174.8 km
-                                ⎸ Protected areas              │ Along the track
-                                ⎸ km  41.2– 44.0  NSG  Schwarz │ km  12.4  tap  Friedhof Ruhla
-                                ⎸ km 102.7–106.0  NP   Hainich │ km  38.9  bakery  Bakery Ruhla
+                                ⎸ Water                        │ Food
+                                ⎸ km  12.4  tap  Friedhof Ruhla │ km  38.9  bakery  Bakery Ruhla
+                                ⎸ Sights                       │ Stay & go
+                                ⎸ Protected areas: km 41.2–44.0 NSG Schwarz, km 102.7–106.0 NP Hainich
                                 ⎸ Notes · Post-trip notes · Links
                                 ⎸ © OpenStreetMap contributors · © BfN 2025
  glisr                           Weather  Routes  Transport  Gear                    20:14
@@ -877,9 +888,10 @@ track in red on top of the dimmed planned track.
     stops on each area, on each POI, on the headings `Notes`, `Post-trip notes` and `Links` and
     on each link.
   - `Ctrl-d`, `Ctrl-u` and the wheel scroll the column and do not move the cursor.
-  - On a POI, `Enter` centres the map on the POI, and `og` opens it in Google Maps. The first
-    Esc, `Tab` or another adventure shows the whole track again. The second Esc moves to the
-    list.
+  - On a POI, `Enter` centres the map on the POI and opens its popup next to the centre. `j` and
+    `k` move the popup to the next POI. `og` opens the POI in Google Maps, `oo` on OpenStreetMap
+    and `ow` on its website. The first Esc, `Tab` or another adventure closes the popup and shows
+    the whole track again. The second Esc leaves the box.
 
 ## The screen of the Transport tab
 
@@ -906,7 +918,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `i` `e` Esc | Routes, a box | enter the box, leave it. Inside the Map box, `h` `j` `k` `l` pan, and `m` and `a` change the layer and the overlay |
 | `zm` | Routes | the next tile layer |
 | `za` | Routes | toggles the overlay of the protected areas |
-| `zl` | Routes | hides or shows the legend of the map colours in the bottom border of the Map box, on at the start |
+| `zl` | Routes | hides or shows the legend of the map colours in the bottom border of the Map box, off at the start |
 | `=` `-` | Routes, the Map box | the tile map zooms one level, from the fit to zoom 17 |
 | `0` | Routes, the Map box | the tile map fits the tracks again and leaves the POI box |
 | Ctrl+wheel | Routes, the map | zooms at the pointer |
@@ -939,7 +951,9 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `oA` | Routes | the prompt with the stored Outdooractive URL. Enter stores a new URL. The empty text removes it |
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
-| `Enter` | Routes, a POI | centres the map on the POI. Esc, `0` or another adventure shows the whole track |
+| `oo` | Routes, a POI | opens the POI on openstreetmap.org |
+| `ow` | Routes, a POI | opens the website of the POI, when OSM knows one |
+| `Enter` | Routes, a POI | centres the map on the POI and opens its popup. Esc, `0` or another adventure shows the whole track |
 | `zo` | Gear | the next order of the rows |
 | `oo` | Weather | opens the place in the browser: OSM in the places pane, Open-Meteo in the weather pane |
 | `od` | Transport | opens bahn.de with the result under the cursor or the selected way |

@@ -2,6 +2,8 @@
 //! The fetch stores each POI with the metre of the closest point of the track and its distance
 //! from the track.
 
+use std::collections::BTreeMap;
+
 use serde::Deserialize;
 
 use super::Coordinate;
@@ -181,6 +183,8 @@ pub(crate) struct Poi {
     pub(crate) off_m: u32,
     /// The OSM tag `opening_hours`, as received.
     pub(crate) opening_hours: Option<String>,
+    /// The other OSM tags that the popup shows (`pois::facts::kept`).
+    pub(crate) tags: BTreeMap<String, String>,
 }
 
 #[cfg(test)]

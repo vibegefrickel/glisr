@@ -1,5 +1,6 @@
-//! The protected areas of OSM from the Overpass API: `boundary=protected_area`,
-//! `boundary=national_park` and `leisure=nature_reserve` along the parts of the track abroad.
+//! The national parks and the nature reserves of OSM from the Overpass API:
+//! `boundary=national_park`, `boundary=protected_area` with `protect_class=2` and
+//! `leisure=nature_reserve` along the parts of the track abroad.
 //!
 //! Each tag statement carries its own `around` with the simplified line of one part, as the
 //! query of the POIs does (`areas::corridor`), so a long track does not ask for the areas of its
@@ -89,15 +90,12 @@ pub(crate) async fn ask<T: DeserializeOwned>(
 /// The attribution of the OSM areas and the POIs in the data sources of the help.
 pub(crate) const ATTRIBUTION: &str = "© OpenStreetMap contributors";
 
-/// The protection classes of nature, `1a` to `6`. A water or a cultural class is no area of
-/// this list.
-const NATURE_CLASSES: [&str; 8] = ["1", "1a", "1b", "2", "3", "4", "5", "6"];
-
-/// The tag filters of the protected areas. Each filter repeats the line of each part, so two
-/// filters keep more points of the line than one filter per tag.
+/// The tag filters of the national parks and the nature reserves. Each filter repeats the line
+/// of each part, so the first filter takes both tags with one regular expression on the key and
+/// one on the value. No area has `boundary=nature_reserve` or `leisure=national_park`.
 const FILTERS: [&str; 2] = [
-    "[\"boundary\"~\"^(protected_area|national_park)$\"]",
-    "[\"leisure\"=\"nature_reserve\"]",
+    "[~\"^(boundary|leisure)$\"~\"^(national_park|nature_reserve)$\"]",
+    "[\"boundary\"=\"protected_area\"][\"protect_class\"=\"2\"]",
 ];
 
 /// The most `is_in` statements of a query. Each part abroad starts with a point in Germany or
@@ -289,18 +287,13 @@ fn parse(answer: Answer) -> Vec<Area> {
         .collect()
 }
 
-/// The class of the tags. A protected area of another class than nature gives `None`.
+/// The class of the tags. An area that is no national park and no nature reserve gives `None`.
 fn class(tags: &HashMap<String, String>) -> Option<AreaClass> {
     let tag = |key: &str| tags.get(key).map(String::as_str);
-    let protect_class = tag("protect_class");
-    if tag("boundary") == Some("national_park") || protect_class == Some("2") {
+    if tag("boundary") == Some("national_park") || tag("protect_class") == Some("2") {
         return Some(AreaClass::NationalPark);
     }
-    if tag("leisure") == Some("nature_reserve") {
-        return Some(AreaClass::NatureReserve);
-    }
-    let nature = protect_class.is_none_or(|class| NATURE_CLASSES.contains(&class));
-    (tag("boundary") == Some("protected_area") && nature).then_some(AreaClass::ProtectedArea)
+    (tag("leisure") == Some("nature_reserve")).then_some(AreaClass::NatureReserve)
 }
 
 /// The polygons of a multipolygon relation: the outer ways joined to rings, each with the inner

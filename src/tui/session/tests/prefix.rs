@@ -138,7 +138,9 @@ async fn the_hint_shows_only_in_the_normal_mode() {
     session
         .routes
         .app
-        .focus(crate::tui::routes::app::DetailBox::Pois);
+        .focus(crate::tui::routes::app::DetailBox::Pois(
+            crate::model::PoiGroup::Water,
+        ));
     session.routes.app.in_box = true;
     press(&mut session, "o");
     let screen = drawn(&mut session);
@@ -155,7 +157,9 @@ async fn g_g_inside_the_pois_and_the_links_goes_to_the_first_entry() {
     session.change_tab(Tab::Routes);
     session.on_event(&key(KeyCode::Enter));
     let app = &mut session.routes.app;
-    app.focus(crate::tui::routes::app::DetailBox::Pois);
+    app.focus(crate::tui::routes::app::DetailBox::Pois(
+        crate::model::PoiGroup::Water,
+    ));
     app.in_box = true;
     app.poi_cursor = 2;
     press(&mut session, "g");

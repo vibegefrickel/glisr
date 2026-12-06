@@ -100,12 +100,19 @@ impl App {
         }
     }
 
-    /// A failed write of the notes opens the prompt again over the text in the store now. The
-    /// field holds that text, a blank line and the draft, so Enter loses neither. A gone
-    /// adventure keeps the draft too, for a copy through Ctrl-G.
-    pub(crate) fn notes_failed(&mut self, id: AdventureId, note: NoteKind, draft: &str) {
+    /// A failed write of the notes opens the prompt again over the text in the store now. When
+    /// another write changed that text after `started`, the field holds it, a blank line and the
+    /// draft, so Enter loses neither. Else the field holds the draft alone. A gone adventure
+    /// keeps the draft too, for a copy through Ctrl-G.
+    pub(crate) fn notes_failed(
+        &mut self,
+        id: AdventureId,
+        note: NoteKind,
+        started: &str,
+        draft: &str,
+    ) {
         let stored = self.stored_notes(id, note).unwrap_or_default();
-        let text = if stored.is_empty() || stored == draft {
+        let text = if stored.is_empty() || stored == draft || stored == started {
             draft.to_owned()
         } else {
             format!("{stored}\n\n{draft}")

@@ -183,7 +183,7 @@ fn name_line(adventure: &Adventure) -> Vec<Span<'static>> {
     ]
 }
 
-/// The facets of the adventure (the activity, the length, the season and the group), then the
+/// The facets of the adventure (the activity, the length and the group), then the
 /// base weight of the packing list, the time of the transport there and back, and the weather of
 /// its days. A missing value leaves its part out.
 fn facets_line(app: &App, adventure: &Adventure) -> Line<'static> {

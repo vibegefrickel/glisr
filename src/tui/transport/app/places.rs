@@ -192,6 +192,8 @@ impl App {
             return;
         }
         if let Some(picker) = self.ready.take() {
+            // A prefix of before the answer cannot wait behind the picker.
+            self.keys.reset();
             self.overlay = Some(Overlay::Places(picker));
         }
     }

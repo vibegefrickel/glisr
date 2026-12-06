@@ -55,17 +55,11 @@ const WGS84: &str = "urn:ogc:def:crs:EPSG::4326";
 /// The prefix of the type names of the WFS. The WMS names the layers without it.
 const PREFIX: &str = "schutzgebiet:";
 
-/// The layers of the WFS and their classes. The zones of the Biosphaerenreservate tell the core
-/// zone apart, so the layer of the whole reserves stays out.
-const LAYERS: [(&str, AreaClass); 8] = [
+/// The layers of the WFS and their classes. The other layers of the BfN stay out, because the
+/// maintainer plans only around these two (2026-12-06).
+const LAYERS: [(&str, AreaClass); 2] = [
     ("Nationalparke", AreaClass::Nationalpark),
-    ("Nationale_Naturmonumente", AreaClass::Naturmonument),
     ("Naturschutzgebiete", AreaClass::Naturschutzgebiet),
-    ("Biosphaerenreservate_Zonierung", AreaClass::Biosphere),
-    ("Fauna_Flora_Habitat_Gebiete", AreaClass::Ffh),
-    ("Vogelschutzgebiete", AreaClass::Vogelschutz),
-    ("Landschaftsschutzgebiete", AreaClass::Landschaftsschutz),
-    ("Naturparke", AreaClass::Naturpark),
 ];
 
 /// The property of the name of an area.
@@ -74,10 +68,6 @@ const NAME: &str = "NAME";
 /// The properties of the id of an area, the first one that the feature has: the id of the area
 /// at the BfN, then the id of the feature in the layer.
 const IDS: [&str; 2] = ["BFN_ID", "GmlID"];
-
-/// The property of the zone of a Biosphaerenreservat, and the value of the core zone.
-const ZONE: &str = "ZONIERUNG";
-const CORE_ZONE: &str = "Kernzone";
 
 /// The box of Germany with a margin. Only the parts of a track inside it ask the BfN.
 const GERMANY: (Coordinate, Coordinate) = (
@@ -126,7 +116,7 @@ pub(crate) fn filters(base: &str, lines: &[Vec<Coordinate>]) -> Result<Vec<Strin
 /// The areas of all layers along the track, one request per filter. A layer that fails or
 /// that reaches `COUNT` gives a text. When every layer fails, the result is the first error. A
 /// layer that fails its retry with a network error, a 5xx or 429 ends the fetch with that error:
-/// a service that hangs costs `TIMEOUT` per request, and the 8 layers would wait 32 minutes.
+/// a service that hangs costs `TIMEOUT` per request, and the 2 layers would wait 8 minutes.
 pub(crate) async fn areas(
     client: &reqwest::Client,
     (base, retry): (&str, Duration),
@@ -291,8 +281,7 @@ fn feature_id(id: Option<&Value>, properties: &Map<String, Value>) -> String {
         .unwrap_or_default()
 }
 
-/// The areas of the features with a polygon. The zones of a Biosphaerenreservat give the core
-/// zone or the other zones.
+/// The areas of the features with a polygon.
 fn parse(collection: Collection, class: AreaClass) -> Vec<Area> {
     collection
         .features
@@ -303,11 +292,6 @@ fn parse(collection: Collection, class: AreaClass) -> Vec<Area> {
             let properties = feature.properties;
             let id = feature_id(feature.id.as_ref(), &properties);
             let text = |key: &str| properties.get(key).and_then(Value::as_str).map(str::trim);
-            let class = if class == AreaClass::Biosphere && text(ZONE) == Some(CORE_ZONE) {
-                AreaClass::BiosphereCore
-            } else {
-                class
-            };
             let name = text(NAME)
                 .filter(|name| !name.is_empty())
                 .unwrap_or("unnamed area")

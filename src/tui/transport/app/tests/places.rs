@@ -268,9 +268,12 @@ fn the_hits_wait_while_a_question_is_open() {
     assert_eq!(app.mode(), Mode::Help);
     assert!(app.ready.is_some());
     app.overlay = None;
+    // A `g` of before the picker cannot make the next key of the list a `gr`.
+    app.keys.action(key(KeyCode::Char('g')));
     app.open_ready();
     assert_eq!(app.mode(), Mode::Pick);
     assert_eq!(app.ready, None);
+    assert_eq!(app.keys.pending(), None);
 }
 
 #[test]

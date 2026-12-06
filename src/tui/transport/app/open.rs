@@ -86,7 +86,15 @@ impl App {
         let (date, time, anchor) = if let Some(back) = back {
             (back.date, back.time, back.anchor)
         } else if let Some(adventure) = self.transport_adventure(transport) {
-            (last_day(adventure, self.today()), Some(HOME_BY), Anchor::By)
+            let departed = there
+                .itinerary
+                .departure
+                .to_zoned_datetime(self.zone.clone());
+            (
+                last_day(adventure, departed.date()),
+                Some(HOME_BY),
+                Anchor::By,
+            )
         } else {
             let (date, time) = hour_after(there.itinerary.arrival, &self.zone);
             (Some(date), Some(time), Anchor::At)
@@ -176,10 +184,11 @@ impl App {
     }
 }
 
-/// The last day of the range of the adventure on `today` (`Adventure::range_on`), else the day
-/// after its start, an overnighter.
-fn last_day(adventure: &Adventure, today: Date) -> Option<Date> {
-    match adventure.range_on(today) {
+/// The last day of the part that the way there leaves for (`Adventure::range_on` of its
+/// departure day), else the day after the start, an overnighter. The departure, not today,
+/// picks the part, so a way back after the trip does not take the end of a later part.
+fn last_day(adventure: &Adventure, departure: Date) -> Option<Date> {
+    match adventure.range_on(departure) {
         Some((_, end)) if adventure.end_date.is_some() => Some(end),
         _ => adventure.start_date.and_then(|start| start.tomorrow().ok()),
     }

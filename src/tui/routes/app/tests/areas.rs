@@ -28,7 +28,7 @@ fn r_asks_for_the_track_on_top() {
     app.select(0);
     let id = app.selected().unwrap().id;
     assert_eq!(
-        fetch_in(&mut app, DetailBox::Pois),
+        fetch_in(&mut app, DetailBox::Pois(crate::model::PoiGroup::Water)),
         Some(Command::Fetch {
             id,
             kind: TrackKind::Planned
@@ -45,7 +45,7 @@ fn r_works_only_in_the_boxes_of_the_areas_and_of_the_pois() {
         id,
         kind: TrackKind::Tracked,
     });
-    inside(&mut app, DetailBox::Pois);
+    inside(&mut app, DetailBox::Pois(crate::model::PoiGroup::Water));
     assert_eq!(app.apply(Action::Fetch), fetch);
     inside(&mut app, DetailBox::Areas);
     assert_eq!(app.apply(Action::Fetch), fetch);
@@ -108,13 +108,13 @@ fn the_reload_after_the_store_write_keeps_the_selection_and_the_details() {
 }
 
 #[test]
-fn z_l_hides_the_legend_and_shows_it_again() {
+fn z_l_shows_the_legend_and_hides_it_again() {
     let mut app = app();
-    assert!(app.legend);
-    app.apply(Action::ToggleLegend);
     assert!(!app.legend);
-    assert_eq!(app.status.text, "legend: hidden");
     app.apply(Action::ToggleLegend);
     assert!(app.legend);
     assert_eq!(app.status.text, "legend: shown under the map");
+    app.apply(Action::ToggleLegend);
+    assert!(!app.legend);
+    assert_eq!(app.status.text, "legend: hidden");
 }

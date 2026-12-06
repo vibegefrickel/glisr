@@ -1,7 +1,7 @@
 //! The POIs along the tracks: one row per POI of a track. A fetch replaces all rows of one track
 //! in one transaction. A new import of the track removes its rows through the cascade.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::Result;
 use rusqlite::Connection;
@@ -30,10 +30,11 @@ impl Store {
             let fetched_at = now();
             let mut insert = connection.prepare(
                 "INSERT INTO pois (track_id, osm_id, category, name, latitude, longitude, at_m,
-                     off_m, opening_hours, fetched_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                     off_m, opening_hours, tags, fetched_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             )?;
             for poi in pois {
+                let tags = serde_json::to_string(&poi.tags)?;
                 insert.execute((
                     track,
                     &poi.osm_id,
@@ -44,6 +45,7 @@ impl Store {
                     poi.at_m,
                     poi.off_m,
                     &poi.opening_hours,
+                    &tags,
                     &fetched_at,
                 ))?;
             }
@@ -56,7 +58,8 @@ impl Store {
 /// of a category that this version does not know drops.
 pub(super) fn read_pois(connection: &Connection) -> Result<HashMap<i64, Vec<Poi>>> {
     let mut statement = connection.prepare(
-        "SELECT track_id, osm_id, category, name, latitude, longitude, at_m, off_m, opening_hours
+        "SELECT track_id, osm_id, category, name, latitude, longitude, at_m, off_m, opening_hours,
+             tags
          FROM pois ORDER BY track_id, at_m, off_m, id",
     )?;
     let mut pois: HashMap<i64, Vec<Poi>> = HashMap::new();
@@ -77,7 +80,14 @@ pub(super) fn read_pois(connection: &Connection) -> Result<HashMap<i64, Vec<Poi>
             at_m: row.get(6)?,
             off_m: row.get(7)?,
             opening_hours: row.get(8)?,
+            tags: read_tags(row.get(9)?),
         });
     }
     Ok(pois)
+}
+
+/// The tags of a POI row. A row of an older fetch has none, and a broken text shows no facts.
+fn read_tags(text: Option<String>) -> BTreeMap<String, String> {
+    text.and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
 }

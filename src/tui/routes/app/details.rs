@@ -6,7 +6,7 @@
 use std::ops::ControlFlow;
 
 use crate::{
-    model::{Adventure, AdventureId, Link, LinkId, NoteKind, Poi},
+    model::{Adventure, AdventureId, Link, LinkId, NoteKind, Poi, PoiGroup},
     tui::{
         routes::{
             app::{
@@ -24,7 +24,8 @@ use crate::{
 pub(crate) enum DetailBox {
     Map,
     Elevation,
-    Pois,
+    /// The POIs of one group along the track on top: one box per group, so no list gets long.
+    Pois(PoiGroup),
     Transport,
     Areas,
     Forecast,
@@ -36,26 +37,37 @@ pub(crate) enum DetailBox {
 
 /// The boxes in the grid of two columns. A full-width box fills both cells of its row. The draw
 /// and the moves of the focus both read this table.
-pub(crate) const GRID: [[DetailBox; 2]; 6] = [
+pub(crate) const GRID: [[DetailBox; 2]; 8] = [
     [DetailBox::Map, DetailBox::Map],
     [DetailBox::Elevation, DetailBox::Elevation],
-    [DetailBox::Pois, DetailBox::Transport],
-    [DetailBox::Areas, DetailBox::Forecast],
-    [DetailBox::Links, DetailBox::PackingList],
+    [
+        DetailBox::Pois(PoiGroup::Water),
+        DetailBox::Pois(PoiGroup::Food),
+    ],
+    [
+        DetailBox::Pois(PoiGroup::Sights),
+        DetailBox::Pois(PoiGroup::StayAndGo),
+    ],
+    [DetailBox::Areas, DetailBox::Areas],
+    [DetailBox::Transport, DetailBox::Forecast],
+    [DetailBox::PackingList, DetailBox::Links],
     [DetailBox::Notes, DetailBox::PostNotes],
 ];
 
 impl DetailBox {
     /// The boxes in reading order: the order of the layout of one column.
-    pub(crate) const ALL: [Self; 10] = [
+    pub(crate) const ALL: [Self; 13] = [
         Self::Map,
         Self::Elevation,
-        Self::Pois,
-        Self::Transport,
+        Self::Pois(PoiGroup::Water),
+        Self::Pois(PoiGroup::Food),
+        Self::Pois(PoiGroup::Sights),
+        Self::Pois(PoiGroup::StayAndGo),
         Self::Areas,
+        Self::Transport,
         Self::Forecast,
-        Self::Links,
         Self::PackingList,
+        Self::Links,
         Self::Notes,
         Self::PostNotes,
     ];
@@ -65,7 +77,7 @@ impl DetailBox {
         match self {
             Self::Map => "Map",
             Self::Elevation => "Elevation",
-            Self::Pois => "Along the track",
+            Self::Pois(group) => group.name(),
             Self::Transport => "Transport",
             Self::Areas => "Protected areas",
             Self::Forecast => "Forecast",
@@ -78,7 +90,7 @@ impl DetailBox {
 
     /// `true` for the boxes with a mode inside: `i` enters them, and Esc leaves them.
     const fn has_inside(self) -> bool {
-        matches!(self, Self::Map | Self::Pois | Self::Areas | Self::Links)
+        matches!(self, Self::Map | Self::Pois(_) | Self::Areas | Self::Links)
     }
 
     /// The row and the column of the box in `GRID`. A full-width box is in column 0.
@@ -131,13 +143,33 @@ pub(super) struct InnerPlace {
 }
 
 impl App {
-    /// The POIs with a name of the track on top. The box shows only these, and the inner
-    /// cursor counts only these.
-    pub(crate) fn named_pois<'a>(&self, adventure: &'a Adventure) -> Vec<&'a Poi> {
+    /// The POIs of `group` on the track on top, in the order of its box and of the inner cursor.
+    /// A POI without a name lists too, because most taps, springs and shelters have none.
+    pub(crate) fn listed_pois<'a>(
+        &self,
+        adventure: &'a Adventure,
+        group: PoiGroup,
+    ) -> Vec<&'a Poi> {
         self.shown_pois(adventure)
             .map_or_else(Vec::new, |(_, pois)| {
-                pois.iter().filter(|poi| poi.name.is_some()).collect()
+                pois.iter()
+                    .filter(|poi| poi.category.group() == group)
+                    .collect()
             })
+    }
+
+    /// The group of the focused box of POIs, whose list the inner cursor of the POIs reads.
+    const fn poi_group(&self) -> Option<PoiGroup> {
+        match self.detail_box {
+            DetailBox::Pois(group) => Some(group),
+            _ => None,
+        }
+    }
+
+    /// The POIs of the focused box of POIs, or none.
+    pub(super) fn focused_pois<'a>(&self, adventure: &'a Adventure) -> Vec<&'a Poi> {
+        self.poi_group()
+            .map_or_else(Vec::new, |group| self.listed_pois(adventure, group))
     }
 
     /// The box with the focus while the details have the focus.
@@ -166,7 +198,7 @@ impl App {
         };
         InnerPlace {
             poi: self
-                .named_pois(adventure)
+                .focused_pois(adventure)
                 .get(self.poi_cursor)
                 .map(|poi| poi.osm_id.clone()),
             link: adventure.links.get(self.link_cursor).map(|link| link.id),
@@ -179,7 +211,7 @@ impl App {
         let Some(adventure) = self.selected() else {
             return;
         };
-        let pois = self.named_pois(adventure);
+        let pois = self.focused_pois(adventure);
         let poi_cursor = place
             .poi
             .as_ref()
@@ -222,7 +254,7 @@ impl App {
             Action::ZoomIn | Action::ZoomOut | Action::FitMap if target == DetailBox::Map => {
                 self.zoom_key(action);
             }
-            Action::Fetch if matches!(target, DetailBox::Pois | DetailBox::Areas) => {
+            Action::Fetch if matches!(target, DetailBox::Pois(_) | DetailBox::Areas) => {
                 return ControlFlow::Break(self.fetch_key());
             }
             Action::Add
@@ -248,10 +280,12 @@ impl App {
         }
     }
 
-    /// Gives the focus to `target`. The draw then scrolls to show it.
+    /// Gives the focus to `target`. The draw then scrolls to show it. Another box of POIs starts
+    /// its inner cursor at the top.
     pub(crate) fn focus(&mut self, target: DetailBox) {
         if target != self.detail_box {
             self.in_box = false;
+            self.poi_cursor = 0;
         }
         self.detail_box = target;
         self.detail_follow = true;
@@ -284,10 +318,12 @@ impl App {
         None
     }
 
-    /// A key inside a box. Esc leaves the box. A key that the box does not use does nothing.
-    /// Only `?`, the view keys of `z` and the commands go on to the keys of the tab.
+    /// A key inside a box. Esc leaves the box, and in the POIs it first closes the popup of a
+    /// POI. A key that the box does not use does nothing. Only `?`, the view keys of `z` and the
+    /// commands go on to the keys of the tab.
     fn inside_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
         match (self.detail_box, action) {
+            (DetailBox::Pois(_), Action::Back) if self.poi_focus.is_some() => self.end_poi_focus(),
             (_, Action::Back) => self.in_box = false,
             (_, Action::Help | Action::NextLayer | Action::ToggleAreas | Action::ToggleLegend) => {
                 return ControlFlow::Continue(());
@@ -301,18 +337,30 @@ impl App {
             }
             (DetailBox::Map, Action::MapLayer) => return ControlFlow::Break(self.next_layer()),
             (DetailBox::Map, Action::Add) => self.toggle_areas(),
-            (DetailBox::Pois | DetailBox::Areas, Action::Fetch) => {
+            (DetailBox::Pois(_) | DetailBox::Areas, Action::Fetch) => {
                 return ControlFlow::Break(self.fetch_key());
             }
-            (DetailBox::Pois, Action::Up | Action::Down | Action::First | Action::Last) => {
+            (DetailBox::Pois(group), Action::Up | Action::Down | Action::First | Action::Last) => {
                 let count = self
                     .selected()
-                    .map_or(0, |adventure| self.named_pois(adventure).len());
+                    .map_or(0, |adventure| self.listed_pois(adventure, group).len());
                 self.poi_cursor = inner_move(self.poi_cursor, count, action);
                 self.detail_follow = true;
+                // The popup follows the cursor, so j and k walk from POI to POI on the map.
+                if self.poi_focus.is_some() {
+                    self.focus_poi(self.poi_cursor);
+                }
             }
-            (DetailBox::Pois, Action::Enter) => self.focus_poi(self.poi_cursor),
-            (DetailBox::Pois, Action::OpenMaps) => return ControlFlow::Break(self.open_maps_key()),
+            (DetailBox::Pois(_), Action::Enter) => self.focus_poi(self.poi_cursor),
+            (DetailBox::Pois(_), Action::OpenMaps) => {
+                return ControlFlow::Break(self.open_maps_key());
+            }
+            (DetailBox::Pois(_), Action::OpenOsm) => {
+                return ControlFlow::Break(self.open_osm_key());
+            }
+            (DetailBox::Pois(_), Action::OpenWebsite) => {
+                return ControlFlow::Break(self.open_website_key());
+            }
             (DetailBox::Links, Action::Up | Action::Down | Action::First | Action::Last) => {
                 let count = self.selected().map_or(0, |adventure| adventure.links.len());
                 self.link_cursor = inner_move(self.link_cursor, count, action);
@@ -392,12 +440,12 @@ impl App {
         self.selected()?.links.get(self.link_cursor)
     }
 
-    /// The POI under the inner cursor, while the user is inside the POIs.
+    /// The POI under the inner cursor, while the user is inside a box of POIs.
     pub(crate) fn cursor_poi(&self) -> Option<&Poi> {
-        if self.inside_box() != Some(DetailBox::Pois) {
+        let Some(DetailBox::Pois(group)) = self.inside_box() else {
             return None;
-        }
-        self.named_pois(self.selected()?)
+        };
+        self.listed_pois(self.selected()?, group)
             .get(self.poi_cursor)
             .copied()
     }

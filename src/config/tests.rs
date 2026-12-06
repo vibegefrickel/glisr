@@ -177,7 +177,7 @@ fn config_reads_the_categories_and_the_corridor_of_the_pois() {
     assert_eq!(default.categories, PoiCategory::ALL);
     assert_eq!(default.categories.len(), 20);
     assert!(default.categories.contains(&PoiCategory::OldTree));
-    assert_eq!(default.corridor_m, 1000);
+    assert_eq!(default.corridor_m, 500);
     let new = load_config("[pois]\ncategories = [\"spring\", \"old_tree\", \"late_shop\"]\n")
         .unwrap()
         .pois;

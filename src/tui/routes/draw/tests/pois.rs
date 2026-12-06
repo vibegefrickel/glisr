@@ -1,4 +1,4 @@
-//! The POIs on the screen: the box `Along the track` with the named POIs and their opening
+//! The POIs on the screen: the boxes of the POI groups and their opening
 //! hours, the state of a fetch, the marks on the braille map and the map after Enter.
 
 use super::*;
@@ -20,6 +20,7 @@ fn poi(osm_id: &str, category: PoiCategory, at_m: u32, offset: f64) -> Poi {
         at_m,
         off_m: 80,
         opening_hours: None,
+        tags: std::collections::BTreeMap::new(),
     }
 }
 
@@ -36,6 +37,7 @@ pub(super) fn with_pois() -> App {
         Poi {
             name: Some("Invented Bakery".to_owned()),
             opening_hours: Some("Mo-Sa 06:00-12:00".to_owned()),
+            tags: std::collections::BTreeMap::new(),
             off_m: 400,
             ..poi("node/2", PoiCategory::Bakery, 38_900, 0.06)
         },
@@ -53,12 +55,17 @@ fn find(terminal: &Terminal<TestBackend>, symbol: char) -> Option<(usize, usize)
 }
 
 #[test]
-fn the_box_lists_only_the_named_pois_without_their_opening_hours() {
+fn the_box_lists_the_pois_without_their_opening_hours() {
     let mut app = with_pois();
     let text = screen(&drawn(&mut app, 120, 100));
-    assert!(text.contains("Along the track"), "{text}");
-    // The tap has no name, so it does not show.
-    assert!(!text.contains("12km"), "{text}");
+    // Each group has a box: the tap is water, the bakery food.
+    assert!(
+        text.contains("╭─ Water ") && text.contains("╭─ Food "),
+        "{text}"
+    );
+    // The tap has no name, so it shows its category only.
+    let tap = text.lines().find(|line| line.contains("12km")).unwrap();
+    assert!(tap.contains("12km  tap  "), "{tap}");
     let bakery = text.lines().find(|line| line.contains("39km")).unwrap();
     assert!(bakery.contains("bakery    Invented Bakery"), "{bakery}");
     assert!(bakery.contains(" 400m"), "{bakery}");
@@ -118,7 +125,7 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     for group in [PoiGroup::Water, PoiGroup::Food] {
         assert!(colors.contains(&group_color(group)), "{colors:?}");
     }
-    inside(&mut app, DetailBox::Pois);
+    inside(&mut app, DetailBox::Pois(PoiGroup::Food));
     app.apply(Action::Enter);
     let terminal = drawn(&mut app, 120, 100);
     let (column, row) = find(&terminal, '◆').unwrap();
@@ -168,7 +175,7 @@ fn a_poi_beyond_the_box_after_enter_has_no_mark() {
         },
     );
     tracked.pois[0].name = Some("Invented Tap".to_owned());
-    inside(&mut app, DetailBox::Pois);
+    inside(&mut app, DetailBox::Pois(PoiGroup::Water));
     app.apply(Action::Enter);
     let terminal = drawn(&mut app, 120, 100);
     let text = screen(&terminal);
@@ -176,4 +183,58 @@ fn a_poi_beyond_the_box_after_enter_has_no_mark() {
     // The bakery lies 4 km north-east of the tap and the third POI 4 km south-east, beyond the
     // box of 1500 m.
     assert_eq!(rows(&terminal).join("").matches('•').count(), 0);
+}
+
+#[test]
+fn enter_opens_the_popup_of_the_poi_next_to_the_centre_and_esc_closes_it() {
+    let mut app = with_pois();
+    inside(&mut app, DetailBox::Pois(PoiGroup::Food));
+    app.apply(Action::Enter);
+    let terminal = drawn(&mut app, 120, 100);
+    let rows = rows(&terminal);
+    let title = rows
+        .iter()
+        .position(|row| row.contains("╭ Invented Bakery "))
+        .unwrap_or_else(|| panic!("{rows:#?}"));
+    let popup = rows[title..title + 4].join("\n");
+    assert!(popup.contains("bakery · km 38.9 · 400 m off"), "{popup}");
+    assert!(popup.contains("open      Mo-Sa 06:00-12:00"), "{popup}");
+    // The pointer sits right of the POI in the centre.
+    assert!(rows.iter().any(|row| row.contains("◆◀")), "{rows:#?}");
+    // The ground of the popup is not the default, so it covers the picture under the cells.
+    let (column, row) = find(&terminal, '◀').unwrap();
+    let ground = terminal.backend().buffer()[(
+        u16::try_from(column + 3).unwrap(),
+        u16::try_from(row).unwrap(),
+    )]
+        .style()
+        .bg;
+    assert_eq!(ground, Some(Color::Black));
+    // The keys of the popup stand in the message row, and `ow` only for a POI with a website.
+    let keys = "j k next POI · oo osm · og google maps · esc close";
+    assert!(rows.last().unwrap().contains(keys), "{rows:#?}");
+    app.adventures[0].tracks[1].pois[1]
+        .tags
+        .insert("website".to_owned(), "https://bakery.example".to_owned());
+    let rows = super::rows(&drawn(&mut app, 120, 100));
+    let keys = "oo osm · ow website · og google maps";
+    assert!(rows.last().unwrap().contains(keys), "{rows:#?}");
+    let website = rows.iter().find(|row| row.contains("bakery.example"));
+    assert!(
+        website.is_some_and(|row| row.contains("│ website ")),
+        "{rows:#?}"
+    );
+    assert!(
+        rows.iter().any(|row| row.contains("│ track at  ")),
+        "{rows:#?}"
+    );
+    // Enter on the tap in the box of the water: a POI without a name takes its category as the
+    // title.
+    inside(&mut app, DetailBox::Pois(PoiGroup::Water));
+    app.apply(Action::Enter);
+    let text = screen(&drawn(&mut app, 120, 100));
+    assert!(text.contains("╭ tap "), "{text}");
+    app.apply(Action::Back);
+    let text = screen(&drawn(&mut app, 120, 100));
+    assert!(!text.contains("╭ tap ") && !text.contains('◀'), "{text}");
 }

@@ -79,6 +79,25 @@ fn both_ways_of_a_trip_in_parts_take_the_first_part_that_ends_today_or_later() {
 }
 
 #[test]
+fn the_way_back_after_a_part_takes_the_part_of_the_way_there_not_the_next_part() {
+    let mut app = valley_one_way();
+    let day = |month, day| jiff::civil::date(2026, month, day);
+    let valley = app
+        .adventures
+        .iter_mut()
+        .find(|adventure| adventure.id == AdventureId(3))
+        .unwrap();
+    valley.parts = vec![(day(6, 14), day(6, 15)), (day(7, 4), day(7, 5))];
+    (valley.start_date, valley.end_date) = (Some(day(6, 14)), Some(day(7, 5)));
+    // Today is 16 June: the part of the way there of 14 June is over.
+    app.clock = || at("2026-06-16T12:00:00Z");
+    app.select_transport(TransportId(6));
+    app.apply(Action::SearchBack);
+    // A day before today carries its year.
+    assert_eq!(app.form.line.text(), "Ashford 15.6.2026 by 18");
+}
+
+#[test]
 fn r_without_an_adventure_departs_at_the_first_full_hour_after_the_arrival() {
     let mut app = app();
     app.apply(Action::SearchBack);

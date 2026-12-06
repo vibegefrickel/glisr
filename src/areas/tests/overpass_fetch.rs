@@ -40,8 +40,8 @@ async fn a_track_into_czechia_also_asks_overpass_and_drops_the_doubles() {
     );
     assert_eq!(note, None);
     let requests = server.requests();
-    assert_eq!(requests.len(), 9, "{requests:?}");
-    assert_eq!(requests[8], "/overpass");
+    assert_eq!(requests.len(), 3, "{requests:?}");
+    assert_eq!(requests[2], "/overpass");
     let bodies = server.bodies();
     assert_eq!(bodies.len(), 1);
     assert!(bodies[0].starts_with("data=%5Bout%3Ajson%5D"), "{bodies:?}");

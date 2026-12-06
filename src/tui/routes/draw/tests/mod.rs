@@ -73,12 +73,20 @@ fn end_screen(app: &mut App, pictures: &mut PictureCache) -> String {
 }
 
 /// The rows of the top and the bottom border of the box `title`: the first row with the title
-/// and the next row with a bottom border after it.
+/// and the next row that ends its left border.
 fn box_rows(rows: &[String], title: &str) -> Option<(usize, usize)> {
-    let top = rows
-        .iter()
-        .position(|row| row.contains(&format!("╭─ {title} ")))?;
-    let bottom = top + 1 + rows[top + 1..].iter().position(|row| row.contains("╰─"))?;
+    let corner = format!("╭─ {title} ");
+    let top = rows.iter().position(|row| row.contains(&corner))?;
+    // The first row without the left border of the box in its column, so a popup inside the box
+    // does not end it, and the border of the pane ends a cut box. The column counts from the
+    // right, because the glyphs of the list take two cells.
+    let from_end = |row: &str, column: usize| row.chars().rev().nth(column);
+    let column = rows[top].rsplit(&corner).next()?.chars().count() + corner.chars().count() - 1;
+    let bottom = top
+        + 1
+        + rows[top + 1..]
+            .iter()
+            .position(|row| from_end(row, column) != Some('│'))?;
     Some((top, bottom))
 }
 

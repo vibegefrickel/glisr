@@ -28,8 +28,8 @@ fn labels(session: &Session, id: AdventureId) -> Vec<String> {
         .collect()
 }
 
-/// The keys into the box of the links: the details, four boxes down, `i`.
-const INTO_LINKS: &str = "ljjjji";
+/// The keys into the box of the links: the details, six boxes down, `l`, `i`.
+const INTO_LINKS: &str = "ljjjjjjli";
 
 /// The id of the link under the inner cursor.
 fn cursor_link(session: &Session) -> Option<crate::model::LinkId> {
@@ -139,7 +139,7 @@ async fn enter_on_a_link_opens_it_and_without_a_link_does_nothing() {
 async fn delete_on_an_empty_links_box_says_so_and_stays_outside() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _ridge) = on_ridge(&dir);
-    type_text(&mut session, "ljjjj");
+    type_text(&mut session, "ljjjjjjl");
     assert_eq!(session.app.focused_box(), Some(DetailBox::Links));
     session.delete(true);
     assert_eq!(session.app.status.text, NOTHING_SELECTED);

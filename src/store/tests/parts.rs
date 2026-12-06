@@ -53,7 +53,14 @@ fn two_ranges_store_the_span_and_the_parts_and_one_range_removes_the_parts() {
     assert_eq!(bench.dates_of(id), (Some(first), Vec::new()));
     assert_eq!(bench.count("adventure_parts"), 0);
     bench.store.set_ranges(id, &[first, second]).unwrap();
-    bench.store.set_dates(id, None).unwrap();
+    // The save of a transport does not replace the parts.
+    let error = bench.store.set_dates(id, Some(first)).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("a trip in parts"),
+        "{error:#}"
+    );
+    assert_eq!(bench.count("adventure_parts"), 2);
+    bench.store.set_ranges(id, &[]).unwrap();
     assert_eq!(bench.dates_of(id), (None, Vec::new()));
     assert_eq!(bench.count("adventure_parts"), 0);
     bench

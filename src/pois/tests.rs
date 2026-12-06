@@ -154,9 +154,11 @@ async fn a_track_that_needs_too_many_queries_asks_nothing_and_is_the_error() {
     let line = (0..2000)
         .map(|step| at(50.9, 10.0 + f64::from(step) / 100.0))
         .collect();
-    let error = fetch(&interpreter, vec![line], &PoisConfig::default())
-        .await
-        .unwrap_err();
+    let config = PoisConfig {
+        corridor_m: 1000,
+        ..PoisConfig::default()
+    };
+    let error = fetch(&interpreter, vec![line], &config).await.unwrap_err();
     assert!(error.ends_with("more than 16."), "{error}");
     assert!(server.requests().is_empty());
 }

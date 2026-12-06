@@ -31,14 +31,14 @@ pub(super) const NEAR_LINE_M: f64 = 200.0;
 /// plan of several days covers only a part of it.
 const LEAST_SHARE: f64 = 0.5;
 
-/// The fewest days between `date` and a start date of `adventure`. A day inside a part is 0
-/// days off. `None` without a date.
+/// The fewest days between `date` and a start date of `adventure`. A day inside a range is 0
+/// days off, so a recording of day 6 of a 10-day trip matches it. `None` without a date.
 fn days_off(adventure: &Adventure, date: Date) -> Option<i32> {
     adventure
         .ranges()
         .into_iter()
         .filter_map(|(first, last)| {
-            if !adventure.parts.is_empty() && (first..=last).contains(&date) {
+            if (first..=last).contains(&date) {
                 return Some(0);
             }
             Some(first.until(date).ok()?.get_days().abs())

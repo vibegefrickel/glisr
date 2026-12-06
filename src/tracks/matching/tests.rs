@@ -213,3 +213,15 @@ fn a_day_inside_the_second_part_matches_and_a_day_in_the_gap_does_not() {
     assert!(planned_match(&adventures, start, date(2026, 5, 10), |_| true).is_none());
     assert!(planned_match(&adventures, start, date(2026, 5, 14), |_| true).is_some());
 }
+
+#[test]
+fn a_day_inside_a_long_trip_of_one_range_matches() {
+    let start = at(50.9, 10.3);
+    let adventures = [Adventure {
+        end_date: Some(date(2026, 5, 10)),
+        ..planned(1, start, Some(date(2026, 5, 1)))
+    }];
+    // Day 6 of the trip is 5 days after its start.
+    let found = planned_match(&adventures, start, date(2026, 5, 6), |_| true).unwrap();
+    assert_eq!(found.id, AdventureId(1));
+}

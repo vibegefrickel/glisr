@@ -255,6 +255,22 @@ async fn notes_that_changed_outside_keep_the_draft_and_the_stored_text() {
 }
 
 #[tokio::test]
+async fn a_failed_write_over_unchanged_notes_keeps_only_the_draft() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    session
+        .store
+        .set_notes(ridge, NoteKind::Before, "", "Water")
+        .unwrap();
+    session.reload_adventures();
+    // A locked database, not another write: the stored text is still the start of the draft.
+    session
+        .app
+        .notes_failed(ridge, NoteKind::Before, "Water", "Water at the hut");
+    assert_eq!(prompt_text(&session), "Water at the hut");
+}
+
+#[tokio::test]
 async fn the_notes_of_a_removed_adventure_keep_the_draft() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, ridge) = on_ridge(&dir);

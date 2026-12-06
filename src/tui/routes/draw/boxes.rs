@@ -129,11 +129,11 @@ fn contents(
     match target {
         DetailBox::Map => (Vec::new(), None),
         DetailBox::Elevation => (below::profile_lines(app, adventure, width, below), None),
-        DetailBox::Pois => {
-            let count = app.named_pois(adventure).len();
+        DetailBox::Pois(group) => {
+            let count = app.listed_pois(adventure, group).len();
             let cursor = (inside && app.poi_cursor < count).then_some(app.poi_cursor);
             (
-                pois::poi_lines(app, adventure, width, below::text_lines),
+                pois::poi_lines(app, adventure, group, (width, below::text_lines)),
                 cursor,
             )
         }
