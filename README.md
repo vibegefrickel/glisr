@@ -9,7 +9,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   bikepacking, with the weight totals and a bar chart per category. A list without a year in
   its name is a template, and `:template` changes the mark. `zo` gives the next order of the
   rows, and `:merge` merges an item into another. Space checks off a row while you pack, and
-  `U` unpacks the list.
+  `U` unpacks the list. `:sheet` writes the open list as an A4 checklist with a box per row and
+  opens it in the browser for the print.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
   The tab shows the stats, the tracks on a map and the elevation profile. With only a planned
   track, the map shows it in blue. With a tracked track, the tracked track is red on top of the
@@ -39,19 +40,23 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - The box `Protected areas` lists the parts of each track inside a protected area, from the
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
     "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
-    planning. The overlay of the map shows the Naturschutzgebiete in red and the Nationalparke in
-    purple. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
+    planning. The overlay of the map shows all protected areas in purple, apart from the red
+    and the blue of the tracks. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
     of the colours of the tracks, the POIs and the overlay, and `zl` hides it. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
     the tracks again, and inside the box `m` and `a` change the layer and the overlay. The elevation profile
     shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
   - Four boxes list the POIs within 500 m of the track from OpenStreetMap, one box per group:
-    Water, Food, Sights, and Stay & go with the stations and the shelters. Each POI shows the km
-    along the track and the distance from it, for example `0.9km`, `11km` and `400m`. Each category word
-    has the colour of its group: Water cyan, Food amber, Sights green, Stay & go grey. The map
+    Water, Food, Sights, and Stay & go with the stations and the shelters. The POIs of one category within
+    300 m of each other share a row, for example `3× Linde, Post, Krone` in a town. Each row shows
+    the km along the track and the distance from it, for example `0.9km`, `11km` and `400m`. Each category word
+    has the colour of its group from the terminal theme: Water cyan, Food yellow, Sights green,
+    Stay & go white. The map
     dots and the `zl` legend use the same colours. `Enter` centres the map on one and opens its
     popup with the opening hours, the details from OpenStreetMap, the elevation of the track and
-    the way to the next water. `j` and `k` move the popup to the next POI of the box. `og` opens the POI in
+    the way to the next water. `j` and `k` move the popup to the next POI of the box. A click on a POI of the
+    map opens its popup too. The box `Water gaps` lists each stretch of 5 km or more without
+    water. The Forecast box starts with the sunrise, the sunset and the daylight of the first day. `og` opens the POI in
     Google Maps, `oo` on OpenStreetMap and `ow` on its website. `r` fetches the areas and the POIs
     again. An adventure with POIs from an
     older glisr keeps them until `r` fetches them again.
@@ -174,6 +179,13 @@ install into another prefix. `just uninstall` removes the binary.
   the village, else the town, else the city. It shows each change and asks `y`. Before the
   write, it puts a backup `glisr-before-regions-<time>.sqlite3` next to the database. Between
   two adventures, it waits 1.1 s for Nominatim.
+- `glisr route sheet <adventure>` writes the A4 sheet of the adventure for the trip and opens it
+  in the browser. Print it on both sides of one A4 page. The front holds the overview map on
+  basemap.de grey with the track in black, the dates, the stats, the sun, the elevation profile
+  with the water points and the notes. The back holds the train times there and back, the water
+  gaps, the water, the food, the places to stay, the protected areas and the sights. In the
+  Routes tab, `:sheet` does the same for the selected adventure. The sheet uses the font
+  Berkeley Mono, if it is installed.
 - `glisr paths` shows where glisr keeps its files.
 
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its

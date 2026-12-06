@@ -11,6 +11,7 @@ use std::{
 };
 
 use jiff::Timestamp;
+use ratatui::style::Color;
 use tuilibr::{pictures::shape::copies::Bitmap, terminal::Palette};
 
 use super::Session;
@@ -20,13 +21,14 @@ use crate::{
         MapPicture, MapSpec, cache,
         fetch::{Blocked, TileFetch},
         layer::{Sources, TileLayer},
-        render::{self, Look, NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, Overlay, Scene, TrackLine},
+        render::{self, Look, Overlay, Scene, TrackLine},
         tiles::Placed,
     },
+    model::PoiGroup,
     msg::Msg,
     tui::{
         pictures::PictureCache,
-        routes::draw::{track_alpha, track_color},
+        routes::draw::{AREA_COLOR, poi_color, track_alpha, track_color},
     },
 };
 
@@ -115,6 +117,12 @@ impl Session {
             overlays: Vec::new(),
             tracks,
             pins: spec.pins.clone(),
+            poi_colors: PoiGroup::ALL.map(|group| palette.rgb(poi_color(group))),
+            pin_ring: palette.rgb(Color::Black),
+            area_color: palette.rgb(AREA_COLOR),
+            wide: false,
+            marker: spec.marker,
+            marker_color: palette.rgb(Color::Red),
         };
         self.app.map.loading = Some(spec.clone());
         let tiles = self.tiles.clone();
@@ -186,7 +194,7 @@ async fn picture(
         .await;
     let mut downloaded = fetched.downloaded;
     let overlay_error = if spec.overlay && !fetched.arrived.is_empty() {
-        let overlays = overlays(&fetch, &spec.frame.tiles()).await;
+        let overlays = overlays(&fetch, &spec.frame.tiles(), scene.area_color).await;
         downloaded += overlays.downloaded;
         // A half that loaded stays on the picture, and only an overlay without any half
         // starts the pause.
@@ -233,15 +241,14 @@ struct Overlays {
 /// tile fails without a copy in the cache, the half stops, so a WMS that fails gets one request
 /// per half and not one per tile. The other half still loads. A later tile that fails leaves no
 /// area there.
-async fn overlays(fetch: &TileFetch, tiles: &[Placed]) -> Overlays {
+async fn overlays(fetch: &TileFetch, tiles: &[Placed], color: [u8; 3]) -> Overlays {
     let mut overlays = Overlays::default();
     let Some((first, rest)) = tiles.split_first() else {
         return overlays;
     };
-    for (layer, color, strength) in [
-        (TileLayer::NationalParks, NATIONAL_PARK_COLOR, 0.38),
-        (TileLayer::NatureReserves, NO_NIGHT_COLOR, 0.38),
-    ] {
+    // Both layers take the one colour of the areas.
+    let strength = 0.38;
+    for layer in [TileLayer::NationalParks, TileLayer::NatureReserves] {
         let head = fetch.all(layer, &[*first], Timestamp::now()).await;
         overlays.downloaded += head.downloaded;
         if let Some(error) = head.errors.into_iter().next() {

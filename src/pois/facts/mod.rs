@@ -135,6 +135,49 @@ fn elevation_at(series: &[(f64, f64)], at_m: u32) -> Option<f64> {
         .map(|&(_, elevation)| elevation)
 }
 
+/// The distance along the track within which the POIs of one category share a row of a box,
+/// so the restaurants of a town take one row.
+pub(crate) const ROW_M: u32 = 300;
+
+/// The rows of a box of POIs: each POI of `pois` joins the row of its category whose last POI
+/// lies at most `ROW_M` before it along the track, else it starts a row. The rows keep the order
+/// of their first POI.
+pub(crate) fn rows<'a>(pois: &[&'a Poi]) -> Vec<Vec<&'a Poi>> {
+    let mut rows: Vec<Vec<&'a Poi>> = Vec::new();
+    for &poi in pois {
+        let near = rows.iter_mut().rev().find(|row| {
+            row.last().is_some_and(|last| {
+                last.category == poi.category && poi.at_m.saturating_sub(last.at_m) <= ROW_M
+            })
+        });
+        match near {
+            Some(row) => row.push(poi),
+            None => rows.push(vec![poi]),
+        }
+    }
+    rows
+}
+
+/// The shortest stretch without water that the box `Water gaps` lists, in metres.
+pub(crate) const GAP_MIN_M: u32 = 5000;
+
+/// The stretches of `GAP_MIN_M` or more without a water point along a track of `length_m`, in
+/// the order of the track: from the start, from each POI of the group Water and to the end.
+pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32) -> Vec<(u32, u32)> {
+    let mut stops: Vec<u32> = pois
+        .iter()
+        .filter(|poi| poi.category.group() == PoiGroup::Water)
+        .map(|poi| poi.at_m.min(length_m))
+        .collect();
+    stops.extend([0, length_m]);
+    stops.sort_unstable();
+    stops
+        .windows(2)
+        .filter_map(|pair| Some((*pair.first()?, *pair.last()?)))
+        .filter(|&(from, to)| to - from >= GAP_MIN_M)
+        .collect()
+}
+
 /// The metres from `poi` to the next POI of the group Water further along the track.
 fn next_water(pois: &[&Poi], poi: &Poi) -> Option<u32> {
     pois.iter()

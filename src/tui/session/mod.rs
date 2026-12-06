@@ -71,7 +71,7 @@ impl Session {
         );
         let mut session = Self {
             bar: TabBar::new(Tab::Weather),
-            gear: gear::Session::new(config, library, store.clone()),
+            gear: gear::Session::new(config, library, store.clone(), paths.sheets_dir()),
             transport: transport::Session::new(
                 config,
                 store.clone(),
@@ -184,6 +184,7 @@ impl Session {
             | Msg::AreasFetched { .. }
             | Msg::PoisFetched { .. }
             | Msg::RouteForecastFetched { .. }
+            | Msg::SheetWritten(_)
             | Msg::PlacesFound { .. } => self.routes.on_message(message),
             Msg::MapRendered { spec, result } => {
                 self.routes.map_rendered(spec, result, &mut self.pictures)

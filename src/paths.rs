@@ -75,6 +75,11 @@ impl Paths {
         self.cache_dir.join("tiles")
     }
 
+    /// The A4 sheets of the adventures, `<id>-<name>.html` with the map `<id>-<name>.png`.
+    pub(crate) fn sheets_dir(&self) -> PathBuf {
+        self.cache_dir.join("sheets")
+    }
+
     /// The file where the file picker of `:import` writes the picked paths, one per process.
     pub(crate) fn chooser_file(&self) -> PathBuf {
         self.cache_dir

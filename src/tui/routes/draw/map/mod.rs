@@ -29,7 +29,6 @@ use ratatui::{
     Frame,
     buffer::Buffer,
     layout::{Margin, Rect},
-    style::Color,
     widgets::Paragraph,
 };
 
@@ -39,10 +38,7 @@ use crate::{
         corridor::{self, METRES_PER_DEGREE},
     },
     chart::{fit::Fit, track::Viewport},
-    map::{
-        self, MapSpec, Pin, Stroke, layer::OVERLAY_MIN_ZOOM, render::NO_NIGHT_COLOR,
-        tiles::MapFrame,
-    },
+    map::{self, MapSpec, Pin, Stroke, layer::OVERLAY_MIN_ZOOM, tiles::MapFrame},
     model::{Adventure, Coordinate, TrackKind},
     tracks::shape::Shapes,
     tui::{
@@ -50,13 +46,19 @@ use crate::{
         pictures::PictureCache,
         routes::{
             app::{App, Drawn, top_track},
-            draw::map::{
-                braille::{draw_braille, draw_braille_pins},
-                tiles::draw_tiles,
+            draw::{
+                below::marker_style,
+                map::{
+                    braille::{draw_braille, draw_braille_pins},
+                    tiles::draw_tiles,
+                },
             },
         },
     },
 };
+
+/// The dot of the marker of the profile on the map.
+const MARKER_DOT: char = '●';
 
 /// The metres from the POI to each side of the box of the map after Enter on a POI.
 const FOCUS_M: f64 = 1500.0;
@@ -163,6 +165,7 @@ fn draw_whole(
             strokes: strokes.clone(),
             overlay,
             pins: pins.clone(),
+            marker: app.marker_point(),
         });
         if let Some(spec) = spec {
             let (shown, row) = draw_tiles(app, pictures, spec, (area.width, year, wanted && low));
@@ -189,7 +192,27 @@ fn draw_whole(
     };
     draw_braille(frame, shapes, &strokes, viewport, inner);
     draw_braille_pins(frame, &pins, viewport, inner);
+    if let Some(point) = app.marker_point() {
+        draw_marker(frame, viewport.cell(point), inner);
+    }
     (credit, legend)
+}
+
+/// Draws the red dot of the marker of the profile on the braille map into the cell
+/// `(column, row)` of `inner`. The tile map draws the marker into its picture.
+fn draw_marker(frame: &mut Frame<'_>, (column, row): (i64, i64), inner: Rect) {
+    let (Ok(column), Ok(row)) = (u16::try_from(column), u16::try_from(row)) else {
+        return;
+    };
+    if column >= inner.width || row >= inner.height {
+        return;
+    }
+    if let Some(cell) = frame
+        .buffer_mut()
+        .cell_mut((inner.x + column, inner.y + row))
+    {
+        cell.set_char(MARKER_DOT).set_style(marker_style());
+    }
 }
 
 /// The frame of the picture: the fit of the tracks with the zoom and the centre of the view,
@@ -271,12 +294,6 @@ fn around(at: Coordinate) -> (Coordinate, Coordinate) {
             longitude: at.longitude + longitude,
         },
     )
-}
-
-/// The colour of the "no night" mark in the list of the areas, the colour of its overlay.
-pub(super) const fn no_night_color() -> Color {
-    let [red, green, blue] = NO_NIGHT_COLOR;
-    Color::Rgb(red, green, blue)
 }
 
 /// The tracks in the order of the draw: the planned track first, so the tracked track covers

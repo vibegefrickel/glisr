@@ -189,6 +189,7 @@ fn a_burst_of_messages_reaches_the_routes_tab_in_one_drain() {
         strokes: Vec::new(),
         overlay: false,
         pins: Vec::new(),
+        marker: None,
     };
     session.routes.app.map.loading = Some(spec.clone());
     session.routes.app.search_place("Talheim".to_owned());

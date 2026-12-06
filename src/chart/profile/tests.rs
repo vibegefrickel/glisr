@@ -195,3 +195,28 @@ fn a_cut_keeps_the_points_of_its_distances_and_the_extent_joins_the_series() {
     assert_eq!(extent(&[&series[1..3], &other]), Some((500.0, 3500.0)));
     assert_eq!(extent(&[&[]]), None);
 }
+
+#[test]
+fn the_elevation_at_a_distance_is_linear_between_two_points() {
+    let series = [(0.0, 300.0), (1000.0, 400.0), (3000.0, 200.0)];
+    assert_eq!(at(&series, 0.0), Some(300.0));
+    assert_eq!(at(&series, 500.0), Some(350.0));
+    assert_eq!(at(&series, 2000.0), Some(300.0));
+    assert_eq!(at(&series, 3000.0), Some(200.0));
+    assert_eq!(at(&series, 3001.0), None);
+    assert_eq!(at(&series, -1.0), None);
+    assert_eq!(at(&[], 0.0), None);
+}
+
+#[test]
+fn the_column_of_a_distance_follows_the_distance_axis() {
+    let series = [(2000.0, 300.0), (6000.0, 500.0)];
+    let chart = chart(&[&series], 40, 4).unwrap();
+    let width = chart.curves[0][0].chars().count();
+    assert_eq!(chart.extent, (2000.0, 6000.0));
+    assert_eq!(chart.column(2000.0), Some(0));
+    assert_eq!(chart.column(4000.0), Some(width / 2));
+    assert_eq!(chart.column(6000.0), Some(width - 1));
+    assert_eq!(chart.column(1999.0), None);
+    assert_eq!(chart.column(6001.0), None);
+}

@@ -5,10 +5,12 @@
 //! its website. `0` in the Map box, Esc in the details and another adventure close the popup and
 //! bring the map of the whole track back.
 
+use ratatui::layout::Position;
+
 use crate::{
-    model::{Adventure, AdventureId, Coordinate, Poi, TrackKind},
+    model::{Adventure, AdventureId, Coordinate, Poi, PoiGroup, TrackKind},
     pois::facts,
-    tui::routes::app::{App, Command, top_track},
+    tui::routes::app::{App, Command, DetailBox, Pane, top_track},
 };
 
 /// The POI in the centre of the map after Enter.
@@ -56,13 +58,16 @@ impl App {
             .filter(|focus| focus.adventure == adventure)
     }
 
-    /// Enter on the named POI `index`: the map shows it in its centre. The column scrolls to the
-    /// top, so the map shows.
+    /// Enter on the row `index` of the focused box: the map shows its first POI in its centre.
     pub(super) fn focus_poi(&mut self, index: usize) {
         let Some(adventure) = self.selected() else {
             return;
         };
-        let Some(poi) = self.focused_pois(adventure).get(index).copied() else {
+        let Some(&poi) = self
+            .focused_rows(adventure)
+            .get(index)
+            .and_then(|row| row.first())
+        else {
             return;
         };
         let focus = PoiFocus {
@@ -70,12 +75,72 @@ impl App {
             osm_id: poi.osm_id.clone(),
             at: poi.at,
         };
+        self.focus_on(focus);
+    }
+
+    /// The map shows the POI of `focus` in its centre, with its popup. The column scrolls to the
+    /// top, so the map shows.
+    fn focus_on(&mut self, focus: PoiFocus) {
         self.poi_focus = Some(focus);
         self.reset_map_view();
         // The popup names the POI, and the message row keeps the keys of the popup.
         self.status.text.clear();
         self.detail_scroll = 0;
         self.detail_follow = false;
+    }
+
+    /// A click on a POI of the tile map: as Enter on the POI in its box. The box of its group
+    /// takes the focus with the cursor on it, so Esc closes the popup and stays in that box.
+    pub(super) fn click_poi(&mut self, group: PoiGroup, osm_id: &str) {
+        let Some(adventure) = self.selected() else {
+            return;
+        };
+        let rows = self.poi_rows(adventure, group);
+        let Some(index) = rows
+            .iter()
+            .position(|row| row.iter().any(|poi| poi.osm_id == osm_id))
+        else {
+            return;
+        };
+        let Some(poi) = rows[index].iter().find(|poi| poi.osm_id == osm_id) else {
+            return;
+        };
+        // The clicked POI, also when it is not the first of its row.
+        let focus = PoiFocus {
+            adventure: adventure.id,
+            osm_id: poi.osm_id.clone(),
+            at: poi.at,
+        };
+        self.pane = Pane::Details;
+        self.focus(DetailBox::Pois(group));
+        self.in_box = true;
+        self.poi_cursor = index;
+        self.focus_on(focus);
+    }
+
+    /// The POI of the tile map nearest to the cell `position`, within one cell, with its group.
+    pub(crate) fn poi_at(&self, position: Position) -> Option<(PoiGroup, String)> {
+        let drawn = self.map_view.drawn?;
+        let (_, pois) = self.shown_pois(self.selected()?)?;
+        let cell = (
+            f64::from(drawn.frame.width) / f64::from(drawn.cells.0.max(1)),
+            f64::from(drawn.frame.height) / f64::from(drawn.cells.1.max(1)),
+        );
+        let (pan_x, pan_y) = self.map_view.pan;
+        // The middle of the cell under the pointer, in pixels of the box without the pan.
+        let pointer = (
+            (f64::from(position.x) - f64::from(drawn.origin.0) - f64::from(pan_x) + 0.5) * cell.0,
+            (f64::from(position.y) - f64::from(drawn.origin.1) - f64::from(pan_y) + 0.5) * cell.1,
+        );
+        let reach = cell.0.max(cell.1);
+        pois.iter()
+            .map(|poi| {
+                let (x, y) = drawn.frame.pixel(poi.at);
+                ((x - pointer.0).hypot(y - pointer.1), poi)
+            })
+            .filter(|&(distance, _)| distance <= reach)
+            .min_by(|left, right| left.0.total_cmp(&right.0))
+            .map(|(_, poi)| (poi.category.group(), poi.osm_id.clone()))
     }
 
     /// Esc after Enter on a POI, and `0`: the map shows the whole track again, without a zoom.

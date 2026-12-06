@@ -22,7 +22,7 @@ use ratatui::{
 use tuilibr::icons::{IconPicture, Look};
 
 use crate::{
-    model::{Activity, TrackKind},
+    model::{Activity, PoiGroup, TrackKind},
     tui::{
         clock::Clock,
         command, frame,
@@ -42,6 +42,22 @@ use crate::{
 const PLANNED_COLOR: Color = Color::Blue;
 /// The colour of the tracked track, from the terminal palette.
 const TRACKED_COLOR: Color = Color::Red;
+
+/// The one colour of all protected areas, from the terminal palette: purple, apart from the red
+/// and the blue of the tracks.
+pub(crate) const AREA_COLOR: Color = Color::Magenta;
+
+/// The colour of the POIs of `group`, from the terminal palette, on the tile map, the braille map,
+/// the legend and the boxes. As agendr gives each calendar a free slot, the POIs keep away from
+/// the slots with a meaning: red and blue for the tracks and magenta for the areas.
+pub(crate) const fn poi_color(group: PoiGroup) -> Color {
+    match group {
+        PoiGroup::Water => Color::Cyan,
+        PoiGroup::Food => Color::Yellow,
+        PoiGroup::Sights => Color::Green,
+        PoiGroup::StayAndGo => Color::White,
+    }
+}
 /// The planned track under a tracked track keeps its blue, dimmed, in the braille map and the
 /// profile.
 const UNDER_MODIFIER: Modifier = Modifier::DIM;

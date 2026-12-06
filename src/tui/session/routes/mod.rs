@@ -15,6 +15,7 @@ mod picker;
 mod places;
 mod pois;
 mod shapes;
+mod sheet;
 #[cfg(test)]
 mod tests;
 
@@ -91,6 +92,10 @@ pub(crate) struct Session {
     pub(crate) removed: Vec<AdventureId>,
     /// `true` after the Packing list box or `t` changes a list. The loop then loads the library of the Gear tab again.
     pub(crate) gear_stale: bool,
+    /// The directory of the sheets of `:sheet`.
+    pub(super) sheets_dir: PathBuf,
+    /// Opens a written sheet in the browser. A test opens nothing.
+    pub(super) open_sheet: fn(&std::path::Path) -> std::io::Result<()>,
 }
 
 impl Session {
@@ -103,6 +108,8 @@ impl Session {
         tx: mpsc::UnboundedSender<Msg>,
         tiles_dir: PathBuf,
     ) -> Self {
+        // The sheets stand beside the tiles in the cache directory, as `Paths::sheets_dir`.
+        let sheets_dir = tiles_dir.with_file_name("sheets");
         let mut session = Self {
             store,
             tx,
@@ -132,6 +139,8 @@ impl Session {
             place_site: search::BASE_URL.to_owned(),
             removed: Vec::new(),
             gear_stale: false,
+            sheets_dir,
+            open_sheet: crate::sheet::open,
         };
         session.app.home = std::env::home_dir();
         session
@@ -315,6 +324,7 @@ impl Session {
                 return self.forecast_fetched(id, stamp, result);
             }
             Msg::PlacesFound { query, result } => return self.app.places_found(&query, result),
+            Msg::SheetWritten(result) => return self.sheet_written(result),
             _ => return false,
         };
         // A merge changed the tracks while the task ran, so the result is old.

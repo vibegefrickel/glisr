@@ -99,6 +99,10 @@ impl CommandTab for Session {
                 self.run_app(App::kind_command);
                 return;
             }
+            Command::Sheet => {
+                self.write_sheet();
+                return;
+            }
             _ => return,
         };
         self.run_action(action);

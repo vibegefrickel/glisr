@@ -317,3 +317,80 @@ fn the_profile_keeps_the_cut_while_the_map_is_out_of_view() {
     assert!(rows[1].ends_with("   km 3.9–9.1"), "{rows:#?}");
     assert!(rows.last().unwrap().ends_with(" 9.1 km"), "{rows:#?}");
 }
+
+#[test]
+fn the_marker_of_the_profile_goes_into_the_picture_and_the_old_picture_stands_in() {
+    let (mut app, mut pictures, before, _) = shown();
+    app.apply(Action::Enter);
+    app.focus(DetailBox::Elevation);
+    app.apply(Action::EnterBox);
+    for _ in 0..5 {
+        app.apply(Action::Right);
+    }
+    let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
+    let wanted = app.map.wanted.clone().unwrap();
+    assert_eq!(wanted.marker, app.marker_point());
+    assert!(wanted.marker.is_some());
+    // The picture of the old spec shows until the picture with the marker comes.
+    assert!(before.same_scene(&wanted));
+    // The tile map draws no text dot: the render draws the marker with its ring.
+    let visible = app.map_view.drawn.unwrap().visible;
+    assert!(
+        visible
+            .positions()
+            .all(|at| terminal.backend().buffer()[at].symbol() != "●"),
+        "{}",
+        screen(&terminal)
+    );
+}
+
+#[test]
+fn a_click_on_a_poi_of_the_tile_map_opens_it_and_esc_stays_in_its_box() {
+    use crate::model::{Poi, PoiCategory, PoiGroup};
+    let (mut app, mut pictures, _, _) = shown();
+    let index = app.order[app.cursor];
+    let id = app.adventures[index].id;
+    let at = app.shapes[&id].tracked.as_ref().unwrap().lines[0][3];
+    let tracked = app.adventures[index]
+        .tracks
+        .iter_mut()
+        .find(|track| track.kind == TrackKind::Tracked)
+        .unwrap();
+    tracked.pois = vec![Poi {
+        osm_id: "node/7".to_owned(),
+        category: PoiCategory::Bakery,
+        name: Some("Invented Bakery".to_owned()),
+        at,
+        at_m: 500,
+        off_m: 20,
+        opening_hours: None,
+        tags: std::collections::BTreeMap::new(),
+    }];
+    drawn_with(&mut app, &mut pictures, 100, 34);
+    let on_poi = |app: &App| {
+        let visible = app.map_view.drawn.unwrap().visible;
+        visible
+            .positions()
+            .find(|&cell| app.poi_at(cell).is_some())
+            .unwrap()
+    };
+    let cell = on_poi(&app);
+    press(&mut app, MouseEventKind::Down(MouseButton::Left), cell);
+    press(&mut app, MouseEventKind::Up(MouseButton::Left), cell);
+    assert_eq!(app.inside_box(), Some(DetailBox::Pois(PoiGroup::Food)));
+    assert_eq!(app.focus_of(id).unwrap().osm_id, "node/7");
+    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/7");
+    // Esc closes the popup and stays in the box of the clicked POI.
+    app.apply(Action::Back);
+    assert_eq!(app.poi_focus, None);
+    assert_eq!(app.inside_box(), Some(DetailBox::Pois(PoiGroup::Food)));
+    // A drag that starts on the POI pans the map and opens nothing.
+    app.apply(Action::Back);
+    drawn_with(&mut app, &mut pictures, 100, 34);
+    let cell = on_poi(&app);
+    press(&mut app, MouseEventKind::Down(MouseButton::Left), cell);
+    let moved = Position::new(cell.x + 2, cell.y);
+    press(&mut app, MouseEventKind::Drag(MouseButton::Left), moved);
+    press(&mut app, MouseEventKind::Up(MouseButton::Left), moved);
+    assert_eq!(app.poi_focus, None);
+}

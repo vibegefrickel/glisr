@@ -254,6 +254,7 @@ const fn inside_hint(inside: DetailBox) -> &'static str {
             "j k move · enter show on the map · oo osm · og google maps · r fetch again · esc leave · ? help"
         }
         DetailBox::Areas => "r fetch the areas again · za areas on the map · esc leave · ? help",
+        DetailBox::Elevation => "h l move the marker 1 km · esc leave · ? help",
         _ => "a add link · e edit · x remove · J K move · enter open · esc leave · ? help",
     }
 }
@@ -279,7 +280,7 @@ fn poi_hint(app: &App) -> String {
 const fn box_hint(focused: DetailBox) -> &'static str {
     match focused {
         DetailBox::Map => " · = - zoom · 0 fit",
-        DetailBox::Pois(_) | DetailBox::Areas => " · r fetch again",
+        DetailBox::Pois(_) | DetailBox::Areas | DetailBox::WaterGaps => " · r fetch again",
         DetailBox::Links => " · a add link",
         _ => "",
     }
@@ -288,7 +289,8 @@ const fn box_hint(focused: DetailBox) -> &'static str {
 /// What `i` does on the focused box, with the separator before it, or nothing.
 const fn enter_hint(focused: DetailBox) -> &'static str {
     match focused {
-        DetailBox::Elevation => "",
+        DetailBox::Elevation => " · i marker",
+        DetailBox::WaterGaps => "",
         DetailBox::Transport => " · i transport",
         DetailBox::Forecast => " · i weather",
         DetailBox::PackingList => " · i packing list",

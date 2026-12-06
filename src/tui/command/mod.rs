@@ -42,6 +42,9 @@ pub(crate) enum Command {
     Rename,
     /// A click on the Routes tab.
     Routes,
+    /// The A4 sheet of an adventure of the Routes tab or of a list of the Gear tab. It has no
+    /// key.
+    Sheet,
     /// The split of an adventure of the Routes tab. It has no key.
     Split,
     /// The template mark of a list of the Gear tab. It has no key.
@@ -82,7 +85,7 @@ const TRANSPORT_TAB: Spec = plain("transport", "go to the Transport tab", Comman
 const WEATHER_TAB: Spec = plain("weather", "go to the Weather tab", Command::Weather);
 
 /// The commands of the Routes tab, in the order of Tab and `:help`.
-const ROUTES: [Spec; 14] = [
+const ROUTES: [Spec; 15] = [
     DELETE,
     GEAR,
     plain("group", "toggle a solo or a group trip", Command::Group),
@@ -108,6 +111,11 @@ const ROUTES: [Spec; 14] = [
         command: Command::Rename,
     },
     ROUTES_TAB,
+    plain(
+        "sheet",
+        "write the A4 sheet of the adventure",
+        Command::Sheet,
+    ),
     plain("split", "move a track out", Command::Split),
     TRANSPORT_TAB,
     WEATHER_TAB,
@@ -125,14 +133,16 @@ const WEATHER: [Spec; 8] = [
     WEATHER_TAB,
 ];
 
-/// The commands of the Gear tab: the merge of two items and the template mark of a list.
-const GEAR_COMMANDS: [Spec; 9] = [
+/// The commands of the Gear tab: the merge of two items, the sheet and the template mark of a
+/// list.
+const GEAR_COMMANDS: [Spec; 10] = [
     DELETE,
     GEAR,
     HELP,
     plain("merge", "merge the item into another item", Command::Merge),
     QUIT,
     ROUTES_TAB,
+    plain("sheet", "write the A4 sheet of the list", Command::Sheet),
     plain(
         "template",
         "mark the list as a template or a trip",

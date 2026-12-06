@@ -232,3 +232,24 @@ fn each_group_has_its_own_box_and_another_box_starts_its_cursor_at_the_top() {
     );
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/5");
 }
+
+#[test]
+fn the_cursor_moves_over_the_rows_and_a_click_focuses_the_clicked_poi_of_a_row() {
+    let mut app = on_ridge();
+    // Both springs lie 4.2 km apart: two rows. A third spring 100 m after the first joins it.
+    app.adventures[0].tracks[1]
+        .pois
+        .insert(1, poi("node/3", 1300, 50.051));
+    let id = app.adventures[0].id;
+    let rows = app.poi_rows(&app.adventures[0], crate::model::PoiGroup::Water);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].len(), 2);
+    app.apply(Action::Down);
+    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
+    app.apply(Action::Down);
+    assert_eq!(app.poi_cursor, 1, "the cursor stays on the last row");
+    // The click on the second POI of the first row focuses that POI, with the cursor on its row.
+    app.click_poi(crate::model::PoiGroup::Water, "node/3");
+    assert_eq!(app.poi_cursor, 0);
+    assert_eq!(app.focus_of(id).unwrap().osm_id, "node/3");
+}

@@ -3,7 +3,7 @@
 //! and the post-trip notes.
 
 use ratatui::{
-    style::{Modifier, Style},
+    style::{Color, Modifier, Style},
     text::{Line, Span},
 };
 
@@ -16,7 +16,8 @@ use crate::{
         routes::{
             app::{App, top_track},
             draw::{
-                map::{LOADING, failure, no_night_color},
+                AREA_COLOR,
+                map::{LOADING, failure},
                 track_style,
             },
             format,
@@ -41,6 +42,15 @@ const LEGEND_STROKE: &str = "━━ ";
 const LEGEND_GAP: &str = "   ";
 /// The empty braille cell of a curve.
 const BLANK: char = '\u{2800}';
+
+/// The line of the marker through the curves, as the line of the current time in Weather.
+const MARKER_LINE: char = '┃';
+
+/// The style of the marker of the profile, in the profile and on the map: red and bold, as the
+/// line of the current time in Weather.
+pub(in crate::tui::routes::draw) const fn marker_style() -> Style {
+    Style::new().fg(Color::Red).add_modifier(Modifier::BOLD)
+}
 
 /// The narrowest column of the grid of boxes, with its borders. A narrower pane stands the
 /// boxes of the grid in one column.
@@ -207,9 +217,7 @@ pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<
     if areas.is_empty() {
         return state;
     }
-    let mark = Style::new()
-        .fg(no_night_color())
-        .add_modifier(Modifier::BOLD);
+    let mark = Style::new().fg(AREA_COLOR).add_modifier(Modifier::BOLD);
     let ranges: Vec<String> = areas
         .iter()
         .map(|area| format!("{}—{}km", short_km(area.from_m), short_km(area.to_m)))
@@ -280,6 +288,14 @@ pub(super) fn profile_lines(
         .collect();
     let shown: Vec<&Shape> = kinds.iter().filter_map(|&kind| shapes.get(kind)).collect();
     let mut lines = legend(adventure, &kinds, width);
+    // The line of the marker counts in the rows of the profile, so the box keeps its height.
+    let marker = app.marker().map(f64::from);
+    if let Some(metres) = marker {
+        let series = shapes
+            .get(top)
+            .map_or(&[][..], |shape| shape.series.as_slice());
+        lines.push(marker_line(metres, profile::at(series, metres)));
+    }
     let cut = zoomed_chart(app, &shown, &lines, (width, below));
     let chart = if let Some((legend, chart)) = cut {
         lines = legend;
@@ -298,10 +314,11 @@ pub(super) fn profile_lines(
         .iter()
         .map(|&kind| track_style(kind, kind == top))
         .collect();
+    let column = marker.and_then(|metres| chart.column(metres));
     let axis = frame::dim();
     lines.extend(chart.axis.into_iter().enumerate().map(|(row, label)| {
         let mut spans = vec![Span::styled(label, axis)];
-        spans.extend(curve_spans(&chart.curves, row, &styles));
+        spans.extend(curve_spans(&chart.curves, row, &styles, column));
         Line::from(spans)
     }));
     lines.push(Line::from(Span::styled(chart.base, axis)));
@@ -345,9 +362,25 @@ fn zoomed_chart(
     Some((legend, chart))
 }
 
+/// The line of the marker under the legend: its km and the elevation of the track there.
+fn marker_line(metres: f64, elevation: Option<f64>) -> Line<'static> {
+    let km = format!("{MARKER_LINE} km {:.1}", metres / 1000.0);
+    let text = match elevation {
+        Some(elevation) => format!("{km} · {elevation:.0} m"),
+        None => km,
+    };
+    Line::from(Span::styled(text, marker_style()))
+}
+
 /// The row `row` of the `curves`, each cell from the last curve with a dot in it, in the style
-/// of that curve. Braille has no alpha, so the later curve covers the earlier one.
-fn curve_spans(curves: &[Vec<String>], row: usize, styles: &[Style]) -> Vec<Span<'static>> {
+/// of that curve. Braille has no alpha, so the later curve covers the earlier one. The column
+/// `marker` gets the red line of the marker.
+fn curve_spans(
+    curves: &[Vec<String>],
+    row: usize,
+    styles: &[Style],
+    marker: Option<usize>,
+) -> Vec<Span<'static>> {
     let rows: Vec<Vec<char>> = curves
         .iter()
         .map(|curve| curve[row].chars().collect())
@@ -362,6 +395,11 @@ fn curve_spans(curves: &[Vec<String>], row: usize, styles: &[Style]) -> Vec<Span
             .map(|(cells, &style)| (cells[column], style))
             .find(|&(cell, _)| cell != BLANK)
             .unwrap_or((BLANK, Style::new()));
+        let (cell, style) = if marker == Some(column) {
+            (MARKER_LINE, marker_style())
+        } else {
+            (cell, style)
+        };
         match spans.last_mut() {
             Some((text, last)) if *last == style => text.push(cell),
             _ => spans.push((cell.to_string(), style)),

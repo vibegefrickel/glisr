@@ -159,6 +159,13 @@ fn a_poi_is_a_dot_of_its_group_and_the_focused_poi_a_larger_one() {
         focused,
         group,
     };
+    // The fills in the order of `PoiGroup::ALL`: water, food, sights, stay and go.
+    let fills = [
+        [0x08, 0x91, 0xb2],
+        [0xf5, 0x9e, 0x0b],
+        [0x16, 0xa3, 0x4a],
+        [0x6b, 0x72, 0x80],
+    ];
     let scene = Scene {
         pins: vec![
             pin(8.0, false, PoiGroup::Water),
@@ -166,30 +173,26 @@ fn a_poi_is_a_dot_of_its_group_and_the_focused_poi_a_larger_one() {
             pin(40.0, false, PoiGroup::StayAndGo),
             pin(56.0, true, PoiGroup::Food),
         ],
+        poi_colors: fills,
+        pin_ring: [0x10, 0x10, 0x10],
         ..Scene::default()
     };
     let picture = render(&frame(), &tiles, &scene, PLAIN);
-    assert!(near(pixel(&picture, 8, 16), WATER_COLOR));
-    assert!(near(pixel(&picture, 24, 16), SIGHTS_COLOR));
-    assert!(near(pixel(&picture, 40, 16), STAY_AND_GO_COLOR));
-    assert!(near(pixel(&picture, 56, 16), FOOD_COLOR));
+    assert!(near(pixel(&picture, 8, 16), fills[0]));
+    assert!(near(pixel(&picture, 24, 16), fills[2]));
+    assert!(near(pixel(&picture, 40, 16), fills[3]));
+    assert!(near(pixel(&picture, 56, 16), fills[1]));
+    // The dark ring lies around the fill.
+    let ring = pixel(&picture, 8, 20);
+    assert!(ring.iter().all(|&channel| channel < 80), "{ring:?}");
     assert!(
-        near(pixel(&picture, 8, 21), GREEN),
+        near(pixel(&picture, 8, 23), GREEN),
         "a small dot ends early"
     );
     assert!(
-        near(pixel(&picture, 56, 20), FOOD_COLOR),
+        near(pixel(&picture, 56, 19), fills[1]),
         "a focused dot is larger"
     );
-}
-
-#[test]
-fn each_group_has_its_own_colour() {
-    let colors = PoiGroup::ALL.map(poi_color);
-    for (index, color) in colors.iter().enumerate() {
-        assert!(!colors[index + 1..].contains(color), "{color:?}");
-        assert!(![NO_NIGHT_COLOR, NATIONAL_PARK_COLOR, WHITE].contains(color));
-    }
 }
 
 #[test]
@@ -303,14 +306,14 @@ fn an_overlay_tints_its_shapes_and_leaves_its_gaps() {
                 (placed(-100, -100), bytes),
                 (placed(-100, 156), b"no png".to_vec()),
             ],
-            color: NO_NIGHT_COLOR,
+            color: [0x7b, 0x3f, 0xbf],
             strength: 0.5,
         }],
         ..Scene::default()
     };
     let picture = render(&frame(), &tiles, &scene, PLAIN);
     let tinted = pixel(&picture, 10, 10);
-    assert!(near(tinted, [235, 143, 157]), "{tinted:?}");
+    assert!(near(tinted, [189, 159, 223]), "{tinted:?}");
     assert_eq!(pixel(&picture, 40, 10), WHITE);
 }
 
@@ -388,4 +391,20 @@ fn a_point_beyond_the_antimeridian_lands_in_the_picture() {
     );
     assert!((20.0..32.0).contains(&east), "{east}");
     assert!((32.0..44.0).contains(&west), "{west}");
+}
+
+#[test]
+fn the_marker_is_a_dot_of_its_colour_in_the_ring_of_the_pois() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let scene = Scene {
+        marker: Some(at(32.0, 16.0)),
+        marker_color: [0xe0, 0x20, 0x20],
+        pin_ring: [0x10, 0x10, 0x10],
+        ..Scene::default()
+    };
+    let picture = render(&frame(), &tiles, &scene, PLAIN);
+    assert!(near(pixel(&picture, 32, 16), [0xe0, 0x20, 0x20]));
+    let ring = pixel(&picture, 32, 21);
+    assert!(ring.iter().all(|&channel| channel < 80), "{ring:?}");
+    assert!(near(pixel(&picture, 32, 24), GREEN));
 }

@@ -14,6 +14,7 @@ mod import;
 mod links;
 mod lists;
 mod map;
+mod marker;
 mod merge;
 mod navigation;
 mod places;
@@ -180,6 +181,8 @@ pub(crate) struct App {
     /// links of the adventure.
     pub(crate) poi_cursor: usize,
     pub(crate) link_cursor: usize,
+    /// The metre of the marker of the profile along the track on top (`App::marker`).
+    pub(crate) profile_marker: u32,
     /// `true` when the last draw put the boxes in a grid of two columns, for the moves of the
     /// focus. Else the boxes stand in one column.
     pub(crate) detail_grid: bool,
@@ -259,6 +262,7 @@ impl App {
             detail_box: DetailBox::Map,
             in_box: false,
             poi_cursor: 0,
+            profile_marker: 0,
             link_cursor: 0,
             detail_grid: true,
             detail_follow: false,

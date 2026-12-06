@@ -15,6 +15,7 @@ mod model;
 mod msg;
 mod paths;
 mod pois;
+mod sheet;
 mod sky;
 mod store;
 #[cfg(test)]

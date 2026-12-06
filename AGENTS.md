@@ -105,7 +105,7 @@ config, data and state directories below one root.
   `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
-  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `tui/prefix`, `tui/prompt`) reaches 90
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/html`, `sheet/packing`, `tui/prefix`, `tui/prompt`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
   changed.
 
@@ -117,7 +117,8 @@ src/main.rs        the start: logging, the TLS provider, the tokio runtime, the 
 src/cli/           clap: `glisr` (the TUI), `glisr import`, `glisr export`, `glisr list`,
                    `glisr weather list`, `glisr weather add`, `glisr route import`,
                    `glisr route export`, `glisr route list`, `glisr route merge`,
-                   `glisr route split`, `glisr route regions`, `glisr backup`, `glisr paths`, and
+                   `glisr route split`, `glisr route regions`, `glisr route sheet`, `glisr backup`,
+                   `glisr paths`, and
                    the run of each
                    command (mod.rs),
                    tests.rs
@@ -135,8 +136,8 @@ src/model/         mod.rs: the ids, Link and `host`. gear/: Grams, Library, Item
 src/msg.rs         Msg: what the background tasks send to the TUI loop: the forecasts, the searches
                    and the names of the Weather tab, `ShapesLoaded`, `MapRendered`, `ImportLoaded`,
                    `ImportDrafted` and `PlacesFound` of the Routes tab, `TripsFound` and
-                   `TransportPlacesFound` of the Transport tab, `AreasFetched`, `PoisFetched` and
-                   `RouteForecastFetched`
+                   `TransportPlacesFound` of the Transport tab, `AreasFetched`, `PoisFetched`,
+                   `RouteForecastFetched` and `SheetWritten`
 src/totals/        the weight totals of a list and of a category, pure (mod.rs), tests.rs
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a Library
                    (load.rs), the edits (items.rs, rows.rs, lists.rs with the template rule, the
@@ -193,7 +194,8 @@ src/map/           the tile map of the Routes tab: the tile math (tiles/, pure),
                    pure), the tile cache with the expiry and the cap (cache/), the fetch through the
                    cache (fetch/), the picture with the softened tiles, the WMS overlay of the BfN,
                    and the tracks (render/, pure, with the lines and the dots of the tracks and the
-                   POIs in strokes.rs, the colours of the POI groups in `poi_color`). layer.rs also holds
+                   POIs in strokes.rs, the fills of the POIs and the colour of the areas from the
+                   `Scene`). layer.rs also holds
                    the WMS of the BfN (`TileLayer`)
 src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of the
                    GeoJSON answer in geojson.rs and the `Intersects` filters along the track in
@@ -207,7 +209,12 @@ src/pois/          the POIs along a track: the OSM tags of each category (catego
                    Overpass query with `around` in each tag statement and the simplified track
                    (query/, pure), the km and the distance from the track (along.rs, pure), the
                    kept tags and the facts of the popup: the opening hours, the tags in words, the
-                   elevation of the track and the next water (facts/, pure), the fetch (mod.rs)
+                   elevation of the track, the next water and the water gaps (facts/, pure), the fetch (mod.rs)
+src/sheet/         the A4 sheet of an adventure for the print: the read of the store (`prepare`) and
+                   the write of the HTML and the PNG into the cache (`write`, mod.rs), the HTML of the
+                   two pages with the caps of the lists (html/, pure), the overview map on basemap.de
+                   grey with the wide black track (map.rs), the checklist of a packing list for
+                   `:sheet` of the Gear tab (packing/, pure)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the braille
                    curve and the rounding of a range that the profile shares (braille/), the rain
                    bars (rain.rs), the hour axis and the distance axis of the profile (axis.rs) and
@@ -333,11 +340,21 @@ A milestone that adds a module adds its line here.
   The session drops a `PoisFetched` of a changed track (`Stamp`). The first remark of Overpass
   ends the POI fetch, and the `PoisFetched` with the note keeps the stored POIs.
 - A POI category gets its group from `PoiCategory::group`: Water, Food, Sights or Stay & go. The
-  colour of the group comes only from `map::render::poi_color`, for the tile map, the braille
-  map, the legend and the box. The order of `PoiCategory::ALL` decides the category of an
+  colour of the group comes only from `tui::routes::draw::poi_color`, an ANSI slot of the terminal
+  theme, for the tile map, the braille map, the legend and the box. All protected areas take
+  `draw::AREA_COLOR`, magenta. As in agendr, the POIs keep away from the slots with a meaning:
+  red for the tracked track and the marker, blue for the planned track, magenta for the areas.
+  `load_map` resolves the slots to RGB with the terminal palette into the `Scene`
+  (`poi_colors`, `pin_ring`, `area_color`), as it does for the tracks. The order of `PoiCategory::ALL` decides the category of an
   element with two tags: supermarket, bakery and fuel come first. The tree rule asks for
   `denotation=natural_monument` with `also: natural=tree`, because a query for every
-  `natural=tree` gets every street tree of a town. The cursor row of a details box patches each
+  `natural=tree` gets every street tree of a town. The query asks by key and value only, and
+  `category_of` drops the rest of each rule: a peak needs `wikipedia` or `wikidata`, a viewpoint
+  needs a name (`Rule::needs`), and a shelter is no bus stop, field, sun or changing shelter
+  (`Rule::not`). A box of POIs lists rows (`App::poi_rows`, `facts::rows`): the POIs of one
+  category within `facts::ROW_M` along the track share a row, `4× Linde, Post, …`. The inner
+  cursor moves over the rows, Enter takes the first POI of a row, and a click on the map focuses
+  the clicked POI with the cursor on its row. The cursor row of a details box patches each
   span with the selection, because the colour of a span wins over the style of its line.
 - No test asks the BfN or Overpass. The session tests of Routes set `Session::area_sites` to `None`,
   and a test of the areas sets `AreaSites::below(server.base())`. The WMS overlay uses
@@ -434,7 +451,36 @@ A milestone that adds a module adds its line here.
   per track without the areas. The status shows nowhere, because the list groups the adventures by it. The map follows the header
   without a second rule. The short header holds only the name line and moves the facets and the
   rows of the tracks into the column. A cut list entry shows no picture.
-- Below the header, the details are framed boxes: Map, Elevation, then a grid of two columns. Its
+- The box `Water gaps` stands next to Protected areas. It lists each stretch of
+  `pois::facts::GAP_MIN_M` or more without a POI of the group Water, from the start through each
+  water point to the end of the track on top (`facts::water_gaps`), the longest in bold. It shares
+  the fetch state of the POI boxes (`draw::pois::fetch_state`) and waits while a fetch runs.
+- The Forecast box starts with the sunrise, the sunset and the daylight of the first day at the
+  start of the track (`forecast::sun_text`, `sky::sun_times`). The line needs no forecast, so it
+  shows for every adventure with dates and a track.
+- The sheet is for the time before the trip: the planned track, else the tracked track, no
+  post-trip notes and no links. Each page of `sheet::html` has the fixed size of A4 with
+  `overflow: hidden`, and each list stops at its cap with `… N more`, so the sheet never takes a
+  third page. The font is Berkeley Mono, by name only, with fallbacks. The map is one zoom level
+  above the fit (`sheet::map::frame`), so the tiles shrink and print sharp, and the render draws
+  the track `render::WIDE` times as wide (`Scene::wide`). The water gaps show only for a track
+  with POIs. `glisr route sheet` and `:sheet` share `prepare` and `write`. No test opens a
+  browser: the CLI tests set `Sites::open`, the session tests `Session::open_sheet`, and both
+  point the tiles at the test server. `:sheet` of the Gear tab writes the checklist of the open
+  list in the loop (`sheet::write_packing`), because it needs no network. The session tests of
+  Gear set `Session::open_sheet`.
+- A click on a POI of the tile map is Enter on that POI in its box (`App::click_poi`). The box
+  of its group takes the focus with the cursor on it, so Esc closes the popup and stays in that
+  box. `App::poi_at` finds the nearest POI within one cell from `map_view.drawn` and the pan. A
+  release counts as a click only when the drag did not move (`MapView::moved`). The braille map
+  takes no click.
+- Inside the box `Elevation profile`, `h` and `l` move the marker one km along the track on top
+  (`app/marker.rs`, `App::marker`). The profile draws a red `┃` at its km and a line with the km
+  and the elevation under the legend. That line counts in the rows of the profile. The tile map
+  draws the marker into its picture, a red dot in the dark ring of the POIs (`MapSpec::marker`,
+  `Scene::marker`). `MapSpec::same_scene` ignores the marker, so the old picture stands in until
+  the picture with the moved marker comes. The braille map draws a red `●` from the `Viewport`. The marker shows only while the user is inside the profile.
+- Below the header, the details are framed boxes: Map, Elevation profile, then a grid of two columns. Its
   last row holds Notes left and Post-trip notes right. The draw and the moves of the focus read one table, `GRID`. When a grid
   column gets fewer than `SIDE_MIN_WIDTH` cells, the grid becomes one column in the order of
   `DetailBox::ALL`. The draw writes `App::detail_grid` for the moves of the focus and
@@ -580,12 +626,14 @@ A milestone that adds a module adds its line here.
 - Inside a box of the Routes details, only `?`, the `z` keys and the commands reach the tab.
   `:`, `H` and `L` stay global. Every other key that the box does not use does nothing. The
   commands have no focus: `:delete` runs `App::delete_command`, and `:reload` runs
-  `App::fetch_key`. `CommandTab::tab_command` runs `:import`, `:kind`, `:merge`, `:split`,
+  `App::fetch_key`. `CommandTab::tab_command` runs `:import`, `:kind`, `:merge`, `:sheet`, `:split`,
   `:group`, `:rename` and `:template`, and a session test can call it directly. `:kind` changes
   only the kind of the only track (`Store::set_track_kind`), because the kinds are unique per
   adventure.
 - The map draws no band along the sections of the areas. `za` toggles the overlay of the BfN
-  only. The profile gets its rows before the map (`details::map_rows`). The map draws inside
+  only. The profile gets its rows before the map (`details::map_rows`). Inside the
+  Map box, the map box takes every row below the header, and the profile keeps its rows below
+  the screen. The map draws inside
   the frame of its box. A draw test finds a box with `box_rows(rows, title)`.
 - The legend is one row in the bottom border of the Map box, right aligned, and off at the start.
   `zl` shows it. It names the tracks, the POI groups and the areas that the map shows, and it

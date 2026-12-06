@@ -82,6 +82,7 @@ impl Session {
             | Msg::AreasFetched { .. }
             | Msg::PoisFetched { .. }
             | Msg::RouteForecastFetched { .. }
+            | Msg::SheetWritten(_)
             | Msg::PlacesFound { .. } => {
                 return false;
             }

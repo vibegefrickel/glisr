@@ -3,10 +3,7 @@
 //! The section shows the "no night" mark and the note of the BfN.
 
 use super::*;
-use crate::{
-    map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR},
-    model::{AreaClass, AreaSection, AreaSource},
-};
+use crate::model::{AreaClass, AreaSection, AreaSource};
 
 fn section(
     source: AreaSource,
@@ -56,10 +53,6 @@ pub(super) fn with_areas() -> App {
         ),
     ];
     app
-}
-
-fn rgb([red, green, blue]: [u8; 3]) -> Color {
-    Color::Rgb(red, green, blue)
 }
 
 #[test]
@@ -137,8 +130,7 @@ fn the_braille_map_keeps_the_colour_of_the_track_along_the_sections() {
             .all(|&color| color == track_color(TrackKind::Tracked)),
         "{colors:?}"
     );
-    assert!(!colors.contains(&rgb(NO_NIGHT_COLOR)), "{colors:?}");
-    assert!(!colors.contains(&rgb(NATIONAL_PARK_COLOR)), "{colors:?}");
+    assert!(!colors.contains(&AREA_COLOR), "{colors:?}");
 }
 
 #[test]

@@ -6,6 +6,8 @@ mod editor;
 #[cfg(test)]
 pub(crate) mod tests;
 
+use std::path::{Path, PathBuf};
+
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use tuilibr::text_field::{
     Edit as TextEdit, edit_for_key,
@@ -15,6 +17,7 @@ use tuilibr::text_field::{
 use crate::{
     config::Config,
     model::Library,
+    sheet,
     store::Store,
     tui::{
         command::{self as line, CommandLine},
@@ -52,11 +55,21 @@ pub(crate) struct Session {
     pub(super) edit_text: fn(&str, bool) -> Edited,
     /// `gr` asks the loop for the Routes tab. The loop takes it after the key.
     navigation: Option<Navigate>,
+    /// The directory of the sheets of `:sheet`.
+    sheets_dir: PathBuf,
+    /// Opens a written sheet in the browser. A test opens nothing.
+    pub(super) open_sheet: fn(&Path) -> std::io::Result<()>,
 }
 
 impl Session {
-    /// The app starts with the library of the store and the layout of the config.
-    pub(crate) fn new(config: &Config, library: Library, store: Store) -> Self {
+    /// The app starts with the library of the store and the layout of the config. The sheets go
+    /// into `sheets_dir`.
+    pub(crate) fn new(
+        config: &Config,
+        library: Library,
+        store: Store,
+        sheets_dir: PathBuf,
+    ) -> Self {
         Self {
             app: App::new(library, config.layout),
             store,
@@ -64,6 +77,28 @@ impl Session {
             editor_pending: false,
             edit_text: |text, multi_line| edit_text(text, multi_line),
             navigation: None,
+            sheets_dir,
+            open_sheet: sheet::open,
+        }
+    }
+
+    /// `:sheet`: writes the sheet of the list in the right pane and opens it in the browser.
+    fn write_sheet(&mut self) {
+        let Some(list) = self.app.selected_list() else {
+            self.app.status.error =
+                Some("No list is open: :sheet writes the sheet of a list.".to_owned());
+            return;
+        };
+        let written = sheet::write_packing(list, &self.app.library, &self.sheets_dir)
+            .map_err(|error| format!("{error:#}"))
+            .and_then(|path| {
+                (self.open_sheet)(&path)
+                    .map(|()| path.clone())
+                    .map_err(|error| format!("open {}: {error}", path.display()))
+            });
+        match written {
+            Ok(path) => self.app.status.text = format!("sheet: {}", path.display()),
+            Err(error) => self.app.status.error = Some(format!("No sheet: {error}")),
         }
     }
 
@@ -239,6 +274,10 @@ impl CommandTab for Session {
         let (action, nothing) = match command {
             line::Command::Merge => (Action::Merge, NO_ITEM),
             line::Command::Template => (Action::Template, NO_LIST),
+            line::Command::Sheet => {
+                self.write_sheet();
+                return;
+            }
             _ => return,
         };
         self.command_action(action, nothing);

@@ -44,6 +44,8 @@ pub(crate) struct MapSpec {
     pub(crate) overlay: bool,
     /// The POIs along the track on top.
     pub(crate) pins: Vec<Pin>,
+    /// The marker of the profile: a red dot with a dark ring at its point.
+    pub(crate) marker: Option<Coordinate>,
 }
 
 /// The picture of a spec, and the number of its tiles that did not load. A missing tile leaves
@@ -118,11 +120,13 @@ pub(crate) fn capped_margin(boxed: &MapFrame, cells: (u16, u16), cell: (u16, u16
 }
 
 impl MapSpec {
-    /// `true` when `other` differs only in its frame, so the picture of this spec can show the
-    /// place of `other` with a crop until the picture of `other` comes.
+    /// `true` when `other` differs only in its frame or in its marker, so the picture of this
+    /// spec can show the place of `other` with a crop until the picture of `other` comes. A move
+    /// of the marker keeps the old picture until the new one comes.
     pub(crate) fn same_scene(&self, other: &Self) -> bool {
         Self {
             frame: other.frame,
+            marker: other.marker,
             ..self.clone()
         } == *other
     }

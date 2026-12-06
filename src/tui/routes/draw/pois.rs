@@ -9,23 +9,22 @@ use ratatui::{
 };
 
 use crate::{
-    map::render::poi_color,
-    model::{Adventure, Poi, PoiGroup},
+    model::{Adventure, AdventureId, Poi, PoiGroup, TrackKind},
+    pois::facts,
     tui::{
         frame::{self, display_width, truncate_width},
-        routes::app::App,
+        routes::{app::App, draw::poi_color},
     },
 };
 
 /// The colour of a POI group in the terminal: the marks on the braille map and the category
 /// word in the box.
 pub(super) const fn group_color(group: PoiGroup) -> Color {
-    let [red, green, blue] = poi_color(group);
-    Color::Rgb(red, green, blue)
+    poi_color(group)
 }
 
-/// The lines of the POIs of `group`, one per POI in the order of `App::listed_pois`, and the
-/// lines of the state of the fetch after them. Each box of POIs names the state of the fetch.
+/// The lines of the POIs of `group`, one per row of `App::poi_rows`, and the lines of the state
+/// of the fetch after them. Each box of POIs names the state of the fetch.
 pub(super) fn poi_lines(
     app: &App,
     adventure: &Adventure,
@@ -38,6 +37,39 @@ pub(super) fn poi_lines(
     };
     let pois = app.listed_pois(adventure, group);
     let key = (adventure.id, kind);
+    let mut state = fetch_state(app, key);
+    if pois.is_empty() && state.is_empty() {
+        state.push(if app.pois.asked.contains(&key) {
+            "None along the track.".to_owned()
+        } else {
+            NOT_FETCHED.to_owned()
+        });
+    }
+    let focused = app
+        .focus_of(adventure.id)
+        .map(|focus| focus.osm_id.as_str());
+    let mut lines: Vec<Line<'static>> = app
+        .poi_rows(adventure, group)
+        .iter()
+        .map(|row| {
+            let shown = row.iter().any(|poi| focused == Some(poi.osm_id.as_str()));
+            poi_line(row, shown, width)
+        })
+        .collect();
+    lines.extend(
+        state
+            .iter()
+            .flat_map(|text| text_lines(text, width))
+            .map(|line| line.style(frame::note())),
+    );
+    lines
+}
+
+/// The note of POIs that the track did not ask for yet.
+const NOT_FETCHED: &str = "Not fetched yet. r fetches them.";
+
+/// The state of the fetch of the POIs of the track `key`: a running fetch, an error or a note.
+fn fetch_state(app: &App, key: (AdventureId, TrackKind)) -> Vec<String> {
     let mut state = Vec::new();
     if app.pois.loading == Some(key) {
         state.push("Fetching the POIs…".to_owned());
@@ -50,19 +82,62 @@ pub(super) fn poi_lines(
     if let Some(text) = app.pois.note_of(key) {
         state.push(format!("{text} r fetches the POIs again."));
     }
-    if pois.is_empty() && state.is_empty() {
-        state.push(if app.pois.asked.contains(&key) {
-            "None along the track.".to_owned()
-        } else {
-            "Not fetched yet. r fetches them.".to_owned()
-        });
+    state
+}
+
+/// The lines of the box `Water gaps`: each stretch of `GAP_MIN_M` or more without a water point
+/// along the track on top, the longest in bold, then the state of the fetch of the POIs.
+pub(super) fn water_gap_lines(
+    app: &App,
+    adventure: &Adventure,
+    (width, text_lines): (usize, impl Fn(&str, usize) -> Vec<Line<'static>>),
+) -> Vec<Line<'static>> {
+    let Some((kind, _)) = app.shown_pois(adventure) else {
+        let text = "No track, so no water gaps.";
+        return vec![Line::from(Span::styled(text, frame::note()))];
+    };
+    let key = (adventure.id, kind);
+    let mut state = fetch_state(app, key);
+    let stored = adventure
+        .track(kind)
+        .is_some_and(|track| !track.pois.is_empty());
+    // While a fetch runs, the gaps wait for its POIs.
+    let asked = (stored || app.pois.asked.contains(&key)) && app.pois.loading != Some(key);
+    let gaps = if asked {
+        let length = adventure
+            .track(kind)
+            .map_or(0, |track| track.stats.distance_m);
+        facts::water_gaps(&app.listed_pois(adventure, PoiGroup::Water), length)
+    } else {
+        if state.is_empty() {
+            state.push(NOT_FETCHED.to_owned());
+        }
+        Vec::new()
+    };
+    if asked && gaps.is_empty() && state.is_empty() {
+        let text = format!(
+            "No stretch of {} km or more without water.",
+            facts::GAP_MIN_M / 1000
+        );
+        state.push(text);
     }
-    let focused = app
-        .focus_of(adventure.id)
-        .map(|focus| focus.osm_id.as_str());
-    let mut lines: Vec<Line<'static>> = pois
+    let longest = gaps.iter().map(|(from, to)| to - from).max();
+    let mut lines: Vec<Line<'static>> = gaps
         .iter()
-        .map(|poi| poi_line(poi, focused == Some(poi.osm_id.as_str()), width))
+        .map(|&(from, to)| {
+            let text = format!(
+                "km {:.1}–{:.1}  {:.1} km",
+                f64::from(from) / 1000.0,
+                f64::from(to) / 1000.0,
+                f64::from(to - from) / 1000.0
+            );
+            let style = if Some(to - from) == longest {
+                frame::heading()
+            } else {
+                Style::new()
+            };
+            Line::from(Span::styled(text, style))
+        })
         .collect();
     lines.extend(
         state
@@ -84,18 +159,29 @@ fn km(metres: u32) -> String {
     }
 }
 
-/// One POI in `width` cells: the name gets the room that the other parts leave. The category
-/// takes the colour of its group. The POI in the centre of the map gets a `◆`.
-fn poi_line(poi: &Poi, focused: bool, width: usize) -> Line<'static> {
-    let at = format!("{}{:>6}  ", if focused { "◆ " } else { "" }, km(poi.at_m));
-    let category = format!("{:<8}", poi.category.short());
+/// One row in `width` cells: the km of its first POI, the category, the name and the distance
+/// from the track of the nearest POI. A row of several POIs shows their count and their names.
+/// The category takes the colour of its group. A row with the POI in the centre of the map gets
+/// a `◆`.
+fn poi_line(row: &[&Poi], focused: bool, width: usize) -> Line<'static> {
+    let Some(first) = row.first() else {
+        return Line::default();
+    };
+    let at = format!("{}{:>6}  ", if focused { "◆ " } else { "" }, km(first.at_m));
+    let category = format!("{:<8}", first.category.short());
     let left = format!("{at}{category}  ");
-    let off = format!("{}m", poi.off_m);
-    let right = format!(" {off:>6}");
+    let off = row.iter().map(|poi| poi.off_m).min().unwrap_or_default();
+    let right = format!(" {:>6}", format!("{off}m"));
     let room = width.saturating_sub(display_width(&left) + display_width(&right));
-    let name = truncate_width(poi.name.as_deref().unwrap_or_default(), room);
+    let names: Vec<&str> = row.iter().filter_map(|poi| poi.name.as_deref()).collect();
+    let text = if row.len() > 1 {
+        format!("{}× {}", row.len(), names.join(", "))
+    } else {
+        names.concat()
+    };
+    let name = truncate_width(text.trim_end(), room);
     let fill = " ".repeat(room.saturating_sub(display_width(&name)));
-    let color = group_color(poi.category.group());
+    let color = group_color(first.category.group());
     Line::from(vec![
         Span::raw(at),
         Span::styled(category, Style::new().fg(color)),
@@ -133,7 +219,7 @@ mod tests {
             opening_hours: None,
             tags: std::collections::BTreeMap::new(),
         };
-        let drawn = poi_line(&poi, false, 40);
+        let drawn = poi_line(&[&poi], false, 40);
         let line = text(&drawn);
         assert_eq!(line, "  39km  market    Invented Marke…   400m");
         let category = &drawn.spans[1];
@@ -146,7 +232,7 @@ mod tests {
             tags: std::collections::BTreeMap::new(),
             ..poi
         };
-        let line = text(&poi_line(&short, true, 70));
+        let line = text(&poi_line(&[&short], true, 70));
         assert!(line.starts_with("◆   39km  market    Shop "), "{line}");
         assert!(line.ends_with(" 400m"), "{line}");
         assert!(!line.contains("Mo-Fr"), "{line}");
@@ -174,7 +260,7 @@ mod tests {
                 opening_hours: None,
                 tags: std::collections::BTreeMap::new(),
             };
-            let line = poi_line(&poi, false, 40);
+            let line = poi_line(&[&poi], false, 40);
             assert_eq!(line.spans[1].content, word);
             assert_eq!(line.spans[1].style.fg, Some(group_color(group)));
         }

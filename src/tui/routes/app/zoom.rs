@@ -30,6 +30,8 @@ pub(crate) struct MapView {
     pub(crate) pan: (i32, i32),
     /// The left button went down on the map, at this cell.
     pub(crate) drag: Option<Position>,
+    /// The drag moved since the press. A release without a move is a click on the map.
+    pub(crate) moved: bool,
     /// The tile map of the last draw. `None` while the tile map does not show.
     pub(crate) drawn: Option<Drawn>,
     /// The frame of the fit of the tracks at the last draw of the tile map. It stays when the
@@ -168,6 +170,7 @@ impl MapView {
         let Some(last) = self.drag.replace(position) else {
             return;
         };
+        self.moved |= position != last;
         self.pan.0 += i32::from(position.x) - i32::from(last.x);
         self.pan.1 += i32::from(position.y) - i32::from(last.y);
         let margin = self.drawn.map_or((0, 0), |drawn| drawn.margin);
@@ -231,7 +234,7 @@ impl App {
 
     /// The mouse on the tile map: Ctrl and the wheel zoom at the pointer, and a left drag pans.
     /// `true` when the map took the event. A press on the map starts a drag and leaves the click
-    /// to the pane. Ctrl and the wheel keep the focus, as the plain wheel does. A drag gives the
+    /// to the pane. A release without a move on a POI opens it, as Enter in its box does. Ctrl and the wheel keep the focus, as the plain wheel does. A drag gives the
     /// details the focus, except during the pick of a merge.
     pub(in crate::tui::routes) fn map_mouse(&mut self, event: MouseEvent) -> bool {
         let position = Position::new(event.column, event.row);
@@ -251,6 +254,7 @@ impl App {
             }
             MouseEventKind::Down(MouseButton::Left) if on_map => {
                 self.map_view.drag = Some(position);
+                self.map_view.moved = false;
                 return false;
             }
             MouseEventKind::Drag(MouseButton::Left) if self.map_view.drag.is_some() => {
@@ -259,6 +263,11 @@ impl App {
             MouseEventKind::Up(MouseButton::Left) if self.map_view.drag.is_some() => {
                 self.map_view.drag = None;
                 self.map_view.settle();
+                let poi = self.poi_at(position).filter(|_| !self.map_view.moved);
+                if let Some((group, osm_id)) = poi.filter(|_| !self.merging()) {
+                    self.click_poi(group, &osm_id);
+                    return true;
+                }
             }
             _ => return false,
         }

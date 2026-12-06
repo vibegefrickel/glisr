@@ -65,6 +65,59 @@ fn a_short_pane_keeps_the_header_and_a_small_map_box_in_the_column() {
 }
 
 #[test]
+fn inside_the_map_the_map_box_fills_the_pane_below_the_header() {
+    let mut app = on_ridge();
+    let before = rows(&drawn(&mut app, 120, 50));
+    let (top, bottom) = box_rows(&before, "Map").unwrap();
+    app.apply(Action::Enter);
+    app.focus(DetailBox::Map);
+    app.apply(Action::EnterBox);
+    let inside = rows(&drawn(&mut app, 120, 50));
+    let (inside_top, inside_bottom) = box_rows(&inside, "Map").unwrap();
+    assert_eq!(inside_top, top, "the header stays: {inside:#?}");
+    // The last row of the pane, above its border, is the bottom border of the map.
+    assert_eq!(inside_bottom, inside.len() - 4, "{inside:#?}");
+    assert!(inside_bottom > bottom, "{inside:#?}");
+    assert!(!inside.join("\n").contains("╭─ Elevation "), "{inside:#?}");
+    // Esc gives the map its normal rows again.
+    app.apply(Action::Back);
+    assert_eq!(
+        box_rows(&rows(&drawn(&mut app, 120, 50)), "Map"),
+        Some((top, bottom))
+    );
+}
+
+#[test]
+fn the_marker_draws_a_red_line_in_the_profile_and_a_red_dot_on_the_map() {
+    let mut app = on_ridge();
+    app.apply(Action::Enter);
+    app.focus(DetailBox::Elevation);
+    app.apply(Action::EnterBox);
+    for _ in 0..5 {
+        app.apply(Action::Right);
+    }
+    let terminal = drawn(&mut app, 120, 60);
+    let text = screen(&terminal);
+    assert!(text.contains("╭─ Elevation profile "), "{text}");
+    assert!(text.contains("┃ km 5.0 · "), "{text}");
+    let red = |symbol: &str| {
+        terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .filter(|cell| cell.symbol() == symbol && cell.style().fg == Some(Color::Red))
+            .count()
+    };
+    // The line runs through each row of the curves, below the km of the marker.
+    assert!(red("┃") > 3, "{text}");
+    assert_eq!(red("●"), 1, "{text}");
+    app.apply(Action::Back);
+    let text = screen(&drawn(&mut app, 120, 60));
+    assert!(!text.contains("┃ km") && !text.contains('●'), "{text}");
+}
+
+#[test]
 fn no_size_of_the_screen_panics() {
     for width in (0..70).step_by(3) {
         for height in 0..24 {

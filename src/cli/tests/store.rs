@@ -65,6 +65,9 @@ fn the_route_commands_report_a_missing_adventure() {
     let (result, output) = bench.run(&["route", "split", "Ridge", "--tracked"], "y\n");
     assert!(result.unwrap_err().to_string().contains(missing));
     assert!(output.is_empty());
+    let (result, output) = bench.run(&["route", "sheet", "Ridge"], "");
+    assert!(result.unwrap_err().to_string().contains(missing));
+    assert!(output.is_empty());
 }
 
 #[test]

@@ -48,6 +48,8 @@ impl Bench {
             reverse: self.server.base(),
             elevation: self.server.base(),
             pause: Duration::ZERO,
+            tiles: Some(Sources::below(self.server.base())),
+            open: |_| Ok(()),
         };
         let mut output = Vec::new();
         let terminal = Terminal {

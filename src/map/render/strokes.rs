@@ -69,36 +69,47 @@ fn stroke_paths(pixmap: &mut Pixmap, paths: &[Path], paint: &Paint<'_>, width: f
     }
 }
 
-/// Strokes the white edge under each segment of a bright `track`.
-pub(super) fn stroke_edge(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
+/// Strokes the white edge under each segment of a bright `track`, `factor` times as wide.
+pub(super) fn stroke_edge(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine, factor: f32) {
     stroke_paths(
         pixmap,
         &paths(frame, &track.lines),
         &paint(WHITE, 0xd0),
-        EDGE_WIDTH,
+        EDGE_WIDTH * factor,
     );
 }
 
-/// Strokes each segment of `track` with its alpha: a bright track wide, a dim track thin.
-pub(super) fn stroke_line(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
+/// Strokes each segment of `track` with its alpha: a bright track wide, a dim track thin, each
+/// `factor` times as wide.
+pub(super) fn stroke_line(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine, factor: f32) {
     let width = if track.bright {
         BRIGHT_WIDTH
     } else {
         DIM_WIDTH
     };
     let paths = paths(frame, &track.lines);
-    stroke_paths(pixmap, &paths, &paint(track.color, track.alpha), width);
+    stroke_paths(
+        pixmap,
+        &paths,
+        &paint(track.color, track.alpha),
+        width * factor,
+    );
 }
 
 /// The start: a white dot in a ring of the track colour. The end: a dot of the track colour in
-/// a white ring.
-pub(super) fn mark_ends(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine) {
+/// a white ring. The marks are `factor` times as large.
+pub(super) fn mark_ends(pixmap: &mut Pixmap, frame: &MapFrame, track: &TrackLine, factor: f32) {
     let start = track.lines.iter().find_map(|line| line.first());
     let end = track.lines.iter().rev().find_map(|line| line.last());
     let marks = [(start, WHITE, track.color), (end, track.color, WHITE)];
     for (coordinate, fill, ring) in marks {
         if let Some(&coordinate) = coordinate {
-            dot(pixmap, point(frame, coordinate), MARK_RADIUS, (fill, ring));
+            dot(
+                pixmap,
+                point(frame, coordinate),
+                MARK_RADIUS * factor,
+                (fill, ring),
+            );
         }
     }
 }

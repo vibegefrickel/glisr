@@ -24,6 +24,7 @@ fn spec(adventure: i64) -> MapSpec {
         strokes: Vec::new(),
         overlay: false,
         pins: Vec::new(),
+        marker: None,
     }
 }
 

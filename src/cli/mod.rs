@@ -15,7 +15,9 @@ use jiff::tz::TimeZone;
 use crate::model::TrackKind;
 use crate::paths::Paths;
 use crate::store::Store;
-use crate::{geo, http, import, open_store, runtime, tracks};
+use crate::{
+    config::Config, geo, http, import, map::layer::Sources, open_store, runtime, sheet, tracks,
+};
 
 #[derive(Debug, Parser)]
 #[command(name = "glisr", version, about)]
@@ -117,6 +119,12 @@ pub(super) enum RouteCommand {
     },
     /// Show the adventures with the stats of their tracks.
     List,
+    /// Write the A4 sheet of an adventure for the trip and open it in the browser for the print:
+    /// the map, the itinerary, the profile, the water, the food and the transport.
+    Sheet {
+        /// The name or the id of the adventure.
+        adventure: String,
+    },
     /// Look up the region of each adventure again at the start of its track: the village, else
     /// the town, else the city. Shows the changes, asks y, and writes a backup of the database
     /// first. Between two adventures, glisr waits 1.1 s for Nominatim.
@@ -168,6 +176,10 @@ pub(super) struct Sites<'a> {
     pub(super) elevation: &'a str,
     /// The wait between two files of `glisr route import`.
     pub(super) pause: Duration,
+    /// The tile servers for the map of `glisr route sheet`. `None` asks the real servers.
+    pub(super) tiles: Option<Sources>,
+    /// Opens the written sheet. A test opens nothing.
+    pub(super) open: fn(&Path) -> std::io::Result<()>,
 }
 
 impl Sites<'static> {
@@ -177,6 +189,8 @@ impl Sites<'static> {
         reverse: geo::reverse::BASE_URL,
         elevation: tracks::elevation::BASE_URL,
         pause: tracks::import::PAUSE,
+        tiles: None,
+        open: sheet::open,
     };
 }
 
@@ -245,7 +259,7 @@ pub(super) fn run_with(
         } => run_add(query, &open_store(paths)?, sites, &mut input, &mut out),
         Command::Route { command } => {
             let terminal = Terminal { zone, input, out };
-            run_route(command, &open_store(paths)?, sites, terminal)
+            run_route(command, &open_store(paths)?, paths, sites, terminal)
         }
     }
 }
@@ -255,6 +269,7 @@ pub(super) fn run_with(
 fn run_route(
     command: &RouteCommand,
     store: &Store,
+    paths: &Paths,
     sites: &Sites<'_>,
     terminal: Terminal<'_>,
 ) -> anyhow::Result<()> {
@@ -310,6 +325,9 @@ fn run_route(
             &mut out,
         ),
         RouteCommand::List => tracks::list::list(store, &mut out),
+        RouteCommand::Sheet { adventure } => {
+            run_sheet(store, paths, sites, adventure, (&zone, &mut out))
+        }
         RouteCommand::Regions => {
             let client = http::http_client(Duration::from_secs(30))?;
             let services = tracks::import::Services {
@@ -321,6 +339,27 @@ fn run_route(
             runtime()?.block_on(tracks::regions::run(&services, store, &mut input, &mut out))
         }
     }
+}
+
+/// `glisr route sheet`: writes the sheet, names its file and opens it.
+fn run_sheet(
+    store: &Store,
+    paths: &Paths,
+    sites: &Sites<'_>,
+    adventure: &str,
+    (zone, out): (&TimeZone, &mut dyn Write),
+) -> anyhow::Result<()> {
+    let id = tracks::find_adventure(&store.adventures()?, adventure)?.id;
+    let prepared = sheet::prepare(store, id)?;
+    let tiles = sheet::map::Tiles {
+        client: http::http_client(Duration::from_secs(30))?,
+        sources: sites.tiles.clone().unwrap_or_default(),
+        dir: paths.tiles_dir(),
+        look: Config::load(paths)?.map.look(),
+    };
+    let path = runtime()?.block_on(sheet::write(&prepared, &tiles, &paths.sheets_dir(), zone))?;
+    writeln!(out, "{}", path.display())?;
+    (sites.open)(&path).map_err(|error| anyhow::anyhow!("open {}: {error}", path.display()))
 }
 
 /// `glisr weather add`: the question and the answer use the terminal on purpose.

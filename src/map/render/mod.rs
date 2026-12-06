@@ -3,7 +3,8 @@
 //! frame. Over them come the tracks with anti-aliasing, each line with its own alpha. The track
 //! on top gets a white edge and the marks of its start and its end. A dim track has no edge.
 //! All edges come before the lines, so the line below shows through a track on top. The POIs
-//! come last, as small dots in the colour of their group in a white ring.
+//! come last, as dots in the colour of their group in a dark ring, so they stand out on the pale
+//! tiles.
 
 mod strokes;
 #[cfg(test)]
@@ -25,13 +26,6 @@ const BACKGROUND: [u8; 3] = [0xe8, 0xe6, 0xe1];
 /// The white of the edges and the marks.
 const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
 
-/// The colour of the "no night" mark in the list of the areas and of the Naturschutzgebiete on
-/// the map.
-pub(crate) const NO_NIGHT_COLOR: [u8; 3] = [0xd6, 0x1f, 0x3c];
-
-/// The colour of the Nationalparke on the map.
-pub(crate) const NATIONAL_PARK_COLOR: [u8; 3] = [0x7b, 0x3f, 0xbf];
-
 /// The widths of the lines in pixels of the picture.
 const EDGE_WIDTH: f32 = 6.0;
 const BRIGHT_WIDTH: f32 = 3.5;
@@ -40,27 +34,9 @@ const DIM_WIDTH: f32 = 2.5;
 /// The radius of the marks of the start and the end.
 const MARK_RADIUS: f32 = 5.5;
 
-/// The colours of the POI groups. Each differs from the blue and the red of the tracks and from
-/// the red and the purple of the areas. Each is dark enough for the pale softened tiles of all
-/// three layers.
-pub(crate) const WATER_COLOR: [u8; 3] = [0x08, 0x91, 0xb2];
-pub(crate) const FOOD_COLOR: [u8; 3] = [0xf5, 0x9e, 0x0b];
-pub(crate) const SIGHTS_COLOR: [u8; 3] = [0x16, 0xa3, 0x4a];
-pub(crate) const STAY_AND_GO_COLOR: [u8; 3] = [0x6b, 0x72, 0x80];
-
-/// Gives the colour of the POIs of `group`, on the map, in the legend and in the list.
-pub(crate) const fn poi_color(group: PoiGroup) -> [u8; 3] {
-    match group {
-        PoiGroup::Water => WATER_COLOR,
-        PoiGroup::Food => FOOD_COLOR,
-        PoiGroup::Sights => SIGHTS_COLOR,
-        PoiGroup::StayAndGo => STAY_AND_GO_COLOR,
-    }
-}
-
 /// The radius of a POI, and of the POI in the centre of the map after Enter.
-const PIN_RADIUS: f32 = 3.5;
-const FOCUSED_PIN_RADIUS: f32 = 6.5;
+const PIN_RADIUS: f32 = 4.0;
+const FOCUSED_PIN_RADIUS: f32 = 6.0;
 
 /// How much colour the tiles keep, so the tracks stand out from the map.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -124,7 +100,24 @@ pub(crate) struct Scene {
     pub(crate) tracks: Vec<TrackLine>,
     /// The POIs along the track on top.
     pub(crate) pins: Vec<Pin>,
+    /// The fill of the POIs of each group, in the order of `PoiGroup::ALL`, and the ring around
+    /// each POI. The session takes them from the terminal palette.
+    pub(crate) poi_colors: [[u8; 3]; 4],
+    pub(crate) pin_ring: [u8; 3],
+    /// The one colour of all protected areas of the overlay.
+    pub(crate) area_color: [u8; 3],
+    /// The sheet on paper: the tracks and their marks are `WIDE` times as wide.
+    pub(crate) wide: bool,
+    /// The marker of the profile and its fill. It takes the ring of the POIs.
+    pub(crate) marker: Option<Coordinate>,
+    pub(crate) marker_color: [u8; 3],
 }
+
+/// The radius of the marker of the profile.
+const MARKER_RADIUS: f32 = 5.0;
+
+/// The factor of the lines and the marks of the tracks on the sheet on paper.
+const WIDE: f32 = 2.5;
 
 /// The picture of `frame`: the tiles at their places, softened with `look`, the overlays, the
 /// growth by the scale of the frame, then the tracks. The tracks keep their
@@ -146,15 +139,16 @@ pub(crate) fn render(
     let Some(mut pixmap) = grown(frame, canvas, &base, soften(BACKGROUND, look)) else {
         return RgbImage::new(frame.width, frame.height);
     };
+    let factor = if scene.wide { WIDE } else { 1.0 };
     // All edges go first, so a track on top lets the line below show through its alpha.
     for track in scene.tracks.iter().filter(|track| track.bright) {
-        stroke_edge(&mut pixmap, frame, track);
+        stroke_edge(&mut pixmap, frame, track, factor);
     }
     for track in &scene.tracks {
-        stroke_line(&mut pixmap, frame, track);
+        stroke_line(&mut pixmap, frame, track, factor);
     }
     for track in scene.tracks.iter().filter(|track| track.marked) {
-        mark_ends(&mut pixmap, frame, track);
+        mark_ends(&mut pixmap, frame, track, factor);
     }
     for pin in &scene.pins {
         let radius = if pin.focused {
@@ -162,11 +156,24 @@ pub(crate) fn render(
         } else {
             PIN_RADIUS
         };
+        let index = PoiGroup::ALL
+            .iter()
+            .position(|&group| group == pin.group)
+            .unwrap_or_default();
         dot(
             &mut pixmap,
             point(frame, pin.at),
             radius,
-            (poi_color(pin.group), WHITE),
+            (scene.poi_colors[index], scene.pin_ring),
+        );
+    }
+    // The marker goes over the POIs, so it shows also on a POI.
+    if let Some(at) = scene.marker {
+        dot(
+            &mut pixmap,
+            point(frame, at),
+            MARKER_RADIUS,
+            (scene.marker_color, scene.pin_ring),
         );
     }
     let mut picture = RgbImage::new(frame.width, frame.height);

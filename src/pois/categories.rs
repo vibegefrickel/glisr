@@ -7,12 +7,14 @@ use std::collections::HashMap;
 use crate::model::PoiCategory;
 
 /// One tag that marks a category. When `also` is not empty, one of its tags must match too.
-/// No tag of `not` can match.
+/// No tag of `not` can match. When `needs` is not empty, the element has one of its keys with
+/// any value. The query asks by `key` and `value` only, and the answer drops what fails the rest.
 struct Rule {
     key: &'static str,
     value: &'static str,
     also: &'static [(&'static str, &'static str)],
     not: &'static [(&'static str, &'static str)],
+    needs: &'static [&'static str],
 }
 
 /// A rule without an extra tag.
@@ -22,6 +24,7 @@ const fn tag(key: &'static str, value: &'static str) -> Rule {
         value,
         also: &[],
         not: &[],
+        needs: &[],
     }
 }
 
@@ -40,7 +43,14 @@ const RULES: [(PoiCategory, Rule); 25] = [
     (PoiCategory::Spring, tag("natural", "spring")),
     (PoiCategory::Cemetery, tag("landuse", "cemetery")),
     (PoiCategory::Cemetery, tag("amenity", "grave_yard")),
-    (PoiCategory::Viewpoint, tag("tourism", "viewpoint")),
+    // A viewpoint without a name is mostly a bench with a view.
+    (
+        PoiCategory::Viewpoint,
+        Rule {
+            needs: &["name"],
+            ..tag("tourism", "viewpoint")
+        },
+    ),
     (PoiCategory::Castle, tag("historic", "castle")),
     (PoiCategory::Ruins, tag("historic", "ruins")),
     (PoiCategory::Monument, tag("historic", "monument")),
@@ -53,15 +63,29 @@ const RULES: [(PoiCategory, Rule); 25] = [
             ..tag("denotation", "natural_monument")
         },
     ),
-    (PoiCategory::Peak, tag("natural", "peak")),
+    // Only a notable peak: a rock region maps every rock tower as a peak, and the profile shows
+    // the summits.
+    (
+        PoiCategory::Peak,
+        Rule {
+            needs: &["wikipedia", "wikidata"],
+            ..tag("natural", "peak")
+        },
+    ),
     (PoiCategory::Attraction, tag("tourism", "attraction")),
     (PoiCategory::TrainStation, tag("railway", "station")),
     (PoiCategory::TrainStation, tag("railway", "halt")),
-    // The shelter of a bus or a tram stop is the most frequent shelter in a town.
+    // The shelter of a bus or a tram stop is the most frequent shelter in a town. A field
+    // shelter is for livestock, and a sun shelter or a changing room keeps no rain off.
     (
         PoiCategory::Shelter,
         Rule {
-            not: &[("shelter_type", "public_transport")],
+            not: &[
+                ("shelter_type", "public_transport"),
+                ("shelter_type", "field_shelter"),
+                ("shelter_type", "sun_shelter"),
+                ("shelter_type", "changing_rooms"),
+            ],
             ..tag("amenity", "shelter")
         },
     ),
@@ -69,10 +93,8 @@ const RULES: [(PoiCategory, Rule); 25] = [
     (
         PoiCategory::TrekkingSite,
         Rule {
-            key: "tourism",
-            value: "camp_site",
             also: &[("backcountry", "yes"), ("camp_site", "basic")],
-            not: &[],
+            ..tag("tourism", "camp_site")
         },
     ),
 ];
@@ -109,6 +131,7 @@ pub(crate) fn category_of(
             has(rule.key, rule.value)
                 && (rule.also.is_empty() || rule.also.iter().any(|&(key, value)| has(key, value)))
                 && !rule.not.iter().any(|&(key, value)| has(key, value))
+                && (rule.needs.is_empty() || rule.needs.iter().any(|key| tags.contains_key(*key)))
         })
     })
 }
@@ -210,12 +233,10 @@ mod tests {
             (("amenity", "restaurant"), PoiCategory::Restaurant),
             (("amenity", "cafe"), PoiCategory::Cafe),
             (("amenity", "fuel"), PoiCategory::Fuel),
-            (("tourism", "viewpoint"), PoiCategory::Viewpoint),
             (("tourism", "attraction"), PoiCategory::Attraction),
             (("historic", "castle"), PoiCategory::Castle),
             (("historic", "ruins"), PoiCategory::Ruins),
             (("historic", "monument"), PoiCategory::Monument),
-            (("natural", "peak"), PoiCategory::Peak),
         ];
         for ((key, value), category) in cases {
             let element = tags(&[(key, value)]);
@@ -270,7 +291,11 @@ mod tests {
         let station = tags(&[("amenity", "fuel"), ("shop", "convenience")]);
         let category = category_of(&station, &PoiCategory::ALL);
         assert_eq!(category.map(PoiCategory::group), Some(PoiGroup::Water));
-        let shelter = tags(&[("amenity", "shelter"), ("tourism", "viewpoint")]);
+        let shelter = tags(&[
+            ("amenity", "shelter"),
+            ("tourism", "viewpoint"),
+            ("name", "Hohe Warte"),
+        ]);
         assert_eq!(
             category_of(&shelter, &PoiCategory::ALL),
             Some(PoiCategory::Viewpoint)
@@ -281,6 +306,30 @@ mod tests {
     fn a_plain_rule_has_no_extra_tag_and_no_exclusion() {
         let rule = tag("shop", "bakery");
         assert_eq!((rule.key, rule.value), ("shop", "bakery"));
-        assert!(rule.also.is_empty() && rule.not.is_empty());
+        assert!(rule.also.is_empty() && rule.not.is_empty() && rule.needs.is_empty());
+    }
+
+    #[test]
+    fn a_peak_needs_a_wiki_tag_and_a_viewpoint_a_name() {
+        let all = &PoiCategory::ALL;
+        assert_eq!(category_of(&tags(&[("natural", "peak")]), all), None);
+        for wiki in ["wikipedia", "wikidata"] {
+            let peak = tags(&[("natural", "peak"), (wiki, "Q1")]);
+            assert_eq!(category_of(&peak, all), Some(PoiCategory::Peak));
+        }
+        assert_eq!(category_of(&tags(&[("tourism", "viewpoint")]), all), None);
+        let named = tags(&[("tourism", "viewpoint"), ("name", "Hohe Warte")]);
+        assert_eq!(category_of(&named, all), Some(PoiCategory::Viewpoint));
+    }
+
+    #[test]
+    fn a_shelter_for_livestock_sun_or_changing_is_no_shelter() {
+        let wanted = [PoiCategory::Shelter];
+        for kind in ["field_shelter", "sun_shelter", "changing_rooms"] {
+            let shelter = tags(&[("amenity", "shelter"), ("shelter_type", kind)]);
+            assert_eq!(category_of(&shelter, &wanted), None, "{kind}");
+        }
+        let picnic = tags(&[("amenity", "shelter"), ("shelter_type", "picnic_shelter")]);
+        assert_eq!(category_of(&picnic, &wanted), Some(PoiCategory::Shelter));
     }
 }

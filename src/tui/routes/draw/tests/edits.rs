@@ -37,7 +37,7 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
         "{hint}"
     );
     for (target, enter) in [
-        (DetailBox::Elevation, "h j k l boxes · d dates"),
+        (DetailBox::Elevation, "h j k l boxes · i marker · d dates"),
         (DetailBox::Transport, "h j k l boxes · i transport"),
         (DetailBox::Forecast, "h j k l boxes · i weather"),
         (DetailBox::PackingList, "h j k l boxes · i packing list"),
@@ -57,7 +57,7 @@ fn the_message_row_shows_the_hint_of_the_pane_and_of_the_box() {
             "r fetch the areas again · za areas on the map",
         ),
         (
-            DetailBox::Pois(crate::model::PoiGroup::Water),
+            DetailBox::Pois(PoiGroup::Water),
             "j k move · enter show on the map · oo osm · og google maps",
         ),
         (

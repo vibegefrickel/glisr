@@ -5,9 +5,9 @@ use tuilibr::pictures::shape::copies::Bitmap;
 
 use super::*;
 use crate::{
-    map::{cache::TileFiles, layer::TileLayer, render::NATIONAL_PARK_COLOR},
+    map::{cache::TileFiles, layer::TileLayer},
     model::{AreaClass, AreaSection, AreaSource, AreaWrite},
-    tui::routes::app::OVERLAY_PAUSE,
+    tui::routes::{app::OVERLAY_PAUSE, draw::AREA_COLOR},
 };
 
 #[tokio::test]
@@ -207,13 +207,12 @@ async fn the_stored_sections_draw_no_band_along_the_track() {
     assert!(spec.overlay);
     let shown = session.app.selected().unwrap().clone();
     assert!(!session.app.shown_areas(&shown).unwrap().1.is_empty());
-    // The red of "no night" is close to the red of the tracked track, so the equality with the
-    // picture without sections makes sure that no band of either colour lies along the track.
+    // The equality with the picture without sections makes sure that no band of the areas lies
+    // along the track.
     assert_eq!(with_sections, plain);
+    let purple = Palette::default().rgb(AREA_COLOR);
     assert!(
-        !with_sections
-            .pixels()
-            .any(|pixel| near(pixel.0, NATIONAL_PARK_COLOR)),
-        "the green of the areas lies along the track"
+        !with_sections.pixels().any(|pixel| near(pixel.0, purple)),
+        "the purple of the areas lies along the track"
     );
 }

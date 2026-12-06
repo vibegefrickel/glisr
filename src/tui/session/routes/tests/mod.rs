@@ -11,6 +11,7 @@ mod merge;
 mod planners;
 mod pois;
 mod shapes;
+mod sheet;
 mod split;
 
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};

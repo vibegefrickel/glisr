@@ -44,7 +44,13 @@ impl Fixture {
     pub(crate) fn empty() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
-        let session = Session::new(&Config::default(), store.load().unwrap(), store.clone());
+        let sheets = dir.path().join("sheets");
+        let session = Session::new(
+            &Config::default(),
+            store.load().unwrap(),
+            store.clone(),
+            sheets,
+        );
         Self {
             dir,
             store,
@@ -58,6 +64,7 @@ impl Fixture {
             &Config::default(),
             self.store.load().unwrap(),
             self.store.clone(),
+            self.dir.path().join("sheets"),
         );
         Self { session, ..self }
     }

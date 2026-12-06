@@ -130,7 +130,7 @@ fn contents(
         DetailBox::Map => (Vec::new(), None),
         DetailBox::Elevation => (below::profile_lines(app, adventure, width, below), None),
         DetailBox::Pois(group) => {
-            let count = app.listed_pois(adventure, group).len();
+            let count = app.poi_rows(adventure, group).len();
             let cursor = (inside && app.poi_cursor < count).then_some(app.poi_cursor);
             (
                 pois::poi_lines(app, adventure, group, (width, below::text_lines)),
@@ -139,6 +139,10 @@ fn contents(
         }
         DetailBox::Transport => (below::transport_lines(app, adventure, width), None),
         DetailBox::Areas => (below::area_lines(app, adventure, width), None),
+        DetailBox::WaterGaps => (
+            pois::water_gap_lines(app, adventure, (width, below::text_lines)),
+            None,
+        ),
         DetailBox::Forecast => (forecast::forecast_lines(app, adventure, width), None),
         DetailBox::Links => {
             let count = adventure.links.len();

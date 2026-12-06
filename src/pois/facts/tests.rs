@@ -117,3 +117,44 @@ fn the_next_water_is_the_nearest_water_point_ahead() {
     assert_eq!(texts(&facts(&here, &pois, &[])), ["next water: +6.1 km"]);
     assert_eq!(next_water(&pois, &far), None);
 }
+
+#[test]
+fn the_water_gaps_run_from_the_start_through_each_water_point_to_the_end() {
+    let spring = poi(PoiCategory::Spring, 7_000, &[]);
+    let bakery = poi(PoiCategory::Bakery, 12_000, &[]);
+    let tap = poi(PoiCategory::WaterTap, 10_000, &[]);
+    let fuel = poi(PoiCategory::Fuel, 24_000, &[]);
+    let pois = [&fuel, &spring, &bakery, &tap];
+    // 0–7 km, 10–24 km and 24–30 km. The 3 km from the spring to the tap are no gap, and the
+    // bakery is no water.
+    assert_eq!(
+        water_gaps(&pois, 30_000),
+        [(0, 7_000), (10_000, 24_000), (24_000, 30_000)]
+    );
+    assert_eq!(water_gaps(&[], 30_000), [(0, 30_000)]);
+    assert!(water_gaps(&[], 4_000).is_empty());
+}
+
+#[test]
+fn the_pois_of_one_category_near_each_other_share_a_row() {
+    let first = poi(PoiCategory::Restaurant, 1_000, &[]);
+    let cafe = poi(PoiCategory::Cafe, 1_100, &[]);
+    let second = poi(PoiCategory::Restaurant, 1_250, &[]);
+    let third = poi(PoiCategory::Restaurant, 1_500, &[]);
+    let far = poi(PoiCategory::Restaurant, 2_000, &[]);
+    let rows = rows(&[&first, &cafe, &second, &third, &far]);
+    let ids: Vec<Vec<&str>> = rows
+        .iter()
+        .map(|row| row.iter().map(|poi| poi.osm_id.as_str()).collect())
+        .collect();
+    // The chain 1000, 1250, 1500 joins across the cafe, and 2000 lies 500 m after 1500.
+    assert_eq!(
+        ids,
+        [
+            vec!["node/1000", "node/1250", "node/1500"],
+            vec!["node/1100"],
+            vec!["node/2000"],
+        ]
+    );
+    assert!(super::rows(&[]).is_empty());
+}

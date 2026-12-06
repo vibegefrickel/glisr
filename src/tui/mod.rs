@@ -12,7 +12,7 @@ mod picker;
 pub(crate) mod pictures;
 mod prefix;
 mod prompt;
-mod routes;
+pub(crate) mod routes;
 pub(crate) mod session;
 mod sources;
 pub(crate) mod tabs;

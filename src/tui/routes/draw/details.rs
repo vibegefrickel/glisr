@@ -211,7 +211,7 @@ const fn bold() -> Style {
 }
 
 /// Draws the column below the header: below the short header the facets and the rows of
-/// the tracks, then the boxes. The credit of the BfN and the attribution of the map end the
+/// the tracks, then the boxes. Inside the Map box, the map fills the pane below the header. The credit of the BfN and the attribution of the map end the
 /// column after one free row, and they scroll with it. Kitty cannot clip a picture, so the map
 /// draws its rows in view into the frame of its box after the rest.
 fn draw_column(
@@ -237,6 +237,12 @@ fn draw_column(
         ),
     );
     let below_rows = usize::from(rest.saturating_sub(map_rows + 2));
+    // Inside the map, the map box takes every row below the header. The profile keeps its rows.
+    let map_rows = if app.inside_box() == Some(DetailBox::Map) {
+        rest.max(MAP_MIN_ROWS)
+    } else {
+        map_rows
+    };
     app.detail_grid = boxes::grid(area.width);
     let placed = boxes::place(
         app,

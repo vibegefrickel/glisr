@@ -49,6 +49,7 @@ fn a_wide_pane_puts_the_boxes_in_a_grid_of_two_columns() {
     for (left, right) in [
         ("Water", "Food"),
         ("Sights", "Stay & go"),
+        ("Protected areas", "Water gaps"),
         ("Transport", "Forecast"),
         ("Packing list", "Links"),
         ("Notes", "Post-trip notes"),
@@ -57,8 +58,8 @@ fn a_wide_pane_puts_the_boxes_in_a_grid_of_two_columns() {
         let line = &rows[row_of(left)];
         assert!(line.find(left) < line.find(right), "{line}");
     }
-    assert!(row_of("Map") < row_of("Elevation"));
-    assert!(row_of("Elevation") < row_of("Water"));
+    assert!(row_of("Map") < row_of("Elevation profile"));
+    assert!(row_of("Elevation profile") < row_of("Water"));
     assert!(row_of("Stay & go") < row_of("Protected areas"));
     assert!(row_of("Protected areas") < row_of("Transport"));
     assert!(row_of("Links") < row_of("Notes"));
@@ -73,7 +74,7 @@ fn a_wide_pane_puts_the_boxes_in_a_grid_of_two_columns() {
     };
     assert_eq!(bottom("Water") + 1, row_of("Sights"));
     assert_eq!(bottom("Protected areas") + 1, row_of("Transport"));
-    for (title, boxes) in [("Water", 2), ("Protected areas", 1), ("Notes", 2)] {
+    for (title, boxes) in [("Water", 2), ("Protected areas", 2), ("Notes", 2)] {
         let last = &rows[bottom(title)];
         assert_eq!(last.matches("╰─").count(), boxes, "{title}: {last}");
     }

@@ -11,11 +11,13 @@ use ratatui::{
 };
 
 use crate::{
-    map::render::{NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, poi_color},
     model::{Adventure, PoiGroup, TrackKind},
     tui::{
         frame::display_width,
-        routes::{app::top_track, draw::track_style},
+        routes::{
+            app::top_track,
+            draw::{AREA_COLOR, poi_color, track_style},
+        },
     },
 };
 
@@ -46,11 +48,10 @@ impl Legend {
                 .map(|kind| ("━", track_style(kind, top == Some(kind)), kind.key()))
                 .collect();
         if pois {
-            entries.extend(PoiGroup::ALL.map(|group| ("●", rgb(poi_color(group)), group.name())));
+            entries.extend(PoiGroup::ALL.map(|group| ("●", fg(poi_color(group)), group.name())));
         }
         if areas {
-            entries.push(("■", rgb(NO_NIGHT_COLOR), "Nature reserve"));
-            entries.push(("■", rgb(NATIONAL_PARK_COLOR), "National park"));
+            entries.push(("■", fg(AREA_COLOR), "Protected area"));
         }
         Self(entries)
     }
@@ -92,7 +93,7 @@ impl Legend {
     }
 }
 
-/// The colour of a POI group or of an area.
-const fn rgb([red, green, blue]: [u8; 3]) -> Style {
-    Style::new().fg(Color::Rgb(red, green, blue))
+/// The colour of a POI group or of the areas.
+const fn fg(color: Color) -> Style {
+    Style::new().fg(color)
 }

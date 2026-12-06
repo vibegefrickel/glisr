@@ -5,9 +5,6 @@
 use tuilibr::{frame::CellSize, pictures::shape::copies::Bitmap};
 
 use super::{pois::with_pois, *};
-use crate::map::render::{
-    FOOD_COLOR, NATIONAL_PARK_COLOR, NO_NIGHT_COLOR, SIGHTS_COLOR, STAY_AND_GO_COLOR, WATER_COLOR,
-};
 use crate::model::{Coordinate, MapLayer};
 
 const CELL: CellSize = CellSize {
@@ -37,10 +34,6 @@ fn with_picture_of(app: &mut App, width: u16, scroll: usize) -> Terminal<TestBac
     terminal
 }
 
-fn rgb([red, green, blue]: [u8; 3]) -> Color {
-    Color::Rgb(red, green, blue)
-}
-
 /// The four POI groups of the legend.
 const GROUPS: &str = "● Water  ● Food  ● Sights  ● Stay & go";
 
@@ -61,9 +54,7 @@ fn colors_of(terminal: &Terminal<TestBackend>, symbol: &str) -> Vec<Color> {
 
 /// The colours of the four groups.
 fn group_colors() -> Vec<Color> {
-    [WATER_COLOR, FOOD_COLOR, SIGHTS_COLOR, STAY_AND_GO_COLOR]
-        .map(rgb)
-        .to_vec()
+    PoiGroup::ALL.map(poi_color).to_vec()
 }
 
 /// The row of the screen that holds `text`.
@@ -98,8 +89,9 @@ fn the_braille_map_names_the_tracks_and_the_pois() {
     let row = row_with(&terminal, GROUPS);
     assert!(row.contains(&format!("{TRACKS}  {GROUPS}")), "{row}");
     assert!(row.contains("╰─"), "{row}");
-    assert!(!screen(&terminal).contains("Nature reserve"));
-    assert_eq!(colors_of(&terminal, "●"), group_colors());
+    assert!(!screen(&terminal).contains("Protected area"));
+    // The legend ends the screen, after the dots of the braille map.
+    assert!(colors_of(&terminal, "●").ends_with(&group_colors()));
 }
 
 #[test]
@@ -109,14 +101,12 @@ fn the_tile_map_names_the_pois_and_the_overlay() {
     let terminal = with_picture(&mut app);
     let text = screen(&terminal);
     assert!(
-        text.contains(&format!("{GROUPS}  ■ Nature reserve  ■ National park")),
+        text.contains(&format!("{GROUPS}  ■ Protected area")),
         "{text}"
     );
-    assert_eq!(colors_of(&terminal, "●"), group_colors());
-    assert_eq!(
-        colors_of(&terminal, "■"),
-        [rgb(NO_NIGHT_COLOR), rgb(NATIONAL_PARK_COLOR)]
-    );
+    // The legend ends the screen, after the dots of the braille map.
+    assert!(colors_of(&terminal, "●").ends_with(&group_colors()));
+    assert_eq!(colors_of(&terminal, "■"), [AREA_COLOR]);
 }
 
 #[test]
@@ -125,7 +115,7 @@ fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
     app.legend = true;
     let text = screen(&with_picture(&mut app));
     assert!(
-        text.contains(&format!("{TRACKS}  ■ Nature reserve  ■ National park")),
+        text.contains(&format!("{TRACKS}  ■ Protected area")),
         "{text}"
     );
     assert!(!text.contains("● Water"), "{text}");
@@ -134,7 +124,7 @@ fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
     app.apply(Action::ToggleAreas);
     let text = screen(&with_picture(&mut app));
     assert!(text.contains("● Water"), "{text}");
-    assert!(!text.contains("Nature reserve"), "{text}");
+    assert!(!text.contains("Protected area"), "{text}");
 }
 
 #[test]
@@ -181,7 +171,7 @@ fn below_zoom_8_the_legend_names_no_overlay_colour() {
     );
     let text = screen(&with_picture(&mut app));
     assert!(text.contains("● Water"), "{text}");
-    assert!(!text.contains("Nature reserve"), "{text}");
+    assert!(!text.contains("Protected area"), "{text}");
     let end = screen(&with_picture_of(&mut app, 200, usize::MAX));
     assert!(end.contains("areas from zoom 8"), "{end}");
 }
@@ -201,4 +191,16 @@ fn a_narrow_map_box_shows_no_legend_and_keeps_its_border() {
         rows(&terminal).iter().any(|row| row.contains("╰──")),
         "{text}"
     );
+}
+
+#[test]
+fn each_poi_group_has_its_own_colour_apart_from_the_tracks_and_the_areas() {
+    let colors = group_colors();
+    for (index, color) in colors.iter().enumerate() {
+        assert!(!colors[index + 1..].contains(color), "{color:?}");
+        assert!(
+            ![Color::Red, Color::Blue, AREA_COLOR].contains(color),
+            "{color:?}"
+        );
+    }
 }

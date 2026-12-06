@@ -1,0 +1,137 @@
+//! The sheet on disk: the file name, the frame of the map, and a whole write with the tiles of
+//! the test server and without them. The track and the adventure are invented.
+
+use std::{io::Cursor, time::Duration};
+
+use image::{ImageFormat, Rgb, RgbImage};
+
+use super::*;
+use crate::{
+    http::{
+        self,
+        server::{Reply, Server},
+    },
+    map::{layer::Sources, render::Look, tiles::MAX_ZOOM},
+    model::{AdventureTarget, Coordinate, Stats, TrackDraft, TrackSource},
+};
+
+/// The planned track of the fixtures, about 3.3 km to the north-east.
+const GPX: &[u8] = include_bytes!("../tracks/fixtures/planned.gpx");
+
+/// One grey tile as a PNG file.
+fn tile() -> Vec<u8> {
+    let mut bytes = Vec::new();
+    RgbImage::from_pixel(256, 256, Rgb([200, 200, 200]))
+        .write_to(&mut Cursor::new(&mut bytes), ImageFormat::Png)
+        .unwrap();
+    bytes
+}
+
+fn at(latitude: f64, longitude: f64) -> Coordinate {
+    Coordinate {
+        latitude,
+        longitude,
+    }
+}
+
+/// A store below `dir` with the adventure "Ridge & Valley" and its planned track.
+fn store_with_ridge(dir: &Path) -> (Store, AdventureId) {
+    let store = Store::open(dir.join("glisr.sqlite3")).unwrap();
+    let draft = TrackDraft {
+        kind: TrackKind::Planned,
+        source: TrackSource::Brouter,
+        file_names: vec!["planned.gpx".to_owned()],
+        gpx: GPX.to_vec(),
+        stats: Stats {
+            distance_m: 3300,
+            ascent_m: 60,
+            descent_m: 20,
+            lowest_m: Some(300),
+            highest_m: Some(350),
+            total_s: None,
+            moving_s: None,
+            start: at(50.9, 10.3),
+            end: at(50.92, 10.34),
+            south_west: at(50.9, 10.3),
+            north_east: at(50.92, 10.34),
+        },
+        days: Vec::new(),
+        region: Some("Example Village".to_owned()),
+        link: None,
+    };
+    let target = AdventureTarget::New("Ridge & Valley".to_owned());
+    let id = store.save_track(&target, &draft).unwrap();
+    (store, id)
+}
+
+#[test]
+fn the_file_name_holds_the_id_and_the_name_in_small_letters() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, id) = store_with_ridge(dir.path());
+    let prepared = prepare(&store, id).unwrap();
+    assert_eq!(stem(&prepared.adventure), format!("{}-ridge-valley", id.0));
+    assert_eq!(prepared.shape.lines[0].len(), 5);
+    assert_eq!(prepared.there, None);
+}
+
+#[test]
+fn the_map_goes_one_zoom_level_above_the_fit_so_the_tiles_stay_sharp() {
+    let lines = vec![vec![at(50.9, 10.3), at(50.92, 10.34)]];
+    let frame = map::frame(&lines).unwrap();
+    assert!(frame.scale <= 1.0, "{frame:?}");
+    assert!(frame.zoom <= MAX_ZOOM);
+    assert_eq!((frame.width, frame.height), map::SIZE);
+    // Both ends of the track lie inside the picture.
+    for point in &lines[0] {
+        let (x, y) = frame.pixel(*point);
+        assert!((0.0..f64::from(frame.width)).contains(&x), "{x}");
+        assert!((0.0..f64::from(frame.height)).contains(&y), "{y}");
+    }
+    assert_eq!(map::frame(&[]), None);
+}
+
+#[test]
+fn a_sheet_without_a_track_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
+    let error = prepare(&store, AdventureId(9)).unwrap_err();
+    assert!(error.to_string().contains("gone"), "{error}");
+}
+
+#[tokio::test]
+async fn write_puts_the_html_and_the_map_into_the_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, id) = store_with_ridge(dir.path());
+    let prepared = prepare(&store, id).unwrap();
+    let server = Server::start(vec![("/basemapde/", Reply::ok(tile()))]).await;
+    let tiles = map::Tiles {
+        client: http::http_client(Duration::from_secs(5)).unwrap(),
+        sources: Sources::below(server.base()),
+        dir: dir.path().join("tiles"),
+        look: Look::default(),
+    };
+    let sheets = dir.path().join("sheets");
+    let path = write(&prepared, &tiles, &sheets, &TimeZone::UTC)
+        .await
+        .unwrap();
+    let stem = stem(&prepared.adventure);
+    assert_eq!(path, sheets.join(format!("{stem}.html")));
+    let html = std::fs::read_to_string(&path).unwrap();
+    assert!(html.contains(&format!("src=\"{stem}.png\"")), "{html}");
+    assert!(html.contains("<h1>Ridge &amp; Valley</h1>"), "{html}");
+    let png = std::fs::read(sheets.join(format!("{stem}.png"))).unwrap();
+    let picture = image::load_from_memory(&png).unwrap();
+    assert_eq!((picture.width(), picture.height()), map::SIZE);
+    // Without a tile, the sheet has no map.
+    let empty = Server::start(Vec::new()).await;
+    let offline = map::Tiles {
+        sources: Sources::below(empty.base()),
+        dir: dir.path().join("other-tiles"),
+        ..tiles
+    };
+    let path = write(&prepared, &offline, &sheets, &TimeZone::UTC)
+        .await
+        .unwrap();
+    let html = std::fs::read_to_string(&path).unwrap();
+    assert!(!html.contains("class=\"map\""), "{html}");
+}

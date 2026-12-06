@@ -82,7 +82,7 @@ pub(super) fn draw_braille_pins(
         }
         let position = Position::new(inner.x + column, inner.y + row);
         if let Some(cell) = buffer.cell_mut(position) {
-            let symbol = if pin.focused { '◆' } else { '•' };
+            let symbol = if pin.focused { '◆' } else { '●' };
             cell.set_char(symbol).set_style(
                 Style::new()
                     .fg(pois::group_color(pin.group))

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::{
-    model::{AdventureId, Coordinate, Poi, PoiCategory, PoiGroup},
+    model::{AdventureId, Coordinate, Poi, PoiCategory},
     tui::routes::app::tests::inside,
     tui::routes::draw::pois::group_color,
 };
@@ -111,7 +111,7 @@ fn the_section_names_the_state_of_the_fetch() {
 fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     let mut app = with_pois();
     let terminal = drawn(&mut app, 120, 100);
-    let marks = rows(&terminal).join("").matches('•').count();
+    let marks = rows(&terminal).join("").matches('●').count();
     assert_eq!(marks, 2);
     // The tap is water and the bakery is food: each mark has the colour of its group.
     let colors: Vec<_> = terminal
@@ -119,7 +119,7 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
         .buffer()
         .content()
         .iter()
-        .filter(|cell| cell.symbol() == "•")
+        .filter(|cell| cell.symbol() == "●")
         .filter_map(|cell| cell.style().fg)
         .collect();
     for group in [PoiGroup::Water, PoiGroup::Food] {
@@ -182,7 +182,7 @@ fn a_poi_beyond_the_box_after_enter_has_no_mark() {
     assert!(text.contains("◆   12km"), "{text}");
     // The bakery lies 4 km north-east of the tap and the third POI 4 km south-east, beyond the
     // box of 1500 m.
-    assert_eq!(rows(&terminal).join("").matches('•').count(), 0);
+    assert_eq!(rows(&terminal).join("").matches('●').count(), 0);
 }
 
 #[test]
@@ -237,4 +237,43 @@ fn enter_opens_the_popup_of_the_poi_next_to_the_centre_and_esc_closes_it() {
     app.apply(Action::Back);
     let text = screen(&drawn(&mut app, 120, 100));
     assert!(!text.contains("╭ tap ") && !text.contains('◀'), "{text}");
+}
+
+#[test]
+fn the_water_gaps_run_between_the_water_points_and_name_the_fetch() {
+    let mut app = with_pois();
+    let text = screen(&drawn(&mut app, 120, 120));
+    assert!(text.contains("╭─ Water gaps "), "{text}");
+    // The tap at 12.4 km is the only water point of the 62.1 km, and the bakery is no water.
+    assert!(text.contains("km 0.0–12.4  12.4 km"), "{text}");
+    assert!(text.contains("km 12.4–62.1  49.7 km"), "{text}");
+    let mut app = on_ridge();
+    let text = screen(&drawn(&mut app, 120, 120));
+    let gaps = text
+        .lines()
+        .skip_while(|line| !line.contains("╭─ Water gaps "))
+        .nth(1)
+        .unwrap_or_default();
+    assert!(gaps.contains("Not fetched yet. r fetches them."), "{text}");
+}
+
+#[test]
+fn the_restaurants_of_a_town_share_one_row() {
+    let mut app = with_pois();
+    let tracked = app.adventures[0]
+        .tracks
+        .iter_mut()
+        .find(|track| track.kind == TrackKind::Tracked)
+        .unwrap();
+    for (osm_id, at_m, name) in [("node/5", 20_000, "Linde"), ("node/6", 20_200, "Post")] {
+        tracked.pois.push(Poi {
+            name: Some(name.to_owned()),
+            ..poi(osm_id, PoiCategory::Restaurant, at_m, 0.03)
+        });
+    }
+    let text = screen(&drawn(&mut app, 120, 120));
+    let row = text.lines().find(|line| line.contains("20km")).unwrap();
+    assert!(row.contains("dining"), "{row}");
+    assert!(row.contains("2× Linde, Post"), "{row}");
+    assert_eq!(text.matches("Linde").count(), 1, "{text}");
 }

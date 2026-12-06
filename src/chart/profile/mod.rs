@@ -22,7 +22,7 @@ const TICK_COLUMNS: usize = 2;
 
 /// The profile as text, without colours. Each row has its part of the elevation axis and its
 /// part of the curve, so the draw gives each part its own style.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Chart {
     /// The label and the tick of each row, top first: `1300 m ┤`. A row without a label has
     /// the axis line only.
@@ -34,6 +34,35 @@ pub(crate) struct Chart {
     pub(crate) base: String,
     /// The distances in km under the ticks.
     pub(crate) distances: String,
+    /// The first and the last distance of the axis, for the column of a distance.
+    pub(crate) extent: (f64, f64),
+}
+
+impl Chart {
+    /// The column of the curves at `distance`, for the marker of the profile. `None` outside the
+    /// distance axis.
+    pub(crate) fn column(&self, distance: f64) -> Option<usize> {
+        let width = self.curves.first()?.first()?.chars().count();
+        let (first, last) = self.extent;
+        if width == 0 || last <= first || !(first..=last).contains(&distance) {
+            return None;
+        }
+        let column = cells::trunc_to_usize((distance - first) / (last - first) * width as f64);
+        Some(column.min(width - 1))
+    }
+}
+
+/// The elevation of `series` at `distance`, linear between the two points around it. `None`
+/// outside the series.
+pub(crate) fn at(series: &[(f64, f64)], distance: f64) -> Option<f64> {
+    let after = series.partition_point(|&(each, _)| each < distance);
+    let &(next, high) = series.get(after)?;
+    let Some(&(previous, low)) = after.checked_sub(1).and_then(|index| series.get(index)) else {
+        // Before the first point, only its own distance has an elevation.
+        return (distance >= next).then_some(high);
+    };
+    let span = next - previous;
+    Some(low + (high - low) * ((distance - previous) / span).clamp(0.0, 1.0))
 }
 
 /// The elevation at `count` equal steps from the first to the last distance of `series`, with
@@ -183,6 +212,7 @@ pub(crate) fn chart(series: &[&[(f64, f64)]], width: usize, rows: usize) -> Opti
             "",
             indent = label_width + TICK_COLUMNS
         ),
+        extent: (first, last),
     })
 }
 

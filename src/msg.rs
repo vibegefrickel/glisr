@@ -88,6 +88,9 @@ pub(crate) enum Msg {
         stamp: route::Stamp,
         result: Result<Forecast, String>,
     },
+    /// The task of `:sheet` wrote the sheet of an adventure: the path of its HTML file, or the
+    /// error.
+    SheetWritten(Result<std::path::PathBuf, String>),
 }
 
 #[cfg(test)]

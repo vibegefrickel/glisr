@@ -46,6 +46,26 @@ pub(crate) fn along<'a, T>(
         })
 }
 
+/// The point of `lines` at `metres` from the start, linear between two points. The gap between
+/// two segments adds no distance, as in `along`. `None` without a point or beyond the end.
+pub(crate) fn point_at(lines: &[Vec<Coordinate>], metres: f64) -> Option<Coordinate> {
+    let mut previous: Option<(Coordinate, f64)> = None;
+    for (&point, total) in along(lines, |&point| point) {
+        if total >= metres {
+            let Some((before, start)) = previous.filter(|&(_, start)| total > start) else {
+                return Some(point);
+            };
+            let share = (metres - start) / (total - start);
+            return Some(Coordinate {
+                latitude: before.latitude + (point.latitude - before.latitude) * share,
+                longitude: before.longitude + (point.longitude - before.longitude) * share,
+            });
+        }
+        previous = Some((point, total));
+    }
+    None
+}
+
 /// The shapes of the tracks of one adventure. A track that did not load has none, and its
 /// error stays here, so the map and the profile can show it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -89,6 +109,24 @@ impl Shapes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_point_at_a_distance_lies_between_the_points_around_it() {
+        let at = |latitude| Coordinate {
+            latitude,
+            longitude: 10.0,
+        };
+        // About 1112 m per 0.01 degree of latitude, and the gap to the second segment adds none.
+        let lines = vec![vec![at(50.0), at(50.01)], vec![at(50.5), at(50.51)]];
+        let start = point_at(&lines, 0.0).unwrap();
+        assert!((start.latitude - 50.0).abs() < 1e-9);
+        let middle = point_at(&lines, 556.0).unwrap();
+        assert!((middle.latitude - 50.005).abs() < 1e-4, "{middle:?}");
+        let second = point_at(&lines, 1112.0 + 556.0).unwrap();
+        assert!((second.latitude - 50.505).abs() < 1e-3, "{second:?}");
+        assert_eq!(point_at(&lines, 5000.0), None);
+        assert_eq!(point_at(&[], 0.0), None);
+    }
 
     fn point(latitude: f64, elevation: Option<f64>) -> Point {
         Point {

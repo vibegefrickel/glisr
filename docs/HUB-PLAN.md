@@ -18,7 +18,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   fetch writes, `glisr backup`, the shared format helpers and the split of the test modules.
 - Done (uncommitted): only the Nationalparke and the Naturschutzgebiete. The BfN gets 2 layers,
   Overpass only national parks and nature reserves, and schema 17 deletes the other areas.
-- Done (uncommitted): the box order Water and Food, Sights and Stay & go, Protected areas,
+- Done (uncommitted): the box order Water and Food, Sights and Stay & go, Protected areas and Water gaps,
   Transport and Forecast, Packing list and Links, Notes and Post-trip notes.
 - Done (uncommitted): the popup of a POI with its OSM facts, `oo` and `ow`, one box per POI
   group, and the POIs without a name (schema 18, `pois.tags`).
@@ -187,8 +187,10 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   | shelter | Stay & go | `amenity=shelter` without `shelter_type=public_transport`, `tourism=wilderness_hut` |
   | trekking_site | Stay & go | `tourism=camp_site` with `backcountry=yes` or `camp_site=basic` |
 
-  The groups have their own colours (2026-12-05): Water cyan `#0891b2`, Food amber `#f59e0b`,
-  Sights green `#16a34a`, Stay & go grey `#6b7280`. The maintainer carries a water filter, so
+  The groups have their own colours (2026-12-06): ANSI slots of the terminal theme, as agendr
+  gives each calendar a slot. Water cyan, Food yellow, Sights green, Stay & go white. Red and blue
+  belong to the tracks, magenta to the protected areas. The dots on the tile map have a radius of
+  4 px and a dark ring. The maintainer carries a water filter, so
   every spring counts as water. The list has no `historic=memorial` and no wayside crosses,
   because OSM has very many of them. The query asks for `denotation=natural_monument`, not for
   every tree. A supermarket is Food, a fuel station with a shop is Water, and a shelter with a
@@ -427,8 +429,9 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   and `leisure=nature_reserve`. Schema 17 deletes the stored areas of the other classes.
 - **The "no night" mark.** The two classes of the BfN get the mark. The national parks and the
   nature reserves of OSM show without a mark. The mark is no legal advice.
-- **The overlay of the map** (2026-12-05). The overlay of the BfN shows only the
-  Naturschutzgebiete in red and the Nationalparke in purple. The WMS has only its default style,
+- **The overlay of the map** (2026-12-05, one colour since 2026-12-06). The overlay of the BfN
+  shows only the Naturschutzgebiete and the Nationalparke, both in purple, apart from the red
+  and the blue of the tracks. The legend names one entry, `Protected area`. The WMS has only its default style,
   and the hatchings and the dots of the other classes hid the map.
 - **No band along the track** (2026-11-27). The map draws no section of an area along the
   track, in no view. `ga` shows or hides the overlay of the BfN only. The section list below the
@@ -470,6 +473,34 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   maintainer kept the raw tag: no own parser and no deny exception for `chrono`. On 2026-12-05
   the box of the POIs dropped the tag, because the narrow grid column left the names only
   2 or 3 cells. The store keeps the tag. The distance from the track shows as `400m`.
+- **The A4 sheet** (2026-12-06). `glisr route sheet <name>` and `:sheet` write one HTML file
+  with two A4 pages for a duplex print, and open it in the browser. The sheet is for the time
+  before the trip: the planned track, no post-trip notes, no links. Front: the overview map on
+  basemap.de grey with a wide black track, the head, the stats, the sun, the profile with the
+  water points as blue ticks, the notes. Back: the transport there and back with each ride, the
+  water gaps, the water, the food, the places to stay and go, the protected areas, the sights.
+  Each list has a cap, and each page hides what does not fit. The font is Berkeley Mono.
+- **Fewer POIs** (2026-12-06). The stored POIs had up to 13 per km on a track. A peak now needs
+  a `wikipedia` or `wikidata` tag, because a rock region maps every rock tower. A viewpoint needs
+  a name. A field shelter, a sun shelter and a changing room are no shelter. The boxes group the
+  POIs of one category within 300 m of each other into one row. The corridor is 500 m. A track of
+  3193 km still needs more than 16 queries, and the limit stays.
+- **Water gaps** (2026-12-06). A box next to Protected areas lists each stretch of 5 km or more
+  without a water point, in the order of the track, the longest in bold. The start and the end
+  of the track count as water points.
+- **The sun in the Forecast box** (2026-12-06). The first line of the Forecast box gives the
+  sunrise, the sunset and the daylight of the first day at the start of the track. It needs no
+  forecast, so a trip months ahead shows it too.
+- **A click on a POI** (2026-12-06). A click on a POI of the tile map does what Enter on that POI
+  in its box does. Then Esc closes the popup, and the focus stays in the box of the POI. A drag
+  that starts on a POI only pans. The braille map takes no click.
+- **The marker of the profile** (2026-12-06). The box is `Elevation profile`. `i` there starts a
+  red marker at the first full km in view, and `h` and `l` move it one km. The profile shows a
+  red line at its km and the km with the elevation under the legend. The map shows a red dot at
+  its point, so a peak of the profile shows on the map.
+- **The map inside its box** (2026-12-06). `i` on the Map box gives the map every row of the
+  pane below the header. Esc gives the map its normal rows again. The header stays, because
+  Kitty cannot clip its picture.
 - **A POI on the map.** `Enter` on a POI shows the box of ±1.5 km around the POI, through the
   shared fit of `chart::fit`. The normal view keeps the fit of the tracks. After a reload of the
   areas or the POIs, the inner cursor of the box keeps its line. On a POI, the cursor keeps the
@@ -485,7 +516,7 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 - **The boxes of the details** (2026-12-05). Below the header, the details are framed boxes with
   a focus: the map, the elevation, a grid of two columns (Water and Food, Sights and Stay & go,
-  Protected areas over both columns, Transport and Forecast, Packing list and Links, Notes and
+  Protected areas and Water gaps, Transport and Forecast, Packing list and Links, Notes and
   Post-trip notes, order of 2026-12-06).
   Below 44 cells per
   column, the grid has one column, Notes before Post-trip notes. `h` `j` `k` `l` move the focus,

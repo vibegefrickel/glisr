@@ -11,6 +11,7 @@ use ratatui::{
 use tuilibr::terminal::LendError;
 
 pub(crate) mod editor;
+mod sheet;
 
 use super::*;
 use crate::tui::{
@@ -21,7 +22,11 @@ use crate::tui::{
 pub(crate) fn session() -> (tempfile::TempDir, Session) {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();
-    (dir, Session::new(&Config::default(), library(), store))
+    let sheets = dir.path().join("sheets");
+    (
+        dir,
+        Session::new(&Config::default(), library(), store, sheets),
+    )
 }
 
 impl Session {

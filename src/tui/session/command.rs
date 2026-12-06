@@ -129,6 +129,7 @@ impl Session {
             | Command::Split
             | Command::Group
             | Command::Rename
+            | Command::Sheet
             | Command::Template => self.command_tab(tab).tab_command(command, args),
             Command::Weather => self.change_tab(Tab::Weather),
             Command::Routes => self.change_tab(Tab::Routes),

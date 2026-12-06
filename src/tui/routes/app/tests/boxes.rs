@@ -31,23 +31,26 @@ fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
     use Action::{Down, Left, Right, Up};
     let mut app = on_ridge();
     assert_eq!(
-        walk(&mut app, &[Down, Down, Right, Down, Down, Down, Right, Up]),
+        walk(
+            &mut app,
+            &[Down, Down, Right, Down, Down, Left, Down, Right]
+        ),
         [
             DetailBox::Elevation,
             DetailBox::Pois(PoiGroup::Water),
             DetailBox::Pois(PoiGroup::Food),
             DetailBox::Pois(PoiGroup::StayAndGo),
+            DetailBox::WaterGaps,
             DetailBox::Areas,
             DetailBox::Transport,
             DetailBox::Forecast,
-            DetailBox::Areas,
         ]
     );
     assert!(app.detail_follow, "the next draw shows the focused box");
     assert_eq!(
-        walk(&mut app, &[Down, Right, Down, Down, Left, Right, Left, Up]),
+        walk(&mut app, &[Up, Down, Down, Down, Left, Right, Left, Up]),
         [
-            DetailBox::Transport,
+            DetailBox::WaterGaps,
             DetailBox::Forecast,
             DetailBox::Links,
             DetailBox::PostNotes,
@@ -95,6 +98,7 @@ fn j_and_k_go_through_the_boxes_in_reading_order_in_one_column() {
 fn i_enters_a_box_with_a_mode_and_esc_leaves_it() {
     for target in [
         DetailBox::Map,
+        DetailBox::Elevation,
         DetailBox::Pois(PoiGroup::Water),
         DetailBox::Areas,
         DetailBox::Links,
@@ -109,12 +113,29 @@ fn i_enters_a_box_with_a_mode_and_esc_leaves_it() {
         assert_eq!((app.pane, app.detail_box), (Pane::Details, target));
         assert_eq!(app.mode(), Mode::Normal);
     }
-    // The elevation has no mode inside.
+}
+
+#[test]
+fn inside_the_profile_h_and_l_move_the_marker_one_km_within_the_track() {
     let mut app = on_ridge();
     app.focus(DetailBox::Elevation);
-    assert_eq!(app.apply(Action::EnterBox), None);
-    assert_eq!(app.inside_box(), None);
-    assert_eq!(app.overlay, None);
+    assert_eq!(app.marker(), None, "only inside the profile");
+    app.apply(Action::EnterBox);
+    assert_eq!(app.marker(), Some(0));
+    app.apply(Action::Left);
+    assert_eq!(app.marker(), Some(0), "the marker stops at the start");
+    app.apply(Action::Right);
+    app.apply(Action::Right);
+    assert_eq!(app.marker(), Some(2000));
+    app.apply(Action::Left);
+    assert_eq!(app.marker(), Some(1000));
+    let length = app.selected().unwrap().tracks[1].stats.distance_m;
+    for _ in 0..200 {
+        app.apply(Action::Right);
+    }
+    assert_eq!(app.marker(), Some(length), "the marker stops at the end");
+    app.apply(Action::Back);
+    assert_eq!(app.marker(), None);
 }
 
 #[test]

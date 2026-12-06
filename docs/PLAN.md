@@ -132,6 +132,11 @@ feature `pictures` of tuilibr.
 - **Base.** The TUI copies the parts of the sibling apps: the two panes, the status bar and the
   message row. It also copies the `/` filter, the `?` help, the `B` layout toggle and the mouse
   support. A pure module reaches 90 % line coverage.
+- **The sheet of a list** (2026-12-06). `:sheet` writes the open list as an A4 checklist: the
+  name, the totals, then each category with its weight and one row per item with a box to tick,
+  the quantity, the name, the description, the mark `worn` or `cons` and the weight. Three
+  columns per page, in Berkeley Mono. A long list goes on to the back, and no list takes a third
+  page. The file goes into the cache directory `sheets` and opens in the browser.
 - **Test data.** The gear in tests, fixtures and docs is invented. The real export of the
   maintainer never goes into a fixture. The fixture `src/import/fixtures/example.csv` has about
   12 invented rows with every unit, a quoted description, a duplicate name and empty columns.
