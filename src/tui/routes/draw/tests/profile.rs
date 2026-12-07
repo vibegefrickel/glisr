@@ -9,10 +9,7 @@ use crate::tracks::shape::Shape;
 fn with_series(series: Vec<(f64, f64)>) -> App {
     let mut app = on_ridge();
     let id = app.selected().unwrap().id;
-    let shape = Shape {
-        lines: shape(10, 0.0).lines,
-        series,
-    };
+    let shape = Shape::new(shape(10, 0.0).lines, series);
     app.store_shapes(
         id,
         Shapes {

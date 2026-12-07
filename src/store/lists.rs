@@ -3,9 +3,10 @@
 use anyhow::{Context, Result};
 use rusqlite::Connection;
 
+use super::adventures::{Shown, ensure_shown};
 use super::positions::{CATEGORIES, LISTS};
 use super::{Store, ensure_exists, expect_changed, lookup, now};
-use crate::model::{Activity, AdventureId, CategoryId, ListId, ListKind};
+use crate::model::{Activity, CategoryId, ListId, ListKind};
 
 impl Store {
     /// Adds an empty list at the end of the lists.
@@ -91,10 +92,11 @@ impl Store {
         &self,
         list: ListId,
         name: &str,
-        adventure: AdventureId,
+        adventure: impl Into<Shown>,
     ) -> Result<ListId> {
         self.edit(|connection| {
             ensure_exists(connection, "lists", list.0, "list")?;
+            let adventure = ensure_shown(connection, adventure.into())?;
             ensure_exists(connection, "adventures", adventure.0, "the adventure")?;
             let activity: String = connection.query_row(
                 "SELECT activity FROM adventures WHERE id = ?1",

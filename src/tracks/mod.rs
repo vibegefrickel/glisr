@@ -17,11 +17,11 @@ pub(crate) mod shape;
 pub(crate) mod split;
 pub(crate) mod stats;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result};
 use jiff::Timestamp;
 
 use crate::{
-    model::{Adventure, AdventureId, Coordinate, Stats, TrackKind},
+    model::{Adventure, AdventureId, Coordinate, Stats, TrackKind, find_named},
     store::Store,
 };
 
@@ -61,35 +61,12 @@ pub(crate) fn find_adventure<'a>(
     query: &str,
 ) -> Result<&'a Adventure> {
     let query = query.trim();
-    let named: Vec<&Adventure> = adventures
-        .iter()
-        .filter(|adventure| adventure.name.trim().to_lowercase() == query.to_lowercase())
-        .collect();
-    match named.as_slice() {
-        [adventure] => return Ok(adventure),
-        [] => {}
-        several => {
-            let ids: Vec<String> = several
-                .iter()
-                .map(|adventure| adventure.id.0.to_string())
-                .collect();
-            bail!(
-                "{} adventures are named \"{query}\", use an id: {}",
-                several.len(),
-                ids.join(", ")
-            );
-        }
-    }
-    let by_id = query
-        .parse::<i64>()
-        .ok()
-        .and_then(|id| adventures.iter().find(|adventure| adventure.id.0 == id));
-    match by_id {
-        Some(adventure) => Ok(adventure),
-        None => {
-            bail!("no adventure is named or numbered \"{query}\". `glisr route list` shows them")
-        }
-    }
+    find_named(adventures, query, "adventures", |adventure| {
+        (&adventure.name, adventure.id.0)
+    })?
+    .with_context(|| {
+        format!("no adventure is named or numbered \"{query}\". `glisr route list` shows them")
+    })
 }
 
 /// The stats in one line: `169.3 km · ↑3420 m ↓3180 m · 210–970 m · 41:20 h, moving 33:05 h`.

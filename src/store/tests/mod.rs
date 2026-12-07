@@ -37,25 +37,36 @@ use crate::model::{
     ListId, RowId, RowPlace,
 };
 
-/// The text of `UNDO_V18`, for `concat!`.
-macro_rules! undo_v18 {
+/// The text of `UNDO_V19`, for `concat!`.
+macro_rules! undo_v19 {
     () => {
-        "ALTER TABLE pois DROP COLUMN tags; "
+        "DROP TABLE poi_fetches; "
     };
 }
 
-/// Takes back step 18: the tags of the POIs go. Step 17 only removes rows and needs no undo.
+/// Takes back step 19: the marks of the POI fetches go.
+pub(super) const UNDO_V19: &str = undo_v19!();
+
+/// The text of `UNDO_V18`, for `concat!`. It takes back step 19 first.
+macro_rules! undo_v18 {
+    () => {
+        concat!(undo_v19!(), "ALTER TABLE pois DROP COLUMN tags; ")
+    };
+}
+
+/// Takes back steps 19 and 18: the marks of the POI fetches and the tags of the POIs go. Step 17
+/// only removes rows and needs no undo.
 pub(super) const UNDO_V18: &str = undo_v18!();
 
-/// The text of `UNDO_V16`, for `concat!`. It takes back step 18 first.
+/// The text of `UNDO_V16`, for `concat!`. It takes back steps 19 and 18 first.
 macro_rules! undo_v16 {
     () => {
         concat!(undo_v18!(), "DROP TABLE adventure_parts; ")
     };
 }
 
-/// Takes back steps 18 and 16: the tags of the POIs and the date ranges of the adventures in
-/// parts go.
+/// Takes back steps 19, 18 and 16: the marks of the POI fetches, the tags of the POIs and the
+/// date ranges of the adventures in parts go.
 pub(super) const UNDO_V16: &str = undo_v16!();
 
 /// The text of `UNDO_V15`, for `concat!`. It takes back step 16 first.

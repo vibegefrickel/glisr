@@ -31,6 +31,8 @@ mod tests;
 mod tracks;
 mod trips;
 
+pub(crate) use adventures::Shown;
+
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};

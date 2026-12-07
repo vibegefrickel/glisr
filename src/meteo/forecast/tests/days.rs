@@ -1,6 +1,7 @@
 //! The days and the hours: their values, the optional columns, the sun times and the drop of
 //! a row with a `null`.
 
+use jiff::civil::Date;
 use serde_json::json;
 
 use super::*;
@@ -161,4 +162,56 @@ fn a_day_without_hours_is_an_error() {
     .unwrap_err();
     let text = format!("{error:#}");
     assert!(text.contains("2026-12-24 has no hours"), "{text}");
+}
+
+/// The fixture with 12 days from `first` and the offset `offset_seconds` of Europe/Berlin: the
+/// hour labels of Open-Meteo, all at that one offset.
+fn berlin_from(first: &str, offset_seconds: i32) -> Forecast {
+    let first: Date = first.parse().unwrap();
+    let mut forecasts = changed(|value| {
+        value["utc_offset_seconds"] = json!(offset_seconds);
+        value["timezone"] = json!("Europe/Berlin");
+        let days: Vec<Date> = (0..12)
+            .map(|day| first + jiff::Span::new().days(day))
+            .collect();
+        value["daily"]["time"] = json!(days);
+        let hours: Vec<String> = days
+            .iter()
+            .flat_map(|day| {
+                (0..24).map(|hour| day.at(hour, 0, 0, 0).strftime("%Y-%m-%dT%H:%M").to_string())
+            })
+            .collect();
+        value["hourly"]["time"] = json!(hours);
+    })
+    .unwrap();
+    forecasts.remove(0)
+}
+
+#[test]
+fn the_hours_across_a_change_of_the_summer_time_get_the_wall_clock_time() {
+    // Labelled with the winter offset, the summer hours are one hour later.
+    let forecast = berlin_from("2026-10-20", 3600);
+    let hours = |index: usize| {
+        let day = &forecast.days[index];
+        assert!(day.hours.iter().all(|hour| hour.time.date() == day.date));
+        day.hours
+            .iter()
+            .map(|hour| hour.time.hour())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(forecast.days.len(), 12);
+    assert_eq!(hours(0), (1..24).collect::<Vec<_>>());
+    assert_eq!(hours(4), (0..24).collect::<Vec<_>>());
+    // 25 October has 25 hours: 2:00 comes twice.
+    let mut autumn: Vec<i8> = (0..24).collect();
+    autumn.insert(2, 2);
+    assert_eq!(hours(5), autumn);
+    assert_eq!(hours(6), (0..24).collect::<Vec<_>>());
+    // Labelled with the summer offset, the winter hours are one hour earlier. The first hour
+    // belongs to the day before the first day and drops, and the last day has 23 hours.
+    let forecast = berlin_from("2026-10-26", 7200);
+    assert_eq!(forecast.days.len(), 12);
+    assert_eq!(forecast.days[0].hours.len(), 24);
+    assert_eq!(forecast.days[0].hours[0].time.hour(), 0);
+    assert_eq!(forecast.days[11].hours.len(), 23);
 }

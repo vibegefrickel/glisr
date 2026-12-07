@@ -178,11 +178,23 @@ fn a_picture_that_keeps_getting_lost_gives_the_time_of_its_release() {
         error: "ENOENT: image not found".to_owned(),
     };
     assert_eq!(cache.next_held_release(), None);
+    // A terminal answers ENOENT only for a placement without pixels, so the picture moves before
+    // each further loss. An answer after a new transfer belongs to an older placement.
+    let moved = |cache: &mut PictureCache| {
+        cache
+            .store()
+            .place(&PictureKey::from(key()), Rect::new(1, 2, 4, 2));
+        cache.flush(&mut Vec::new()).unwrap();
+    };
     // The screen of tuilibr sends a picture again after at most 3 losses in 10 s.
-    for _ in 0..3 {
+    for loss in 0..3 {
+        if loss > 0 {
+            moved(&mut cache);
+        }
         cache.answer(&lost);
-        assert!(flush(&mut cache, key()).contains("a=T"));
+        assert!(flush(&mut cache, key()).contains("a=T"), "loss {loss}");
     }
+    moved(&mut cache);
     let before = Instant::now();
     cache.answer(&lost);
     assert!(!cache.has_lost(), "the store holds the fourth loss");

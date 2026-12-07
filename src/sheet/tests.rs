@@ -91,6 +91,17 @@ fn the_map_goes_one_zoom_level_above_the_fit_so_the_tiles_stay_sharp() {
 }
 
 #[test]
+fn the_map_of_a_track_across_the_antimeridian_stays_narrow() {
+    let lines = vec![vec![at(-16.0, 179.9), at(-16.05, -179.9)]];
+    let frame = map::frame(&lines).unwrap();
+    assert!(frame.zoom >= 8, "{frame:?}");
+    for point in &lines[0] {
+        let (x, _) = frame.pixel(*point);
+        assert!((0.0..f64::from(frame.width)).contains(&x), "{x}");
+    }
+}
+
+#[test]
 fn a_sheet_without_a_track_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path().join("glisr.sqlite3")).unwrap();

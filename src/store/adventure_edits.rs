@@ -9,7 +9,7 @@ use rusqlite::Connection;
 
 use super::{
     Store,
-    adventures::{ensure_adventure, insert_adventure},
+    adventures::{Shown, ensure_adventure, ensure_shown, insert_adventure},
     expect_changed,
     links::touch,
     now,
@@ -27,8 +27,8 @@ impl Store {
     }
 
     /// `R`: the new name of the adventure.
-    pub(crate) fn rename_adventure(&self, id: AdventureId, name: &str) -> Result<()> {
-        self.edit(|connection| set(connection, id, "name = ?2", name))
+    pub(crate) fn rename_adventure(&self, adventure: impl Into<Shown>, name: &str) -> Result<()> {
+        self.edit(|connection| set(connection, adventure.into(), "name = ?2", name).map(drop))
     }
 
     /// The save of a transport: the first and the last day of the adventure as one range, or no
@@ -53,8 +53,18 @@ impl Store {
 
     /// `d`: the sorted ranges without overlap, or no dates with none. Two or more ranges make a
     /// trip in parts.
-    pub(crate) fn set_ranges(&self, id: AdventureId, ranges: &[DateRange]) -> Result<()> {
-        self.edit(|connection| write_ranges(connection, id, ranges))
+    pub(crate) fn set_ranges(
+        &self,
+        adventure: impl Into<Shown>,
+        ranges: &[DateRange],
+    ) -> Result<()> {
+        self.edit(|connection| {
+            write_ranges(
+                connection,
+                ensure_shown(connection, adventure.into())?,
+                ranges,
+            )
+        })
     }
 
     /// `e`: the notes before or after the trip. `old` is the stored text that the edit started
@@ -62,7 +72,7 @@ impl Store {
     /// terminal, the write fails and keeps the stored text.
     pub(crate) fn set_notes(
         &self,
-        id: AdventureId,
+        adventure: impl Into<Shown>,
         kind: NoteKind,
         old: &str,
         text: &str,
@@ -72,6 +82,7 @@ impl Store {
             NoteKind::After => "post_notes",
         };
         self.edit(|connection| {
+            let id = ensure_shown(connection, adventure.into())?;
             ensure_adventure(connection, id)?;
             let changed = connection.execute(
                 &format!(
@@ -86,16 +97,22 @@ impl Store {
     }
 
     /// `D`: `planned` or `done`.
-    pub(crate) fn set_status(&self, id: AdventureId, status: Status) -> Result<()> {
-        self.edit(|connection| set(connection, id, "status = ?2", status.key()))
+    pub(crate) fn set_status(&self, adventure: impl Into<Shown>, status: Status) -> Result<()> {
+        self.edit(|connection| {
+            set(connection, adventure.into(), "status = ?2", status.key()).map(drop)
+        })
     }
 
     /// `oa`: the page of the planned tour on outdooractive.com. The URL also joins the links of
     /// the adventure one time, as the import of an Outdooractive file does. The caller checks
     /// the URL.
-    pub(crate) fn set_outdooractive_url(&self, id: AdventureId, url: &str) -> Result<()> {
+    pub(crate) fn set_outdooractive_url(
+        &self,
+        adventure: impl Into<Shown>,
+        url: &str,
+    ) -> Result<()> {
         self.edit(|connection| {
-            set(connection, id, "outdooractive_url = ?2", url)?;
+            let id = set(connection, adventure.into(), "outdooractive_url = ?2", url)?;
             append_link(
                 connection,
                 id,
@@ -107,8 +124,9 @@ impl Store {
 
     /// `oA` with the empty text: the adventure has no page on outdooractive.com. The link
     /// `Outdooractive planned` stays in the links.
-    pub(crate) fn remove_outdooractive_url(&self, id: AdventureId) -> Result<()> {
+    pub(crate) fn remove_outdooractive_url(&self, adventure: impl Into<Shown>) -> Result<()> {
         self.edit(|connection| {
+            let id = ensure_shown(connection, adventure.into())?;
             let changed = connection.execute(
                 "UPDATE adventures SET outdooractive_url = NULL, updated_at = ?2 WHERE id = ?1",
                 (id.0, now()),
@@ -119,8 +137,9 @@ impl Store {
 
     /// `x`: removes the adventure. Its tracks and its links go with it, and its transports stay
     /// without a link.
-    pub(crate) fn remove_adventure(&self, id: AdventureId) -> Result<()> {
+    pub(crate) fn remove_adventure(&self, adventure: impl Into<Shown>) -> Result<()> {
         self.edit(|connection| {
+            let id = ensure_shown(connection, adventure.into())?;
             detach_all(connection, id)?;
             let changed = connection.execute("DELETE FROM adventures WHERE id = ?1", [id.0])?;
             expect_changed(changed, &format!("the adventure {}", id.0))
@@ -131,12 +150,13 @@ impl Store {
     /// error, because the two kinds are unique per adventure.
     pub(crate) fn set_track_kind(
         &self,
-        id: AdventureId,
+        adventure: impl Into<Shown>,
         kind: TrackKind,
         (total_s, moving_s): (Option<u32>, Option<u32>),
         days: &[DateRange],
     ) -> Result<()> {
         self.edit(|connection| {
+            let id = ensure_shown(connection, adventure.into())?;
             ensure_adventure(connection, id)?;
             let count: i64 = connection.query_row(
                 "SELECT COUNT(*) FROM tracks WHERE adventure_id = ?1",
@@ -167,8 +187,9 @@ impl Store {
     }
 
     /// `x` with `p` or `t`: removes that track. The adventure keeps its other track.
-    pub(crate) fn remove_track(&self, id: AdventureId, kind: TrackKind) -> Result<()> {
+    pub(crate) fn remove_track(&self, adventure: impl Into<Shown>, kind: TrackKind) -> Result<()> {
         self.edit(|connection| {
+            let id = ensure_shown(connection, adventure.into())?;
             ensure_adventure(connection, id)?;
             let changed = connection.execute(
                 "DELETE FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
@@ -194,9 +215,18 @@ impl Store {
 
     /// `t`: stores the activity of the adventure and sets the kind of a linked trip list. A linked
     /// template keeps its kind.
-    pub(crate) fn set_activity(&self, id: AdventureId, activity: Activity) -> Result<()> {
+    pub(crate) fn set_activity(
+        &self,
+        adventure: impl Into<Shown>,
+        activity: Activity,
+    ) -> Result<()> {
         self.edit(|connection| {
-            set(connection, id, "activity = ?2", activity.key())?;
+            let id = set(
+                connection,
+                adventure.into(),
+                "activity = ?2",
+                activity.key(),
+            )?;
             connection.execute(
                 "UPDATE lists SET kind = ?1, updated_at = ?2
                  WHERE id = (SELECT list_id FROM adventures WHERE id = ?3) AND template = 0",
@@ -207,34 +237,45 @@ impl Store {
     }
 
     /// `:group`: stores whether the adventure is a group trip.
-    pub(crate) fn set_group(&self, id: AdventureId, group: bool) -> Result<()> {
-        set(&self.connect()?, id, "group_trip = ?2", group)
+    pub(crate) fn set_group(&self, adventure: impl Into<Shown>, group: bool) -> Result<()> {
+        self.edit(|connection| {
+            set(connection, adventure.into(), "group_trip = ?2", group).map(drop)
+        })
     }
 
     /// The Packing list box: links the packing list to the adventure, or removes the link with
-    /// `None`. One statement, so SQLite runs it as one transaction.
-    pub(crate) fn set_packing_list(&self, id: AdventureId, list: Option<ListId>) -> Result<()> {
-        let connection = self.connect()?;
-        let changed = connection.execute(
-            "UPDATE adventures SET list_id = ?2, updated_at = ?3 WHERE id = ?1",
-            (id.0, list.map(|list| list.0), now()),
-        )?;
-        expect_changed(changed, &format!("the adventure {}", id.0))
+    /// `None`.
+    pub(crate) fn set_packing_list(
+        &self,
+        adventure: impl Into<Shown>,
+        list: Option<ListId>,
+    ) -> Result<()> {
+        self.edit(|connection| {
+            let id = ensure_shown(connection, adventure.into())?;
+            let changed = connection.execute(
+                "UPDATE adventures SET list_id = ?2, updated_at = ?3 WHERE id = ?1",
+                (id.0, list.map(|list| list.0), now()),
+            )?;
+            expect_changed(changed, &format!("the adventure {}", id.0))
+        })
     }
 }
 
-/// Sets one text column of the adventure with `assignment`, which uses `?2` for `value`.
+/// Sets one column of the shown adventure with `assignment`, which uses `?2` for `value`, and
+/// gives its id.
 fn set(
     connection: &Connection,
-    id: AdventureId,
+    adventure: Shown,
     assignment: &str,
     value: impl rusqlite::ToSql,
-) -> Result<()> {
+) -> Result<AdventureId> {
+    let id = ensure_shown(connection, adventure)?;
     let changed = connection.execute(
         &format!("UPDATE adventures SET {assignment}, updated_at = ?3 WHERE id = ?1"),
         (id.0, value, now()),
     )?;
-    expect_changed(changed, &format!("the adventure {}", id.0))
+    expect_changed(changed, &format!("the adventure {}", id.0))?;
+    Ok(id)
 }
 
 /// Writes the span of `ranges` into the adventure row, and the ranges into `adventure_parts`

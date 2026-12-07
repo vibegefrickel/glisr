@@ -1,19 +1,23 @@
 //! The Elevation API of Open-Meteo, for the points of a GPX file without `ele`. It needs no key.
 //! One request takes up to 100 coordinates, and the answer is `{"elevation": [38.0, ...]}` in
-//! the order of the request.
+//! the order of the request. The fill asks for about one point per 90 m and interpolates the
+//! points between.
 
 use std::time::Duration;
 
 use anyhow::ensure;
 use serde::Deserialize;
 
-use crate::{http, model::Coordinate};
+use crate::{areas::sections::metres_along, http, model::Coordinate};
 
 /// The base URL of the Elevation API. The tests use the test server instead.
 pub(crate) const BASE_URL: &str = "https://api.open-meteo.com";
 
 /// The limit of coordinates per request in the docs of the API (checked on 2026-11-25).
 const BATCH: usize = 100;
+
+/// The metres between two asked points: about the resolution of the elevation model of the API.
+const SPACING_M: f64 = 90.0;
 
 #[derive(Deserialize)]
 struct Answer {
@@ -28,11 +32,60 @@ pub(crate) const WAITS: [Duration; 3] = [
 ];
 
 /// The elevation of each coordinate in metres, in the order of `coordinates`, and the first
-/// error. The requests run one after the other, and a busy answer waits as `waits` says. A failed
-/// batch gives `None` for its points and the next batches still run, so one error keeps the
-/// values of the other batches. A batch that stays busy after all waits stops the run, and the
-/// points of the batches left give `None`.
+/// error. The API gets the points of `asked`, and the points between two asked points take the
+/// line between their values over the distance. A point next to an asked point without a value
+/// gets `None`.
 pub(crate) async fn elevations(
+    client: &reqwest::Client,
+    base: &str,
+    coordinates: &[Coordinate],
+    waits: &[Duration],
+) -> (Vec<Option<f64>>, Option<anyhow::Error>) {
+    let along = metres_along(&[coordinates.to_vec()]).concat();
+    let asked = asked(&along);
+    let points: Vec<Coordinate> = asked.iter().map(|&index| coordinates[index]).collect();
+    let (found, failure) = ask_all(client, base, &points, waits).await;
+    let mut values = vec![None; coordinates.len()];
+    for (&index, &value) in asked.iter().zip(&found) {
+        values[index] = value;
+    }
+    for (pair, ends) in asked.windows(2).zip(found.windows(2)) {
+        let (&[from, to], &[Some(low), Some(high)]) = (pair, ends) else {
+            continue;
+        };
+        // Points on one spot give a span of 0 and take the value of `from`.
+        let span = (along[to] - along[from]).max(f64::MIN_POSITIVE);
+        for index in from + 1..to {
+            let share = (along[index] - along[from]) / span;
+            values[index] = Some(share.mul_add(high - low, low));
+        }
+    }
+    (values, failure)
+}
+
+/// The indexes of the points to ask: the first and the last point, a point `SPACING_M` or more
+/// after the one asked before, and both ends of a step longer than `SPACING_M`, as between two
+/// segments.
+fn asked(along: &[f64]) -> Vec<usize> {
+    let mut asked = Vec::new();
+    let mut last = f64::NEG_INFINITY;
+    for (index, &metres) in along.iter().enumerate() {
+        let next = along
+            .get(index + 1)
+            .map_or(f64::INFINITY, |next| next - metres);
+        if metres - last >= SPACING_M || next > SPACING_M {
+            asked.push(index);
+            last = metres;
+        }
+    }
+    asked
+}
+
+/// The elevation of each coordinate, one request per `BATCH`, one after the other. A busy answer
+/// waits as `waits` says. A failed batch gives `None` for its points and the next batches still
+/// run, so one error keeps the values of the other batches. A batch that stays busy after all
+/// waits stops the run, and the points of the batches left give `None`.
+async fn ask_all(
     client: &reqwest::Client,
     base: &str,
     coordinates: &[Coordinate],
@@ -199,6 +252,44 @@ mod tests {
         assert!(found[100..200].iter().all(Option::is_none));
         assert!(found[200..].iter().all(Option::is_some));
         assert_eq!(server.requests().len(), 3);
+    }
+
+    #[tokio::test]
+    async fn close_points_ask_one_point_per_90_m_and_fill_the_points_between() {
+        // 500 points 11 m apart: the old fill sent 5 requests.
+        let close: Vec<Coordinate> = (0..500)
+            .map(|index| Coordinate {
+                latitude: 50.0 + f64::from(index) / 10_000.0,
+                longitude: 10.0,
+            })
+            .collect();
+        let count = asked(&metres_along(std::slice::from_ref(&close)).concat()).len();
+        assert!((50..=60).contains(&count), "{count}");
+        let ramp: Vec<String> = (0..count).map(|step| format!("{}.0", step * 10)).collect();
+        let server = Server::start(vec![(
+            "/v1/elevation",
+            Reply::ok(format!("{{\"elevation\":[{}]}}", ramp.join(","))),
+        )])
+        .await;
+        let (values, failure) = elevations(&client(), server.base(), &close, &[]).await;
+        assert!(failure.is_none());
+        assert_eq!(server.requests().len(), 1);
+        let values: Vec<f64> = values.into_iter().map(Option::unwrap).collect();
+        assert_eq!(values.first(), Some(&0.0));
+        assert_eq!(values.last().copied(), Some(((count - 1) * 10) as f64));
+        for window in values.windows(3) {
+            assert!(
+                window[0] <= window[1] && window[1] <= window[2],
+                "{window:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_step_longer_than_the_spacing_asks_both_of_its_ends() {
+        assert_eq!(asked(&[0.0, 10.0, 20.0, 500.0, 510.0]), [0, 2, 3, 4]);
+        assert_eq!(asked(&[0.0, 0.0, 0.0]), [0, 2]);
+        assert!(asked(&[]).is_empty());
     }
 
     #[tokio::test]

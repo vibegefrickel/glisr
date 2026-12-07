@@ -126,28 +126,51 @@ impl App {
         command
     }
 
-    /// `↑` and `↓`: the same time on the day after or before, in the field with the date or the
-    /// time, else in the line. A field without a date moves from the day that it means. The
-    /// field gets the text of the parser.
+    /// `↑` and `↓`: the same time on the day after or before. The fields get the text of the
+    /// parser.
     fn move_day(&mut self, days: i64) {
-        let today = self.today();
-        let field = match when::parse(self.form.from.text(), today) {
-            Ok(start) if start.date.is_some() || start.time.is_some() => Field::From,
-            _ => Field::To,
-        };
-        let moved = when::parse(self.field_mut(field).text(), today).and_then(|spoken| {
-            let date = when::day(&spoken, (self.clock)(), &self.zone)?
-                .checked_add(days.days())
-                .map_err(|error| format!("{error}"))?;
-            Ok(Spoken {
-                date: Some(date),
-                ..spoken
-            })
-        });
-        match moved {
-            Ok(spoken) => *self.field_mut(field) = spoken.text(today).as_str().into(),
+        match self.moved_days(days) {
+            Ok(moved) => {
+                for (field, text) in moved {
+                    *self.field_mut(field) = text.as_str().into();
+                }
+            }
             Err(error) => self.status.error = Some(error),
         }
+    }
+
+    /// The new texts of the fields that `↑` and `↓` move by `days`, from the days of the read of
+    /// both fields, so that the search keeps its meaning. A search there and back moves both
+    /// ways. Else the field with the date moves, then the field with the time, else the line.
+    fn moved_days(&self, days: i64) -> Result<Vec<(Field, String)>, String> {
+        let (now, today) = ((self.clock)(), self.today());
+        let (there, _, back) = self.read_line()?;
+        let start = when::parse(self.form.from.text(), today)?;
+        let line = when::parse(self.form.line.text(), today)?;
+        let there_day = when::day(&there, now, &self.zone)?;
+        let moves = match back {
+            Some((back, _)) => vec![
+                (Field::From, start, there_day),
+                (Field::To, line, when::day(&back, now, &self.zone)?),
+            ],
+            None if start.date.is_some() || (line.date.is_none() && start.time.is_some()) => {
+                vec![(Field::From, start, there_day)]
+            }
+            None => vec![(Field::To, line, there_day)],
+        };
+        moves
+            .into_iter()
+            .map(|(field, spoken, day)| {
+                let date = day
+                    .checked_add(days.days())
+                    .map_err(|error| format!("{error}"))?;
+                let moved = Spoken {
+                    date: Some(date),
+                    ..spoken
+                };
+                Ok((field, moved.text(today)))
+            })
+            .collect()
     }
 
     /// The read of both fields: the destination with the time words of the way there, the

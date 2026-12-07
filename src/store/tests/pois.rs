@@ -198,3 +198,58 @@ fn the_tags_of_a_poi_load_again_and_a_row_without_tags_has_none() {
         .unwrap();
     assert!(pois_of(&bench, id).iter().all(|poi| poi.tags.is_empty()));
 }
+
+#[test]
+fn a_complete_fetch_with_no_pois_marks_its_track_and_a_new_import_drops_the_mark() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    assert!(!bench.store.pois_fetched(id, TrackKind::Planned).unwrap());
+    bench
+        .store
+        .replace_pois(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &[],
+        )
+        .unwrap();
+    assert!(bench.store.pois_fetched(id, TrackKind::Planned).unwrap());
+    assert!(!bench.store.pois_fetched(id, TrackKind::Tracked).unwrap());
+    bench
+        .store
+        .save_track(
+            &AdventureTarget::Existing(id),
+            &draft(TrackKind::Planned, 9100),
+        )
+        .unwrap();
+    assert!(!bench.store.pois_fetched(id, TrackKind::Planned).unwrap());
+}
+
+#[test]
+fn a_version_18_file_marks_each_track_with_pois() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let empty = bench
+        .store
+        .save_track(
+            &AdventureTarget::New("Lake".to_owned()),
+            &draft(TrackKind::Planned, 4000),
+        )
+        .unwrap();
+    bench
+        .store
+        .replace_pois(
+            id,
+            TrackKind::Planned,
+            &bench.store.stamp(id, TrackKind::Planned),
+            &[poi("node/1", 0, None)],
+        )
+        .unwrap();
+    rusqlite::Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(&format!("{} PRAGMA user_version=18;", super::UNDO_V19))
+        .unwrap();
+    let store = crate::store::Store::open(&bench.path).unwrap();
+    assert!(store.pois_fetched(id, TrackKind::Planned).unwrap());
+    assert!(!store.pois_fetched(empty, TrackKind::Planned).unwrap());
+}

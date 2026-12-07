@@ -13,16 +13,23 @@ use crate::{
     model::{Coordinate, Poi},
 };
 
+/// The points of one block: `closest` skips a block whose box is farther than the best so far.
+const BLOCK: usize = 256;
+
+/// The slack in metres of the distance from the box, for the rounding of the floats.
+const SLACK: f64 = 1e-3;
+
 /// The POIs of `found` within `corridor_m` of the track `lines`, with their place, by their
 /// metre. A second POI with the same OSM id drops.
 pub(crate) fn place(lines: &[Vec<Coordinate>], found: Vec<Poi>, corridor_m: u32) -> Vec<Poi> {
     let segments = along(lines);
+    let blocks = blocks(&segments);
     let mut seen = HashSet::new();
     let mut placed: Vec<Poi> = found
         .into_iter()
         .filter(|poi| seen.insert(poi.osm_id.clone()))
         .filter_map(|mut poi| {
-            let (at_m, off_m) = closest(&segments, poi.at)?;
+            let (at_m, off_m) = closest(&blocks, poi.at)?;
             (off_m <= corridor_m).then(|| {
                 poi.at_m = at_m;
                 poi.off_m = off_m;
@@ -36,9 +43,80 @@ pub(crate) fn place(lines: &[Vec<Coordinate>], found: Vec<Poi>, corridor_m: u32)
     placed
 }
 
+/// A run of at most `BLOCK` points of one segment, with the box of its latitudes and of its
+/// longitudes, each longitude within 180° of the one before.
+struct Block<'a> {
+    points: &'a [Along],
+    south: f64,
+    north: f64,
+    west: f64,
+    east: f64,
+}
+
+/// The blocks of the segments in their order. Two blocks of a segment share a point, so each
+/// pair of points lies in one block.
+fn blocks(segments: &[Vec<Along>]) -> Vec<Block<'_>> {
+    let mut blocks = Vec::new();
+    for segment in segments {
+        // Each pair starts a block once, and a lone point is a block of its own.
+        let starts = if segment.len() == 1 {
+            0..1
+        } else {
+            0..segment.len().saturating_sub(1)
+        };
+        for start in starts.step_by(BLOCK - 1) {
+            blocks.push(Block::of(&segment[start..segment.len().min(start + BLOCK)]));
+        }
+    }
+    blocks
+}
+
+impl<'a> Block<'a> {
+    /// The block of `points`, which hold one point or more.
+    fn of(points: &'a [Along]) -> Self {
+        let first = points.first().map_or(0.0, |first| first.point.longitude);
+        let mut block = Block {
+            points,
+            south: f64::INFINITY,
+            north: f64::NEG_INFINITY,
+            west: first,
+            east: first,
+        };
+        let mut previous = first;
+        for along in points {
+            previous = near(along.point.longitude, previous);
+            block.south = block.south.min(along.point.latitude);
+            block.north = block.north.max(along.point.latitude);
+            block.west = block.west.min(previous);
+            block.east = block.east.max(previous);
+        }
+        block
+    }
+
+    /// The least distance in the plane of `closest` from `target` to a pair of the block. A
+    /// block across the meridian opposite `target` gives 0, because `closest` moves its points
+    /// to both sides of the plane.
+    fn least(&self, target: Coordinate) -> f64 {
+        let centre = f64::midpoint(self.west, self.east);
+        if (self.west..=self.east).contains(&near(target.longitude + 180.0, centre)) {
+            return 0.0;
+        }
+        let longitude = near(target.longitude, centre);
+        let gap = Coordinate {
+            latitude: (self.south - target.latitude)
+                .max(target.latitude - self.north)
+                .max(0.0),
+            longitude: (self.west - longitude).max(longitude - self.east).max(0.0),
+        };
+        let (x, y) = plane(gap, target.latitude);
+        x.hypot(y)
+    }
+}
+
 /// The metre of the closest point of the track to `target` and the distance to it, both whole
-/// metres. `None` for a track without a point.
-fn closest(segments: &[Vec<Along>], target: Coordinate) -> Option<(u32, u32)> {
+/// metres. `None` for a track without a point. The blocks go nearest box first, and of two equal
+/// distances the first pair of the track wins.
+fn closest(blocks: &[Block<'_>], target: Coordinate) -> Option<(u32, u32)> {
     // Each point moves to within 180° of the POI, so a track across the antimeridian keeps its
     // short segments.
     let flat = |point: Coordinate| {
@@ -46,28 +124,39 @@ fn closest(segments: &[Vec<Along>], target: Coordinate) -> Option<(u32, u32)> {
         plane(Coordinate { longitude, ..point }, target.latitude)
     };
     let here = flat(target);
-    let mut best: Option<(f64, f64)> = None;
-    let mut consider = |off: f64, at: f64| {
-        if best.is_none_or(|(best_off, _)| off < best_off) {
-            best = Some((off, at));
+    let mut order: Vec<(f64, usize)> = blocks
+        .iter()
+        .map(|block| block.least(target))
+        .zip(0..)
+        .collect();
+    order.sort_by(|first, second| first.0.total_cmp(&second.0));
+    let mut best: Option<(f64, (usize, usize), f64)> = None;
+    for (least, index) in order {
+        if best.is_some_and(|(off, ..)| least - SLACK > off) {
+            break;
         }
-    };
-    for segment in segments {
-        if let [lone] = segment.as_slice() {
+        let mut consider = |off: f64, pair: usize, at: f64| {
+            if best.is_none_or(|(best_off, key, _)| (off, (index, pair)) < (best_off, key)) {
+                best = Some((off, (index, pair), at));
+            }
+        };
+        let points = blocks[index].points;
+        if let [lone] = points {
             let at = flat(lone.point);
-            consider(off_segment(here, at, at), lone.metres);
+            consider(off_segment(here, at, at), 0, lone.metres);
         }
-        for pair in segment.windows(2) {
-            let [from, to] = pair else { continue };
+        for (pair, window) in points.windows(2).enumerate() {
+            let [from, to] = window else { continue };
             let (start, end) = (flat(from.point), flat(to.point));
             let share = share_on_segment(here, start, end);
             consider(
                 off_segment(here, start, end),
+                pair,
                 share.mul_add(to.metres - from.metres, from.metres),
             );
         }
     }
-    best.map(|(off, at)| (metres(at), metres(off)))
+    best.map(|(off, _, at)| (metres(at), metres(off)))
 }
 
 #[cfg(test)]
@@ -167,6 +256,72 @@ mod tests {
         let placed = place(&lines, vec![poi("node/2", at(50.9, 10.011))], 100);
         near(placed[0].off_m, 70, 1);
         assert!(place(&[], vec![poi("node/3", at(50.9, 10.0))], 100).is_empty());
+    }
+
+    /// The place of the POI against every pair of the track, as before the blocks.
+    fn every_pair(segments: &[Vec<Along>], target: Coordinate) -> Option<(u32, u32)> {
+        let flat = |point: Coordinate| {
+            let longitude = super::near(point.longitude, target.longitude);
+            plane(Coordinate { longitude, ..point }, target.latitude)
+        };
+        let here = flat(target);
+        let mut best: Option<(f64, f64)> = None;
+        for segment in segments {
+            let pairs: Vec<(Along, Along)> = match segment.as_slice() {
+                [lone] => vec![(*lone, *lone)],
+                points => points.windows(2).map(|pair| (pair[0], pair[1])).collect(),
+            };
+            for (from, to) in pairs {
+                let (start, end) = (flat(from.point), flat(to.point));
+                let share = share_on_segment(here, start, end);
+                let off = off_segment(here, start, end);
+                if best.is_none_or(|(best_off, _)| off < best_off) {
+                    best = Some((off, share.mul_add(to.metres - from.metres, from.metres)));
+                }
+            }
+        }
+        best.map(|(off, at)| (metres(at), metres(off)))
+    }
+
+    #[test]
+    fn the_blocks_give_the_place_of_every_pair() {
+        // A winding track of 2000 points in 3 segments with a lone point, and one across 180°.
+        let winding: Vec<Coordinate> = (0..2000)
+            .map(|index| {
+                let step = f64::from(index);
+                at(50.9 + (step / 40.0).sin() * 0.05, 10.0 + step * 0.0004)
+            })
+            .collect();
+        let lines = vec![
+            winding[..700].to_vec(),
+            vec![winding[700]],
+            winding[701..].to_vec(),
+            vec![at(-16.0, 179.7), at(-16.1, 179.95), at(-16.05, -179.8)],
+        ];
+        let segments = along(&lines);
+        let blocks = blocks(&segments);
+        let mut seed: u64 = 7;
+        let mut next = || {
+            seed = seed
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            f64::from(u32::try_from(seed >> 40).unwrap()) / f64::from(1_u32 << 24)
+        };
+        for index in 0..400 {
+            let target = if index % 4 == 0 {
+                at(
+                    -16.3 + next() * 0.5,
+                    179.5 + next() - 360.0 * next().round(),
+                )
+            } else {
+                at(50.7 + next() * 0.4, 9.9 + next())
+            };
+            assert_eq!(
+                closest(&blocks, target),
+                every_pair(&segments, target),
+                "{target:?}"
+            );
+        }
     }
 
     #[test]

@@ -11,6 +11,7 @@ use super::{
 use crate::model::{
     Activity, Adventure, AdventureId, AdventureTarget, ListKind, NoteKind, Status, TrackKind,
 };
+use crate::store::Shown;
 
 /// An old stamp, so a test sees that an edit moves it on.
 const OLD: &str = "2000-01-01T00:00:00Z";
@@ -182,6 +183,38 @@ fn an_edit_of_an_unknown_adventure_is_an_error() {
         .store
         .add_adventure_link(gone, "", "https://a.example")
         .unwrap_err();
+}
+
+#[test]
+fn an_edit_of_the_shown_name_refuses_a_new_adventure_with_the_reused_id() {
+    let bench = Bench::new();
+    bench.store.add_adventure("Ridge").unwrap();
+    let lake = bench.store.add_adventure("Lake").unwrap();
+    bench.store.remove_adventure(lake).unwrap();
+    // SQLite gives the id of the newest removed row to the next new row.
+    let coast = bench.store.add_adventure("Coast").unwrap();
+    assert_eq!(coast, lake);
+    let shown = |name: &str| Shown {
+        id: lake,
+        name: Some(name.to_owned()),
+    };
+    let error = bench.store.remove_adventure(shown("Lake")).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "the adventure Lake changed outside glisr"
+    );
+    bench
+        .store
+        .rename_adventure(shown("Lake"), "Bay")
+        .unwrap_err();
+    bench
+        .store
+        .set_ranges(shown("Lake"), &[(date(2026, 5, 18), date(2026, 5, 18))])
+        .unwrap_err();
+    assert_eq!(bench.adventure(coast).name, "Coast");
+    assert_eq!(bench.adventure(coast).start_date, None);
+    bench.store.rename_adventure(shown("Coast"), "Bay").unwrap();
+    bench.store.remove_adventure(shown("Bay")).unwrap();
 }
 
 #[test]

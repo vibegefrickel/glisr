@@ -1,6 +1,7 @@
 //! The fetch of the POIs along a track. The task asks Overpass and places the POIs, then sends
-//! `Msg::PoisFetched`. The store write happens in the loop. A track without POIs asks one time
-//! per run, when its adventure shows and its shape is there. `r` asks again for the areas and
+//! `Msg::PoisFetched`. The store write happens in the loop. A track without POIs and without the
+//! mark of a complete fetch asks one time per run, when its adventure shows and its shape is
+//! there. `r` asks again for the areas and
 //! the POIs. A failed fetch keeps the stored POIs and shows its error.
 
 use std::time::Instant;
@@ -68,7 +69,7 @@ impl Session {
     }
 
     /// Starts the fetch of the track on top of the selected adventure, if the track has
-    /// no POIs and did not ask in this run.
+    /// no POIs, no mark of a complete fetch, and did not ask in this run.
     pub(super) fn follow_pois(&mut self) {
         let Some(adventure) = self.app.selected() else {
             return;
@@ -81,6 +82,14 @@ impl Session {
             || self.app.pois.loading.is_some()
             || self.app.pois.asked.contains(&(id, kind))
         {
+            return;
+        }
+        // A complete fetch that found no POIs needs no new fetch at the next start.
+        if self.store.pois_fetched(id, kind).unwrap_or_else(|error| {
+            tracing::warn!(error = %error, "read the mark of the POI fetch");
+            false
+        }) {
+            self.app.pois.asked.insert((id, kind));
             return;
         }
         self.start_pois(id, kind);

@@ -6,9 +6,6 @@ use crate::{
     tui::gear::app::{App, Command, ContentLine, FIXED_ENTRIES, edit::Edit},
 };
 
-/// The position past the end of a category. The store puts the row at the end.
-pub(super) const END: u32 = u32::MAX;
-
 impl App {
     /// `J` and `K` in the left pane: the list goes one step inside its group, the starred lists
     /// or the others. A move never crosses the line between the groups.
@@ -103,7 +100,11 @@ fn row_move(list: &List, category: CategoryId, row: RowId, down: bool) -> Option
         return Some(Edit::PlaceRow(row, category, position(to)?));
     }
     let next = list.categories.get(step(index, down)?)?;
-    Some(Edit::PlaceRow(row, next.id, if down { 0 } else { END }))
+    Some(Edit::PlaceRow(
+        row,
+        next.id,
+        if down { 0 } else { Edit::END },
+    ))
 }
 
 /// The index one step down or up, or `None` above the first index.

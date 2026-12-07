@@ -4,11 +4,7 @@ use crate::{
     model::{CategoryId, ClosetPlace, Flags, List, Row, RowPlace},
     tui::gear::app::{
         App, Command, ContentLine,
-        edit::{
-            Buffer, Edit,
-            moves::{END, position},
-            row_place,
-        },
+        edit::{Buffer, Edit, moves::position, row_place},
     },
 };
 
@@ -85,7 +81,7 @@ impl App {
             _ => {
                 let closet = self.library.item(buffer.item)?.closet_category;
                 let name = self.closet_place_name(&ClosetPlace::Existing(closet));
-                (row_place(list, None, &name), END)
+                (row_place(list, None, &name), Edit::END)
             }
         };
         Some(Command::Edit(Edit::PutRow(place, at, buffer)))
@@ -103,7 +99,7 @@ fn heading_place(list: &List, category: CategoryId, after: bool) -> Option<(RowP
         .checked_sub(1)
         .and_then(|before| list.categories.get(before));
     match previous {
-        Some(previous) if !after => Some((RowPlace::Category(previous.id), END)),
+        Some(previous) if !after => Some((RowPlace::Category(previous.id), Edit::END)),
         _ => Some((RowPlace::Category(category), 0)),
     }
 }

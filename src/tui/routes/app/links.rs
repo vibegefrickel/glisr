@@ -7,6 +7,7 @@ use crossterm::event::KeyEvent;
 use tuilibr::text_field::TextField;
 
 use crate::{
+    areas::Stamp,
     model::{Adventure, AdventureId, ListId},
     tui::{
         links::{PackingList, start_place},
@@ -136,18 +137,40 @@ impl App {
 
     /// Another tab changed the store, for example a list removal that cleared a packing list.
     /// `adventures` is the new state. The selection, the line under the cursor and the scroll
-    /// of the details stay, so the map and the caches stay too.
+    /// of the details stay, so the map and the caches stay too. An adventure whose tracks
+    /// changed, also through `glisr route import` in another terminal, loses its shapes.
     pub(crate) fn reloaded(&mut self, adventures: Vec<Adventure>) {
         let selected = self.selected().map(|adventure| adventure.id);
         let place = self.inner_place();
         let kept = (self.detail_box, self.in_box, self.detail_scroll);
+        let changed: Vec<AdventureId> = self
+            .adventures
+            .iter()
+            .filter(|old| {
+                adventures
+                    .iter()
+                    .find(|new| new.id == old.id)
+                    .is_none_or(|new| track_stamps(new) != track_stamps(old))
+            })
+            .map(|old| old.id)
+            .collect();
         self.adventures = adventures;
+        for id in changed {
+            self.drop_shapes(id);
+            if Some(id) == selected {
+                self.map.reset();
+            }
+        }
         self.refresh_order();
         if let Some(id) = selected
             && self.show(id)
         {
             (self.detail_box, self.in_box, self.detail_scroll) = kept;
             self.restore_inner(&place);
+        } else {
+            // The selected adventure went away, so the cursor stands on another one.
+            self.reset_details();
+            self.follow_selection();
         }
     }
 
@@ -206,4 +229,13 @@ impl App {
         self.reset_details();
         self.focus_adventures();
     }
+}
+
+/// The kind and the `Stamp` of each track of `adventure`: a change of one means new shapes.
+fn track_stamps(adventure: &Adventure) -> Vec<(crate::model::TrackKind, Stamp)> {
+    adventure
+        .tracks
+        .iter()
+        .map(|track| (track.kind, Stamp::of(track)))
+        .collect()
 }

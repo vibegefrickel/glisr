@@ -334,7 +334,7 @@ fn zoomed_chart(
 ) -> Option<(Vec<Line<'static>>, profile::Chart)> {
     let spans: Vec<Option<(f64, f64)>> = shown
         .iter()
-        .map(|shape| app.map_view.track_span(&shape.lines))
+        .map(|shape| app.map_view.track_span(shape))
         .collect();
     if spans.iter().all(Option::is_none) {
         return None;

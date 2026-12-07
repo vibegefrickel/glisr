@@ -25,7 +25,7 @@ use crate::{
         links::{Navigate, PackingList},
         session::{
             command::{CommandTab, NOTHING_SELECTED, yes},
-            mouse_acts,
+            editor, mouse_acts,
         },
         tabs::Tab,
         transport::{
@@ -208,10 +208,12 @@ impl Session {
                 self.write(self.store.link_transport(id, adventure), &text);
             }
             Some(Command::Unlink(id)) => self.unlink(id),
-            Some(Command::Open(url)) => match web::open(self.open_url, &url) {
-                Ok(text) => self.app.status.text = text,
-                Err(error) => self.app.status.error = Some(error),
-            },
+            Some(Command::Open(url)) => editor::open_url(
+                self.open_url,
+                &url,
+                &mut self.app.status.text,
+                &mut self.app.status.error,
+            ),
             Some(Command::Navigate(request)) => self.navigation = Some(request),
             None => {}
         }

@@ -14,8 +14,9 @@ use crate::{
 /// Open-Meteo forecasts 16 days: today and the 15 days after it.
 pub(crate) const DAYS: i64 = 16;
 
-/// The forecast API of Open-Meteo gives the weather of up to 92 days before today.
-pub(crate) const PAST_DAYS: i64 = 92;
+/// The days before today with the weather that was. The forecast API of Open-Meteo accepts 92
+/// days, but it sends `null` for the weather code on the oldest 21 of them.
+pub(crate) const PAST_DAYS: i64 = 70;
 
 /// What the forecast of an adventure depends on: its days and the start of its track. A result
 /// with another stamp belongs to an adventure that changed.
@@ -203,22 +204,23 @@ mod tests {
     }
 
     #[test]
-    fn the_range_is_the_92_days_before_today_today_and_the_fifteen_days_after_it() {
+    fn the_range_is_the_70_days_before_today_today_and_the_fifteen_days_after_it() {
         let today = date(12, 5);
         assert!(in_range(date(12, 1), date(12, 5), today));
         assert!(in_range(date(12, 20), date(12, 24), today));
         assert!(in_range(date(12, 1), date(12, 2), today));
-        assert!(in_range(date(9, 1), date(9, 4), today));
-        assert!(!in_range(date(9, 1), date(9, 3), today));
+        assert!(in_range(date(9, 20), date(9, 26), today));
+        assert!(!in_range(date(9, 20), date(9, 25), today));
         assert!(!in_range(date(12, 21), date(12, 24), today));
     }
 
     #[test]
-    fn a_past_trip_asks_the_days_since_its_start_at_most_92() {
+    fn a_past_trip_asks_the_days_since_its_start_at_most_70() {
         let today = date(12, 5);
         assert_eq!(past_days(date(12, 1), today), 4);
         assert_eq!(past_days(date(12, 5), today), 0);
         assert_eq!(past_days(date(12, 20), today), 0);
+        assert_eq!(past_days(date(9, 26), today), 70);
         assert_eq!(past_days(date(8, 1), today), PAST_DAYS);
     }
 

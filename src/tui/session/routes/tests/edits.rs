@@ -306,7 +306,7 @@ async fn the_notes_of_a_removed_adventure_keep_the_draft() {
     session.store.remove_adventure(ridge).unwrap();
     session.on_event(&key(KeyCode::Enter));
     let error = session.app.status.error.clone().unwrap();
-    assert!(error.contains("does not exist"), "{error}");
+    assert!(error.contains("changed outside glisr"), "{error}");
     assert_eq!(prompt_text(&session), "Day 1");
 }
 
@@ -497,7 +497,7 @@ async fn x_p_removes_only_the_planned_track() {
 }
 
 #[tokio::test]
-async fn an_edit_that_the_store_refuses_shows_the_error_and_keeps_the_list() {
+async fn an_edit_that_the_store_refuses_shows_the_error_and_loads_the_list_again() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, ridge) = on_ridge(&dir);
     // Another process removes the adventure while the tab shows it.
@@ -506,5 +506,31 @@ async fn an_edit_that_the_store_refuses_shows_the_error_and_keeps_the_list() {
     answer(&mut session, "x");
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("The edit failed: "), "{error}");
-    assert_eq!(session.app.adventures.len(), 2, "the list stays");
+    assert_eq!(session.app.adventures.len(), 1, "the list loads again");
+}
+
+#[tokio::test]
+async fn x_refuses_a_new_adventure_with_the_reused_id_of_the_shown_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    let broken = session.app.selected().unwrap().id;
+    assert_eq!(session.app.selected().unwrap().name, "Broken");
+    // Another process removes "Broken", then adds an adventure with its id.
+    session.store.remove_adventure(broken).unwrap();
+    assert_eq!(session.store.add_adventure("Coast").unwrap(), broken);
+    type_text(&mut session, "xy");
+    let error = session.app.status.error.clone().unwrap();
+    assert!(
+        error.contains("the adventure Broken changed outside glisr"),
+        "{error}"
+    );
+    assert_eq!(stored(&session, broken).unwrap().name, "Coast");
+    let names: Vec<&str> = session
+        .app
+        .adventures
+        .iter()
+        .map(|adventure| adventure.name.as_str())
+        .collect();
+    assert!(names.contains(&"Coast"), "{names:?}");
+    assert!(!names.contains(&"Broken"), "{names:?}");
 }

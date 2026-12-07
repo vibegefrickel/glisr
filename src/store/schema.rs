@@ -8,7 +8,7 @@ use super::lists::is_template_name;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 18;
+pub(super) const SCHEMA_VERSION: u32 = 19;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -84,6 +84,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 18 {
         migrate_to_v18(connection)?;
+    }
+    if current < 19 {
+        migrate_to_v19(connection)?;
     }
     Ok(())
 }
@@ -559,6 +562,24 @@ fn migrate_to_v18(connection: &mut Connection) -> Result<()> {
     transaction.execute_batch(
         "ALTER TABLE pois ADD COLUMN tags TEXT;
          PRAGMA user_version=18;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the mark of each track whose POI fetch is complete, so a track with 0 POIs does not ask
+/// Overpass again at each start. A track with a row in `pois` gets the mark, because only a
+/// complete fetch writes rows.
+fn migrate_to_v19(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "CREATE TABLE poi_fetches (
+             track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+             fetched_at TEXT NOT NULL
+         );
+         INSERT INTO poi_fetches (track_id, fetched_at)
+             SELECT track_id, MAX(fetched_at) FROM pois GROUP BY track_id;
+         PRAGMA user_version=19;",
     )?;
     transaction.commit()?;
     Ok(())

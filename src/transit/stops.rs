@@ -52,16 +52,22 @@ pub(crate) async fn stops(
         REVERSE_PATH,
         &[("place", &place), ("type", "STOP"), ("language", "en")],
     )?;
-    let answer: Vec<StopJson> = http::get_json(client, url).await?;
-    Ok(nearest(answer, at))
+    Ok(nearest(named(client, url).await?, at))
 }
 
 /// The stations and places of `name`: the stops first, one per name, then the places that are
 /// not near a stop, each in the order of the answer, with the town as the region.
 pub(crate) async fn geocode(client: &reqwest::Client, site: &str, name: &str) -> Result<Vec<Hit>> {
     let url = http::url(site, GEOCODE_PATH, &[("text", name), ("language", "en")])?;
-    let answer: Vec<StopJson> = http::get_json(client, url).await?;
-    Ok(stops_first(answer))
+    Ok(stops_first(named(client, url).await?))
+}
+
+/// The entries of the answer at `url` with a name. Transitous can send a stop with the name
+/// `""`, and the picker would show it as an empty row.
+async fn named(client: &reqwest::Client, url: reqwest::Url) -> Result<Vec<StopJson>> {
+    let mut answer: Vec<StopJson> = http::get_json(client, url).await?;
+    answer.retain(|entry| !entry.name.trim().is_empty());
+    Ok(answer)
 }
 
 /// The distinct stops of `answer`, then its places farther than `NEAR_STOP_METRES` from each
@@ -154,6 +160,7 @@ mod tests {
     use crate::http::server::{Reply, Server};
 
     const ANSWER: &str = r#"[
+        {"type":"STOP","name":"","lat":50.917,"lon":14.15},
         {"type":"STOP","name":"Example Village Station","lat":50.92,"lon":14.16,
          "areas":[{"name":"Saxony","default":false},{"name":"Example Village","default":true}]},
         {"type":"STOP","name":"Example Village Quay","lat":50.9171,"lon":14.1501,

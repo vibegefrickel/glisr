@@ -10,24 +10,29 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: b4f391c
+- Commit: 74fc801
 - Done (1720a8d, b4f391c): schema 17 and 18, the POI popup with its OSM facts, four POI boxes,
   the 500 m corridor, the POI cuts, the profile marker, the map clicks, the theme colours of the
   POIs, the Water gaps box, the sun times of the Forecast box and the A4 sheets of `:sheet`.
-- Done (uncommitted): the 23 fixes of the repo audit, and the areas without the "no night" mark.
+- Done (74fc801): the 23 fixes of the repo audit, and the areas without the "no night" mark.
   The Gotchas of AGENTS.md name each fix.
-- Done (uncommitted): a session test for "Saved, but the list does not load" (audit fix 13), and
-  `Adventure::top_track` in `model`. The sheet uses only `tui::routes::format` of the TUI.
-- Open (agent): nothing.
-- Open (user): commit the changes of `../tuilibr` first, then the changes of glisr.
-- Open (user): back up the database, then `just install`. The first start migrates to schema 18.
+- Done (74fc801): a session test for "Saved, but the list does not load" (audit fix 13), and
+  `Adventure::top_track` in `model`. The overlays cover the pictures (`PictureCache::cover`).
+- Done (uncommitted): the 16 fixes of the second audit: the name guard of the Routes edits,
+  schema 19 with `poi_fetches`, the shapes after a reload, the packing sheet columns, `↑` `↓`
+  of the Transport search, the wall-clock hours, `PAST_DAYS` 70, stops without a name, the
+  sheet map across 180°, the POI blocks, the elevation spacing and the draw of the rows in view.
+- Open (agent): the draw of the Routes details still clones the selected adventure and builds
+  the lines of every box (audit 2, finding 12).
+- Open (user): commit glisr. tuilibr is at fb75ff7.
+- Open (user): back up the database, then `just install`. The first start migrates to schema 19.
 - Open (user): when Overpass is back, press `r` on each track with POIs. The stored POIs get the
   new cuts and the tags of the popup only after `r`.
-- Open (user): print a sheet in the browser. Test the marker and the map clicks in Ghostty.
+- Open (user): print a sheet and a packing list in the browser. Test the marker, the map clicks
+  and the help over the pictures in Ghostty.
 - Open (user): row 2 of a transport entry cuts in a 40-cell list pane. Two commits have the
   message ".".
-- Health: `just check` passes (2081 tests). The review of the uncommitted changes found no
-  defect. No worker is live.
+- Health: `just check` passes (2102 tests) against tuilibr fb75ff7. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -561,7 +566,7 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   Open-Meteo at the first point of the planned track, else of the tracked track, for the days of
   the adventure in the next 16 days. The forecast stays in memory only. It stays fresh for 1
   hour, and an error for 30 s. An adventure without a track shows "No track for a forecast".
-  A trip in the last 92 days gets the weather that was, through `past_days` of the same request
+  A trip in the last 70 days gets the weather that was, through `past_days` of the same request
   (2026-12-05). An older trip shows "No weather data".
 
 - **Links.** On the heading `Links` and on a link, `a` `e` `x` `J` `K` and Enter work on the

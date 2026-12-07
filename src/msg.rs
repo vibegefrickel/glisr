@@ -52,14 +52,15 @@ pub(crate) enum Msg {
     ImportLoaded(Result<Box<Loaded>, String>),
     /// The stats and the region of the track of `:import` are ready, or the error.
     ImportDrafted(Result<Box<TrackDraft>, String>),
-    /// The search of `f` in the Transport tab ended: the itineraries of Transitous, or the
-    /// error. One search runs at a time.
+    /// The search of the Transport tab ended: the itineraries of Transitous, or the error. One
+    /// search runs at a time.
     TripsFound {
         search: Box<Search>,
         result: Result<Vec<Found>, String>,
     },
-    /// The place search of a place name of the Transport tab ended: the hits of Open-Meteo, or
-    /// the error. One place search runs at a time.
+    /// A lookup of the Transport tab ended: the stations and places of a name from the geocoder
+    /// of Transitous, or the stops near the track end for `gt` from its stop search, or the
+    /// error. Only the answer of the waiting lookup (`App::lookup`) counts.
     TransportPlacesFound {
         query: String,
         result: Result<Vec<Hit>, String>,

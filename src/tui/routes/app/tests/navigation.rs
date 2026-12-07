@@ -89,3 +89,54 @@ fn the_list_scrolls_to_show_both_rows_and_the_heading_of_a_group() {
     app.select(0);
     assert_eq!(app.scroll, 0);
 }
+
+/// The app on Ridge Trail, the adventure with the shapes.
+fn on_ridge() -> App {
+    let mut app = app();
+    app.select(2);
+    app.follow_selection();
+    assert_eq!(app.selected().unwrap().id, AdventureId(1));
+    app
+}
+
+#[test]
+fn a_reload_with_another_track_drops_its_shapes_and_keeps_the_others() {
+    let mut app = on_ridge();
+    app.reloaded(app.adventures.clone());
+    assert!(app.shapes.contains_key(&AdventureId(1)), "the same tracks");
+    // `glisr route import` in another terminal replaced the tracked track.
+    let mut adventures = app.adventures.clone();
+    adventures[0].tracks[1].stats.distance_m = 12_000;
+    app.reloaded(adventures);
+    assert!(!app.shapes.contains_key(&AdventureId(1)));
+}
+
+#[test]
+fn the_marker_stays_on_a_shorter_track_after_a_reload() {
+    let mut app = on_ridge();
+    inside(&mut app, DetailBox::Elevation);
+    app.profile_marker = 50_000;
+    let mut adventures = app.adventures.clone();
+    adventures[0].tracks[1].stats.distance_m = 12_000;
+    app.reloaded(adventures);
+    app.follow_selection();
+    assert_eq!(app.marker(), Some(12_000));
+}
+
+#[test]
+fn a_reload_without_the_selected_adventure_resets_the_details() {
+    let mut app = on_ridge();
+    inside(&mut app, DetailBox::Links);
+    (app.poi_cursor, app.link_cursor, app.detail_scroll) = (1, 1, 7);
+    app.map_view.steps = 2;
+    // The CLI merged Ridge Trail away, so the cursor stands on another adventure.
+    let rest = app.adventures[1..].to_vec();
+    app.reloaded(rest);
+    assert_ne!(app.selected().unwrap().id, AdventureId(1));
+    assert_eq!((app.detail_box, app.in_box), (DetailBox::Map, false));
+    assert_eq!(
+        (app.poi_cursor, app.link_cursor, app.detail_scroll),
+        (0, 0, 0)
+    );
+    assert_eq!(app.map_view, MapView::default());
+}

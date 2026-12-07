@@ -245,7 +245,7 @@ mod tests {
         let mut app = app();
         let line = |app: &App, index: usize| texts(&weather_lines(app, &app.adventures[index], 60));
         assert_eq!(line(&app, 1), ["No dates"]);
-        // The trip of the fixture lies more than 92 days back.
+        // The trip of the fixture lies more than 70 days back.
         assert_eq!(line(&app, 0), ["No weather data"]);
         let today = app.today();
         app.adventures[0].start_date = Some(today.saturating_add(20.days()));

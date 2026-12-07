@@ -8,7 +8,7 @@ use jiff::tz::TimeZone;
 
 use crate::{
     model::{AdventureId, DateRange, KeepPlanned, ListId, MapLayer, TrackKind},
-    store::Store,
+    store::{Shown, Store},
     tracks::{file, import, merge, split, stats},
     tui::{
         links,
@@ -47,26 +47,37 @@ fn kind_facts(
     Ok(((stats.total_s, stats.moving_s), days))
 }
 
-/// Writes `edit` and returns the id of a new adventure. `zone` gives the days of a split.
-fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<AdventureId>> {
+/// Writes `edit` and returns the id of a new adventure. `shown` is the name of the adventure
+/// on the screen, and the store refuses the write when the row has another name. `zone` gives
+/// the days of a split.
+fn write(
+    store: &Store,
+    edit: &Edit,
+    shown: Option<&str>,
+    zone: &TimeZone,
+) -> Result<Option<AdventureId>> {
+    let shown = |id: &AdventureId| Shown {
+        id: *id,
+        name: shown.map(str::to_owned),
+    };
     match edit {
         Edit::AddAdventure(name) => return store.add_adventure(name).map(Some),
         Edit::Split(id, kind) => return split::split(store, *id, *kind, zone).map(Some),
-        Edit::Rename(id, name) => store.rename_adventure(*id, name)?,
-        Edit::Dates(id, ranges) => store.set_ranges(*id, ranges)?,
-        Edit::Notes(id, kind, stored, text) => store.set_notes(*id, *kind, stored, text)?,
-        Edit::Status(id, status) => store.set_status(*id, *status)?,
-        Edit::Activity(id, activity) => store.set_activity(*id, *activity)?,
-        Edit::Group(id, group) => store.set_group(*id, *group)?,
+        Edit::Rename(id, name) => store.rename_adventure(shown(id), name)?,
+        Edit::Dates(id, ranges) => store.set_ranges(shown(id), ranges)?,
+        Edit::Notes(id, kind, stored, text) => store.set_notes(shown(id), *kind, stored, text)?,
+        Edit::Status(id, status) => store.set_status(shown(id), *status)?,
+        Edit::Activity(id, activity) => store.set_activity(shown(id), *activity)?,
+        Edit::Group(id, group) => store.set_group(shown(id), *group)?,
         Edit::Outdooractive(id, url) | Edit::ChangeOutdooractive(id, Some(url)) => {
-            store.set_outdooractive_url(*id, url)?;
+            store.set_outdooractive_url(shown(id), url)?;
         }
-        Edit::ChangeOutdooractive(id, None) => store.remove_outdooractive_url(*id)?,
-        Edit::RemoveAdventure(id) => store.remove_adventure(*id)?,
-        Edit::RemoveTrack(id, kind) => store.remove_track(*id, *kind)?,
+        Edit::ChangeOutdooractive(id, None) => store.remove_outdooractive_url(shown(id))?,
+        Edit::RemoveAdventure(id) => store.remove_adventure(shown(id))?,
+        Edit::RemoveTrack(id, kind) => store.remove_track(shown(id), *kind)?,
         Edit::Kind(id, kind) => {
             let (times, days) = kind_facts(store, *id, *kind, zone)?;
-            store.set_track_kind(*id, *kind, times, &days)?;
+            store.set_track_kind(shown(id), *kind, times, &days)?;
         }
         Edit::AddLink(id, LinkDraft { label, url }) => {
             store.add_adventure_link(*id, label, url)?;
@@ -81,11 +92,16 @@ fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<Adventure
 }
 
 impl Session {
-    /// Writes the edit, then loads the adventures again. An error shows in the message row and
-    /// changes nothing. A failed write of the notes opens their prompt again with the draft. A
-    /// stored Outdooractive page opens at once.
+    /// Writes the edit, then loads the adventures again. An error shows in the message row,
+    /// changes nothing, and loads the adventures again, because another process can change
+    /// them. A failed write of the notes opens their prompt again with the draft. A stored
+    /// Outdooractive page opens at once.
     pub(super) fn edit(&mut self, edit: &Edit) {
-        let written = write(&self.store, edit, &self.zone);
+        let shown = edit
+            .adventure()
+            .and_then(|id| self.app.adventure_by_id(id))
+            .map(|adventure| adventure.name.as_str());
+        let written = write(&self.store, edit, shown, &self.zone);
         if written.is_ok()
             && let Edit::Activity(id, _) = edit
             && self
@@ -108,9 +124,9 @@ impl Session {
             Err(error) => {
                 tracing::warn!(error = %error, "edit an adventure");
                 let mut message = format!("The edit failed: {error:#}");
+                // The list and the prompt of the notes get what the store holds now.
+                self.reload_adventures();
                 if let Edit::Notes(id, kind, started, draft) = edit {
-                    // The prompt gets the text that the store holds now.
-                    self.reload_adventures();
                     self.app.notes_failed(*id, *kind, started, draft);
                     message.push_str(". Your text stays in the prompt.");
                 }
@@ -161,7 +177,7 @@ impl Session {
     pub(super) fn set_list(&mut self, id: AdventureId, list: Option<ListId>) {
         let stored = match list {
             Some(template) => self.copy_list(id, template),
-            None => self.store.set_packing_list(id, None),
+            None => self.store.set_packing_list(self.shown(id), None),
         }
         .and_then(|()| self.store.adventures());
         match stored {
@@ -173,6 +189,7 @@ impl Session {
             }
             Err(error) => {
                 tracing::warn!(error = %error, "store the packing list");
+                self.reload_adventures();
                 self.app.status.error =
                     Some(format!("The packing list does not change: {error:#}"));
             }
@@ -187,10 +204,22 @@ impl Session {
             .adventure_by_id(id)
             .map(App::copy_name)
             .with_context(|| format!("the adventure {} does not exist", id.0))?;
-        self.store.copy_list_to_adventure(template, &name, id)?;
+        self.store
+            .copy_list_to_adventure(template, &name, self.shown(id))?;
         self.gear_stale = true;
         self.app.lists = links::packing_lists(&self.store.load()?);
         Ok(())
+    }
+
+    /// The adventure `id` with the name on the screen, so the store refuses a reused id.
+    fn shown(&self, id: AdventureId) -> Shown {
+        Shown {
+            id,
+            name: self
+                .app
+                .adventure_by_id(id)
+                .map(|adventure| adventure.name.clone()),
+        }
     }
 
     /// The name of the list `id` before the copy, for the message of the Packing list box.

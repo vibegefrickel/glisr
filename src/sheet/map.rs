@@ -17,6 +17,7 @@ use crate::{
         tiles::{MAX_ZOOM, MapFrame},
     },
     model::{Coordinate, MapLayer},
+    tracks::stats,
 };
 
 /// The pixels of the map: 190 × 140 mm at about 214 dpi.
@@ -115,17 +116,10 @@ pub(super) fn frame(lines: &[Vec<Coordinate>]) -> Option<MapFrame> {
     ))
 }
 
-/// The box of `lines` with `MARGIN` on each side.
+/// The box of `lines` with `MARGIN` on each side, narrow across the antimeridian.
 fn bounds(lines: &[Vec<Coordinate>]) -> Option<(Coordinate, Coordinate)> {
-    let mut points = lines.iter().flatten();
-    let first = *points.next()?;
-    let (mut south_west, mut north_east) = (first, first);
-    for point in points {
-        south_west.latitude = south_west.latitude.min(point.latitude);
-        south_west.longitude = south_west.longitude.min(point.longitude);
-        north_east.latitude = north_east.latitude.max(point.latitude);
-        north_east.longitude = north_east.longitude.max(point.longitude);
-    }
+    let first = *lines.iter().flatten().next()?;
+    let (south_west, north_east) = stats::bounds(lines.iter().flatten().copied(), first);
     let pad_latitude = (north_east.latitude - south_west.latitude) * MARGIN;
     let pad_longitude = (north_east.longitude - south_west.longitude) * MARGIN;
     Some((

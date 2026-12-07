@@ -118,6 +118,26 @@ async fn an_adventure_fetches_its_pois_once_and_shows_them_from_the_store() {
 }
 
 #[tokio::test]
+async fn a_track_with_the_mark_and_no_pois_starts_no_fetch_but_r_fetches() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = services().await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let id = session.app.selected().unwrap().id;
+    let stamp = session.store.stamp(id, TrackKind::Tracked);
+    session
+        .store
+        .replace_pois(id, TrackKind::Tracked, &stamp, &[])
+        .unwrap();
+    session.on_event(&Event::FocusGained);
+    assert_eq!(session.app.pois.loading, None);
+    assert!(server.requests().is_empty());
+    fetch_again(&mut session);
+    assert!(session.app.pois.loading.is_some());
+    settle(&mut session, &mut messages).await;
+    assert_eq!(server.requests(), ["/overpass"]);
+}
+
+#[tokio::test]
 async fn r_fetches_the_areas_and_the_pois_and_a_failed_fetch_keeps_the_stored_pois() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;

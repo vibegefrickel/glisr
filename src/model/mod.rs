@@ -82,6 +82,42 @@ pub(crate) fn host(url: &str) -> &str {
     host.strip_prefix("www.").unwrap_or(host)
 }
 
+/// The entry that a command names, so that `glisr export` and `glisr route` read a name and an
+/// id alike: the one entry whose name is `query` without regard to case, else the entry with
+/// the id `query`. `key` gives the name and the id of an entry. Two entries with one name are
+/// an error that names both ids, with `plural` as the word of the entries. No entry is `None`.
+pub(crate) fn find_named<'a, T>(
+    entries: &'a [T],
+    query: &str,
+    plural: &str,
+    key: impl Fn(&T) -> (&str, i64),
+) -> anyhow::Result<Option<&'a T>> {
+    let query = query.trim();
+    let wanted = query.to_lowercase();
+    let named: Vec<&T> = entries
+        .iter()
+        .filter(|entry| key(entry).0.trim().to_lowercase() == wanted)
+        .collect();
+    match named.as_slice() {
+        [entry] => Ok(Some(entry)),
+        [] => Ok(query
+            .parse::<i64>()
+            .ok()
+            .and_then(|id| entries.iter().find(|entry| key(entry).1 == id))),
+        several => {
+            let ids: Vec<String> = several
+                .iter()
+                .map(|entry| key(entry).1.to_string())
+                .collect();
+            anyhow::bail!(
+                "{} {plural} are named \"{query}\", use an id: {}",
+                several.len(),
+                ids.join(", ")
+            )
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

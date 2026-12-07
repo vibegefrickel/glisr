@@ -10,8 +10,7 @@ use ratatui::layout::{Position, Rect};
 
 use crate::{
     map::tiles::{MAX_ZOOM, MapFrame, zoom_at},
-    model::Coordinate,
-    tracks::shape,
+    tracks::shape::Shape,
     tui::routes::{
         app::{App, Pane},
         keys::Action,
@@ -123,10 +122,10 @@ impl MapView {
         Some(self.boxed(self.fit.as_ref()?))
     }
 
-    /// The distances of the part of `lines` inside the box after a zoom or a pan, for the
+    /// The distances of the part of `shape` inside the box after a zoom or a pan, for the
     /// profile. `None` for the fit, without a tile map and without a point inside.
-    pub(crate) fn track_span(&self, lines: &[Vec<Coordinate>]) -> Option<(f64, f64)> {
-        shown_span(lines, &self.zoomed_frame()?)
+    pub(crate) fn track_span(&self, shape: &Shape) -> Option<(f64, f64)> {
+        shown_span(shape, &self.zoomed_frame()?)
     }
 
     /// The pan ends: the map takes the place under the box as its new centre, so the next
@@ -278,13 +277,13 @@ impl App {
     }
 }
 
-/// The distance from the start of `lines` to the first and to the last point inside `frame`,
-/// in metres, by `shape::along`. A track that leaves the box and comes back spans both parts. `None` without a
-/// point inside.
-pub(super) fn shown_span(lines: &[Vec<Coordinate>], frame: &MapFrame) -> Option<(f64, f64)> {
+/// The distance from the start of `shape` to the first and to the last point inside `frame`,
+/// in metres, from `Shape::metres`. A track that leaves the box and comes back spans both parts.
+/// `None` without a point inside.
+pub(super) fn shown_span(shape: &Shape, frame: &MapFrame) -> Option<(f64, f64)> {
     let (width, height) = (f64::from(frame.width), f64::from(frame.height));
     let mut span: Option<(f64, f64)> = None;
-    for (&point, along) in shape::along(lines, |&point| point) {
+    for (&point, &along) in shape.lines.iter().flatten().zip(&shape.metres) {
         let (x, y) = frame.pixel(point);
         if (0.0..=width).contains(&x) && (0.0..=height).contains(&y) {
             span = Some(span.map_or((along, along), |(first, _)| (first, along)));

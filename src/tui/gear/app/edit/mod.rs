@@ -80,6 +80,11 @@ pub(crate) enum Edit {
     RemoveLink(LinkId),
 }
 
+impl Edit {
+    /// The position past the end of a category. The store puts the row at the end.
+    pub(crate) const END: u32 = u32::MAX;
+}
+
 /// The row of `dd` and `yy`: the item, the quantity and the flags. `p` and `P` add it as a new
 /// row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

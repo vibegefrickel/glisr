@@ -48,7 +48,8 @@ impl App {
 
     /// When the selected adventure changes, the map shows the whole track again, also after
     /// Enter on a POI. The session calls it after each event and each message, so every path
-    /// counts: a key, a click, the filter, `gr`, a merge, a removal and a new adventure.
+    /// counts: a key, a click, the filter, `gr`, a merge, a removal and a new adventure. A POI
+    /// that left the track on top ends its focus, and the marker stays on the track on top.
     pub(crate) fn follow_selection(&mut self) {
         let selected = self.selected().map(|adventure| adventure.id);
         if selected != self.followed {
@@ -62,6 +63,26 @@ impl App {
         {
             self.poi_focus = None;
         }
+        if self
+            .poi_focus
+            .as_ref()
+            .is_some_and(|focus| !self.shows_poi(&focus.osm_id))
+        {
+            self.poi_focus = None;
+            self.reset_map_view();
+        }
+        let length = self
+            .selected()
+            .and_then(|adventure| adventure.track(adventure.top_track()?))
+            .map_or(0, |track| track.stats.distance_m);
+        self.profile_marker = self.profile_marker.min(length);
+    }
+
+    /// `true` when the track on top of the selected adventure has the POI `osm_id`.
+    fn shows_poi(&self, osm_id: &str) -> bool {
+        self.selected()
+            .and_then(|adventure| self.shown_pois(adventure))
+            .is_some_and(|(_, pois)| pois.iter().any(|poi| poi.osm_id == osm_id))
     }
 
     /// Selects the entry `index`. A new adventure shows its details from the top.

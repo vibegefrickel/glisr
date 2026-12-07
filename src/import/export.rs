@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::model::Totals;
-use crate::model::{Library, List};
+use crate::model::{Library, List, find_named};
 
 /// The columns of a lighterpack export, in their order.
 const HEADER: [&str; 10] = [
@@ -57,28 +57,10 @@ pub(crate) fn csv_text(list: &List, library: &Library) -> Result<String> {
 /// that names both ids.
 pub(crate) fn find_list<'a>(library: &'a Library, query: &str) -> Result<&'a List> {
     let query = query.trim();
-    let named: Vec<&List> = library
-        .lists
-        .iter()
-        .filter(|list| list.name.trim().to_lowercase() == query.to_lowercase())
-        .collect();
-    match named.as_slice() {
-        [list] => return Ok(list),
-        [] => {}
-        several => {
-            let ids: Vec<String> = several.iter().map(|list| list.id.0.to_string()).collect();
-            anyhow::bail!(
-                "{} lists are named \"{query}\", use an id: {}",
-                several.len(),
-                ids.join(", ")
-            );
-        }
-    }
-    query
-        .parse::<i64>()
-        .ok()
-        .and_then(|id| library.lists.iter().find(|list| list.id.0 == id))
-        .with_context(|| format!("no list \"{query}\""))
+    find_named(&library.lists, query, "lists", |list| {
+        (&list.name, list.id.0)
+    })?
+    .with_context(|| format!("no list \"{query}\""))
 }
 
 /// Gives the file name of a list: the name with `/` and control characters as `_`.

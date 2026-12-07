@@ -7,6 +7,8 @@
    "areas": [{"name": "Fernhill", "default": true}]},
   {"type": "STOP", "name": "Fernhill Central,Station", "lat": 50.2501, "lon": 11.5001},
   {"type": "STOP", "name": "Fernhill North", "lat": 50.29, "lon": 11.52},
+  {"type": "STOP", "name": " ", "lat": 50.3, "lon": 11.6},
+  {"type": "PLACE", "name": "", "lat": 50.4, "lon": 11.7},
   {"type": "STOP", "name": "Fernhill Central Station", "lat": 52.1, "lon": 9.8,
    "areas": [{"name": "Brookvale", "default": true}]},
   {"type": "PLACE", "name": "Fernhill Castle", "lat": 50.27, "lon": 11.47,

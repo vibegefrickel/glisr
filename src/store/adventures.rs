@@ -121,6 +121,41 @@ pub(super) fn ensure_adventure(connection: &Connection, id: AdventureId) -> Resu
     ensure_exists(connection, "adventures", id.0, "the adventure")
 }
 
+/// An adventure as the TUI showed it. SQLite gives the id of the newest removed row to the next
+/// new adventure, so a write with the shown name refuses a row with another name. A bare id
+/// writes without this check.
+#[derive(Debug, Clone)]
+pub(crate) struct Shown {
+    pub(crate) id: AdventureId,
+    pub(crate) name: Option<String>,
+}
+
+impl From<AdventureId> for Shown {
+    fn from(id: AdventureId) -> Self {
+        Self { id, name: None }
+    }
+}
+
+/// Makes sure that the shown adventure still has its name, and gives its id. The caller holds
+/// the transaction, so no other write lands between the check and the write.
+pub(super) fn ensure_shown(connection: &Connection, shown: Shown) -> Result<AdventureId> {
+    let Some(name) = shown.name else {
+        return Ok(shown.id);
+    };
+    let stored: Option<String> = connection
+        .query_row(
+            "SELECT name FROM adventures WHERE id = ?1",
+            [shown.id.0],
+            |row| row.get(0),
+        )
+        .optional()?;
+    anyhow::ensure!(
+        stored.as_ref() == Some(&name),
+        "the adventure {name} changed outside glisr"
+    );
+    Ok(shown.id)
+}
+
 /// The tracks of all adventures, without their GPX files.
 fn read_tracks(connection: &Connection) -> Result<HashMap<AdventureId, Vec<Track>>> {
     let mut statement = connection.prepare(

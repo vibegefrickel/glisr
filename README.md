@@ -23,7 +23,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     Packing list, `i` opens the tab or the picker. On the notes, `i` or `e` opens the editor.
     Inside the boxes of the POIs and the links, `gg` goes to the first entry.
   - The Forecast box shows the daily forecast at the start of the track for the days of the
-    adventure in the next 16 days. For a trip in the last 92 days, it shows the weather that
+    adventure in the next 16 days. For a trip in the last 70 days, it shows the weather that
     was.
   - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `zm` changes the
     layer. Without Kitty graphics, the map is in braille.

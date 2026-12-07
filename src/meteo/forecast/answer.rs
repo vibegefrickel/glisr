@@ -5,6 +5,7 @@ use anyhow::{Context, bail};
 use jiff::{
     Timestamp,
     civil::{Date, DateTime},
+    tz::{Offset, TimeZone},
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -163,7 +164,12 @@ impl RawCurrent {
 }
 
 impl RawForecast {
-    fn into_forecast(self, fetched_at: Timestamp, place: &str) -> anyhow::Result<Forecast> {
+    fn into_forecast(mut self, fetched_at: Timestamp, place: &str) -> anyhow::Result<Forecast> {
+        wall_clock(
+            &mut self.hourly.time,
+            self.utc_offset_seconds,
+            &self.timezone,
+        );
         let current = self.current.into_current(&self.hourly);
         Ok(Forecast {
             timezone: self.timezone,
@@ -176,14 +182,36 @@ impl RawForecast {
     }
 }
 
+/// Open-Meteo labels the whole series with the offset of today, so each hour on the other side
+/// of a change of the summer time is one hour off. Gives each label the wall-clock time of
+/// `timezone`. A zone that jiff does not know keeps the labels.
+fn wall_clock(labels: &mut [DateTime], offset_seconds: i32, timezone: &str) {
+    let (Ok(offset), Ok(zone)) = (
+        Offset::from_seconds(offset_seconds),
+        TimeZone::get(timezone),
+    ) else {
+        return;
+    };
+    for label in labels {
+        if let Ok(moment) = offset.to_timestamp(*label) {
+            *label = zone.to_datetime(moment);
+        }
+    }
+}
+
 /// Each day takes the hours with its date. The hours come in order, so one pass is enough. An
-/// hour or a day with a `null` in a required column drops out. A place with no day left is an
-/// error that names the first drop.
+/// hour before the first day, after a change of the summer time, drops out. An hour or a day
+/// with a `null` in a required column drops out. A place with no day left is an error that names
+/// the first drop.
 fn days(hourly: &RawHourly, daily: &RawDaily, place: &str) -> anyhow::Result<Vec<Day>> {
     let mut rows = (0..hourly.time.len()).peekable();
     let mut days = Vec::with_capacity(daily.time.len());
     let mut first_drop: Option<String> = None;
     for (row, &date) in daily.time.iter().enumerate() {
+        while rows
+            .next_if(|&hour_row| hourly.time[hour_row].date() < date)
+            .is_some()
+        {}
         let day_rows: Vec<usize> =
             std::iter::from_fn(|| rows.next_if(|&hour_row| hourly.time[hour_row].date() == date))
                 .collect();

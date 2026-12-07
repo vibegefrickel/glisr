@@ -125,6 +125,33 @@ fn up_and_down_move_the_day_and_keep_the_time() {
 }
 
 #[test]
+fn up_moves_the_field_with_the_date_of_one_moment_and_keeps_the_search_valid() {
+    let mut app = app();
+    app.apply(Action::EditSearch);
+    app.form.from = "Ashford at 13".into();
+    app.form.line = "Fernhill tomorrow".into();
+    app.search_key(&key(KeyCode::Up));
+    assert_eq!(app.status.error, None);
+    assert_eq!(app.form.from.text(), "Ashford at 13");
+    let (_, moment, back) = app.read_line().unwrap();
+    assert_eq!(moment.time, at("2026-05-12T13:00:00Z"));
+    assert_eq!(back, None);
+}
+
+#[test]
+fn up_moves_both_ways_of_a_search_there_and_back() {
+    let mut app = app();
+    app.apply(Action::EditSearch);
+    app.form.from = "Ashford tomorrow at 9".into();
+    app.form.line = "Fernhill tomorrow by 18".into();
+    app.search_key(&key(KeyCode::Up));
+    assert_eq!(app.status.error, None);
+    let (_, moment, back) = app.read_line().unwrap();
+    assert_eq!(moment.time, at("2026-05-12T09:00:00Z"));
+    assert_eq!(back.unwrap().1.time, at("2026-05-12T18:00:00Z"));
+}
+
+#[test]
 fn the_start_is_home_and_without_home_an_error_names_the_weather_tab() {
     let mut app = app();
     assert_eq!(app.start().unwrap().unwrap().text, "Ashford");

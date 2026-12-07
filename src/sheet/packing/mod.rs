@@ -3,11 +3,16 @@
 //! the back of the page. Each page has the fixed size of A4 and hides what does not fit, so the
 //! sheet never takes a third page.
 
+use std::ops::Range;
+
 use super::html::escape;
 use crate::model::{Category, Library, List, Totals};
 
-/// The lines of three columns of one page: about 90 lines a column at 7 pt.
-const PAGE_LINES: usize = 3 * 88;
+/// The columns of one page.
+const COLUMNS: usize = 3;
+
+/// The lines of one column: Chromium draws about 82 lines of 7 pt into the 277 mm of a column.
+const COLUMN_LINES: usize = 80;
 
 /// The lines of the head of the first page: the name, the description and the totals.
 const HEAD_LINES: usize = 12;
@@ -51,20 +56,26 @@ pub(crate) fn html(list: &List, library: &Library) -> String {
         grams(totals.consumable.value()),
         totals.items
     ));
-    let (front, back) = pages(&list.categories);
-    let section = |categories: &[&Category], head: &str| {
-        let blocks: Vec<String> = categories
+    let (pieces, rest) = pages(&list.categories);
+    let (front, back): (Vec<_>, Vec<_>) = pieces.iter().partition(|piece| piece.column < COLUMNS);
+    let section = |pieces: &[&Piece<'_>], head: &str, end: &str| {
+        let blocks: Vec<String> = pieces
             .iter()
-            .map(|category| category_block(category, library))
+            .map(|piece| category_block(piece, library))
             .collect();
         format!(
-            "<section class=\"page\">{head}<div class=\"columns\">{}</div></section>\n",
+            "<section class=\"page\">{head}<div class=\"columns\">{}{end}</div></section>\n",
             blocks.concat()
         )
     };
-    let mut body = section(&front, &head.concat());
-    if !back.is_empty() {
-        body.push_str(&section(&back, ""));
+    let mut body = section(&front, &head.concat(), "");
+    if !back.is_empty() || rest > 0 {
+        let end = if rest > 0 {
+            format!("<p class=\"dim\">… {rest} more rows</p>")
+        } else {
+            String::new()
+        };
+        body.push_str(&section(&back, "", &end));
     }
     format!(
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>{}</title>\
@@ -73,31 +84,71 @@ pub(crate) fn html(list: &List, library: &Library) -> String {
     )
 }
 
-/// The categories of the front and of the back: the front takes them while their lines fit,
-/// and the back takes the rest.
-fn pages(categories: &[Category]) -> (Vec<&Category>, Vec<&Category>) {
-    let mut used = HEAD_LINES;
-    let mut front = Vec::new();
-    let mut back = Vec::new();
-    for category in categories {
-        // The heading, the rows and the space after the category.
-        let lines = category.rows.len() + 2;
-        if back.is_empty() && used + lines <= PAGE_LINES {
-            used += lines;
-            front.push(category);
-        } else {
-            back.push(category);
-        }
-    }
-    (front, back)
+/// The part of a category in one column: its rows and the column on the two pages.
+struct Piece<'a> {
+    category: &'a Category,
+    rows: Range<usize>,
+    column: usize,
 }
 
-/// One category: its name and its weight, then one row per item with a box to tick, the
-/// quantity, the name, the marks of a worn or consumable item and the weight of the row.
-fn category_block(category: &Category, library: &Library) -> String {
+/// The lines that column `column` holds. The head stands above the columns of the front and
+/// takes its lines from each of them. The last column keeps one line for the rows that are left.
+fn capacity(column: usize) -> usize {
+    let head = if column < COLUMNS { HEAD_LINES } else { 0 };
+    let rest = usize::from(column + 1 == 2 * COLUMNS);
+    COLUMN_LINES - head - rest
+}
+
+/// The pieces of both pages and the count of the rows that do not fit, as the browser places
+/// them: a category goes to the next column when it does not fit, and a category longer than a
+/// column starts a column and goes on in the next one.
+fn pages(categories: &[Category]) -> (Vec<Piece<'_>>, usize) {
+    let mut pieces = Vec::new();
+    let (mut column, mut used) = (0, 0);
+    for (index, category) in categories.iter().enumerate() {
+        let mut start = 0;
+        while column < 2 * COLUMNS {
+            // The heading, the rows and the space after the category.
+            let lines = category.rows.len() - start + 2;
+            let free = capacity(column) - used;
+            if lines <= free {
+                pieces.push(Piece {
+                    category,
+                    rows: start..category.rows.len(),
+                    column,
+                });
+                used += lines;
+                break;
+            }
+            if used == 0 {
+                let end = start + free - 2;
+                pieces.push(Piece {
+                    category,
+                    rows: start..end,
+                    column,
+                });
+                start = end;
+            }
+            (column, used) = (column + 1, 0);
+        }
+        if column == 2 * COLUMNS {
+            let rest = category.rows.len() - start
+                + categories[index + 1..]
+                    .iter()
+                    .map(|later| later.rows.len())
+                    .sum::<usize>();
+            return (pieces, rest);
+        }
+    }
+    (pieces, 0)
+}
+
+/// One piece of a category: its name and its weight, then one row per item with a box to tick,
+/// the quantity, the name, the marks of a worn or consumable item and the weight of the row.
+fn category_block(piece: &Piece<'_>, library: &Library) -> String {
+    let category = piece.category;
     let weight = Totals::of_category(category, library).total.value();
-    let rows: Vec<String> = category
-        .rows
+    let rows: Vec<String> = category.rows[piece.rows.clone()]
         .iter()
         .filter_map(|row| {
             let item = library.item(row.item)?;

@@ -13,17 +13,33 @@ pub(crate) struct Shape {
     /// The distance from the start in metres and the elevation of each point with an elevation.
     /// The gap between two segments adds no distance.
     pub(crate) series: Vec<(f64, f64)>,
+    /// The distance from the start in metres of each point of `lines`, in the order of the
+    /// points, so the profile cut and the marker need no walk with the distance of each point.
+    pub(crate) metres: Vec<f64>,
 }
 
 impl Shape {
     /// The shape of the segments of a GPX file.
     pub(crate) fn of(segments: &[Vec<Point>]) -> Self {
-        let series = along(segments, |point| point.coordinate)
-            .filter_map(|(point, metres)| point.elevation.map(|elevation| (metres, elevation)))
+        let shape = Self::new(super::lines(segments), Vec::new());
+        let series = segments
+            .iter()
+            .flatten()
+            .zip(&shape.metres)
+            .filter_map(|(point, &metres)| point.elevation.map(|elevation| (metres, elevation)))
+            .collect();
+        Self { series, ..shape }
+    }
+
+    /// The shape of `lines` with the elevation `series`, so `metres` always matches `lines`.
+    pub(crate) fn new(lines: Vec<Vec<Coordinate>>, series: Vec<(f64, f64)>) -> Self {
+        let metres = along(&lines, |&point| point)
+            .map(|(_, metres)| metres)
             .collect();
         Self {
-            lines: super::lines(segments),
+            lines,
             series,
+            metres,
         }
     }
 }
@@ -47,24 +63,41 @@ pub(crate) fn along<'a, T>(
         })
 }
 
-/// The point of `lines` at `metres` from the start, linear between two points. The gap between
+/// The point of `shape` at `metres` from the start, linear between two points. The gap between
 /// two segments adds no distance, as in `along`. `None` without a point or beyond the end.
-pub(crate) fn point_at(lines: &[Vec<Coordinate>], metres: f64) -> Option<Coordinate> {
-    let mut previous: Option<(Coordinate, f64)> = None;
-    for (&point, total) in along(lines, |&point| point) {
-        if total >= metres {
-            let Some((before, start)) = previous.filter(|&(_, start)| total > start) else {
-                return Some(point);
-            };
-            let share = (metres - start) / (total - start);
-            // The short way across the antimeridian: the map places a longitude past 180.
-            let longitude = near(point.longitude, before.longitude);
-            return Some(Coordinate {
-                latitude: before.latitude + (point.latitude - before.latitude) * share,
-                longitude: before.longitude + (longitude - before.longitude) * share,
-            });
+pub(crate) fn point_at(shape: &Shape, metres: f64) -> Option<Coordinate> {
+    // The distances never fall, so a binary search finds the first point at or past `metres`.
+    let index = shape.metres.partition_point(|&total| total < metres);
+    let total = *shape.metres.get(index)?;
+    let point = nth_point(&shape.lines, index)?;
+    let Some((before, start)) = index
+        .checked_sub(1)
+        .and_then(|previous| {
+            Some((
+                nth_point(&shape.lines, previous)?,
+                *shape.metres.get(previous)?,
+            ))
+        })
+        .filter(|&(_, start)| total > start)
+    else {
+        return Some(point);
+    };
+    let share = (metres - start) / (total - start);
+    // The short way across the antimeridian: the map places a longitude past 180.
+    let longitude = near(point.longitude, before.longitude);
+    Some(Coordinate {
+        latitude: before.latitude + (point.latitude - before.latitude) * share,
+        longitude: before.longitude + (longitude - before.longitude) * share,
+    })
+}
+
+/// The point `index` of all the points of `lines`, with one step per segment.
+fn nth_point(lines: &[Vec<Coordinate>], mut index: usize) -> Option<Coordinate> {
+    for line in lines {
+        if let Some(&point) = line.get(index) {
+            return Some(point);
         }
-        previous = Some((point, total));
+        index -= line.len();
     }
     None
 }
@@ -113,6 +146,11 @@ impl Shapes {
 mod tests {
     use super::*;
 
+    /// The shape of `lines` without elevations.
+    fn shaped(lines: Vec<Vec<Coordinate>>) -> Shape {
+        Shape::new(lines, Vec::new())
+    }
+
     #[test]
     fn the_point_at_a_distance_lies_between_the_points_around_it() {
         let at = |latitude| Coordinate {
@@ -120,7 +158,7 @@ mod tests {
             longitude: 10.0,
         };
         // About 1112 m per 0.01 degree of latitude, and the gap to the second segment adds none.
-        let lines = vec![vec![at(50.0), at(50.01)], vec![at(50.5), at(50.51)]];
+        let lines = shaped(vec![vec![at(50.0), at(50.01)], vec![at(50.5), at(50.51)]]);
         let start = point_at(&lines, 0.0).unwrap();
         assert!((start.latitude - 50.0).abs() < 1e-9);
         let middle = point_at(&lines, 556.0).unwrap();
@@ -128,7 +166,7 @@ mod tests {
         let second = point_at(&lines, 1112.0 + 556.0).unwrap();
         assert!((second.latitude - 50.505).abs() < 1e-3, "{second:?}");
         assert_eq!(point_at(&lines, 5000.0), None);
-        assert_eq!(point_at(&[], 0.0), None);
+        assert_eq!(point_at(&Shape::default(), 0.0), None);
         // Across the antimeridian, the middle lies at 180 and not at 0.
         let across = vec![vec![
             Coordinate {
@@ -141,7 +179,7 @@ mod tests {
             },
         ]];
         let length = distance(across[0][0], across[0][1]);
-        let middle = point_at(&across, length / 2.0).unwrap();
+        let middle = point_at(&shaped(across), length / 2.0).unwrap();
         assert!((middle.longitude - 180.0).abs() < 1e-6, "{middle:?}");
     }
 

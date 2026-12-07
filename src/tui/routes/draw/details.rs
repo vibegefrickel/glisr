@@ -255,22 +255,31 @@ fn draw_column(
         pictures.shows_pictures(),
     );
     let scroll = scroll_column(app, &placed, ends.len, usize::from(area.height));
+    // The column holds only the rows in view: its row 0 is the line `scroll`.
+    let in_view = usize::from(area.height).min(ends.len.saturating_sub(scroll));
+    let height = tuilibr::cells::to_u16(in_view);
     let mut column = Buffer::empty(Rect {
         y: 0,
-        height: tuilibr::cells::to_u16(ends.len),
+        height,
         ..area
     });
-    draw_lines(&mut column, &header, 0, Rect { y: 0, ..text_area });
+    draw_lines(
+        &mut column,
+        &header,
+        scroll,
+        Rect {
+            y: 0,
+            height,
+            ..text_area
+        },
+    );
     for each in &placed {
-        draw_box(&mut column, app, each, area.x);
+        draw_box(&mut column, app, each, (area.x, scroll));
     }
     let buffer = frame.buffer_mut();
-    for (line, y) in (scroll..ends.len).zip(area.top()..area.bottom()) {
+    for (row, y) in (0..column.area.height).zip(area.top()..area.bottom()) {
         for x in area.left()..area.right() {
-            if let (Some(from), Some(to)) = (
-                column.cell((x, tuilibr::cells::to_u16(line))),
-                buffer.cell_mut((x, y)),
-            ) {
+            if let (Some(from), Some(to)) = (column.cell((x, row)), buffer.cell_mut((x, y))) {
                 *to = from.clone();
             }
         }
@@ -333,27 +342,58 @@ impl Ends {
     }
 }
 
-/// Draws the frame of `placed` with its title and its lines into the column, in the frame of a
-/// pane. The focused box gets the accent border, the others a dim border. The line of the inner cursor gets the
-/// selection.
-fn draw_box(column: &mut Buffer, app: &App, placed: &Placed, left: u16) {
-    let cell = Rect {
+/// Draws the rows in view of `placed`, with its frame, its title and its lines, into the
+/// `column` of the rows from `scroll`. The focused box gets the accent border, the others a dim
+/// border. The line of the inner cursor gets the selection. A box cut at the top or at the bottom
+/// draws into a piece with one border row more on that side, and the copy leaves that row out.
+fn draw_box(column: &mut Buffer, app: &App, placed: &Placed, (left, scroll): (u16, usize)) {
+    let first = scroll.saturating_sub(placed.top);
+    let last = (scroll + usize::from(column.area.height))
+        .saturating_sub(placed.top)
+        .min(placed.rows);
+    if first >= last {
+        return;
+    }
+    let above = usize::from(first > 0);
+    let below = usize::from(last < placed.rows);
+    let mut piece = Buffer::empty(Rect {
         x: left + placed.x,
-        y: tuilibr::cells::to_u16(placed.top),
+        y: 0,
         width: placed.width,
-        height: tuilibr::cells::to_u16(placed.rows),
-    };
+        height: tuilibr::cells::to_u16(last - first + above + below),
+    });
     let focused = app.focused_box() == Some(placed.target);
+    let whole = piece.area;
     let inner =
-        frame::pane_box(column, cell, placed.target.title(), focused).inner(Margin::new(1, 0));
-    let mut lines = placed.lines.clone();
-    if let Some(line) = placed.cursor.and_then(|line| lines.get_mut(line)) {
+        frame::pane_box(&mut piece, whole, placed.target.title(), focused).inner(Margin::new(1, 0));
+    // The row `first` of the box holds the line `first - 1`, after the top border.
+    let skip = first.saturating_sub(1);
+    let mut lines: Vec<Line<'static>> = placed
+        .lines
+        .iter()
+        .skip(skip)
+        .take(usize::from(inner.height))
+        .cloned()
+        .collect();
+    let cursor = placed.cursor.and_then(|line| line.checked_sub(skip));
+    if let Some(line) = cursor.and_then(|line| lines.get_mut(line)) {
         // Each span, because the colour of a span wins over the style of its line.
         for span in &mut line.spans {
             span.style = span.style.patch(frame::selection());
         }
     }
-    draw_lines(column, &lines, 0, inner);
+    Paragraph::new(lines).render(inner, &mut piece);
+    for row in 0..last - first {
+        let (from, to) = (
+            tuilibr::cells::to_u16(above + row),
+            tuilibr::cells::to_u16(placed.top + first + row - scroll),
+        );
+        for x in piece.area.left()..piece.area.right() {
+            if let (Some(cell), Some(target)) = (piece.cell((x, from)), column.cell_mut((x, to))) {
+                *target = cell.clone();
+            }
+        }
+    }
 }
 
 /// The cells of `placed` on the screen in the pane `area` at `scroll`. `None` when no row

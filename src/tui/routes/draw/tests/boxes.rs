@@ -268,3 +268,26 @@ fn a_click_on_a_box_in_view_keeps_the_scroll() {
     assert_eq!(app.focused_box(), Some(target));
     assert_eq!(app.detail_scroll, 10);
 }
+
+#[test]
+fn a_scrolled_column_shows_the_same_rows_with_the_boxes_cut_at_the_top() {
+    let mut app = on_ridge();
+    app.adventures[0].notes = vec!["Note line"; 40].join("\n");
+    app.apply(Action::ToggleList);
+    let top = rows(&drawn(&mut app, 100, 60));
+    let (map_top, map_bottom) = box_rows(&top, "Map").unwrap();
+    // Two rows into the box below the map, so that box loses its top border and its first line.
+    let scroll = map_bottom - map_top + 3;
+    app.detail_scroll = scroll;
+    let scrolled = rows(&drawn(&mut app, 100, 60));
+    assert_eq!(
+        app.detail_scroll, scroll,
+        "the column is longer than the pane"
+    );
+    assert!(!scrolled[map_top].contains('╭'), "{scrolled:#?}");
+    // Down to the last row of the pane, where the unscrolled column cuts a box at the bottom.
+    let last = top.iter().rposition(|row| row.contains("╰─")).unwrap();
+    for row in map_top..last - scroll {
+        assert_eq!(scrolled[row], top[row + scroll], "row {row}");
+    }
+}

@@ -199,6 +199,17 @@ fn a_reload_with_other_pois_keeps_the_inner_cursor_on_its_poi() {
 }
 
 #[test]
+fn a_reload_without_the_focused_poi_ends_the_focus_and_the_zoom() {
+    let mut app = on_ridge();
+    app.apply(Action::Enter);
+    app.map_view.steps = 2;
+    app.reloaded(with_pois(&app, vec![poi("node/2", 5400, 50.07)]));
+    app.follow_selection();
+    assert_eq!(app.poi_focus, None);
+    assert_eq!(app.map_view.steps, 0, "the map fits the track again");
+}
+
+#[test]
 fn zero_ends_the_poi_focus_only_in_the_map_box() {
     let mut app = on_ridge();
     app.apply(Action::Enter);

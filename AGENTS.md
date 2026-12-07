@@ -146,8 +146,8 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    the places of the Weather tab (places.rs), the saved transports of the Transport
                    tab, the way there and the way back of each, with an optional link to an
                    adventure (trips.rs), the protected areas with
-                   one mark per source in `area_fetches` and the POIs of a track (areas.rs,
-                   pois.rs), the read of the adventures and their tracks (adventures.rs), the save
+                   one mark per source in `area_fetches` and the POIs of a track with the mark of
+                   a complete fetch in `poi_fetches` (areas.rs, pois.rs), the read of the adventures and their tracks (adventures.rs), the save
                    of an imported track (tracks.rs), the merge of two adventures with the check of
                    the rows that it read (merge.rs), the edits of an adventure: the name, the dates,
                    the notes, the status, the activity and the group, the Outdooractive page, the
@@ -424,6 +424,9 @@ A milestone that adds a module adds its line here.
   kind of the adventure activity. `t` changes the kind of a linked trip list, never of a linked
   template. Both set `routes::Session::gear_stale`, and `share_links` then loads the library of
   the Gear tab again.
+- A test that rolls the schema back below version 19 runs `UNDO_V19` of `store/tests/mod.rs`
+  first, and `UNDO_V18` includes it. A hand-written roll-back that drops `tracks` drops
+  `poi_fetches` first.
 - A test that rolls the schema back below version 18 runs `UNDO_V18` of `store/tests/mod.rs`
   first. `UNDO_V16` includes it.
 - A test that rolls the schema back below version 16 runs `UNDO_V16` of `store/tests/mod.rs`
@@ -452,6 +455,30 @@ A milestone that adds a module adds its line here.
   per track without the areas. The status shows nowhere, because the list groups the adventures by it. The map follows the header
   without a second rule. The short header holds only the name line and moves the facets and the
   rows of the tracks into the column. A cut list entry shows no picture.
+- The edits of the Routes tab give the shown name with the id (`store::Shown`). The store
+  refuses a row with another name ("changed outside glisr"), because SQLite reuses the id of the
+  newest removed row. After each failed edit, the Routes tab loads the adventures again. A bare
+  `AdventureId` writes without this check.
+- A complete POI fetch marks its track in `poi_fetches`, also with 0 POIs. `follow_pois` reads
+  the mark through `Store::pois_fetched` and does not ask again. `r` still asks. A new import
+  drops the mark through the cascade.
+- `App::reloaded` drops the shapes of each adventure whose tracks changed (`areas::Stamp` per
+  track) and resets the map of the selected one. When the selected adventure is gone, the
+  details and the map view reset. `follow_selection` ends the POI focus when the POI left the
+  track on top, and it keeps `profile_marker` within that track.
+- `Shape::metres` holds the distance from the start of each point of `lines`. Build a `Shape`
+  only with `Shape::new` or `Shape::of`. `point_at` and `MapView::track_span` take a `&Shape`.
+  The details column draws only the rows in view. A box cut at the top or at the bottom draws
+  into a piece with one extra border row on that side, and the copy leaves that row out
+  (`draw_box`).
+- Open-Meteo labels all hours with the offset of today. `answer::wall_clock` converts them to
+  the zone of the forecast, so the day of a change of the summer time has 23 or 25 hours.
+- `↑` and `↓` in the Transport search move the days that the merged read gives. A search there
+  and back moves both ways. `transit::stops` drops a hit without a name.
+- The packing sheet fills 3 columns of 80 lines per page, and the head takes 12 lines of each
+  front column. A category longer than a column goes on in the next column. The rows that do not
+  fit on two pages show as `… N more rows`. `pois::along::closest` scans blocks of 256 points,
+  the nearest box first. The sheet map takes `tracks::stats::bounds`.
 - An append and a merge move the routes of both GPX files into the sorted segments
   (`file::append`). `Store::adventures` reads in one read transaction, as `Store::load` does. A
   cached tile that is no PNG counts as missing (`map::fetch::is_png`). `ow` adds `https://` to a
@@ -575,8 +602,9 @@ A milestone that adds a module adds its line here.
 - No test asks Open-Meteo for the forecast of an adventure. The session tests of Routes and the
   hub builders `session_on` and `session_with` set `Session::forecast_site` to `None`. A
   forecast test sets it to the test server. `routes::Session::new` already calls
-  `follow_selection`, so give invented adventures no dates, or dates outside the 92 days before
-  today to today + 15. A past trip asks the same request with `past_days`
+  `follow_selection`, so give invented adventures no dates, or dates outside the 70 days before
+  today to today + 15. Open-Meteo sends `null` for the weather code on the oldest 21 of 92 past
+  days, so `PAST_DAYS` is 70. A past trip asks the same request with `past_days`
   (`meteo::route::past_days`), and the box then shows the weather that was. One forecast fetch runs at a time. A forecast stays fresh for 1 hour (`FRESH`), an error
   for `FETCH_PAUSE`. A result with another `meteo::route::Stamp` (days and start point) drops.
   `ForecastState::NoTrack` ("No track for a forecast") is a dated adventure without a track. The
@@ -587,7 +615,9 @@ A milestone that adds a module adds its line here.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a
   while. `glisr route import` takes many files and waits `tracks::import::PAUSE` between two.
   A test of many imports uses a temporary profile and a test server, never the real service.
-- The Elevation API of Open-Meteo gets one request per 100 points. After 429, 502 or 504 it waits
+- The elevation fill asks Open-Meteo only for about one point per 90 m (`SPACING_M`) and for both
+  ends of a longer step. The points between take the linear value over the distance. The
+  Elevation API gets one request per 100 asked points. After 429, 502 or 504 it waits
   1 s, 3 s and 10 s. A batch that still fails keeps no values, and the other batches keep theirs.
   A batch that stays busy after all waits stops the fill, and no further request goes out.
 - No test asks a real tile server. The tile usage policy of the OSMF allows no bulk download and no

@@ -1,5 +1,6 @@
 //! The POIs along the tracks: one row per POI of a track. A fetch replaces all rows of one track
-//! in one transaction. A new import of the track removes its rows through the cascade.
+//! in one transaction and marks the track in `poi_fetches`. A new import of the track removes
+//! its rows and its mark through the cascade.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -49,8 +50,24 @@ impl Store {
                     &fetched_at,
                 ))?;
             }
+            // The mark keeps a track with 0 POIs from a new fetch at the next start.
+            connection.execute(
+                "INSERT OR REPLACE INTO poi_fetches (track_id, fetched_at) VALUES (?1, ?2)",
+                (track, &fetched_at),
+            )?;
             Ok(())
         })
+    }
+
+    /// Whether a complete fetch stored the POIs of the track of `kind` of the adventure `id`,
+    /// also when it found none.
+    pub(crate) fn pois_fetched(&self, id: AdventureId, kind: TrackKind) -> Result<bool> {
+        Ok(self.connect()?.query_row(
+            "SELECT EXISTS (SELECT 1 FROM poi_fetches JOIN tracks ON tracks.id = track_id
+                 WHERE adventure_id = ?1 AND kind = ?2)",
+            (id.0, kind.key()),
+            |row| row.get(0),
+        )?)
     }
 }
 

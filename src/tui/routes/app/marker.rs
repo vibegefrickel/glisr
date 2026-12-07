@@ -23,7 +23,7 @@ impl App {
         self.detail_follow = true;
         let from = self
             .marker_shape()
-            .and_then(|shape| self.map_view.track_span(&shape.lines))
+            .and_then(|shape| self.map_view.track_span(shape))
             .map_or(0.0, |(from, _)| from);
         let step = f64::from(MARKER_STEP_M);
         self.profile_marker = cells::round_to_u32((from / step).ceil() * step);
@@ -51,7 +51,7 @@ impl App {
 
     /// The point of the marker on the track on top, for the red dot on the map.
     pub(crate) fn marker_point(&self) -> Option<Coordinate> {
-        point_at(&self.marker_shape()?.lines, f64::from(self.marker()?))
+        point_at(self.marker_shape()?, f64::from(self.marker()?))
     }
 
     /// The shape of the track on top of the selected adventure.

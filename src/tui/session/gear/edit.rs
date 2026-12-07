@@ -8,9 +8,6 @@ use crate::{
     tui::gear::app::{Buffer, ContentLine, Edit, Target},
 };
 
-/// The row goes to the end of its new category.
-const END: u32 = u32::MAX;
-
 /// Runs `edit`. Each edit is one store method and one transaction, so a failed edit changes
 /// nothing. A new category or closet category goes in with its row or item.
 pub(super) fn run(store: &Store, edit: &Edit) -> Result<Target> {
@@ -48,7 +45,7 @@ pub(super) fn run(store: &Store, edit: &Edit) -> Result<Target> {
         }
         Edit::UnpackList(list) => store.unpack_list(*list).map(|()| Target::Stay),
         Edit::MoveRow(row, category) => {
-            store.move_row_to_category(*row, *category, END)?;
+            store.move_row_to_category(*row, *category, Edit::END)?;
             line(ContentLine::Row(*category, *row))
         }
         Edit::RemoveRow(row) => store.remove_row(*row).map(|()| Target::Stay),

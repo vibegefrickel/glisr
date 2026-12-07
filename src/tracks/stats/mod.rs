@@ -135,7 +135,7 @@ fn smoothed(points: &[(Coordinate, f64)]) -> Vec<f64> {
 /// The south-west and the north-east corner of the coordinates. Each longitude stays within 180°
 /// of the one before, so the box of a track across the antimeridian is narrow and a corner can
 /// leave -180..=180.
-fn bounds(
+pub(crate) fn bounds(
     coordinates: impl Iterator<Item = Coordinate>,
     first: Coordinate,
 ) -> (Coordinate, Coordinate) {

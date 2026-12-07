@@ -36,7 +36,7 @@ pub(crate) fn shape(steps: usize, lift: f64) -> Shape {
     let series = (0..steps)
         .map(|step| (step as f64 * 1300.0, 300.0 + lift * step as f64))
         .collect();
-    Shape { lines, series }
+    Shape::new(lines, series)
 }
 
 fn track(kind: TrackKind, distance_m: u32) -> Track {

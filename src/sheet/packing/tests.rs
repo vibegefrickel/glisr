@@ -122,4 +122,38 @@ fn a_long_list_goes_on_to_the_back_and_never_to_a_third_page() {
         "{front}"
     );
     assert!(back.contains("Box 2"), "{back}");
+    assert!(back.contains("… 73 more rows"), "{back}");
+}
+
+/// A list of `count` categories with `rows` rows each.
+fn boxes(count: i64, rows: i64) -> (List, Library) {
+    let (mut list, library) = weekend();
+    let rows: Vec<Row> = (0..rows)
+        .map(|index| row(10 + index, 1, 1, Flags::default()))
+        .collect();
+    list.categories = (0..count)
+        .map(|index| category(10 + index, &format!("Box {index}"), rows.clone()))
+        .collect();
+    (list, library)
+}
+
+#[test]
+fn a_category_that_does_not_fit_its_column_starts_the_next_one() {
+    let (list, library) = boxes(4, 50);
+    let html = html(&list, &library);
+    let (front, back) = html.split_once("</section>").unwrap();
+    for index in 0..3 {
+        assert!(front.contains(&format!("Box {index}")), "{front}");
+    }
+    assert!(back.contains("Box 3"), "{back}");
+    assert!(!html.contains("more rows"), "{html}");
+}
+
+#[test]
+fn a_list_too_long_for_two_pages_counts_the_rows_that_are_left() {
+    let (list, library) = boxes(10, 70);
+    let html = html(&list, &library);
+    assert_eq!(html.matches("<section class=\"page\">").count(), 2);
+    // The head takes 12 lines of each front column, so five categories fit and five stay out.
+    assert!(html.contains("… 350 more rows"), "{html}");
 }

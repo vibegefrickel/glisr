@@ -3,7 +3,7 @@
 use crate::{
     map::tiles::MapFrame,
     model::Coordinate,
-    tracks::stats::distance,
+    tracks::{shape::Shape, stats::distance},
     tui::routes::app::{MapView, zoom::shown_span},
 };
 
@@ -28,6 +28,11 @@ fn along(line: &[Coordinate], index: usize) -> f64 {
         .sum()
 }
 
+/// The shape of `lines` without elevations.
+fn shaped(lines: &[Vec<Coordinate>]) -> Shape {
+    Shape::new(lines.to_vec(), Vec::new())
+}
+
 fn close((actual_first, actual_last): (f64, f64), (first, last): (f64, f64)) {
     assert!(
         (actual_first - first).abs() < 1e-6,
@@ -48,14 +53,14 @@ fn across() -> Vec<Coordinate> {
 fn a_box_in_the_middle_of_a_track_spans_its_points_inside() {
     let points = across();
     // The points 3 to 8 lie inside the pixels 0 to 120.
-    let span = shown_span(std::slice::from_ref(&points), &frame()).unwrap();
+    let span = shown_span(&shaped(std::slice::from_ref(&points)), &frame()).unwrap();
     close(span, (along(&points, 3), along(&points, 8)));
 }
 
 #[test]
 fn a_track_that_leaves_the_box_and_comes_back_spans_both_parts() {
     let points = line(&[-40.0, 10.0, 60.0, 200.0, 300.0, 200.0, 100.0, 50.0, -30.0]);
-    let span = shown_span(std::slice::from_ref(&points), &frame()).unwrap();
+    let span = shown_span(&shaped(std::slice::from_ref(&points)), &frame()).unwrap();
     close(span, (along(&points, 1), along(&points, 7)));
 }
 
@@ -63,7 +68,7 @@ fn a_track_that_leaves_the_box_and_comes_back_spans_both_parts() {
 fn the_gap_between_two_segments_adds_no_distance() {
     let first = line(&[-60.0, -40.0]);
     let second = line(&[20.0, 40.0]);
-    let span = shown_span(&[first.clone(), second.clone()], &frame()).unwrap();
+    let span = shown_span(&shaped(&[first.clone(), second.clone()]), &frame()).unwrap();
     let before = along(&first, 1);
     close(span, (before, before + along(&second, 1)));
 }
@@ -71,7 +76,7 @@ fn the_gap_between_two_segments_adds_no_distance() {
 #[test]
 fn a_box_without_a_track_point_has_no_span() {
     let points = line(&[200.0, 300.0, 400.0]);
-    assert_eq!(shown_span(&[points], &frame()), None);
+    assert_eq!(shown_span(&shaped(&[points]), &frame()), None);
 }
 
 #[test]
@@ -81,7 +86,7 @@ fn the_fit_has_no_span_and_a_zoom_halves_the_box() {
         fit: Some(frame()),
         ..MapView::default()
     };
-    let lines = std::slice::from_ref(&points);
+    let lines = &shaped(std::slice::from_ref(&points));
     assert_eq!(view.track_span(lines), None);
     // One level closer, the box holds the pixels 30 to 90 of the fit: the points 5 to 7.
     view.steps = 1;
