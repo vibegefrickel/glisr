@@ -135,6 +135,10 @@ impl Session {
         self.gear.left_tab();
         self.bar.current = tab;
         self.share_links();
+        // The reload can drop the shapes or add dates, and no Routes key has run yet.
+        if tab == Tab::Routes {
+            self.routes.follow_selection();
+        }
     }
 
     /// Carries the request of a tab to the other tab, and changes to it.

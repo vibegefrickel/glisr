@@ -1,7 +1,7 @@
 //! The edits in a list: the rows and the categories.
 
 use crate::{
-    model::{Category, CategoryId, Flag, ListId, Row},
+    model::{Category, CategoryId, Flag, List, ListId, Row},
     tui::gear::{
         app::{
             App, Command, ContentLine,
@@ -147,5 +147,25 @@ impl App {
             .categories
             .iter()
             .find(|category| category.id == id)
+    }
+
+    /// The error of a list category name that another category of the same list has, case
+    /// ignored. The export writes both, and the import of the export would merge them.
+    pub(crate) fn list_category_taken(&self, edit: &Edit) -> Option<String> {
+        let (list, name, renamed) = match edit {
+            Edit::AddCategory(list, name) => (self.library.list(*list)?, name, None),
+            Edit::RenameCategory(id, name) => {
+                let has = |list: &&List| list.categories.iter().any(|category| category.id == *id);
+                (self.library.lists.iter().find(has)?, name, Some(*id))
+            }
+            _ => return None,
+        };
+        let key = name.trim().to_lowercase();
+        list.categories
+            .iter()
+            .any(|category| {
+                Some(category.id) != renamed && category.name.trim().to_lowercase() == key
+            })
+            .then(|| format!("the category {} exists in this list", name.trim()))
     }
 }

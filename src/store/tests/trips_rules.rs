@@ -12,7 +12,7 @@ fn the_foreign_key_drops_the_link_when_an_adventure_goes_without_the_store() {
     let id = bench.store.add_adventure("Ridge walk").unwrap();
     let transport = bench
         .store
-        .save_transport(&draft(OUT.0, OUT.1), Some(id))
+        .save_transport(&draft(OUT.0, OUT.1), Some(id.into()))
         .unwrap();
     let connection = Connection::open(&bench.path).unwrap();
     connection
@@ -30,7 +30,7 @@ fn the_tables_refuse_a_second_way_of_a_direction_and_a_second_transport_of_an_ad
     let id = bench.store.add_adventure("Ridge walk").unwrap();
     bench
         .store
-        .save_transport(&draft(OUT.0, OUT.1), Some(id))
+        .save_transport(&draft(OUT.0, OUT.1), Some(id.into()))
         .unwrap();
     let connection = Connection::open(&bench.path).unwrap();
     let copy = "INSERT INTO trips (transport_id, direction, origin, destination, departure,
@@ -95,11 +95,11 @@ fn a_merge_keeps_the_transport_of_into_and_moves_the_one_of_from_only_without_it
     let into = bench.store.add_adventure("Ridge tour").unwrap();
     let kept = bench
         .store
-        .save_transport(&draft(OUT.0, OUT.1), Some(into))
+        .save_transport(&draft(OUT.0, OUT.1), Some(into.into()))
         .unwrap();
     let alone = bench
         .store
-        .save_transport(&draft(LATER.0, LATER.1), Some(from))
+        .save_transport(&draft(LATER.0, LATER.1), Some(from.into()))
         .unwrap();
     bench
         .store

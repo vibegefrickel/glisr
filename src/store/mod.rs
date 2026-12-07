@@ -38,6 +38,10 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use rusqlite::{Connection, OptionalExtension};
 
+/// The pragmas that make a commit wait for the drive. On macOS, a plain fsync leaves the commit
+/// in the cache of the drive, and the store is the only copy of the data.
+const FULL_SYNC: &str = "PRAGMA fullfsync=ON; PRAGMA checkpoint_fullfsync=ON;";
+
 /// The path of the database file. Each method opens its own connection.
 #[derive(Debug, Clone)]
 pub(crate) struct Store {
@@ -86,14 +90,22 @@ impl Store {
         self.connect()?
             .execute("VACUUM INTO ?1", [target])
             .with_context(|| format!("cannot write the backup {target}"))?;
-        Ok(())
+        // `VACUUM INTO` does not sync its output. `sync_all` uses F_FULLFSYNC on macOS.
+        std::fs::File::open(path)
+            .and_then(|file| file.sync_all())
+            .with_context(|| format!("cannot sync the backup {target}"))
     }
 
-    /// Opens a connection with foreign keys on, because SQLite sets this per connection.
+    /// Opens a connection with foreign keys and full syncs on, because SQLite sets them per
+    /// connection. On macOS, a plain fsync leaves a commit in the cache of the drive.
     fn connect(&self) -> Result<Connection> {
         let connection = Connection::open(&self.path)
             .with_context(|| format!("cannot open {}", self.path.display()))?;
         connection.execute_batch("PRAGMA foreign_keys=ON;")?;
+        // The tests skip the full syncs, because the syncs make the suite 15 times slower.
+        if !cfg!(test) {
+            connection.execute_batch(FULL_SYNC)?;
+        }
         Ok(connection)
     }
 

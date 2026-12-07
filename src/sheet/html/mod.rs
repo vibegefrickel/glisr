@@ -8,9 +8,9 @@ use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{
     chart::profile,
-    model::{Adventure, AreaSection, Poi, PoiGroup, Track, TrackKind, Trip},
+    model::{Adventure, AreaSection, Poi, PoiGroup, Track, Trip},
     pois::facts,
-    sky::sun_times,
+    sky::sun_text,
     tracks,
     tui::routes::format,
 };
@@ -21,6 +21,7 @@ const FOOD_ROWS: usize = 24;
 const STAY_ROWS: usize = 16;
 const SIGHT_ROWS: usize = 12;
 const AREA_ROWS: usize = 12;
+const GAP_ROWS: usize = 12;
 
 /// The points of the profile line.
 const PROFILE_POINTS: usize = 400;
@@ -57,6 +58,8 @@ pub(crate) struct Sheet<'a> {
     /// The file name of the map picture beside the sheet and the credit of its layer.
     pub(crate) map: Option<(&'a str, &'a str)>,
     pub(crate) zone: &'a TimeZone,
+    /// The zone of the place at the start, for the sun times.
+    pub(crate) sun_zone: &'a TimeZone,
 }
 
 /// The HTML of the two pages of the sheet.
@@ -82,11 +85,11 @@ fn front(sheet: &Sheet<'_>) -> String {
         format!("<h1>{}</h1>", escape(&adventure.name)),
         format!("<p>{}</p>", escape(&meta.join(" · "))),
     ];
-    if let Some(track) = sheet_track(adventure) {
+    if let Some(track) = adventure.plan_track() {
         let summary = escape(&tracks::summary(&track.stats));
         parts.push(format!("<p><b>{summary}</b></p>"));
     }
-    if let Some(sun) = sun_line(adventure, sheet.zone) {
+    if let Some(sun) = sun_line(adventure, sheet.sun_zone) {
         parts.push(format!("<p>{}</p>", escape(&sun)));
     }
     if let Some((file, credit)) = sheet.map {
@@ -136,7 +139,7 @@ fn back(sheet: &Sheet<'_>) -> String {
                 ])
             })
             .collect();
-        parts.push(block("Water gaps", &rows, 0));
+        parts.push(block("Water gaps", &rows, GAP_ROWS));
     }
     for (title, group, cap) in [
         ("Water", PoiGroup::Water, WATER_ROWS),
@@ -159,13 +162,6 @@ fn back(sheet: &Sheet<'_>) -> String {
     parts.push(block("Sights", &sights, SIGHT_ROWS));
     parts.push("</div>".to_owned());
     parts.concat()
-}
-
-/// The track of the sheet: the planned track, else the tracked track.
-fn sheet_track(adventure: &Adventure) -> Option<&Track> {
-    adventure
-        .track(TrackKind::Planned)
-        .or_else(|| adventure.track(TrackKind::Tracked))
 }
 
 /// The track with the POIs and the areas: the fetch stores them on the track on top, the
@@ -307,7 +303,7 @@ fn profile_svg(sheet: &Sheet<'_>) -> String {
     let length = (last - first).max(1.0);
     let pois: Vec<&Poi> =
         // The ticks need the km of the profile, so only the POIs of its own track.
-        sheet_track(sheet.adventure)
+        sheet.adventure.plan_track()
             .filter(|track| data_track(sheet.adventure).is_some_and(|data| data.kind == track.kind))
             .map_or_else(Vec::new, |track| track.pois.iter().collect());
     let ticks: Vec<String> = of_group(&pois, PoiGroup::Water)
@@ -332,20 +328,13 @@ fn profile_svg(sheet: &Sheet<'_>) -> String {
     )
 }
 
-/// The sunrise and the sunset of the first day at the start of the track.
+/// The sunrise, the sunset and the daylight of the first day at the start of the track.
 fn sun_line(adventure: &Adventure, zone: &TimeZone) -> Option<String> {
     let date = adventure.start_date?;
-    let start = sheet_track(adventure)?.stats.start;
-    let sun = sun_times(date, start.latitude, start.longitude);
-    let time = |seconds: i64| {
-        Timestamp::from_second(seconds + 30)
-            .map_or_else(|_| "--:--".to_owned(), |instant| clock(instant, zone))
-    };
-    Some(format!(
-        "Sunrise {} · sunset {} on the first day",
-        sun.sunrise.map_or_else(|| "none".to_owned(), time),
-        sun.sunset.map_or_else(|| "none".to_owned(), time)
-    ))
+    let start = adventure.plan_track()?.stats.start;
+    let point = (start.latitude, start.longitude);
+    let text = sun_text(date, point, zone, ["Sunrise", "Sunset"]);
+    Some(format!("First day: {text}"))
 }
 
 /// The local clock time of `instant`.

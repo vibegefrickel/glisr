@@ -9,7 +9,7 @@ use super::{Prepared, days::Days};
 use crate::{
     model::{Adventure, TrackKind},
     store::Store,
-    tracks::file,
+    tracks::file::{self, Span},
 };
 
 /// What a track of the same kind in the adventure means for the import.
@@ -50,9 +50,8 @@ pub(crate) fn join(
         .context("the tracked track has no GPX file")?;
     let stored = file::read(&stored)?;
     let known = Known::new(&stored, &track.file_names, &prepared.file_names);
-    let (skipped, added): (Vec<_>, Vec<_>) = file::starts(&prepared.gpx)
-        .into_iter()
-        .partition(|start| known.has(*start));
+    let spans = file::spans(&prepared.gpx);
+    let (skipped, added): (Vec<Span>, Vec<Span>) = spans.iter().partition(|&&span| known.has(span));
     let file_name = &prepared.file_names[0];
     if added.is_empty() {
         return Ok(Join::Duplicate(format!(
@@ -60,10 +59,13 @@ pub(crate) fn join(
             adventure.name
         )));
     }
-    let days = Days::new(&skipped, &added, zone);
+    let starts = |spans: &[Span]| -> Vec<Option<Timestamp>> {
+        spans.iter().map(|&(start, _)| start).collect()
+    };
+    let days = Days::new(&starts(&skipped), &starts(&added), zone);
     let question = days.question(&adventure.name, file_name);
-    let new_segments = file::retain_lines(prepared.gpx, |start| !known.has(start));
-    let gpx = file::append(stored, new_segments);
+    let new_segments = file::retain_lines(prepared.gpx, |span| !known.has(span));
+    let gpx = file::append(known.outgrown(stored, &spans), new_segments);
     let mut file_names = track.file_names.clone();
     for name in prepared.file_names {
         if !file_names.contains(&name) {
@@ -80,10 +82,10 @@ pub(crate) fn join(
     Ok(Join::Ask { question, prepared })
 }
 
-/// What the stored track has already: the first times of its segments, and whether it has the
+/// What the stored track has already: the span of each timed segment, and whether it has the
 /// name of the added file. The import and the merge share it.
 pub(crate) struct Known {
-    starts: Vec<Timestamp>,
+    spans: Vec<(Timestamp, Option<Timestamp>)>,
     file_name: bool,
 }
 
@@ -91,14 +93,35 @@ impl Known {
     /// The stored file with its file names, against the file names of the added file.
     pub(crate) fn new(stored: &Gpx, stored_names: &[String], added_names: &[String]) -> Self {
         Self {
-            starts: file::starts(stored).into_iter().flatten().collect(),
+            spans: file::spans(stored)
+                .into_iter()
+                .filter_map(|(start, end)| Some((start?, end)))
+                .collect(),
             file_name: added_names.iter().any(|name| stored_names.contains(name)),
         }
     }
 
-    /// Whether the track has a segment of the file: a segment with the same first time. A
-    /// segment without a time is known when the track has the name of the file.
-    pub(crate) fn has(&self, start: Option<Timestamp>) -> bool {
-        start.map_or(self.file_name, |start| self.starts.contains(&start))
+    /// Whether the track has a segment of the file: a segment with the same first time that ends
+    /// as late or later. A segment without a time is known when the track has the name of the
+    /// file.
+    pub(crate) fn has(&self, (start, end): Span) -> bool {
+        start.map_or(self.file_name, |start| {
+            self.spans
+                .iter()
+                .any(|&(stored, stored_end)| stored == start && stored_end >= end)
+        })
+    }
+
+    /// Drops the stored segments that a longer segment of `added` with the same first time
+    /// replaces, for example a recording that a sync saved before the end of the day.
+    pub(crate) fn outgrown(&self, stored: Gpx, added: &[Span]) -> Gpx {
+        let longer: Vec<Timestamp> = added
+            .iter()
+            .filter(|&&span| !self.has(span))
+            .filter_map(|&(start, _)| start)
+            .collect();
+        file::retain_lines(stored, |(start, _)| {
+            !start.is_some_and(|start| longer.contains(&start))
+        })
     }
 }

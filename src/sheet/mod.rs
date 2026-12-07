@@ -7,10 +7,7 @@ pub(crate) mod html;
 pub(crate) mod map;
 pub(crate) mod packing;
 
-use std::{
-    path::{Path, PathBuf},
-    process::Stdio,
-};
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use jiff::tz::TimeZone;
@@ -60,12 +57,13 @@ pub(crate) fn prepare(store: &Store, id: AdventureId) -> Result<Prepared> {
 }
 
 /// Writes the sheet of `prepared` and its map into `dir` and gives the path of the HTML. A map
-/// without tiles leaves the sheet without a map.
+/// without tiles leaves the sheet without a map. The times show in `zone`, the sun times in
+/// `sun_zone`, the zone of the place.
 pub(crate) async fn write(
     prepared: &Prepared,
     tiles: &map::Tiles,
     dir: &Path,
-    zone: &TimeZone,
+    (zone, sun_zone): (&TimeZone, &TimeZone),
 ) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     let adventure = &prepared.adventure;
@@ -91,6 +89,7 @@ pub(crate) async fn write(
         trips: (prepared.there.as_ref(), prepared.back.as_ref()),
         map: map.then_some((map_file.as_str(), credit.as_str())),
         zone,
+        sun_zone,
     };
     let path = dir.join(format!("{stem}.html"));
     tuilibr::files::write_atomic(&path, html::html(&sheet).as_bytes(), None)?;
@@ -100,17 +99,7 @@ pub(crate) async fn write(
 /// Opens `path` with the macOS command `open`, so the default browser shows the sheet for the
 /// print. The command gets no standard streams, because the TUI owns the terminal.
 pub(crate) fn open(path: &Path) -> std::io::Result<()> {
-    let status = std::process::Command::new("open")
-        .arg(path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(std::io::Error::other(format!("open ended with {status}")))
-    }
+    tuilibr::programs::open("open", path)
 }
 
 /// The POIs as the dots of the map. The fetch stores them on the track on top.
@@ -145,7 +134,8 @@ fn stem(adventure: &Adventure) -> String {
     format!("{}-{}", adventure.id.0, slug(&adventure.name))
 }
 
-/// `name` in small letters, digits and dashes, for a file name.
+/// `name` in small letters, digits and dashes, for a file name. The slug keeps at most
+/// `SLUG_LENGTH` characters, because macOS refuses a file name of more than 255 bytes.
 fn slug(name: &str) -> String {
     let mut slug = String::new();
     for character in name.to_lowercase().chars() {
@@ -155,8 +145,13 @@ fn slug(name: &str) -> String {
             slug.push('-');
         }
     }
+    // The slug is ASCII, so each character is one byte.
+    slug.truncate(SLUG_LENGTH);
     slug.trim_matches('-').to_owned()
 }
+
+/// The most characters of a slug.
+const SLUG_LENGTH: usize = 60;
 
 #[cfg(test)]
 mod tests;

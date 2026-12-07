@@ -5,6 +5,7 @@ use super::Bench;
 use crate::model::{
     AdventureId, Itinerary, Leg, TransitStop, Transport, TransportId, TransportKind, TripDraft,
 };
+use crate::store::Shown;
 
 fn leg(departure: &str, arrival: &str) -> Leg {
     let stop = |name: &str| TransitStop {
@@ -104,11 +105,11 @@ fn a_linked_save_takes_the_adventure_and_the_old_transport_stays_alone() {
     let id = bench.store.add_adventure("Ridge walk").unwrap();
     let first = bench
         .store
-        .save_transport(&draft(OUT.0, OUT.1), Some(id))
+        .save_transport(&draft(OUT.0, OUT.1), Some(id.into()))
         .unwrap();
     let second = bench
         .store
-        .save_transport(&draft(LATER.0, LATER.1), Some(id))
+        .save_transport(&draft(LATER.0, LATER.1), Some(id.into()))
         .unwrap();
     assert_eq!(
         links(&bench.store.transports().unwrap()),
@@ -116,7 +117,7 @@ fn a_linked_save_takes_the_adventure_and_the_old_transport_stays_alone() {
     );
     let error = bench
         .store
-        .save_transport(&draft(OUT.0, OUT.1), Some(AdventureId(99)))
+        .save_transport(&draft(OUT.0, OUT.1), Some(AdventureId(99).into()))
         .unwrap_err();
     assert!(format!("{error:#}").contains("adventure"), "{error:#}");
     assert_eq!(bench.count("transports"), 2);
@@ -155,7 +156,7 @@ fn a_link_takes_the_adventure_from_its_old_transport_and_an_unlink_keeps_the_tra
     let id = bench.store.add_adventure("Ridge walk").unwrap();
     let old = bench
         .store
-        .save_transport(&draft(OUT.0, OUT.1), Some(id))
+        .save_transport(&draft(OUT.0, OUT.1), Some(id.into()))
         .unwrap();
     let new = bench
         .store
@@ -174,6 +175,18 @@ fn a_link_takes_the_adventure_from_its_old_transport_and_an_unlink_keeps_the_tra
     assert!(bench.store.link_transport(TransportId(99), id).is_err());
     assert!(bench.store.link_transport(new, AdventureId(99)).is_err());
     assert!(bench.store.unlink_transport(TransportId(99)).is_err());
+    // An adventure with another name than the shown one refuses, because SQLite reuses ids.
+    let other = Shown {
+        id,
+        name: Some("Lake walk".to_owned()),
+    };
+    assert!(bench.store.link_transport(new, other.clone()).is_err());
+    let draft = draft(OUT.0, OUT.1);
+    bench.store.save_transport(&draft, Some(other)).unwrap_err();
+    assert_eq!(
+        links(&bench.store.transports().unwrap()),
+        [(old, None, None), (new, None, None)]
+    );
 }
 
 #[test]
@@ -207,7 +220,7 @@ fn the_removal_of_the_adventure_keeps_its_transport_without_the_link() {
     let id = bench.store.add_adventure("Ridge walk").unwrap();
     let transport = bench
         .store
-        .save_transport(&draft(OUT.0, OUT.1), Some(id))
+        .save_transport(&draft(OUT.0, OUT.1), Some(id.into()))
         .unwrap();
     bench
         .store

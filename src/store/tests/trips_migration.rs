@@ -19,7 +19,7 @@ fn a_version_7_file_gets_the_tables_of_the_transports() {
     let store = crate::store::Store::open(&bench.path).unwrap();
     assert!(store.transports().unwrap().is_empty());
     store
-        .save_transport(&draft(OUT.0, OUT.1), Some(id))
+        .save_transport(&draft(OUT.0, OUT.1), Some(id.into()))
         .unwrap();
     assert_eq!(store.transports().unwrap().len(), 1);
 }

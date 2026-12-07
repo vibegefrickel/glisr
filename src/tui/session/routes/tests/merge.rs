@@ -59,7 +59,7 @@ async fn a_merge_moves_the_transport_in_memory_without_a_change_of_the_tab() {
     let broken = session.app.selected().unwrap().id;
     session
         .store
-        .save_transport(&trip_draft(), Some(broken))
+        .save_transport(&trip_draft(), Some(broken.into()))
         .unwrap();
     session.reload_transports();
     assert_eq!(session.app.transports.len(), 1);
@@ -86,7 +86,7 @@ async fn an_adventure_removal_keeps_its_transports_without_the_link_in_memory() 
     let broken = session.app.selected().unwrap().id;
     session
         .store
-        .save_transport(&trip_draft(), Some(broken))
+        .save_transport(&trip_draft(), Some(broken.into()))
         .unwrap();
     session.reload_transports();
     assert_eq!(session.app.transports.len(), 1);
@@ -315,7 +315,7 @@ async fn a_load_error_of_the_transports_keeps_the_old_transports() {
     let adventure = session.app.selected().unwrap().id;
     session
         .store
-        .save_transport(&trip_draft(), Some(adventure))
+        .save_transport(&trip_draft(), Some(adventure.into()))
         .unwrap();
     session.reload_transports();
     rusqlite::Connection::open(Paths::below(dir.path()).database_file())

@@ -23,6 +23,17 @@ fn glisr_starts_on_the_weather_tab_and_h_and_l_step_through_the_tabs() {
     assert_eq!(session.bar.current, Tab::Gear);
 }
 
+#[tokio::test]
+async fn a_change_to_the_routes_tab_loads_the_shapes_of_an_adventure_from_another_process() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_on(dir.path(), Start::without_kitty());
+    // `glisr route import` in another terminal writes an adventure with tracks.
+    let (_store, ridge) = stored(&dir, &adventures()[..1]);
+    session.on_event(&shift('L'));
+    assert_eq!(session.bar.current, Tab::Routes);
+    assert!(session.routes.app.loading.contains(&ridge[0].id));
+}
+
 #[test]
 fn each_tab_keeps_its_selection() {
     let (_dir, mut session) = session();

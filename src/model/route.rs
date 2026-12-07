@@ -206,6 +206,14 @@ impl Adventure {
         self.tracks.iter().find(|track| track.kind == kind)
     }
 
+    /// The track of the plan: the planned track if the adventure has one, else the tracked track.
+    /// The start point of `gw`, `gt`, the forecast and the regions comes from it, and the sheet
+    /// shows it.
+    pub(crate) fn plan_track(&self) -> Option<&Track> {
+        self.track(TrackKind::Planned)
+            .or_else(|| self.track(TrackKind::Tracked))
+    }
+
     /// The track on top: the tracked track if the adventure has one, else the planned track. The
     /// map draws it over the other track, and the POIs and the areas belong to it.
     pub(crate) fn top_track(&self) -> Option<TrackKind> {

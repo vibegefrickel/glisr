@@ -211,6 +211,11 @@ fn an_edit_of_the_shown_name_refuses_a_new_adventure_with_the_reused_id() {
         .store
         .set_ranges(shown("Lake"), &[(date(2026, 5, 18), date(2026, 5, 18))])
         .unwrap_err();
+    let day = date(2026, 5, 18);
+    bench
+        .store
+        .set_dates(shown("Lake"), Some((day, day)))
+        .unwrap_err();
     assert_eq!(bench.adventure(coast).name, "Coast");
     assert_eq!(bench.adventure(coast).start_date, None);
     bench.store.rename_adventure(shown("Coast"), "Bay").unwrap();
@@ -327,10 +332,10 @@ fn the_links_of_an_adventure_add_update_move_and_go_away() {
     bench.age(ridge);
     bench
         .store
-        .update_adventure_link(train, "Train", "https://rail.example")
+        .update_adventure_link(ridge, train, "Train", "https://rail.example")
         .unwrap();
     assert!(bench.touched(ridge));
-    bench.store.reorder_adventure_link(train, 0).unwrap();
+    bench.store.reorder_adventure_link(ridge, train, 0).unwrap();
     assert!(bench.touched(ridge));
     let shown = |bench: &Bench| -> Vec<(String, String, u32)> {
         bench
@@ -347,19 +352,31 @@ fn the_links_of_an_adventure_add_update_move_and_go_away() {
             ("Hut".to_owned(), "https://hut.example".to_owned(), 1),
         ]
     );
-    bench.store.remove_adventure_link(train).unwrap();
+    bench.store.remove_adventure_link(ridge, train).unwrap();
     assert!(bench.touched(ridge));
     assert_eq!(
         shown(&bench),
         [("Hut".to_owned(), "https://hut.example".to_owned(), 0)]
     );
     assert_eq!(bench.adventure(coast).links.len(), 1);
-    bench.store.remove_adventure_link(train).unwrap_err();
+    bench.store.remove_adventure_link(ridge, train).unwrap_err();
     bench
         .store
-        .update_adventure_link(train, "", "https://a.example")
+        .update_adventure_link(ridge, train, "", "https://a.example")
         .unwrap_err();
     assert_eq!(bench.adventure(ridge).links[0].id, hut);
+    // A link of another adventure refuses, because SQLite reuses the id of a removed link.
+    let ferry = bench.adventure(coast).links[0].id;
+    let error = bench.store.remove_adventure_link(ridge, ferry).unwrap_err();
+    assert!(
+        format!("{error:#}").contains("another adventure"),
+        "{error:#}"
+    );
+    bench
+        .store
+        .reorder_adventure_link(ridge, ferry, 0)
+        .unwrap_err();
+    assert_eq!(bench.adventure(coast).links.len(), 1);
 }
 
 #[test]

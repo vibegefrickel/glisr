@@ -18,7 +18,7 @@ use crate::{
     http,
     model::{Adventure, AdventureId, Place, TransportId, TripDraft, Way},
     msg::Msg,
-    store::Store,
+    store::{Shown, Store},
     transit::{self, Search},
     tui::{
         command::CommandLine,
@@ -205,7 +205,7 @@ impl Session {
                     .adventure(adventure)
                     .map_or("", |adventure| adventure.name.as_str());
                 let text = format!("linked the transport to \"{name}\"");
-                self.write(self.store.link_transport(id, adventure), &text);
+                self.write(self.store.link_transport(id, self.shown(adventure)), &text);
             }
             Some(Command::Unlink(id)) => self.unlink(id),
             Some(Command::Open(url)) => editor::open_url(
@@ -299,7 +299,9 @@ impl Session {
     fn save(&mut self, draft: &TripDraft, way: Option<Way>, back: Option<Spoken>) {
         let saved = match way {
             Some(Way::Back(id)) => self.store.save_way_back(id, draft).map(|()| id),
-            Some(Way::There(adventure)) => self.store.save_transport(draft, Some(adventure)),
+            Some(Way::There(adventure)) => self
+                .store
+                .save_transport(draft, Some(self.shown(adventure))),
             None => self.store.save_transport(draft, None),
         };
         match saved {
@@ -345,8 +347,12 @@ impl Session {
         let Some((start, end)) = dates else {
             return;
         };
+        let shown = Shown {
+            id: adventure.id,
+            name: Some(adventure.name.clone()),
+        };
         let adventure = adventure.id;
-        if let Err(error) = self.store.set_dates(adventure, Some((start, end))) {
+        if let Err(error) = self.store.set_dates(shown, Some((start, end))) {
             self.app.status.error = Some(format!("{error:#}"));
             return;
         }
@@ -358,6 +364,18 @@ impl Session {
         {
             adventure.start_date = Some(start);
             adventure.end_date = Some(end);
+        }
+    }
+
+    /// The adventure with the name that the tab shows, so the store refuses a row that another
+    /// process gave its id.
+    fn shown(&self, id: AdventureId) -> Shown {
+        Shown {
+            id,
+            name: self
+                .app
+                .adventure(id)
+                .map(|adventure| adventure.name.clone()),
         }
     }
 

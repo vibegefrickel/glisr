@@ -85,13 +85,21 @@ fn the_integrity_check_passes_on_a_fresh_file() {
 }
 
 #[test]
-fn a_connection_has_foreign_keys_on_and_the_file_is_in_wal_mode() {
+fn a_connection_has_foreign_keys_on_and_the_full_syncs_work_and_the_file_is_in_wal_mode() {
     let bench = Bench::new();
     let connection = bench.store.connect().unwrap();
     let foreign_keys: i64 = connection
         .query_row("PRAGMA foreign_keys", [], |row| row.get(0))
         .unwrap();
     assert_eq!(foreign_keys, 1);
+    // The tests skip the full syncs for speed, so the test runs the pragmas of the real store.
+    connection.execute_batch(crate::store::FULL_SYNC).unwrap();
+    for pragma in ["fullfsync", "checkpoint_fullfsync"] {
+        let on: i64 = connection
+            .query_row(&format!("PRAGMA {pragma}"), [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(on, 1, "{pragma}");
+    }
     let mode: String = connection
         .query_row("PRAGMA journal_mode", [], |row| row.get(0))
         .unwrap();

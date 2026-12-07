@@ -4,10 +4,10 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 
 use super::Store;
-use super::items::{insert_closet_category, insert_item};
+use super::items::{closet_category_named, insert_item};
 use super::lists::{insert_category, insert_list};
 use super::rows::insert_row;
 use crate::model::{
@@ -61,7 +61,6 @@ impl<'a> Importer<'a> {
             items,
             categories: HashMap::new(),
             report: ImportReport {
-                list: ListId(0),
                 rows: 0,
                 categories: 0,
                 new_items: 0,
@@ -73,7 +72,6 @@ impl<'a> Importer<'a> {
     /// Adds the list, then each row in the order of the file.
     fn run(mut self, name: &str, rows: &[ImportRow]) -> Result<ImportReport> {
         let list = insert_list(self.connection, name)?;
-        self.report.list = list;
         for row in rows {
             let item = self.item_for(row)?;
             let category = self.category_for(list, &row.category)?;
@@ -111,20 +109,7 @@ impl<'a> Importer<'a> {
         if let Some(id) = self.unsorted {
             return Ok(id);
         }
-        let found = self
-            .connection
-            .query_row(
-                "SELECT id FROM closet_categories WHERE name = ?1 COLLATE NOCASE
-                 ORDER BY position, id LIMIT 1",
-                [UNSORTED_CATEGORY],
-                |row| row.get::<_, i64>(0),
-            )
-            .optional()?
-            .map(ClosetCategoryId);
-        let id = match found {
-            Some(id) => id,
-            None => insert_closet_category(self.connection, UNSORTED_CATEGORY)?,
-        };
+        let id = closet_category_named(self.connection, UNSORTED_CATEGORY)?;
         self.unsorted = Some(id);
         Ok(id)
     }

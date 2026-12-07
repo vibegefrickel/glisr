@@ -14,22 +14,30 @@ pub(crate) use self::plan::{name, refusal};
 use super::{file, find_adventure, import, summary};
 use crate::{
     model::{Adventure, AdventureId, AdventureSplit, TrackKind},
-    store::Store,
+    store::{Shown, Store},
 };
 
 /// Moves the track of `kind` of the adventure `id` into a new adventure in one transaction, and
 /// returns the id of the new adventure. `zone` gives the days of a tracked track.
 pub(crate) fn split(
     store: &Store,
-    id: AdventureId,
+    shown: impl Into<Shown>,
     kind: TrackKind,
     zone: &TimeZone,
 ) -> Result<AdventureId> {
+    let Shown { id, name } = shown.into();
     let adventures = store.adventures()?;
     let adventure = adventures
         .iter()
         .find(|adventure| adventure.id == id)
         .with_context(|| format!("the adventure {} is gone", id.0))?;
+    // SQLite gives the id of a removed adventure to the next new one.
+    if let Some(name) = name {
+        anyhow::ensure!(
+            adventure.name == name,
+            "the adventure {name} changed outside glisr"
+        );
+    }
     store.split_adventure(&prepare(store, adventure, kind, zone)?)
 }
 

@@ -5,7 +5,9 @@ use jiff::civil::date;
 
 use super::*;
 use crate::{
-    model::{AreaClass, AreaSource, Coordinate, Itinerary, Leg, PoiCategory, TransitStop},
+    model::{
+        AreaClass, AreaSource, Coordinate, Itinerary, Leg, PoiCategory, TrackKind, TransitStop,
+    },
     tui::routes::app::tests::adventures,
 };
 
@@ -79,6 +81,7 @@ fn html_of(adventure: &Adventure, trips: (Option<&Trip>, Option<&Trip>)) -> Stri
         trips,
         map: Some(("1-ridge-trail.png", "© basemap.de / BKG 2026")),
         zone: &TimeZone::UTC,
+        sun_zone: &TimeZone::UTC,
     })
 }
 
@@ -153,6 +156,27 @@ fn the_back_lists_the_water_the_food_and_the_areas_with_their_caps() {
 }
 
 #[test]
+fn the_water_gaps_stop_at_their_cap() {
+    let mut adventure = ridge();
+    let planned = adventure
+        .tracks
+        .iter_mut()
+        .find(|track| track.kind == TrackKind::Planned)
+        .unwrap();
+    planned.stats.distance_m = 200_000;
+    // A spring every 6 km gives 33 gaps of 6 km and more.
+    planned.pois = (1..=33)
+        .map(|index| poi(PoiCategory::Spring, index * 6000, None))
+        .collect();
+    adventure
+        .tracks
+        .retain(|track| track.kind == TrackKind::Planned);
+    let html = html_of(&adventure, (None, None));
+    assert_eq!(html.matches("without water").count(), 12, "{html}");
+    assert!(html.contains("… 21 more"), "{html}");
+}
+
+#[test]
 fn with_both_tracks_the_lists_take_the_pois_of_the_tracked_track() {
     let mut adventure = ridge();
     let tracked = adventure
@@ -197,6 +221,7 @@ fn a_sheet_without_a_map_or_elevations_leaves_them_out() {
         trips: (None, None),
         map: None,
         zone: &TimeZone::UTC,
+        sun_zone: &TimeZone::UTC,
     });
     assert!(!html.contains("class=\"map\""), "{html}");
     assert!(!html.contains("<svg"), "{html}");

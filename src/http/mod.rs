@@ -158,12 +158,25 @@ fn form(parameters: &[(&str, &str)]) -> String {
 /// `text` as a name or a value of a form: a letter, a digit and `*-._` stay, a space becomes `+`,
 /// and every other byte becomes `%` and two hex digits.
 pub(crate) fn form_encoded(text: &str) -> String {
+    percent_encoded(text, kept, Some('+'))
+}
+
+/// `text` for a part of a URL: a letter, a digit and the `-._~` of RFC 3986 stay, and every
+/// other byte becomes `%` and two hex digits, also a space. bahn.de reads a `+` as a plus.
+pub(crate) fn uri_encoded(text: &str) -> String {
+    let unreserved = |byte: u8| byte.is_ascii_alphanumeric() || b"-._~".contains(&byte);
+    percent_encoded(text, unreserved, None)
+}
+
+/// `text` with each byte that `keep` refuses as `%` and two hex digits. With `space`, a space
+/// becomes that character.
+fn percent_encoded(text: &str, keep: impl Fn(u8) -> bool, space: Option<char>) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let mut encoded = String::with_capacity(form_encoded_len(text));
+    let mut encoded = String::with_capacity(text.len());
     for byte in text.bytes() {
-        match byte {
-            b' ' => encoded.push('+'),
-            _ if kept(byte) => encoded.push(char::from(byte)),
+        match (byte, space) {
+            (b' ', Some(space)) => encoded.push(space),
+            _ if keep(byte) => encoded.push(char::from(byte)),
             _ => {
                 encoded.push('%');
                 for nibble in [byte >> 4, byte & 0x0f] {

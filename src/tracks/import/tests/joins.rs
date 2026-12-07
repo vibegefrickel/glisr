@@ -72,6 +72,37 @@ async fn a_file_with_the_first_time_stamp_of_a_stored_segment_adds_nothing() {
     assert_eq!(track.file_names, ["tracked_day1.gpx"]);
 }
 
+#[tokio::test]
+async fn a_longer_recording_of_a_stored_segment_replaces_it() {
+    let bench = Bench::plain().await;
+    let (first, _) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, None, "")
+        .await;
+    let id = first.unwrap().unwrap();
+    let (result, output) = bench
+        .import(
+            "tracked_day1_full.gpx",
+            TrackKind::Tracked,
+            Some("1"),
+            "y\n",
+        )
+        .await;
+    assert_eq!(result.unwrap(), Some(id));
+    assert!(
+        output.contains("Add 2026-05-18 from tracked_day1_full.gpx?"),
+        "{output}"
+    );
+    let segments = stored_segments(&bench, id);
+    assert_eq!(segments.len(), 1);
+    assert_eq!(segments[0].len(), 7);
+    // The shorter file again adds nothing.
+    let (result, output) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, Some("1"), "y\n")
+        .await;
+    assert_eq!(result.unwrap(), None);
+    assert!(output.contains("tracked_day1.gpx already."), "{output}");
+}
+
 /// The segments of the stored tracked track of `id`.
 fn stored_segments(bench: &Bench, id: AdventureId) -> Vec<Vec<Point>> {
     let stored = bench

@@ -87,16 +87,25 @@ impl Store {
         id: AdventureId,
         kind: TrackKind,
     ) -> Result<Option<(Vec<String>, Vec<u8>)>> {
-        let connection = self.connect()?;
-        let found: Option<(String, Vec<u8>)> = connection
-            .query_row(
-                "SELECT file_names, gpx FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
-                (id.0, kind.key()),
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?;
-        Ok(found.map(|(names, gpx)| (names.lines().map(str::to_owned).collect(), gpx)))
+        read_track_files(&self.connect()?, id, kind)
     }
+}
+
+/// The file names and the GPX file of the track of `kind`, if the adventure has one. The import
+/// and the check of a merge share it.
+pub(super) fn read_track_files(
+    connection: &Connection,
+    id: AdventureId,
+    kind: TrackKind,
+) -> Result<Option<(Vec<String>, Vec<u8>)>> {
+    let found: Option<(String, Vec<u8>)> = connection
+        .query_row(
+            "SELECT file_names, gpx FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+            (id.0, kind.key()),
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()?;
+    Ok(found.map(|(names, gpx)| (names.lines().map(str::to_owned).collect(), gpx)))
 }
 
 /// A new adventure with the status `planned`, the default map layer and no dates. The column
@@ -154,6 +163,12 @@ pub(super) fn ensure_shown(connection: &Connection, shown: Shown) -> Result<Adve
         "the adventure {name} changed outside glisr"
     );
     Ok(shown.id)
+}
+
+/// Makes sure that the shown adventure exists and still has its name, and gives its id.
+pub(super) fn shown_adventure(connection: &Connection, shown: Shown) -> Result<AdventureId> {
+    ensure_adventure(connection, shown.id)?;
+    ensure_shown(connection, shown)
 }
 
 /// The tracks of all adventures, without their GPX files.

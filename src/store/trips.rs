@@ -8,7 +8,7 @@ use anyhow::{Context, Result};
 use jiff::Timestamp;
 use rusqlite::{Connection, Row};
 
-use super::{Store, adventures::ensure_adventure, ensure_exists, expect_changed, now};
+use super::{Shown, Store, adventures::shown_adventure, ensure_exists, expect_changed, now};
 use crate::{
     model::{AdventureId, Direction, Itinerary, Transport, TransportId, Trip, TripDraft},
     transit::itinerary,
@@ -132,11 +132,13 @@ impl Store {
     pub(crate) fn save_transport(
         &self,
         draft: &TripDraft,
-        adventure: Option<AdventureId>,
+        adventure: Option<Shown>,
     ) -> Result<TransportId> {
         self.edit(|connection| {
+            let adventure = adventure
+                .map(|shown| shown_adventure(connection, shown))
+                .transpose()?;
             if let Some(adventure) = adventure {
-                ensure_adventure(connection, adventure)?;
                 detach_all(connection, adventure)?;
             }
             connection.execute(
@@ -164,9 +166,13 @@ impl Store {
 
     /// `A`: links the transport `id` to the adventure. The old transport of the adventure stays
     /// without a link.
-    pub(crate) fn link_transport(&self, id: TransportId, adventure: AdventureId) -> Result<()> {
+    pub(crate) fn link_transport(
+        &self,
+        id: TransportId,
+        adventure: impl Into<Shown>,
+    ) -> Result<()> {
         self.edit(|connection| {
-            ensure_adventure(connection, adventure)?;
+            let adventure = shown_adventure(connection, adventure.into())?;
             detach_all(connection, adventure)?;
             let changed = connection.execute(
                 "UPDATE transports SET adventure_id = ?2 WHERE id = ?1",

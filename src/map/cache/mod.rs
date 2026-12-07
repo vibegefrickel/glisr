@@ -221,9 +221,21 @@ pub(crate) fn trim(dir: &Path, cap: u64) -> io::Result<Trimmed> {
     for entry in over_cap(scan(dir)?, cap) {
         for file in &entry.files {
             unless_gone(fs::remove_file(file))?;
+            remove_empty_parents(dir, file);
         }
         trimmed.tiles += 1;
         trimmed.bytes += entry.bytes;
     }
     Ok(trimmed)
+}
+
+/// Removes each directory between `file` and `dir` that is empty now, so the scan does not walk
+/// thousands of empty directories. A directory with files stays, and `remove_dir` says so.
+fn remove_empty_parents(dir: &Path, file: &Path) {
+    let parents = file.ancestors().skip(1);
+    for parent in parents.take_while(|parent| *parent != dir && parent.starts_with(dir)) {
+        if fs::remove_dir(parent).is_err() {
+            break;
+        }
+    }
 }

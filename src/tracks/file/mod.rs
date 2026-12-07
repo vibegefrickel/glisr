@@ -142,11 +142,17 @@ pub(crate) fn source(gpx: &Gpx) -> TrackSource {
     TrackSource::of_creator(gpx.creator.as_deref())
 }
 
+/// Tells if the point has no usable elevation: none, or one that is no finite number, as `point`
+/// reads it.
+fn lacks_elevation(waypoint: &Waypoint) -> bool {
+    !waypoint.elevation.is_some_and(f64::is_finite)
+}
+
 /// The coordinates of the points without an elevation, in the order of the file.
 pub(crate) fn missing_elevations(gpx: &Gpx) -> Vec<Coordinate> {
     lines(gpx)
         .flatten()
-        .filter(|waypoint| waypoint.elevation.is_none())
+        .filter(|waypoint| lacks_elevation(waypoint))
         .map(|waypoint| point(waypoint).coordinate)
         .collect()
 }
@@ -154,27 +160,31 @@ pub(crate) fn missing_elevations(gpx: &Gpx) -> Vec<Coordinate> {
 /// Gives the points without an elevation the values of `elevations`, in the order of
 /// `missing_elevations`. A `None` leaves its point without an elevation.
 pub(crate) fn fill_elevations(gpx: &mut Gpx, elevations: &[Option<f64>]) {
-    let missing = points_mut(gpx).filter(|waypoint| waypoint.elevation.is_none());
+    let missing = points_mut(gpx).filter(|waypoint| lacks_elevation(waypoint));
     for (waypoint, &elevation) in missing.zip(elevations) {
         waypoint.elevation = elevation;
     }
 }
 
-/// The time of the first point of each line, in the order of `segments`. The import compares
-/// them with the stored segments to find the days that a track has already.
-pub(crate) fn starts(gpx: &Gpx) -> Vec<Option<Timestamp>> {
-    lines(gpx).map(first_time).collect()
+/// The time of the first and of the last point of a line.
+pub(crate) type Span = (Option<Timestamp>, Option<Timestamp>);
+
+/// The span of each line, in the order of `segments`. The import compares them with the stored
+/// segments to find the days that a track has already.
+pub(crate) fn spans(gpx: &Gpx) -> Vec<Span> {
+    lines(gpx).map(span).collect()
 }
 
-/// The time of the first point of a line.
-fn first_time(points: &[Waypoint]) -> Option<Timestamp> {
-    points.first()?.time.and_then(timestamp)
+/// The time of the first and of the last point of a line.
+fn span(points: &[Waypoint]) -> Span {
+    let time = |point: Option<&Waypoint>| point?.time.and_then(timestamp);
+    (time(points.first()), time(points.last()))
 }
 
-/// Keeps the lines whose first time `keep` accepts. The import drops the segments that the
-/// stored track has already. An empty line goes too.
-pub(crate) fn retain_lines(mut gpx: Gpx, mut keep: impl FnMut(Option<Timestamp>) -> bool) -> Gpx {
-    let mut wanted = |points: &[Waypoint]| !points.is_empty() && keep(first_time(points));
+/// Keeps the lines whose span `keep` accepts. The import drops the segments that the stored
+/// track has already. An empty line goes too.
+pub(crate) fn retain_lines(mut gpx: Gpx, mut keep: impl FnMut(Span) -> bool) -> Gpx {
+    let mut wanted = |points: &[Waypoint]| !points.is_empty() && keep(span(points));
     for track in &mut gpx.tracks {
         track.segments.retain(|segment| wanted(&segment.points));
     }
@@ -184,8 +194,13 @@ pub(crate) fn retain_lines(mut gpx: Gpx, mut keep: impl FnMut(Option<Timestamp>)
 
 /// The tracks and the routes of `stored` and of `added` join the first track of `stored` as
 /// segments. The segments then sort by their first timestamp, and a segment without a time goes
-/// last.
+/// last. The waypoints of `added` join those of `stored`, without a copy of a stored waypoint.
 pub(crate) fn append(mut stored: Gpx, added: Gpx) -> Gpx {
+    for waypoint in added.waypoints {
+        if !stored.waypoints.contains(&waypoint) {
+            stored.waypoints.push(waypoint);
+        }
+    }
     let mut tracks = std::mem::take(&mut stored.tracks).into_iter();
     let mut first = tracks.next().unwrap_or_default();
     let routes = std::mem::take(&mut stored.routes)

@@ -8,7 +8,7 @@ use anyhow::Result;
 
 use crate::{
     geo::reverse,
-    model::{Adventure, AdventureId, Coordinate, TrackKind},
+    model::AdventureId,
     store::Store,
     tracks::import::{self, Services},
 };
@@ -32,7 +32,7 @@ pub(crate) async fn run(
     let mut changes = Vec::new();
     let mut first = true;
     for adventure in store.adventures()? {
-        let Some(start) = start(&adventure) else {
+        let Some(start) = adventure.plan_track().map(|track| track.stats.start) else {
             continue;
         };
         if !first {
@@ -87,14 +87,6 @@ pub(crate) async fn run(
     Ok(())
 }
 
-/// The start of the planned track, else of the tracked track. `None` without a track.
-fn start(adventure: &Adventure) -> Option<Coordinate> {
-    adventure
-        .track(TrackKind::Planned)
-        .or_else(|| adventure.track(TrackKind::Tracked))
-        .map(|track| track.stats.start)
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -102,7 +94,7 @@ mod tests {
     use super::*;
     use crate::{
         http::server::{Reply, Server},
-        model::{AdventureTarget, TrackDraft},
+        model::{AdventureTarget, TrackDraft, TrackKind},
         paths::Paths,
         tracks::{file, stats},
     };

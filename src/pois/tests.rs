@@ -1,5 +1,7 @@
 //! The fetch of the POIs against the test server with invented Overpass answers.
 
+use std::time::Duration;
+
 use serde_json::json;
 
 use super::*;

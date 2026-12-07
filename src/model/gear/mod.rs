@@ -304,7 +304,6 @@ pub(crate) struct ImportRow {
 /// What one import did, for the report on stdout.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ImportReport {
-    pub(crate) list: ListId,
     pub(crate) rows: usize,
     pub(crate) categories: usize,
     pub(crate) new_items: usize,

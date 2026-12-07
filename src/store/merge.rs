@@ -4,12 +4,12 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use anyhow::{Result, bail};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 
 use super::{
     Store,
     adventure_edits::write_parts,
-    adventures::{ensure_adventure, read_parts},
+    adventures::{ensure_adventure, read_parts, read_track_files},
     now,
     tracks::{append_link, insert_track, update_adventure},
     trips::detach_all,
@@ -119,15 +119,8 @@ fn stored_tracks(connection: &Connection, id: AdventureId) -> Result<StoredTrack
     let mut tracks = Vec::new();
     let mut hashes = Vec::new();
     for kind in TrackKind::ALL {
-        let found: Option<(String, Vec<u8>)> = connection
-            .query_row(
-                "SELECT file_names, gpx FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
-                (id.0, kind.key()),
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?;
-        if let Some((names, file)) = found {
-            tracks.push((kind, names.lines().map(str::to_owned).collect()));
+        if let Some((names, file)) = read_track_files(connection, id, kind)? {
+            tracks.push((kind, names));
             hashes.push((kind, Store::file_hash(&file)));
         }
     }

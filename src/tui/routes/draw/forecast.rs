@@ -2,13 +2,12 @@
 //! the track, then one line per day of the adventure with the weekday and the date, the WMO
 //! text, the temperatures, the rain and the wind. A state without days gives one note line.
 
-use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use ratatui::text::{Line, Span};
 
 use crate::{
     meteo::{codes, route},
-    model::{Adventure, Coordinate, Day},
-    sky::{Polar, sun_times},
+    model::{Adventure, Day},
+    sky::sun_text,
     tui::{
         frame::{self, truncate_width},
         routes::app::{App, ForecastState},
@@ -25,43 +24,16 @@ const SUNSET: char = '\u{e34d}';
 /// first. It needs no forecast, so it also shows for a trip beyond the days of Open-Meteo.
 pub(super) fn forecast_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let sun = route::Stamp::of(adventure, app.today())
-        .map(|stamp| sun_text(stamp.start, stamp.point, &app.zone))
+        .map(|stamp| {
+            let point = (stamp.point.latitude, stamp.point.longitude);
+            let labels = [format::slot(SUNRISE), format::slot(SUNSET)];
+            let labels = labels.each_ref().map(String::as_str);
+            sun_text(stamp.start, point, &app.sun_zone(adventure.id), labels)
+        })
         .map(|text| Line::from(Span::styled(truncate_width(&text, width), frame::heading())));
     sun.into_iter()
         .chain(weather_lines(app, adventure, width))
         .collect()
-}
-
-/// The sunrise, the sunset and the daylight of `date` at `point` in `zone`:
-/// `<sunrise> 07:34  <sunset> 16:17  8:43 h daylight`. A polar day or night says so.
-fn sun_text(date: Date, point: Coordinate, zone: &TimeZone) -> String {
-    let sun = sun_times(date, point.latitude, point.longitude);
-    // The nearest minute, as the sun row of the Weather tab.
-    let time = |seconds: i64| {
-        Timestamp::from_second(seconds + 30).map_or_else(
-            |_| "--:--".to_owned(),
-            |instant| format::clock(instant, zone),
-        )
-    };
-    match (sun.sunrise, sun.sunset, sun.polar) {
-        (Some(sunrise), Some(sunset), _) => {
-            let minutes = (sunset - sunrise + 30) / 60;
-            format!(
-                "{}  {}  {}:{:02} h daylight",
-                format::with_glyph(SUNRISE, &time(sunrise)),
-                format::with_glyph(SUNSET, &time(sunset)),
-                minutes / 60,
-                minutes % 60
-            )
-        }
-        (_, _, Some(Polar::Day)) => "no sunset: polar day".to_owned(),
-        (_, _, Some(Polar::Night)) => "no sunrise: polar night".to_owned(),
-        (sunrise, sunset, None) => [(SUNRISE, sunrise), (SUNSET, sunset)]
-            .into_iter()
-            .filter_map(|(glyph, seconds)| Some(format::with_glyph(glyph, &time(seconds?))))
-            .collect::<Vec<_>>()
-            .join("  "),
-    }
 }
 
 /// The lines of the days of the forecast, or one note line.
@@ -134,7 +106,7 @@ fn day_text(day: &Day) -> String {
 mod tests {
     use std::time::Instant;
 
-    use jiff::ToSpan;
+    use jiff::{ToSpan, civil::Date};
 
     use super::*;
     use crate::{
@@ -175,28 +147,6 @@ mod tests {
         assert_eq!(
             texts(&forecast_lines(&app, &app.adventures[1], 80)),
             ["No dates"]
-        );
-    }
-
-    #[test]
-    fn the_sun_text_gives_the_times_the_daylight_and_the_polar_days() {
-        let at = |latitude, longitude| Coordinate {
-            latitude,
-            longitude,
-        };
-        let summer = jiff::civil::date(2026, 6, 21);
-        let text = sun_text(summer, at(50.9, 10.3), &TimeZone::UTC);
-        // 05:05 and 21:37 in summer time.
-        assert_eq!(text, "\u{e34c}  03:05  \u{e34d}  19:37  16:32 h daylight");
-        let svalbard = at(78.2, 15.6);
-        assert_eq!(
-            sun_text(summer, svalbard, &TimeZone::UTC),
-            "no sunset: polar day"
-        );
-        let winter = jiff::civil::date(2026, 12, 21);
-        assert_eq!(
-            sun_text(winter, svalbard, &TimeZone::UTC),
-            "no sunrise: polar night"
         );
     }
 

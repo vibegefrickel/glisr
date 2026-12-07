@@ -6,6 +6,7 @@ use jiff::civil::date;
 use super::{Bench, draft};
 use crate::{
     model::{AdventureId, AdventureTarget, Status, TrackKind},
+    store::Shown,
     tracks::split::{question, split},
 };
 
@@ -108,6 +109,16 @@ fn split_by_id_returns_the_new_adventure_and_a_gone_id_is_an_error() {
     let bench = Bench::new();
     let id = bench.both_tracks();
     let zone = jiff::tz::TimeZone::UTC;
+    let other = Shown {
+        id,
+        name: Some("Lake".to_owned()),
+    };
+    let error = split(&bench.store, other, TrackKind::Tracked, &zone).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "the adventure Lake changed outside glisr"
+    );
+    assert_eq!(bench.adventures().len(), 1);
     let added = split(&bench.store, id, TrackKind::Tracked, &zone).unwrap();
     assert_eq!(bench.adventure(added).name, "ridge-tour");
     let error = split(&bench.store, AdventureId(99), TrackKind::Tracked, &zone).unwrap_err();

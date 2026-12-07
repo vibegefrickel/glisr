@@ -157,6 +157,13 @@ fn the_trim_erases_both_files_of_the_oldest_tiles() {
     assert!(!old.picture.exists() && !old.meta.exists());
     assert!(middle.picture.exists() && new.picture.exists());
     assert_eq!(trim(dir.path(), total).unwrap(), Trimmed::default());
+    // A directory with tiles stays. A directory without tiles goes, up to the cache directory.
+    let column = middle.picture.parent().unwrap();
+    assert!(column.exists());
+    trim(dir.path(), 0).unwrap();
+    assert!(!column.exists());
+    assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);
+    assert!(dir.path().exists());
 }
 
 #[test]

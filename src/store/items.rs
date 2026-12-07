@@ -39,7 +39,7 @@ impl Store {
                 |row| row.get(0),
             )?;
             if has_items {
-                let fallback = fallback_category(connection)?;
+                let fallback = closet_category_named(connection, FALLBACK_CATEGORY)?.0;
                 anyhow::ensure!(
                     fallback != id.0,
                     "the closet category {FALLBACK_CATEGORY} keeps its items, move them first"
@@ -190,18 +190,23 @@ pub(super) fn insert_closet_category(
     Ok(ClosetCategoryId(connection.last_insert_rowid()))
 }
 
-/// Finds the fallback closet category and creates it when it is missing.
-fn fallback_category(connection: &Connection) -> Result<i64> {
-    let existing = connection
+/// Finds the closet category with `name`, with any case, or creates it at the end. The removal
+/// of a closet category and the import share it.
+pub(super) fn closet_category_named(
+    connection: &Connection,
+    name: &str,
+) -> Result<ClosetCategoryId> {
+    let found = connection
         .query_row(
-            "SELECT id FROM closet_categories WHERE name = ?1",
-            [FALLBACK_CATEGORY],
+            "SELECT id FROM closet_categories WHERE name = ?1 COLLATE NOCASE
+             ORDER BY position, id LIMIT 1",
+            [name],
             |row| row.get(0),
         )
         .optional()?;
-    match existing {
-        Some(id) => Ok(id),
-        None => Ok(insert_closet_category(connection, FALLBACK_CATEGORY)?.0),
+    match found {
+        Some(id) => Ok(ClosetCategoryId(id)),
+        None => insert_closet_category(connection, name),
     }
 }
 

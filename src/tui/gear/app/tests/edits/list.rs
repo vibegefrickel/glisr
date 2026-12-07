@@ -129,6 +129,38 @@ fn a_capital_adds_a_category_at_the_end_and_puts_the_cursor_on_it() {
 }
 
 #[test]
+fn a_category_name_that_the_list_has_is_an_error_before_the_store() {
+    let mut fixture = on_heading("Shelter");
+    let before = fixture.app().library.clone();
+    fixture.press(KeyCode::Char('A'));
+    fixture.keys("kitchen");
+    fixture.press(KeyCode::Enter);
+    assert_eq!(
+        fixture.error(),
+        Some("the category kitchen exists in this list")
+    );
+    assert_eq!(fixture.prompt_text(), Some("kitchen"));
+    fixture.press(KeyCode::Esc);
+    fixture.press(KeyCode::Char('R'));
+    fixture.control('u');
+    fixture.keys(" KITCHEN ");
+    fixture.press(KeyCode::Enter);
+    assert_eq!(
+        fixture.error(),
+        Some("the category KITCHEN exists in this list")
+    );
+    assert_eq!(fixture.stored(), before);
+    // The own name in another case is no conflict.
+    fixture.press(KeyCode::Esc);
+    fixture.press(KeyCode::Char('R'));
+    fixture.control('u');
+    fixture.keys("SHELTER");
+    fixture.press(KeyCode::Enter);
+    assert!(fixture.closed());
+    assert_eq!(fixture.list(FOREST).categories[0].name, "SHELTER");
+}
+
+#[test]
 fn e_opens_the_form_of_the_item_of_the_row_and_ctrl_s_saves_it() {
     let mut fixture = on_row("Shelter", "Tarp");
     let line = fixture.line();

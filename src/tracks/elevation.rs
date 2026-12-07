@@ -93,8 +93,10 @@ async fn ask_all(
 ) -> (Vec<Option<f64>>, Option<anyhow::Error>) {
     let mut values = Vec::with_capacity(coordinates.len());
     let mut failure = None;
+    // A busy batch stops the run, also after an earlier error of another kind.
+    let mut busy = false;
     for batch in coordinates.chunks(BATCH) {
-        if failure.as_ref().is_some_and(still_busy) {
+        if busy {
             values.extend(std::iter::repeat_n(None, batch.len()));
             continue;
         }
@@ -102,6 +104,7 @@ async fn ask_all(
             Ok(found) => values.extend(found.into_iter().map(Some)),
             Err(error) => {
                 values.extend(std::iter::repeat_n(None, batch.len()));
+                busy = still_busy(&error);
                 failure.get_or_insert(error);
             }
         }
@@ -314,5 +317,19 @@ mod tests {
         assert_eq!(found, vec![None; 350]);
         // The first batch asks once and once again after its one wait, and no batch follows.
         assert_eq!(server.requests().len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_busy_batch_after_another_error_stops_the_run() {
+        let server = Server::start(vec![
+            ("latitude=50.000000", Reply::status(400)),
+            ("/v1/elevation", Reply::status(429)),
+        ])
+        .await;
+        let (found, failure) = ask(server.base(), 350).await;
+        assert!(failure.is_some());
+        assert_eq!(found, vec![None; 350]);
+        // The first batch fails once, the second stays busy after its wait, and no batch follows.
+        assert_eq!(server.requests().len(), 3);
     }
 }

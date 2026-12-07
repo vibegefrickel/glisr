@@ -237,11 +237,11 @@ fn the_transport_of_into_stays_and_the_transport_of_from_loses_its_link() {
     };
     bench
         .store
-        .save_transport(&trip("2026-05-18T05:00:00Z"), Some(ridge))
+        .save_transport(&trip("2026-05-18T05:00:00Z"), Some(ridge.into()))
         .unwrap();
     let alone = bench
         .store
-        .save_transport(&trip("2026-05-18T09:00:00Z"), Some(day))
+        .save_transport(&trip("2026-05-18T09:00:00Z"), Some(day.into()))
         .unwrap();
     bench
         .store

@@ -11,7 +11,7 @@ use crate::{
         self,
         server::{Reply, Server},
     },
-    map::{layer::Sources, render::Look, tiles::MAX_ZOOM},
+    map::{fetch::Blocked, layer::Sources, render::Look, tiles::MAX_ZOOM},
     model::{AdventureTarget, Coordinate, Stats, TrackDraft, TrackSource},
 };
 
@@ -75,6 +75,18 @@ fn the_file_name_holds_the_id_and_the_name_in_small_letters() {
 }
 
 #[test]
+fn a_long_name_gives_a_short_slug_without_a_dash_at_the_end() {
+    let long = format!("{} Trail", "Ridge ".repeat(60));
+    let short = slug(&long);
+    assert!(short.len() <= 60, "{short}");
+    assert!(
+        short.starts_with("ridge-ridge-") && !short.ends_with('-'),
+        "{short}"
+    );
+    assert_eq!(slug("Ridge & Valley"), "ridge-valley");
+}
+
+#[test]
 fn the_map_goes_one_zoom_level_above_the_fit_so_the_tiles_stay_sharp() {
     let lines = vec![vec![at(50.9, 10.3), at(50.92, 10.34)]];
     let frame = map::frame(&lines).unwrap();
@@ -120,11 +132,11 @@ async fn write_puts_the_html_and_the_map_into_the_directory() {
         sources: Sources::below(server.base()),
         dir: dir.path().join("tiles"),
         look: Look::default(),
+        blocked: Blocked::default(),
     };
     let sheets = dir.path().join("sheets");
-    let path = write(&prepared, &tiles, &sheets, &TimeZone::UTC)
-        .await
-        .unwrap();
+    let utc = (&TimeZone::UTC, &TimeZone::UTC);
+    let path = write(&prepared, &tiles, &sheets, utc).await.unwrap();
     let stem = stem(&prepared.adventure);
     assert_eq!(path, sheets.join(format!("{stem}.html")));
     let html = std::fs::read_to_string(&path).unwrap();
@@ -140,9 +152,29 @@ async fn write_puts_the_html_and_the_map_into_the_directory() {
         dir: dir.path().join("other-tiles"),
         ..tiles
     };
-    let path = write(&prepared, &offline, &sheets, &TimeZone::UTC)
-        .await
-        .unwrap();
+    let path = write(&prepared, &offline, &sheets, utc).await.unwrap();
     let html = std::fs::read_to_string(&path).unwrap();
     assert!(!html.contains("class=\"map\""), "{html}");
+}
+
+#[tokio::test]
+async fn a_server_that_blocked_the_map_of_the_tui_gets_no_request_from_the_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, id) = store_with_ridge(dir.path());
+    let prepared = prepare(&store, id).unwrap();
+    let server = Server::start(vec![("/basemapde/", Reply::status(429))]).await;
+    let tiles = map::Tiles {
+        client: http::http_client(Duration::from_secs(5)).unwrap(),
+        sources: Sources::below(server.base()),
+        dir: dir.path().join("tiles"),
+        look: Look::default(),
+        blocked: Blocked::default(),
+    };
+    let utc = (&TimeZone::UTC, &TimeZone::UTC);
+    let sheets = dir.path().join("sheets");
+    write(&prepared, &tiles, &sheets, utc).await.unwrap();
+    let asked = server.requests().len();
+    assert!(asked > 0);
+    write(&prepared, &tiles, &sheets, utc).await.unwrap();
+    assert_eq!(server.requests().len(), asked);
 }

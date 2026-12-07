@@ -121,7 +121,8 @@ impl App {
 
     /// Enter writes the text, Esc closes the prompt, and the other keys edit the text. In the
     /// description, Alt-Enter and Shift-Enter break the line. An empty name, a closet category
-    /// name that exists or a bad link shows an error and keeps the prompt open with its text.
+    /// name that exists, a category name that exists in the list or a bad link shows an error
+    /// and keeps the prompt open with its text.
     fn prompt_key(&mut self, mut prompt: Prompt, key: &KeyEvent) -> Option<Command> {
         match key.code {
             KeyCode::Esc => None,
@@ -130,7 +131,12 @@ impl App {
                     .kind
                     .edit(prompt.field.text())
                     .map_err(str::to_owned)
-                    .and_then(|edit| self.closet_name_taken(&edit).map_or(Ok(edit), Err));
+                    .and_then(|edit| {
+                        let taken = self.closet_name_taken(&edit);
+                        taken
+                            .or_else(|| self.list_category_taken(&edit))
+                            .map_or(Ok(edit), Err)
+                    });
                 match checked {
                     Ok(edit) => Some(Command::Edit(edit)),
                     Err(error) => {

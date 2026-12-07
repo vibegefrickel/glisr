@@ -5,9 +5,7 @@
 
 use jiff::civil::Date;
 
-use crate::model::{
-    Adventure, AdventureId, Grams, Library, ListId, Place, Status, Totals, TrackKind,
-};
+use crate::model::{Adventure, AdventureId, Grams, Library, ListId, Place, Status, Totals};
 
 /// A request of a tab to the loop: change to another tab and select an entry there.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,9 +79,7 @@ pub(crate) fn adventures_of(links: &[LinkedAdventure], list: ListId) -> Vec<&Lin
 /// start of the tracked track. The region of the adventure names a new place. `None` without a
 /// track.
 pub(crate) fn start_place(adventure: &Adventure) -> Option<Place> {
-    let track = adventure
-        .track(TrackKind::Planned)
-        .or_else(|| adventure.track(TrackKind::Tracked))?;
+    let track = adventure.plan_track()?;
     let start = track.stats.start;
     let mut place = Place::at(start.latitude, start.longitude);
     place.name = adventure
@@ -110,7 +106,7 @@ mod tests {
 
     use super::*;
     use crate::{
-        model::{Coordinate, MapLayer, Stats, Track},
+        model::{Coordinate, MapLayer, Stats, Track, TrackKind},
         tui::gear::app::tests::library,
     };
 

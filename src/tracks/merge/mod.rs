@@ -190,8 +190,10 @@ fn joined(
         &file_names,
         if all_known { &from_names } else { &[] },
     );
-    let added = file::retain_lines(stored(from)?, |start| !known.has(start));
-    let gpx = file::append(kept, added);
+    let from_file = stored(from)?;
+    let spans = file::spans(&from_file);
+    let added = file::retain_lines(from_file, |span| !known.has(span));
+    let gpx = file::append(known.outgrown(kept, &spans), added);
     let segments = file::segments(&gpx);
     let stats = stats::of_segments(&segments, true).context("the joined track has no points")?;
     for name in from_names {

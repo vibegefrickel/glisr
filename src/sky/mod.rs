@@ -4,7 +4,7 @@ mod moon;
 mod sun;
 
 pub(crate) use moon::moon_phase;
-pub(crate) use sun::{Polar, sun_times};
+pub(crate) use sun::{Polar, sun_text, sun_times};
 
 use jiff::civil::Date;
 

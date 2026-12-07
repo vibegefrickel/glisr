@@ -13,7 +13,7 @@ use tuilibr::{
 };
 
 use crate::{
-    model::{Adventure, AdventureId, Coordinate, TrackKind, TransportId, Way},
+    model::{Adventure, AdventureId, Coordinate, TransportId, Way},
     tui::transport::{
         app::{App, Command, Field, KnownPlace, Overlay, Pane, Target, form::same_words},
         when::{self, LEAVE_AT, hour_after},
@@ -140,7 +140,7 @@ impl App {
     /// comes. A name with a date or a time does not read back, and an error says so.
     pub(crate) fn fill_way_there(&mut self, id: AdventureId) -> Option<Command> {
         let adventure = self.adventure(id)?;
-        let Some(point) = track_start(adventure) else {
+        let Some(point) = adventure.plan_track().map(|track| track.stats.start) else {
             self.status.error =
                 Some("the adventure has no track: import one with i in the Routes tab".to_owned());
             return None;
@@ -192,13 +192,4 @@ fn last_day(adventure: &Adventure, departure: Date) -> Option<Date> {
         Some((_, end)) if adventure.end_date.is_some() => Some(end),
         _ => adventure.start_date.and_then(|start| start.tomorrow().ok()),
     }
-}
-
-/// The start point of the track for the way there: the planned track first, else the tracked
-/// track.
-pub(crate) fn track_start(adventure: &Adventure) -> Option<Coordinate> {
-    let track = adventure
-        .track(TrackKind::Planned)
-        .or_else(|| adventure.track(TrackKind::Tracked))?;
-    Some(track.stats.start)
 }

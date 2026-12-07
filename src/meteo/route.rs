@@ -8,7 +8,7 @@ use jiff::{ToSpan, civil::Date};
 use crate::{
     http,
     meteo::{forecast, update::TIMEOUT},
-    model::{Adventure, Coordinate, Forecast, Place, TrackKind},
+    model::{Adventure, Coordinate, Forecast, Place},
 };
 
 /// Open-Meteo forecasts 16 days: today and the 15 days after it.
@@ -32,9 +32,7 @@ impl Stamp {
     /// planned track comes before the tracked track.
     pub(crate) fn of(adventure: &Adventure, today: Date) -> Option<Self> {
         let (start, end) = days(adventure, today)?;
-        let track = adventure
-            .track(TrackKind::Planned)
-            .or_else(|| adventure.track(TrackKind::Tracked))?;
+        let track = adventure.plan_track()?;
         Some(Self {
             start,
             end,
@@ -99,7 +97,7 @@ mod tests {
     use super::*;
     use crate::{
         http::server::{Reply, Server},
-        model::{AdventureId, MapLayer, Stats, Status, Track},
+        model::{AdventureId, MapLayer, Stats, Status, Track, TrackKind},
     };
 
     const LEIPZIG: &str = include_str!("fixtures/leipzig.json");

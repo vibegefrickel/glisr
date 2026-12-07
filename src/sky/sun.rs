@@ -1,6 +1,6 @@
 //! The sun times of a local day, from the NOAA solar equations.
 
-use jiff::civil::Date;
+use jiff::{Timestamp, civil::Date, tz::TimeZone};
 use tuilibr::cells;
 
 use super::midnight_unix;
@@ -143,6 +143,44 @@ pub(crate) fn sun_times(date: Date, latitude: f64, longitude: f64) -> SunTimes {
     }
 }
 
+/// The sunrise, the sunset and the daylight of `date` at a point, in `zone`, each time after its
+/// label: `<rise> 07:34  <set> 16:17  8:43 h daylight`. A polar day or night says so. The Forecast
+/// box and the sheet share it.
+pub(crate) fn sun_text(
+    date: Date,
+    (latitude, longitude): (f64, f64),
+    zone: &TimeZone,
+    [rise, set]: [&str; 2],
+) -> String {
+    let sun = sun_times(date, latitude, longitude);
+    // The nearest minute, as the sun row of the Weather tab.
+    let time = |seconds: i64| {
+        Timestamp::from_second(seconds + 30).map_or_else(
+            |_| "--:--".to_owned(),
+            |instant| tuilibr::time::clock(&instant.to_zoned_datetime(zone.clone()), false),
+        )
+    };
+    match (sun.sunrise, sun.sunset, sun.polar) {
+        (Some(sunrise), Some(sunset), _) => {
+            let minutes = (sunset - sunrise + 30) / 60;
+            format!(
+                "{rise} {}  {set} {}  {}:{:02} h daylight",
+                time(sunrise),
+                time(sunset),
+                minutes / 60,
+                minutes % 60
+            )
+        }
+        (_, _, Some(Polar::Day)) => "no sunset: polar day".to_owned(),
+        (_, _, Some(Polar::Night)) => "no sunrise: polar night".to_owned(),
+        (sunrise, sunset, None) => [(rise, sunrise), (set, sunset)]
+            .into_iter()
+            .filter_map(|(label, seconds)| Some(format!("{label} {}", time(seconds?))))
+            .collect::<Vec<_>>()
+            .join("  "),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use jiff::civil::date;
@@ -253,5 +291,26 @@ mod tests {
             times.dusk,
         ];
         assert!(order.windows(2).all(|pair| pair[0] < pair[1]));
+    }
+
+    #[test]
+    fn the_sun_text_gives_the_times_the_daylight_and_the_polar_days() {
+        let labels = ["up", "down"];
+        let summer = date(2026, 6, 21);
+        let text = sun_text(summer, (50.9, 10.3), &TimeZone::UTC, labels);
+        // 05:05 and 21:37 in summer time.
+        assert_eq!(text, "up 03:05  down 19:37  16:32 h daylight");
+        let berlin = TimeZone::get("Europe/Berlin").unwrap();
+        let text = sun_text(summer, (50.9, 10.3), &berlin, labels);
+        assert_eq!(text, "up 05:05  down 21:37  16:32 h daylight");
+        let svalbard = (78.2, 15.6);
+        assert_eq!(
+            sun_text(summer, svalbard, &TimeZone::UTC, labels),
+            "no sunset: polar day"
+        );
+        assert_eq!(
+            sun_text(date(2026, 12, 21), svalbard, &TimeZone::UTC, labels),
+            "no sunrise: polar night"
+        );
     }
 }

@@ -4,7 +4,10 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::model::{Poi, PoiCategory, PoiGroup, host};
+use crate::{
+    chart::profile,
+    model::{Poi, PoiCategory, PoiGroup, host},
+};
 
 /// The OSM tags that the fetch keeps, with the label of each in the popup, in the order of the
 /// popup. `name` and `opening_hours` have fields of their own.
@@ -129,16 +132,11 @@ fn words(key: &str, value: &str) -> String {
     value.replace('_', " ").replace(';', ", ")
 }
 
-/// The elevation of the track at `at_m`: the point of `series` nearest to that metre.
+/// The elevation of the track at `at_m`, linear between the points of `series`, as the marker
+/// of the profile reads it. A POI past the last point takes the last elevation.
 fn elevation_at(series: &[(f64, f64)], at_m: u32) -> Option<f64> {
-    let at = f64::from(at_m);
-    let after = series.partition_point(|&(distance, _)| distance < at);
-    [after.checked_sub(1), Some(after)]
-        .into_iter()
-        .flatten()
-        .filter_map(|index| series.get(index))
-        .min_by(|left, right| (left.0 - at).abs().total_cmp(&(right.0 - at).abs()))
-        .map(|&(_, elevation)| elevation)
+    let last = series.last()?.0;
+    profile::at(series, f64::from(at_m).min(last))
 }
 
 /// The distance along the track within which the POIs of one category share a row of a box,

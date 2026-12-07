@@ -104,14 +104,14 @@ fn the_tags_show_in_words_and_a_website_shows_its_host() {
 }
 
 #[test]
-fn the_track_elevation_comes_from_the_nearest_point_of_the_series() {
+fn the_track_elevation_is_linear_between_the_points_of_the_series() {
     let series = [(0.0, 300.0), (900.0, 350.0), (1_200.0, 380.0)];
-    assert_eq!(elevation_at(&series, 1_000), Some(350.0));
-    assert_eq!(elevation_at(&series, 1_100), Some(380.0));
+    assert_eq!(elevation_at(&series, 900), Some(350.0));
+    assert_eq!(elevation_at(&series, 1_050), Some(365.0));
     assert_eq!(elevation_at(&series, 5_000), Some(380.0));
     assert_eq!(elevation_at(&[], 5_000), None);
     let peak = poi(PoiCategory::Peak, 1_100, &[]);
-    assert_eq!(texts(&facts(&peak, &[], &series)), ["track at: 380 m"]);
+    assert_eq!(texts(&facts(&peak, &[], &series)), ["track at: 370 m"]);
 }
 
 #[test]

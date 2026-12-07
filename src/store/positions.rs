@@ -7,8 +7,8 @@ use rusqlite::{Connection, params_from_iter};
 /// One table with a `position` column and the column that names its parent, if it has one.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Siblings {
-    table: &'static str,
-    parent_column: Option<&'static str>,
+    pub(super) table: &'static str,
+    pub(super) parent_column: Option<&'static str>,
 }
 
 /// The closet categories have no parent, glisr orders all of them together.

@@ -8,7 +8,7 @@ pub(crate) mod categories;
 pub(crate) mod facts;
 pub(crate) mod query;
 
-use std::{collections::HashMap, time::Duration};
+use std::collections::HashMap;
 
 use serde::Deserialize;
 
@@ -18,10 +18,6 @@ use crate::{
     http,
     model::{Coordinate, Poi, PoiCategory},
 };
-
-/// The wait for one answer. Overpass stops a query after the 60 s of `[timeout:60]`, and a busy
-/// server sent that remark after 94 s, so the wait is longer.
-const TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The result of a fetch: the POIs by their metre, and a note when Overpass stopped early and
 /// the list can miss POIs.
@@ -56,7 +52,7 @@ pub(crate) async fn fetch(
             overpass::MOST_QUERIES
         ));
     }
-    let client = http::http_client(TIMEOUT).map_err(|error| format!("{error:#}"))?;
+    let client = http::http_client(overpass::TIMEOUT).map_err(|error| format!("{error:#}"))?;
     let mut found = Vec::new();
     // The queries go one after the other. `along::place` drops a POI that two queries find.
     for query in &queries {

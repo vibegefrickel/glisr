@@ -44,6 +44,9 @@ pub(crate) struct Tiles {
     pub(crate) sources: Sources,
     pub(crate) dir: std::path::PathBuf,
     pub(crate) look: Look,
+    /// The servers that blocked glisr. The TUI passes the value of its map, so a blocked server
+    /// also gets no request from the sheet.
+    pub(crate) blocked: Blocked,
 }
 
 /// The PNG of the map of `lines` with `pins`. The error names why no tile came.
@@ -57,7 +60,7 @@ pub(super) async fn picture(
         tiles.client.clone(),
         tiles.sources.clone(),
         tiles.dir.clone(),
-        Blocked::default(),
+        tiles.blocked.clone(),
     );
     let fetched = fetch.all(LAYER, &frame.tiles(), Timestamp::now()).await;
     if fetched.arrived.is_empty() {

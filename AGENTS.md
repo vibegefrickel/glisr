@@ -629,6 +629,9 @@ A milestone that adds a module adds its line here.
   points `MapTiles::sources` at the test server with `Sources::below(server.base())`.
   `Reply::header` gives headers, and `Server::heads` shows the headers of the requests.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
+- `Store::connect` turns on `fullfsync` and `checkpoint_fullfsync` (`FULL_SYNC`), because a plain
+  fsync on macOS leaves a commit in the drive cache. The tests skip them, because the syncs make
+  the suite 15 times slower. `backup_to` syncs the copy of `VACUUM INTO`.
 - The frame, the terminal session, the text field, the time texts, the XDG directories, the
   atomic write, the capped log and the casts of a float to an integer (`tuilibr::cells`) come
   from the crate `tuilibr`. Do not edit `../tuilibr` from glisr. Do not copy its code into

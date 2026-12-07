@@ -59,7 +59,7 @@ fn write(
     let shown = |_: &AdventureId| shown.cloned().context("the edit names no adventure");
     match edit {
         Edit::AddAdventure(name) => return store.add_adventure(name).map(Some),
-        Edit::Split(id, kind) => return split::split(store, *id, *kind, zone).map(Some),
+        Edit::Split(id, kind) => return split::split(store, shown(id)?, *kind, zone).map(Some),
         Edit::Rename(id, name) => store.rename_adventure(shown(id)?, name)?,
         Edit::Dates(id, ranges) => store.set_ranges(shown(id)?, ranges)?,
         Edit::Notes(id, kind, stored, text) => store.set_notes(shown(id)?, *kind, stored, text)?,
@@ -79,11 +79,13 @@ fn write(
         Edit::AddLink(id, LinkDraft { label, url }) => {
             store.add_adventure_link(shown(id)?, label, url)?;
         }
-        Edit::UpdateLink(_, link, LinkDraft { label, url }) => {
-            store.update_adventure_link(*link, label, url)?;
+        Edit::UpdateLink(id, link, LinkDraft { label, url }) => {
+            store.update_adventure_link(shown(id)?, *link, label, url)?;
         }
-        Edit::ReorderLink(_, link, position) => store.reorder_adventure_link(*link, *position)?,
-        Edit::RemoveLink(_, link) => store.remove_adventure_link(*link)?,
+        Edit::ReorderLink(id, link, position) => {
+            store.reorder_adventure_link(shown(id)?, *link, *position)?;
+        }
+        Edit::RemoveLink(id, link) => store.remove_adventure_link(shown(id)?, *link)?,
     }
     Ok(None)
 }

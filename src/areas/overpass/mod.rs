@@ -35,6 +35,10 @@ use crate::{
 /// The interpreter of the main Overpass instance.
 pub(crate) const INTERPRETER: &str = "https://overpass-api.de/api/interpreter";
 
+/// The wait for one answer. Overpass stops a query after the 60 s of `[timeout:60]`, and a busy
+/// server sent that remark after 94 s, so the wait is longer. The areas and the POIs share it.
+pub(crate) const TIMEOUT: Duration = Duration::from_secs(120);
+
 /// The waits after a busy answer before the next try. After the last wait, the status is the
 /// error, and `r` asks again.
 const BACKOFF: [Duration; 2] = [Duration::from_secs(15), Duration::from_secs(45)];

@@ -29,7 +29,7 @@ pub(super) fn give_transport(dir: &tempfile::TempDir, ids: &[AdventureId]) {
     let store = Store::open(Paths::below(dir.path()).database_file()).unwrap();
     for (day, &id) in (20..).zip(ids) {
         store
-            .save_transport(&trip(&format!("2099-05-{day}T05:12:00Z")), Some(id))
+            .save_transport(&trip(&format!("2099-05-{day}T05:12:00Z")), Some(id.into()))
             .unwrap();
     }
 }
@@ -129,7 +129,7 @@ async fn the_routes_tab_gets_the_stored_trips_and_g_t_opens_the_adventure_in_tra
     let first = store.add_adventure("Ridge").unwrap();
     let second = store.add_adventure("Coast").unwrap();
     let both = store
-        .save_transport(&trip("2026-05-18T05:12:00Z"), Some(second))
+        .save_transport(&trip("2026-05-18T05:12:00Z"), Some(second.into()))
         .unwrap();
     store
         .save_way_back(both, &trip("2026-05-20T15:12:00Z"))

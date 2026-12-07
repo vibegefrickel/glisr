@@ -139,24 +139,42 @@ fn an_append_keeps_the_route_points_of_the_added_file() {
 }
 
 #[test]
-fn the_starts_give_the_first_time_of_each_line() {
+fn an_append_keeps_the_waypoints_of_both_files_once() {
+    let marked = |name: &str| {
+        let mut gpx = parsed(DAY_ONE);
+        let mut waypoint = Waypoint::new(geo::Point::new(12.0, 51.0));
+        waypoint.name = Some(name.to_owned());
+        gpx.waypoints.push(waypoint);
+        gpx
+    };
+    let joined = append(marked("Spring"), marked("Spring"));
+    assert_eq!(joined.waypoints.len(), 1);
+    let joined = append(marked("Spring"), marked("Hut"));
+    let names: Vec<_> = joined.waypoints.iter().map(|w| w.name.clone()).collect();
+    assert_eq!(names, [Some("Spring".to_owned()), Some("Hut".to_owned())]);
+}
+
+#[test]
+fn the_spans_give_the_first_and_the_last_time_of_each_line() {
     let first: Timestamp = "2026-05-18T07:00:00Z".parse().unwrap();
     let second: Timestamp = "2026-05-19T06:30:00Z".parse().unwrap();
-    assert_eq!(starts(&parsed(DAYS)), [Some(first), Some(second)]);
-    assert_eq!(starts(&parsed(NO_ELEVATION)), [None]);
+    let starts: Vec<_> = spans(&parsed(DAYS)).iter().map(|span| span.0).collect();
+    assert_eq!(starts, [Some(first), Some(second)]);
+    assert!(spans(&parsed(DAYS)).iter().all(|(start, end)| end > start));
+    assert_eq!(spans(&parsed(NO_ELEVATION)), [(None, None)]);
 }
 
 #[test]
 fn retain_lines_keeps_the_segments_and_routes_that_the_test_accepts() {
     let first: Timestamp = "2026-05-18T07:00:00Z".parse().unwrap();
-    let kept = retain_lines(parsed(DAYS), |start| start != Some(first));
+    let kept = retain_lines(parsed(DAYS), |(start, _)| start != Some(first));
     let segments = segments(&kept);
     assert_eq!(segments.len(), 1);
     assert_eq!(segments[0][0].coordinate.latitude, 50.915);
-    let route = retain_lines(parsed(NO_ELEVATION), |start| start.is_none());
-    assert_eq!(starts(&route), [None]);
+    let route = retain_lines(parsed(NO_ELEVATION), |(start, _)| start.is_none());
+    assert_eq!(spans(&route), [(None, None)]);
     let none = retain_lines(parsed(NO_ELEVATION), |_| false);
-    assert!(starts(&none).is_empty());
+    assert!(spans(&none).is_empty());
 }
 
 #[test]
@@ -170,6 +188,10 @@ fn an_elevation_that_is_no_number_counts_as_missing() {
         elevations,
         [Some(300.0), None, None, Some(350.0), Some(340.0)]
     );
+    let mut gpx = parsed(&text);
+    assert_eq!(missing_elevations(&gpx).len(), 2);
+    fill_elevations(&mut gpx, &[Some(320.0), Some(310.0)]);
+    assert!(missing_elevations(&gpx).is_empty());
 }
 
 #[test]

@@ -17,10 +17,6 @@ use crate::{
     model::{AreaSection, AreaSource, AreaWrite, Coordinate, Track},
 };
 
-/// The wait for one answer. Overpass stops a query after the 60 s of `[timeout:60]`, and a busy
-/// server sent that remark after 94 s, so the wait is longer.
-const TIMEOUT: Duration = Duration::from_secs(120);
-
 /// The services of the fetch. A test points them at the test server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AreaSites {
@@ -258,7 +254,7 @@ pub(crate) async fn fetch(
     lines: Vec<Vec<Coordinate>>,
     marked: Vec<AreaSource>,
 ) -> Result<Fetched, String> {
-    let client = http::http_client(TIMEOUT).map_err(|error| format!("{error:#}"))?;
+    let client = http::http_client(overpass::TIMEOUT).map_err(|error| format!("{error:#}"))?;
     let base = sites.bfn.clone();
     // The simplification and the test against the outline of Germany walk each point of a long
     // track.

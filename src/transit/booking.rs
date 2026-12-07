@@ -7,7 +7,10 @@
 
 use jiff::tz::TimeZone;
 
-use crate::model::{Itinerary, Leg};
+use crate::{
+    http::uri_encoded,
+    model::{Itinerary, Leg},
+};
 
 /// The search of bahn.de without a trip.
 pub(crate) const BAHN_SEARCH: &str = "https://www.bahn.de/buchung/fahrplan/suche";
@@ -52,31 +55,11 @@ pub(crate) fn bahn_url(itinerary: &Itinerary) -> String {
     format!(
         "{BAHN_SEARCH}#sts=true&so={}&zo={}&kl=2&r=13:16:KLASSENLOS:1&soid={}&zoid={}\
          &sot=ST&zot=ST&hd={departure}&hza=D&ar=false&s=true&d=false&hz=%5B%5D&fm=false&bp=false",
-        encode(origin),
-        encode(destination),
-        encode(&format!("O={origin}")),
-        encode(&format!("O={destination}")),
+        uri_encoded(origin),
+        uri_encoded(destination),
+        uri_encoded(&format!("O={origin}")),
+        uri_encoded(&format!("O={destination}")),
     )
-}
-
-/// Percent-encodes every byte outside the unreserved characters of RFC 3986.
-fn encode(text: &str) -> String {
-    let mut encoded = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'.' | b'_' | b'~') {
-            encoded.push(char::from(byte));
-        } else {
-            let digit = |value: u8| {
-                char::from_digit(u32::from(value), 16)
-                    .unwrap_or('0')
-                    .to_ascii_uppercase()
-            };
-            encoded.push('%');
-            encoded.push(digit(byte >> 4));
-            encoded.push(digit(byte & 0x0F));
-        }
-    }
-    encoded
 }
 
 #[cfg(test)]
@@ -194,8 +177,8 @@ mod tests {
 
     #[test]
     fn the_encoding_keeps_only_the_unreserved_characters() {
-        assert_eq!(encode("a-Z_0.9~"), "a-Z_0.9~");
-        assert_eq!(encode("O=a b/ä"), "O%3Da%20b%2F%C3%A4");
+        assert_eq!(uri_encoded("a-Z_0.9~"), "a-Z_0.9~");
+        assert_eq!(uri_encoded("O=a b/ä"), "O%3Da%20b%2F%C3%A4");
         assert!(LDE_PLANNER.starts_with("https://www.l.de/"));
     }
 }

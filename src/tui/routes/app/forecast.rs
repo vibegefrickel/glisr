@@ -6,10 +6,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+use jiff::tz::TimeZone;
+
 use super::{App, FETCH_PAUSE};
 use crate::{
     meteo::route::{self, Stamp},
     model::{AdventureId, Day, Forecast},
+    tui::weather::format,
 };
 
 /// A forecast stays fresh for 1 hour. After that, the session asks again.
@@ -99,6 +102,16 @@ impl App {
             return ForecastState::NoTrack;
         }
         ForecastState::Loading
+    }
+
+    /// The zone of the place at the start of the track of `adventure`, from its forecast, else
+    /// the zone of the Mac. The sun times of a trip abroad need the zone of the place.
+    pub(crate) fn sun_zone(&self, adventure: AdventureId) -> TimeZone {
+        self.forecasts
+            .entries
+            .get(&adventure)
+            .and_then(|entry| entry.result.as_ref().ok())
+            .map_or_else(|| self.zone.clone(), format::zone)
     }
 
     /// The fetch of `id` ended. The result for an adventure that changed its days or its track

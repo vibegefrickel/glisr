@@ -13,30 +13,37 @@ use super::{
 };
 use crate::model::{LinkId, ListId};
 
-/// A table of links: the table, the column of the owner and the order of the links.
+/// A table of links: its owner and the order of the links, which names the table and the column
+/// of the owner.
 #[derive(Debug, Clone, Copy)]
 struct LinkTable {
-    table: &'static str,
     owner_table: &'static str,
-    owner_column: &'static str,
     owner: &'static str,
     siblings: Siblings,
 }
 
+impl LinkTable {
+    /// The table of the links.
+    const fn table(self) -> &'static str {
+        self.siblings.table
+    }
+
+    /// The column of the owner. Both link tables have one.
+    fn owner_column(self) -> &'static str {
+        self.siblings.parent_column.unwrap_or_default()
+    }
+}
+
 /// The links of the lists of the Gear tab.
 const LIST_LINKS: LinkTable = LinkTable {
-    table: "list_links",
     owner_table: "lists",
-    owner_column: "list_id",
     owner: "list",
     siblings: LINKS,
 };
 
 /// The links of the adventures of the Routes tab.
 const ADVENTURE_LINK_TABLE: LinkTable = LinkTable {
-    table: "adventure_links",
     owner_table: "adventures",
-    owner_column: "adventure_id",
     owner: "the adventure",
     siblings: ADVENTURE_LINKS,
 };
@@ -77,29 +84,60 @@ impl Store {
         })
     }
 
-    /// Sets the label and the URL of a link of an adventure.
-    pub(crate) fn update_adventure_link(&self, id: LinkId, label: &str, url: &str) -> Result<()> {
+    /// Sets the label and the URL of a link of the shown adventure.
+    pub(crate) fn update_adventure_link(
+        &self,
+        adventure: impl Into<Shown>,
+        id: LinkId,
+        label: &str,
+        url: &str,
+    ) -> Result<()> {
         self.edit(|connection| {
+            let adventure = link_owner(connection, adventure.into(), id)?;
             update(connection, ADVENTURE_LINK_TABLE, id, label, url)?;
-            touch(connection, owner(connection, ADVENTURE_LINK_TABLE, id)?)
+            touch(connection, adventure)
         })
     }
 
-    /// Moves a link of an adventure to a new position and renumbers the others.
-    pub(crate) fn reorder_adventure_link(&self, id: LinkId, position: u32) -> Result<()> {
+    /// Moves a link of the shown adventure to a new position and renumbers the others.
+    pub(crate) fn reorder_adventure_link(
+        &self,
+        adventure: impl Into<Shown>,
+        id: LinkId,
+        position: u32,
+    ) -> Result<()> {
         self.edit(|connection| {
+            link_owner(connection, adventure.into(), id)?;
             let adventure = place(connection, ADVENTURE_LINK_TABLE, id, position)?;
             touch(connection, adventure)
         })
     }
 
-    /// Removes a link of an adventure and closes the gap in the order of its links.
-    pub(crate) fn remove_adventure_link(&self, id: LinkId) -> Result<()> {
+    /// Removes a link of the shown adventure and closes the gap in the order of its links.
+    pub(crate) fn remove_adventure_link(
+        &self,
+        adventure: impl Into<Shown>,
+        id: LinkId,
+    ) -> Result<()> {
         self.edit(|connection| {
+            link_owner(connection, adventure.into(), id)?;
             let adventure = remove(connection, ADVENTURE_LINK_TABLE, id)?;
             touch(connection, adventure)
         })
     }
+}
+
+/// Makes sure that the link belongs to the shown adventure, because SQLite gives the id of a
+/// removed link to the next new link. Gives the id of the adventure.
+fn link_owner(connection: &Connection, shown: Shown, id: LinkId) -> Result<i64> {
+    let adventure = ensure_shown(connection, shown)?;
+    let owner = owner(connection, ADVENTURE_LINK_TABLE, id)?;
+    anyhow::ensure!(
+        owner == adventure.0,
+        "the link {} belongs to another adventure",
+        id.0
+    );
+    Ok(owner)
 }
 
 /// Inserts a link after the last link of its owner.
@@ -115,7 +153,8 @@ fn insert(
     connection.execute(
         &format!(
             "INSERT INTO {} ({}, position, label, url) VALUES (?1, ?2, ?3, ?4)",
-            links.table, links.owner_column
+            links.table(),
+            links.owner_column()
         ),
         (owner, position, label, url),
     )?;
@@ -133,7 +172,7 @@ fn update(
     let changed = connection.execute(
         &format!(
             "UPDATE {} SET label = ?1, url = ?2 WHERE id = ?3",
-            links.table
+            links.table()
         ),
         (label, url, id.0),
     )?;
@@ -153,7 +192,7 @@ fn place(connection: &Connection, links: LinkTable, id: LinkId, position: u32) -
 fn remove(connection: &Connection, links: LinkTable, id: LinkId) -> Result<i64> {
     let owner = owner(connection, links, id)?;
     connection.execute(
-        &format!("DELETE FROM {} WHERE id = ?1", links.table),
+        &format!("DELETE FROM {} WHERE id = ?1", links.table()),
         [id.0],
     )?;
     links.siblings.compact(connection, Some(owner))?;
@@ -166,7 +205,8 @@ fn owner(connection: &Connection, links: LinkTable, id: LinkId) -> Result<i64> {
         connection,
         &format!(
             "SELECT {} FROM {} WHERE id = ?1",
-            links.owner_column, links.table
+            links.owner_column(),
+            links.table()
         ),
         id.0,
         "link",

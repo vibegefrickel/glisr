@@ -16,7 +16,10 @@ use crate::model::TrackKind;
 use crate::paths::Paths;
 use crate::store::Store;
 use crate::{
-    config::Config, geo, http, import, map::layer::Sources, open_store, runtime, sheet, tracks,
+    config::Config,
+    geo, http, import,
+    map::{fetch::Blocked, layer::Sources},
+    open_store, runtime, sheet, tracks,
 };
 
 #[derive(Debug, Parser)]
@@ -356,8 +359,12 @@ fn run_sheet(
         sources: sites.tiles.clone().unwrap_or_default(),
         dir: paths.tiles_dir(),
         look: Config::load(paths)?.map.look(),
+        blocked: Blocked::default(),
     };
-    let path = runtime()?.block_on(sheet::write(&prepared, &tiles, &paths.sheets_dir(), zone))?;
+    // The CLI has no forecast, so the sun times take the zone of the Mac too.
+    let dir = paths.sheets_dir();
+    let write = sheet::write(&prepared, &tiles, &dir, (zone, zone));
+    let path = runtime()?.block_on(write)?;
     writeln!(out, "{}", path.display())?;
     (sites.open)(&path).map_err(|error| anyhow::anyhow!("open {}: {error}", path.display()))
 }

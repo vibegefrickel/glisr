@@ -9,7 +9,7 @@ use rusqlite::Connection;
 
 use super::{
     Store,
-    adventures::{Shown, ensure_adventure, ensure_shown, insert_adventure},
+    adventures::{Shown, ensure_adventure, ensure_shown, insert_adventure, shown_adventure},
     expect_changed,
     links::touch,
     now,
@@ -35,8 +35,13 @@ impl Store {
     /// dates with `None`. A trip in parts refuses, because one range would replace its parts.
     /// The Transport tab checks its copy in memory, and this check covers a write of another
     /// process since its last load.
-    pub(crate) fn set_dates(&self, id: AdventureId, days: Option<(Date, Date)>) -> Result<()> {
+    pub(crate) fn set_dates(
+        &self,
+        adventure: impl Into<Shown>,
+        days: Option<(Date, Date)>,
+    ) -> Result<()> {
         self.edit(|connection| {
+            let id = shown_adventure(connection, adventure.into())?;
             let parts: i64 = connection.query_row(
                 "SELECT COUNT(*) FROM adventure_parts WHERE adventure_id = ?1",
                 [id.0],
