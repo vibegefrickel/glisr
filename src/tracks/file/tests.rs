@@ -119,6 +119,17 @@ fn a_segment_without_a_time_goes_last() {
 }
 
 #[test]
+fn an_append_moves_the_routes_of_the_stored_file_into_the_sorted_segments() {
+    // The stored file is a route without a time: it goes after the day with times.
+    let joined = append(parsed(NO_ELEVATION), parsed(DAY_ONE));
+    assert!(joined.routes.is_empty());
+    let segments = segments(&joined);
+    assert_eq!(segments.len(), 2);
+    assert_eq!(segments[0][0].coordinate.latitude, 50.9005);
+    assert_eq!(segments[1][0].coordinate.latitude, 47.5);
+}
+
+#[test]
 fn an_append_keeps_the_route_points_of_the_added_file() {
     let joined = append(parsed(DAY_ONE), parsed(NO_ELEVATION));
     let segments = segments(&joined);

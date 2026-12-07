@@ -66,14 +66,6 @@ pub(crate) use shapes::SHAPE_CACHE;
 pub(crate) use status::{Mode, Overlay, Status};
 pub(crate) use zoom::{Drawn, MapView};
 
-/// The track on top: the tracked track if the adventure has one, else the planned track. The
-/// map draws it over the other track, and the POIs and the areas belong to it.
-pub(crate) fn top_track(adventure: &Adventure) -> Option<TrackKind> {
-    [TrackKind::Tracked, TrackKind::Planned]
-        .into_iter()
-        .find(|&kind| adventure.track(kind).is_some())
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Pane {
     Adventures,

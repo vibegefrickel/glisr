@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use crate::model::{Poi, PoiGroup, host};
+use crate::model::{Poi, PoiCategory, PoiGroup, host};
 
 /// The OSM tags that the fetch keeps, with the label of each in the popup, in the order of the
 /// popup. `name` and `opening_hours` have fields of their own.
@@ -53,12 +53,18 @@ pub(crate) fn kept(tags: &HashMap<String, String>) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The website of a POI for `ow`: `website`, else `contact:website`.
-pub(crate) fn website(poi: &Poi) -> Option<&str> {
-    poi.tags
+/// The website of a POI for `ow`: `website`, else `contact:website`. OSM often has a value
+/// without a scheme, such as `www.example.org`, and it gets `https://`.
+pub(crate) fn website(poi: &Poi) -> Option<String> {
+    let url = poi
+        .tags
         .get("website")
-        .or_else(|| poi.tags.get("contact:website"))
-        .map(String::as_str)
+        .or_else(|| poi.tags.get("contact:website"))?;
+    Some(if url.contains("://") {
+        url.clone()
+    } else {
+        format!("https://{url}")
+    })
 }
 
 /// The page of the OSM element of a POI for `oo`: `node/123` gives its page on openstreetmap.org.
@@ -141,18 +147,24 @@ pub(crate) const ROW_M: u32 = 300;
 
 /// The rows of a box of POIs: each POI of `pois` joins the row of its category whose last POI
 /// lies at most `ROW_M` before it along the track, else it starts a row. The rows keep the order
-/// of their first POI.
+/// of their first POI. `pois` come in the order of the track, so the newest row of a category is
+/// its only candidate, and one pass does it.
 pub(crate) fn rows<'a>(pois: &[&'a Poi]) -> Vec<Vec<&'a Poi>> {
     let mut rows: Vec<Vec<&'a Poi>> = Vec::new();
+    let mut newest: HashMap<PoiCategory, usize> = HashMap::new();
     for &poi in pois {
-        let near = rows.iter_mut().rev().find(|row| {
-            row.last().is_some_and(|last| {
-                last.category == poi.category && poi.at_m.saturating_sub(last.at_m) <= ROW_M
-            })
-        });
-        match near {
-            Some(row) => row.push(poi),
-            None => rows.push(vec![poi]),
+        let near = newest
+            .get(&poi.category)
+            .and_then(|&index| rows.get_mut(index))
+            .filter(|row| {
+                row.last()
+                    .is_some_and(|last| poi.at_m.saturating_sub(last.at_m) <= ROW_M)
+            });
+        if let Some(row) = near {
+            row.push(poi);
+        } else {
+            newest.insert(poi.category, rows.len());
+            rows.push(vec![poi]);
         }
     }
     rows

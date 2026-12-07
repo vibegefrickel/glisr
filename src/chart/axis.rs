@@ -14,7 +14,7 @@ const SIZES: [usize; 4] = [1, 2, 3, 6];
 const SLOT_COLUMNS: usize = 4;
 
 /// The steps of the distance labels in km, the smallest first.
-const DISTANCE_STEPS: [u32; 7] = [1, 2, 5, 10, 20, 50, 100];
+const DISTANCE_STEPS: [u32; 10] = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
 
 /// The arrows of the 8 wind directions, from north clockwise.
 const ARROWS: [char; 8] = ['↑', '↗', '→', '↘', '↓', '↙', '←', '↖'];
@@ -124,6 +124,14 @@ impl Label {
     }
 }
 
+/// The column of `metres` on a curve of `width` columns from `first_m` to `last_m`: the column
+/// of its sample on a braille curve with two samples per column. The ticks and the marker of the
+/// profile share this rule. `width` and the length are above 0.
+pub(crate) fn distance_column(width: usize, (first_m, last_m): (f64, f64), metres: f64) -> usize {
+    let dot = ((metres - first_m) / (last_m - first_m) * (width * 2 - 1) as f64).round();
+    (cells::trunc_to_usize(dot.max(0.0)) / 2).min(width - 1)
+}
+
 /// The distance axis of a curve of `width` columns from `first_m` to `last_m` along a track:
 /// the base line with a tick at each label, and the labels under it. The start and the end
 /// come first, the end right-aligned with its unit: `0` and `23.4 km`. Between them come the
@@ -135,10 +143,7 @@ pub(crate) fn distance_rows(width: usize, (first_m, last_m): (f64, f64)) -> (Str
     if width == 0 || length <= 0.0 {
         return (String::new(), String::new());
     }
-    let column = |metres: f64| {
-        let dot = ((metres - first_m) / length * (width * 2 - 1) as f64).round();
-        (cells::trunc_to_usize(dot.max(0.0)) / 2).min(width - 1)
-    };
+    let column = |metres: f64| distance_column(width, (first_m, last_m), metres);
     let start = if first_m < 50.0 {
         "0".to_owned()
     } else {
@@ -329,6 +334,16 @@ mod tests {
         let (base, labels) = distance_rows(12, (0.0, 1_000_000.0));
         assert_eq!(labels, placed(12, &[(0, "0"), (3, "1000.0 km")]));
         assert_eq!(base.chars().count(), 12);
+    }
+
+    #[test]
+    fn a_track_of_thousands_of_km_gets_a_step_of_hundreds() {
+        // Before, the largest step was 100 km: a tick each 3 columns, and half the labels dropped.
+        let (base, labels) = distance_rows(100, (0.0, 3_193_000.0));
+        assert_eq!(base.matches('┬').count(), 17, "{base}");
+        for label in ["200", "1000", "2600", "3193.0 km"] {
+            assert!(labels.contains(label), "{labels}");
+        }
     }
 
     #[test]

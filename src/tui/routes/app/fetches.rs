@@ -9,7 +9,7 @@ use std::{
 
 use crate::{
     model::{AdventureId, TrackKind},
-    tui::routes::app::{App, top_track},
+    tui::routes::app::App,
 };
 
 /// The wait after the start of a fetch before `r` starts the next one.
@@ -83,9 +83,17 @@ impl Fetches {
             .map(|(_, note)| note.as_str())
     }
 
-    /// The tracks of `id` changed, so they ask the network again.
+    /// The tracks of `id` changed or went away, so they ask the network again. Their error and
+    /// their note go too, because SQLite can give the id to a new adventure.
     pub(crate) fn forget(&mut self, id: AdventureId) {
         self.asked.retain(|(adventure, _)| *adventure != id);
+        let theirs = |key: &TrackKey| key.0 == id;
+        if self.failed.as_ref().is_some_and(|(key, _)| theirs(key)) {
+            self.failed = None;
+        }
+        if self.note.as_ref().is_some_and(|(key, _)| theirs(key)) {
+            self.note = None;
+        }
     }
 
     /// `true` while `r` must wait at `now`.
@@ -123,6 +131,33 @@ impl App {
     /// show the error or the note of its fetch.
     pub(crate) fn shows(&self, (id, kind): TrackKey) -> bool {
         self.selected()
-            .is_some_and(|adventure| adventure.id == id && top_track(adventure) == Some(kind))
+            .is_some_and(|adventure| adventure.id == id && adventure.top_track() == Some(kind))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn forget_drops_the_asks_the_error_and_the_note_of_the_adventure_only() {
+        let (ridge, lake) = (
+            (AdventureId(7), TrackKind::Planned),
+            (AdventureId(8), TrackKind::Planned),
+        );
+        let mut fetches = Fetches::default();
+        fetches.start(lake, Instant::now());
+        fetches.ended(lake, None);
+        fetches.noted(lake, Some("Overpass stopped early.".to_owned()));
+        fetches.start(ridge, Instant::now());
+        fetches.ended(ridge, Some("HTTP status 502".to_owned()));
+        fetches.forget(AdventureId(8));
+        assert_eq!(fetches.note_of(lake), None);
+        assert!(!fetches.asked.contains(&lake));
+        assert_eq!(fetches.error_of(ridge), Some("HTTP status 502"));
+        // A new adventure with the reused id 7 shows no old error.
+        fetches.forget(AdventureId(7));
+        assert_eq!(fetches.error_of(ridge), None);
+        assert!(fetches.asked.is_empty());
     }
 }

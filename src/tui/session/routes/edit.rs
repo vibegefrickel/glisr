@@ -7,9 +7,9 @@ use anyhow::{Context as _, Result};
 use jiff::tz::TimeZone;
 
 use crate::{
-    model::{AdventureId, KeepPlanned, ListId, MapLayer},
+    model::{AdventureId, DateRange, KeepPlanned, ListId, MapLayer, TrackKind},
     store::Store,
-    tracks::{merge, split},
+    tracks::{file, import, merge, split, stats},
     tui::{
         links,
         routes::app::{App, Edit},
@@ -17,6 +17,35 @@ use crate::{
         web::LinkDraft,
     },
 };
+
+/// The total and the moving time of a track, and its days.
+type KindFacts = ((Option<u32>, Option<u32>), Vec<DateRange>);
+
+/// The times and the days of the only track of `id` as a track of `kind`, from its stored file:
+/// only a recording has times and days, as at the import.
+fn kind_facts(
+    store: &Store,
+    id: AdventureId,
+    kind: TrackKind,
+    zone: &TimeZone,
+) -> Result<KindFacts> {
+    let other = match kind {
+        TrackKind::Planned => TrackKind::Tracked,
+        TrackKind::Tracked => TrackKind::Planned,
+    };
+    let bytes = store
+        .track_file(id, other)?
+        .context("the GPX file of the track is missing")?;
+    let segments = file::segments(&file::read(&bytes)?);
+    let timed = kind == TrackKind::Tracked;
+    let stats = stats::of_segments(&segments, timed).context("the track has no points")?;
+    let days = if timed {
+        import::days(&segments, zone)
+    } else {
+        Vec::new()
+    };
+    Ok(((stats.total_s, stats.moving_s), days))
+}
 
 /// Writes `edit` and returns the id of a new adventure. `zone` gives the days of a split.
 fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<AdventureId>> {
@@ -35,7 +64,10 @@ fn write(store: &Store, edit: &Edit, zone: &TimeZone) -> Result<Option<Adventure
         Edit::ChangeOutdooractive(id, None) => store.remove_outdooractive_url(*id)?,
         Edit::RemoveAdventure(id) => store.remove_adventure(*id)?,
         Edit::RemoveTrack(id, kind) => store.remove_track(*id, *kind)?,
-        Edit::Kind(id, kind) => store.set_track_kind(*id, *kind)?,
+        Edit::Kind(id, kind) => {
+            let (times, days) = kind_facts(store, *id, *kind, zone)?;
+            store.set_track_kind(*id, *kind, times, &days)?;
+        }
         Edit::AddLink(id, LinkDraft { label, url }) => {
             store.add_adventure_link(*id, label, url)?;
         }
@@ -71,14 +103,8 @@ impl Session {
             // The transports of the adventure lost their link, and SQLite can reuse its id.
             self.reload_transports();
         }
-        let result = written.and_then(|added| Ok((self.store.adventures()?, added)));
-        match result {
-            Ok((adventures, added)) => {
-                self.app.edited(adventures, edit, added);
-                if let Edit::Outdooractive(_, url) = edit {
-                    self.open(url);
-                }
-            }
+        let added = match written {
+            Ok(added) => added,
             Err(error) => {
                 tracing::warn!(error = %error, "edit an adventure");
                 let mut message = format!("The edit failed: {error:#}");
@@ -89,6 +115,21 @@ impl Session {
                     message.push_str(". Your text stays in the prompt.");
                 }
                 self.app.status.error = Some(message);
+                return;
+            }
+        };
+        // The edit is in the store, so a failed reload is no failed edit.
+        match self.store.adventures() {
+            Ok(adventures) => {
+                self.app.edited(adventures, edit, added);
+                if let Edit::Outdooractive(_, url) = edit {
+                    self.open(url);
+                }
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "load the adventures after an edit");
+                self.app.status.error =
+                    Some(format!("Saved, but the list does not load: {error:#}"));
             }
         }
     }

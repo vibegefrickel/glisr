@@ -8,7 +8,7 @@ use jiff::{Timestamp, tz::TimeZone};
 
 use crate::{
     chart::profile,
-    model::{Adventure, AreaSection, Poi, PoiGroup, Trip},
+    model::{Adventure, AreaSection, Poi, PoiGroup, Track, TrackKind, Trip},
     pois::facts,
     sky::sun_times,
     tracks,
@@ -114,7 +114,7 @@ fn back(sheet: &Sheet<'_>) -> String {
             parts.push(trip_block(title, trip, sheet.zone));
         }
     }
-    let track = sheet_track(adventure);
+    let track = data_track(adventure);
     let pois: Vec<&Poi> = track.map_or_else(Vec::new, |track| track.pois.iter().collect());
     let length = track.map_or(0, |track| track.stats.distance_m);
     let water: Vec<&Poi> = of_group(&pois, PoiGroup::Water);
@@ -125,8 +125,14 @@ fn back(sheet: &Sheet<'_>) -> String {
             .iter()
             .map(|&(from, to)| {
                 row(&[
-                    (format!("{}–{}", km(from), km(to)), "km"),
-                    (format!("{} km without water", km(to - from)), ""),
+                    (
+                        format!("{}–{}", tracks::km_number(from), tracks::km_number(to)),
+                        "km",
+                    ),
+                    (
+                        format!("{} without water", tracks::kilometres(to - from)),
+                        "",
+                    ),
                 ])
             })
             .collect();
@@ -156,10 +162,16 @@ fn back(sheet: &Sheet<'_>) -> String {
 }
 
 /// The track of the sheet: the planned track, else the tracked track.
-fn sheet_track(adventure: &Adventure) -> Option<&crate::model::Track> {
+fn sheet_track(adventure: &Adventure) -> Option<&Track> {
     adventure
-        .track(crate::model::TrackKind::Planned)
-        .or_else(|| adventure.track(crate::model::TrackKind::Tracked))
+        .track(TrackKind::Planned)
+        .or_else(|| adventure.track(TrackKind::Tracked))
+}
+
+/// The track with the POIs and the areas: the fetch stores them on the track on top, the
+/// tracked track when the adventure has both.
+fn data_track(adventure: &Adventure) -> Option<&Track> {
+    adventure.track(adventure.top_track()?)
 }
 
 /// The POIs of `group`, in the order of the track.
@@ -211,7 +223,7 @@ fn row(cells: &[(String, &str)]) -> String {
 fn poi_row(poi: &Poi) -> String {
     let hours = poi.opening_hours.as_deref().unwrap_or_default();
     row(&[
-        (km(poi.at_m), "km"),
+        (tracks::km_number(poi.at_m), "km"),
         (poi.category.short().to_owned(), "dim"),
         (poi.name.clone().unwrap_or_default(), ""),
         (format!("{} m", poi.off_m), "km"),
@@ -219,18 +231,19 @@ fn poi_row(poi: &Poi) -> String {
     ])
 }
 
-/// A protected area: the km, the class, the name and the mark "no night".
+/// A protected area: the km, the class and the name.
 fn area_row(area: &AreaSection) -> String {
-    let night = if area.class.no_night() {
-        "no night"
-    } else {
-        ""
-    };
     row(&[
-        (format!("{}–{}", km(area.from_m), km(area.to_m)), "km"),
+        (
+            format!(
+                "{}–{}",
+                tracks::km_number(area.from_m),
+                tracks::km_number(area.to_m)
+            ),
+            "km",
+        ),
         (area.class.short().to_owned(), "dim"),
         (area.name.clone(), ""),
-        (night.to_owned(), "dim"),
     ])
 }
 
@@ -293,7 +306,10 @@ fn profile_svg(sheet: &Sheet<'_>) -> String {
     let (first, last) = profile::extent(&[sheet.series]).unwrap_or((0.0, 1.0));
     let length = (last - first).max(1.0);
     let pois: Vec<&Poi> =
-        sheet_track(sheet.adventure).map_or_else(Vec::new, |track| track.pois.iter().collect());
+        // The ticks need the km of the profile, so only the POIs of its own track.
+        sheet_track(sheet.adventure)
+            .filter(|track| data_track(sheet.adventure).is_some_and(|data| data.kind == track.kind))
+            .map_or_else(Vec::new, |track| track.pois.iter().collect());
     let ticks: Vec<String> = of_group(&pois, PoiGroup::Water)
         .iter()
         .map(|poi| {
@@ -312,7 +328,7 @@ fn profile_svg(sheet: &Sheet<'_>) -> String {
          <span class=\"dim\">blue: water</span><span>{} km</span></div>",
         ticks.concat(),
         points.join(" "),
-        km(tuilibr::cells::round_to_u32(last))
+        tracks::km_number(tuilibr::cells::round_to_u32(last))
     )
 }
 
@@ -335,11 +351,6 @@ fn sun_line(adventure: &Adventure, zone: &TimeZone) -> Option<String> {
 /// The local clock time of `instant`.
 fn clock(instant: Timestamp, zone: &TimeZone) -> String {
     tuilibr::time::clock(&instant.to_zoned_datetime(zone.clone()), false)
-}
-
-/// Metres as km with one decimal, without the unit.
-fn km(metres: u32) -> String {
-    format!("{:.1}", f64::from(metres) / 1000.0)
 }
 
 /// `text` safe in HTML text and in a quoted attribute.

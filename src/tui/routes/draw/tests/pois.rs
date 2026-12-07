@@ -255,6 +255,13 @@ fn the_water_gaps_run_between_the_water_points_and_name_the_fetch() {
         .nth(1)
         .unwrap_or_default();
     assert!(gaps.contains("Not fetched yet. r fetches them."), "{text}");
+    // A failed fetch gives no gap over the whole track, only its error.
+    let key = (AdventureId(1), TrackKind::Tracked);
+    app.pois.start(key, std::time::Instant::now());
+    app.pois.ended(key, Some("HTTP status 502".to_owned()));
+    let text = screen(&drawn(&mut app, 120, 120));
+    assert!(!text.contains("km 0.0–62.1"), "{text}");
+    assert!(text.contains("HTTP status 502"), "{text}");
 }
 
 #[test]

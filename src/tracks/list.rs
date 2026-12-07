@@ -17,19 +17,13 @@ pub(crate) fn list(store: &Store, output: &mut impl Write) -> Result<()> {
             "No adventures yet. `glisr route import <file.gpx> --planned` adds one."
         )?;
     }
-    for adventure in ordered(&adventures) {
+    let (planned, done) = Adventure::sorted_groups(&adventures, |&adventure| adventure);
+    for adventure in planned.into_iter().chain(done) {
         for line in lines(adventure) {
             writeln!(output, "{line}")?;
         }
     }
     Ok(())
-}
-
-/// The planned adventures first, the earliest first and the ones without a date last. Then the
-/// done adventures, the latest first.
-fn ordered(adventures: &[Adventure]) -> Vec<&Adventure> {
-    let (planned, done) = Adventure::sorted_groups(adventures, |&adventure| adventure);
-    planned.into_iter().chain(done).collect()
 }
 
 /// The head line of the adventure with its activity, then one line per track.

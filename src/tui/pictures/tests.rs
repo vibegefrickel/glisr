@@ -128,13 +128,22 @@ fn a_key_that_is_not_ready_places_nothing() {
 }
 
 #[test]
-fn a_hidden_frame_removes_the_placement() {
+fn a_cover_puts_the_picture_under_the_cells_or_removes_it_without_a_ground() {
+    let _ground = tuilibr::frame::test_ground(None);
     let mut cache = loaded(key());
     assert!(flush(&mut cache, key()).contains("a=T"));
-    cache.hide();
+    cache.cover();
     let out = flush(&mut cache, key());
     assert!(out.contains("a=d,d=i"), "the placement goes: {out:?}");
     assert!(!out.contains("d=I"), "the pixels stay: {out:?}");
+    // With the ground of the terminal, the placement stays and goes under the cells.
+    tuilibr::frame::set_ground(Some([30, 30, 46]));
+    let mut cache = loaded(key());
+    assert!(flush(&mut cache, key()).contains("a=T"));
+    cache.cover();
+    let out = flush(&mut cache, key());
+    assert!(out.contains("a=p") && out.contains(",z=-"), "{out:?}");
+    assert!(!out.contains("a=d"), "{out:?}");
 }
 
 #[test]

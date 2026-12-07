@@ -1,13 +1,13 @@
 Item Name,Category,desc,qty,weight,unit,url,price,worn,consumable
 Bivy Bag,Shelter,"Waterproof, breathable",1,310,gram,,0,,
-Tarp,Shelter,Silnylon 2.4 x 3 m,1,0.5,lb,,0,,
+Tarp,Shelter,Silnylon 2.4 x 3 m,1,0.5,pound,,0,,
 Stakes,Shelter,Titanium,6,0.5,oz,,0,,
-Sleeping Bag,Sleep,Down 600 fill,1,1.2,kg,,0,,
+Sleeping Bag,Sleep,Down 600 fill,1,1.2,kilogram,,0,,
 Foam Pad,Sleep,,0,350,gram,,0,,
 Bandana,Worn Items,Cotton,1,28,gram,,0,Worn,
 Bandana,Small stuff,Spare,1,28,gram,,0,,
 Rain Jacket,Worn Items,,1,181,gram,,0,Worn,
 Gas Canister,Kitchen,230 g canister,2,230,gram,,0,,Consumable
 Stove,kitchen,Alcohol burner,1,35,gram,,0,,
-Headlamp,Small stuff,,1,2,oz,,0,,
+Headlamp,Small stuff,,1,2,ounce,,0,,
 Sun Hat,Worn items,,1,3,oz,,0,Worn,

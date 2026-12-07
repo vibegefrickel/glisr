@@ -108,9 +108,11 @@ impl PictureCache {
         self.store.flush(out)
     }
 
-    /// An overlay covers the screen, so the frame places no picture.
-    pub(crate) fn hide(&mut self) {
-        self.store.hide();
+    /// An overlay box with the ground of the terminal covers a part of the screen, so each
+    /// picture of the frame goes under the cells and shows beside the box. Without the ground of
+    /// the terminal, the frame places no picture.
+    pub(crate) fn cover(&mut self) {
+        self.store.cover();
     }
 
     /// A resize clears the screen. The next flush sends every picture again.

@@ -90,16 +90,13 @@ impl Session {
             return;
         };
         let written = sheet::write_packing(list, &self.app.library, &self.sheets_dir)
-            .map_err(|error| format!("{error:#}"))
-            .and_then(|path| {
-                (self.open_sheet)(&path)
-                    .map(|()| path.clone())
-                    .map_err(|error| format!("open {}: {error}", path.display()))
-            });
-        match written {
-            Ok(path) => self.app.status.text = format!("sheet: {}", path.display()),
-            Err(error) => self.app.status.error = Some(format!("No sheet: {error}")),
-        }
+            .map_err(|error| format!("{error:#}"));
+        let status = &mut self.app.status;
+        crate::tui::session::editor::open_sheet(
+            self.open_sheet,
+            written,
+            (&mut status.text, &mut status.error),
+        );
     }
 
     /// `true` while a text input, a dialog or the help takes the keys, so `H` and `L` stay in

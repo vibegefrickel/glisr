@@ -156,7 +156,7 @@ impl Session {
                 .replace_areas(id, kind, stamp, &writes)
                 .and_then(|()| self.store.adventures());
             match saved {
-                Ok(adventures) => self.app.areas_stored(adventures),
+                Ok(adventures) => self.app.reloaded(adventures),
                 Err(error) => {
                     tracing::warn!(error = %error, "store the protected areas");
                     self.app

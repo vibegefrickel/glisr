@@ -206,6 +206,14 @@ impl Adventure {
         self.tracks.iter().find(|track| track.kind == kind)
     }
 
+    /// The track on top: the tracked track if the adventure has one, else the planned track. The
+    /// map draws it over the other track, and the POIs and the areas belong to it.
+    pub(crate) fn top_track(&self) -> Option<TrackKind> {
+        [TrackKind::Tracked, TrackKind::Planned]
+            .into_iter()
+            .find(|&kind| self.track(kind).is_some())
+    }
+
     /// The date ranges in their order (`ranges_of`).
     pub(crate) fn ranges(&self) -> Vec<DateRange> {
         ranges_of(&self.parts, self.start_date, self.end_date)

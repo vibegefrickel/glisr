@@ -34,8 +34,9 @@ pub(crate) fn import(
     Ok(())
 }
 
-/// Exports one list, or all lists. `list` and `all` exclude each other, and one of them is
-/// required. A single list goes to `file`, or to `out` when `file` is missing.
+/// Exports one list, or all lists. clap makes sure that exactly one of `list` and `all` comes, and
+/// that `file` comes only with `list`. A single list goes to `file`, or to `out` when `file` is
+/// missing.
 pub(crate) fn export(
     store: &Store,
     list: Option<&str>,
@@ -44,23 +45,17 @@ pub(crate) fn export(
     out: &mut impl Write,
 ) -> Result<()> {
     let library = store.load()?;
-    match (list, all) {
-        (Some(query), None) => {
-            let text = export::csv_text(export::find_list(&library, query)?, &library)?;
-            match file {
-                Some(path) => export::write_file(path, &text),
-                None => Ok(write!(out, "{text}")?),
-            }
+    if let Some(directory) = all {
+        for path in export::write_all(&library, directory)? {
+            writeln!(out, "wrote {}", path.display())?;
         }
-        (None, Some(directory)) => {
-            anyhow::ensure!(file.is_none(), "--out and --all exclude each other");
-            for path in export::write_all(&library, directory)? {
-                writeln!(out, "wrote {}", path.display())?;
-            }
-            Ok(())
-        }
-        (Some(_), Some(_)) => anyhow::bail!("--all and a list name exclude each other"),
-        (None, None) => anyhow::bail!("name a list, or use --all <dir>"),
+        return Ok(());
+    }
+    let query = list.context("name a list, or use --all <dir>")?;
+    let text = export::csv_text(export::find_list(&library, query)?, &library)?;
+    match file {
+        Some(path) => export::write_file(path, &text),
+        None => Ok(write!(out, "{text}")?),
     }
 }
 

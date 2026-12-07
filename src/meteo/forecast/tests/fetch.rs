@@ -31,11 +31,12 @@ async fn fetch_asks_once_for_all_places_and_names_the_ids() {
         "wind_gusts_10m%2Ccloud_cover%2Csnow_depth%2Cfreezing_level_height",
         "wind_gusts_10m%2Csnowfall",
         "wind_gusts_10m_max%2Csnowfall_sum%2Cuv_index_max%2Csunshine_duration",
-        "sunrise",
     ] {
         assert!(requests[0].contains(part), "{part} in {}", requests[0]);
     }
     assert!(!requests[0].contains("pressure"));
+    // The sun times come from `sky`, so the request asks for none.
+    assert!(!requests[0].contains("sunrise"));
 }
 
 #[tokio::test]

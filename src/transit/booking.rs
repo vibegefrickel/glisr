@@ -28,7 +28,7 @@ const RAIL_MODES: [&str; 7] = [
 /// `od`: the search of bahn.de from the first train to the end of the last train, at the
 /// departure of the first train. Without a train, the rides of the trip count. A trip of walks
 /// only opens the empty search.
-pub(crate) fn bahn_url(itinerary: &Itinerary, zone: &TimeZone) -> String {
+pub(crate) fn bahn_url(itinerary: &Itinerary) -> String {
     let rails: Vec<&Leg> = itinerary
         .rides()
         .filter(|leg| RAIL_MODES.contains(&leg.mode.as_str()))
@@ -43,8 +43,8 @@ pub(crate) fn bahn_url(itinerary: &Itinerary, zone: &TimeZone) -> String {
     };
     let origin = &first.from.name;
     let destination = &last.to.name;
-    // bahn.de reads `hd` as German time; `zone` is the fallback when the zone database lacks it.
-    let german = TimeZone::get("Europe/Berlin").unwrap_or_else(|_| zone.clone());
+    // bahn.de reads `hd` as German time. The zone files of macOS hold Europe/Berlin.
+    let german = TimeZone::get("Europe/Berlin").unwrap_or(TimeZone::UTC);
     let departure = first
         .departure
         .to_zoned_datetime(german)
@@ -115,19 +115,15 @@ mod tests {
         }
     }
 
-    fn berlin() -> TimeZone {
-        TimeZone::get("Europe/Berlin").unwrap()
-    }
-
     #[test]
-    fn the_departure_is_german_time_whatever_zone_the_caller_passes() {
+    fn the_departure_is_german_time() {
         let trip = itinerary(vec![leg(
             "HIGHSPEED_RAIL",
             "Ashford Hbf",
             "Brookmere Hbf",
             "2026-07-01T07:12:00Z",
         )]);
-        let url = bahn_url(&trip, &TimeZone::get("America/New_York").unwrap());
+        let url = bahn_url(&trip);
         assert!(url.contains("hd=2026-07-01T09:12:00&"), "{url}");
     }
 
@@ -165,7 +161,7 @@ mod tests {
                 "2026-05-18T07:00:00Z",
             ),
         ]);
-        let url = bahn_url(&trip, &berlin());
+        let url = bahn_url(&trip);
         assert_eq!(
             url,
             "https://www.bahn.de/buchung/fahrplan/suche#sts=true&so=Ashford%20Hbf\
@@ -186,14 +182,14 @@ mod tests {
             ),
             leg("WALK", "Ashford, Market", "END", "2026-05-18T04:30:00Z"),
         ]);
-        let url = bahn_url(&trip, &TimeZone::UTC);
+        let url = bahn_url(&trip);
         assert!(
             url.contains("so=Ashford%2C%20Mill%20Lane&zo=Ashford%2C%20Market"),
             "{url}"
         );
         assert!(url.contains("hd=2026-05-18T06:10:00&hza=D"), "{url}");
         let walk = itinerary(vec![leg("WALK", "START", "END", "2026-05-18T04:10:00Z")]);
-        assert_eq!(bahn_url(&walk, &TimeZone::UTC), BAHN_SEARCH);
+        assert_eq!(bahn_url(&walk), BAHN_SEARCH);
     }
 
     #[test]

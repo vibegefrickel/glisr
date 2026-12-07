@@ -38,9 +38,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     or at a place that you name. `gt` opens the transports of the adventure in Transport, or
     fills the search of a missing direction.
   - The box `Protected areas` lists the parts of each track inside a protected area, from the
-    Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad. Four classes get a
-    "no night" mark. The mark is no legal advice. The BfN says that its data is not suitable for
-    planning. The overlay of the map shows all protected areas in purple, apart from the red
+    Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad, with the km, the
+    class and the name. The BfN says that its data is not suitable for planning. The overlay of the map shows all protected areas in purple, apart from the red
     and the blue of the tracks. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
     of the colours of the tracks, the POIs and the overlay, and `zl` hides it. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
     the tracks again, and inside the box `m` and `a` change the layer and the overlay. The elevation profile

@@ -113,11 +113,11 @@ pub(crate) fn open(path: &Path) -> std::io::Result<()> {
     }
 }
 
-/// The POIs of the track of the sheet as the dots of the map.
+/// The POIs as the dots of the map. The fetch stores them on the track on top.
 fn pins(adventure: &Adventure) -> Vec<Pin> {
-    [TrackKind::Planned, TrackKind::Tracked]
-        .into_iter()
-        .find_map(|kind| adventure.track(kind))
+    adventure
+        .top_track()
+        .and_then(|kind| adventure.track(kind))
         .map_or_else(Vec::new, |track| {
             track
                 .pois

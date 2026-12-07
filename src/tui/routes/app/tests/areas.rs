@@ -99,7 +99,7 @@ fn the_reload_after_the_store_write_keeps_the_selection_and_the_details() {
     app.detail_scroll = 5;
     let selected = app.selected().unwrap().id;
     let adventures = app.adventures.clone();
-    app.areas_stored(adventures);
+    app.reloaded(adventures);
     assert_eq!(app.selected().unwrap().id, selected);
     assert_eq!(
         (app.detail_box, app.in_box, app.detail_scroll),

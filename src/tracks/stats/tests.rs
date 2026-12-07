@@ -174,10 +174,10 @@ fn the_bounding_box_of_a_track_across_the_antimeridian_is_narrow() {
 
 #[test]
 fn the_conversions_round_and_clamp() {
-    assert_eq!(metres(-3.0), 0);
-    assert_eq!(metres(1.5), 2);
-    assert_eq!(metres(1e12), u32::MAX);
-    assert_eq!(seconds(59.4), 59);
+    assert_eq!(whole(-3.0), 0);
+    assert_eq!(whole(1.5), 2);
+    assert_eq!(whole(1e12), u32::MAX);
+    assert_eq!(whole(59.4), 59);
     assert_eq!(height(-430.4), -430);
     assert_eq!(height(8848.6), 8849);
 }

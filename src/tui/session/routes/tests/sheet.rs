@@ -28,6 +28,10 @@ async fn sheet_writes_the_sheet_of_the_selected_adventure_and_opens_it() {
     };
     session.tab_command(LineCommand::Sheet, "");
     assert_eq!(session.app.status.text, "Writing the sheet …");
+    // A second `:sheet` waits for the first.
+    session.tab_command(LineCommand::Sheet, "");
+    let error = session.app.status.error.take().unwrap();
+    assert!(error.starts_with("A sheet is being written"), "{error}");
     let message = sheet_message(&mut messages).await;
     assert!(session.on_message(message));
     let text = session.app.status.text.clone();

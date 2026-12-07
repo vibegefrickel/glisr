@@ -45,7 +45,7 @@ async fn after_a_failed_connection_the_other_tiles_skip_the_network() {
         last_modified: None,
     };
     let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
-    cache::write(&files, b"old tile", &old).unwrap();
+    cache::write(&files, &png("old tile"), &old).unwrap();
     let fetch = fetch(&closed_base().await, dir.path());
     let error = fetch
         .tile(MapLayer::OsmStandard, other(1), later())
@@ -59,7 +59,7 @@ async fn after_a_failed_connection_the_other_tiles_skip_the_network() {
         .tile(MapLayer::OsmStandard, TILE, later())
         .await
         .unwrap();
-    assert_eq!(fetched.bytes, b"old tile");
+    assert_eq!(fetched.bytes, png("old tile"));
     let error = fetch
         .tile(MapLayer::OsmStandard, other(2), later())
         .await
@@ -207,7 +207,7 @@ async fn a_blocked_layer_serves_the_cache_and_asks_again_after_the_wait() {
         last_modified: None,
     };
     let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
-    cache::write(&files, b"old tile", &old).unwrap();
+    cache::write(&files, &png("old tile"), &old).unwrap();
     let server = Server::start(vec![
         ("/osm/12/1/1386.png", Reply::status(429)),
         (PATH, Reply::ok(png("new"))),
@@ -229,7 +229,7 @@ async fn a_blocked_layer_serves_the_cache_and_asks_again_after_the_wait() {
         .tile(MapLayer::OsmStandard, TILE, later())
         .await
         .unwrap();
-    assert_eq!(stale.bytes, b"old tile");
+    assert_eq!(stale.bytes, png("old tile"));
     assert_eq!(server.requests().len(), 1);
     tokio::time::sleep(Duration::from_millis(350)).await;
     let fresh = fetch

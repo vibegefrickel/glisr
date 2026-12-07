@@ -6,7 +6,10 @@
 
 use std::f64::consts::PI;
 
-use crate::model::{Adventure, Coordinate, Stats, TrackKind};
+use crate::{
+    chart::fit::mercator,
+    model::{Adventure, Coordinate, TrackKind},
+};
 
 /// The page of brouter-web.
 const SITE: &str = "https://brouter.de/brouter-web/";
@@ -50,8 +53,7 @@ impl View {
         };
         // The share of the width and of the height of the world map at zoom 0.
         let width = (north_east.longitude - south_west.longitude).abs() / 360.0;
-        let height =
-            (mercator(north_east.latitude) - mercator(south_west.latitude)).abs() / (2.0 * PI);
+        let height = (mercator(north_east).1 - mercator(south_west).1).abs() / (2.0 * PI);
         if width == 0.0 && height == 0.0 {
             return Self::at(centre);
         }
@@ -64,16 +66,6 @@ impl View {
             .unwrap_or(MIN_ZOOM);
         Self { centre, zoom }
     }
-
-    /// The map that shows the whole track of `stats`.
-    fn of_track(stats: &Stats) -> Self {
-        Self::fit(stats.south_west, stats.north_east)
-    }
-}
-
-/// The y of the Web Mercator projection at the latitude, in radians of the world map.
-fn mercator(latitude: f64) -> f64 {
-    (PI / 4.0 + latitude.to_radians() / 2.0).tan().ln()
 }
 
 /// The URL that shows the map of `view`, puts the `waypoints` on it and selects `profile`.
@@ -104,18 +96,23 @@ pub(crate) fn of_adventure(adventure: &Adventure, profile: &str) -> Option<Strin
     if let Some(track) = adventure.track(TrackKind::Planned) {
         let stats = track.stats;
         return Some(url(
-            View::of_track(&stats),
+            View::fit(stats.south_west, stats.north_east),
             &[stats.start, stats.end],
             profile,
         ));
     }
     let stats = adventure.track(TrackKind::Tracked)?.stats;
-    Some(url(View::of_track(&stats), &[], profile))
+    Some(url(
+        View::fit(stats.south_west, stats.north_east),
+        &[],
+        profile,
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Stats;
     use crate::model::{AdventureId, MapLayer, Status, Track};
 
     const fn at(latitude: f64, longitude: f64) -> Coordinate {

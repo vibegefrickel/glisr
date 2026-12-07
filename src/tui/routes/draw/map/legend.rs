@@ -14,10 +14,7 @@ use crate::{
     model::{Adventure, PoiGroup, TrackKind},
     tui::{
         frame::display_width,
-        routes::{
-            app::top_track,
-            draw::{AREA_COLOR, poi_color, track_style},
-        },
+        routes::draw::{AREA_COLOR, poi_color, track_style},
     },
 };
 
@@ -40,7 +37,7 @@ impl Legend {
         if !shown {
             return Self::default();
         }
-        let top = top_track(adventure);
+        let top = adventure.top_track();
         let mut entries: Vec<(&'static str, Style, &'static str)> =
             [TrackKind::Planned, TrackKind::Tracked]
                 .into_iter()

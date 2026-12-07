@@ -3,13 +3,7 @@
 
 use std::time::Duration;
 
-use crate::{
-    geo::{reverse, search},
-    http,
-    model::PlaceId,
-    msg::Msg,
-    tui::session::weather::Session,
-};
+use crate::{geo::reverse, http, model::PlaceId, msg::Msg, tui::session::weather::Session};
 
 /// A single small request, so a slow network gets less room than the fetch of all places.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -17,19 +11,13 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 impl Session {
     /// Enter in the add dialog: asks Open-Meteo for the places of the text.
     pub(super) fn start_search(&self, query: String) {
-        let site = self.search_site.clone();
-        let tx = self.tx.clone();
-        tokio::spawn(async move {
-            let result = async {
-                let client = http::http_client(TIMEOUT)?;
-                search::search(&client, &site, &query).await
-            }
-            .await
-            .map_err(|error| format!("{error:#}"));
-            if tx.send(Msg::SearchFinished { query, result }).is_err() {
-                tracing::debug!("the loop ended before the search");
-            }
-        });
+        let message = |query, result| Msg::SearchFinished { query, result };
+        crate::tui::session::editor::spawn_place_search(
+            self.tx.clone(),
+            self.search_site.clone(),
+            query,
+            message,
+        );
     }
 
     /// Asks Nominatim once for the closest name of a place that the user added by coordinates.

@@ -99,7 +99,6 @@ struct RawHourly {
     snowfall: Vec<Option<f64>>,
 }
 
-/// `sunrise` and `sunset` stay text, because Open-Meteo has no value in the polar night.
 #[derive(Debug, Deserialize)]
 struct RawDaily {
     time: Vec<Date>,
@@ -118,8 +117,6 @@ struct RawDaily {
     uv_index_max: Vec<Option<f64>>,
     #[serde(default)]
     sunshine_duration: Vec<Option<f64>>,
-    sunrise: Vec<Option<String>>,
-    sunset: Vec<Option<String>>,
 }
 
 /// The value of a column at a row. A missing value is an error that names the column.
@@ -134,17 +131,6 @@ fn required<T: Copy>(column: &[Option<T>], row: usize, name: &str) -> anyhow::Re
 /// The value of a column at a row, or `None` where Open-Meteo has no value.
 fn optional<T: Copy>(column: &[Option<T>], row: usize) -> Option<T> {
     column.get(row).copied().flatten()
-}
-
-/// A sunrise or a sunset. No text or an empty text means that the sun does not rise or set.
-fn sun_time(column: &[Option<String>], row: usize, name: &str) -> anyhow::Result<Option<DateTime>> {
-    match column.get(row).and_then(Option::as_deref) {
-        None | Some("") => Ok(None),
-        Some(text) => text
-            .parse()
-            .map(Some)
-            .with_context(|| format!("{name} in row {row} is not a time: {text}")),
-    }
 }
 
 /// The value of the current block, else the value of the hourly row of the current hour.
@@ -220,7 +206,7 @@ fn days(hourly: &RawHourly, daily: &RawDaily, place: &str) -> anyhow::Result<Vec
             continue;
         }
         match required_day(daily, row, date, hours) {
-            Ok(day) => days.push(with_optional_columns(day, daily, row)?),
+            Ok(day) => days.push(with_optional_columns(day, daily, row)),
             Err(error) => {
                 tracing::debug!(place, %date, error = format!("{error:#}"), "drop a day");
                 first_drop.get_or_insert_with(|| format!("{error:#}"));
@@ -249,18 +235,16 @@ fn required_hour(hourly: &RawHourly, row: usize) -> anyhow::Result<Hour> {
     })
 }
 
-/// The optional columns and the sun times of a day. A bad sun time is an error.
-fn with_optional_columns(day: Day, daily: &RawDaily, row: usize) -> anyhow::Result<Day> {
-    Ok(Day {
+/// The optional columns of a day. A missing value loses only its field.
+fn with_optional_columns(day: Day, daily: &RawDaily, row: usize) -> Day {
+    Day {
         precipitation_probability_max: optional(&daily.precipitation_probability_max, row),
         wind_gusts_max: optional(&daily.wind_gusts_10m_max, row),
         snowfall_sum: optional(&daily.snowfall_sum, row),
         uv_index_max: optional(&daily.uv_index_max, row),
         sunshine_duration: optional(&daily.sunshine_duration, row),
-        sunrise: sun_time(&daily.sunrise, row, "daily sunrise")?,
-        sunset: sun_time(&daily.sunset, row, "daily sunset")?,
         ..day
-    })
+    }
 }
 
 /// The day with its required columns. The optional fields stay empty here.
@@ -283,7 +267,5 @@ fn required_day(daily: &RawDaily, row: usize, date: Date, hours: Vec<Hour>) -> a
         snowfall_sum: None,
         uv_index_max: None,
         sunshine_duration: None,
-        sunrise: None,
-        sunset: None,
     })
 }

@@ -258,6 +258,19 @@ fn the_removal_of_a_transport_drops_the_way_back_of_its_search_and_its_results()
     assert_eq!(app.results.as_ref().unwrap().search.way, None);
     let (_, way) = saved_draft(app.apply(Action::Save));
     assert_eq!(way, None);
+    // The removal while the search runs: its results save a new transport too.
+    let mut app = self::app();
+    app.select_transport(TransportId(3));
+    app.apply(Action::SearchBack);
+    let search = search_of(app.search_key(&key(KeyCode::Enter)));
+    app.searching = Some(search.clone());
+    app.set_transports(transports.clone());
+    app.found(
+        search,
+        Ok(vec![found("2026-06-01T10:12:00Z", "2026-06-01T12:00:00Z")]),
+    );
+    assert_eq!(app.results.as_ref().unwrap().search.way, None);
+    assert!(app.gone_backs.is_empty());
     // A way back of a transport that stays keeps its target.
     app.select_transport(TransportId(4));
     app.apply(Action::SearchBack);

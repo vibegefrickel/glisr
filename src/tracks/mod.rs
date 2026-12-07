@@ -109,7 +109,12 @@ pub(crate) fn summary(stats: &Stats) -> String {
 
 /// Metres as km with one decimal: `6.1 km`.
 pub(crate) fn kilometres(metres: u32) -> String {
-    format!("{:.1} km", f64::from(metres) / 1000.0)
+    format!("{} km", km_number(metres))
+}
+
+/// Metres as km with one decimal, without the unit, for a range or a table column: `6.1`.
+pub(crate) fn km_number(metres: u32) -> String {
+    format!("{:.1}", f64::from(metres) / 1000.0)
 }
 
 /// Seconds as hours and minutes: `41:20 h`.

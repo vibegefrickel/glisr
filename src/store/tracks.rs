@@ -11,7 +11,9 @@ use super::{
     now,
     positions::ADVENTURE_LINKS,
 };
-use crate::model::{AdventureId, AdventureTarget, Status, TrackDraft, TrackKind, joined};
+use crate::model::{
+    AdventureId, AdventureTarget, DateRange, Status, TrackDraft, TrackKind, joined,
+};
 
 impl Store {
     /// Writes an imported track in one transaction and returns the id of its adventure. The
@@ -126,6 +128,17 @@ pub(super) fn append_link(
     Ok(())
 }
 
+/// Joins `days` into the ranges of the adventure `id`. Days next to a range widen it, and days
+/// after a gap become a new part.
+pub(super) fn add_days(connection: &Connection, id: AdventureId, days: &[DateRange]) -> Result<()> {
+    if days.is_empty() {
+        return Ok(());
+    }
+    let mut ranges = read_ranges(connection, id)?;
+    ranges.extend_from_slice(days);
+    write_ranges(connection, id, &joined(ranges))
+}
+
 /// The status, the dates and the region that the track gives its adventure.
 pub(super) fn update_adventure(
     connection: &Connection,
@@ -138,12 +151,7 @@ pub(super) fn update_adventure(
             (id.0, Status::Done.key()),
         )?;
     }
-    if !track.days.is_empty() {
-        // Days next to a range widen it, and days after a gap become a new part.
-        let mut ranges = read_ranges(connection, id)?;
-        ranges.extend_from_slice(&track.days);
-        write_ranges(connection, id, &joined(ranges))?;
-    }
+    add_days(connection, id, &track.days)?;
     connection.execute(
         "UPDATE adventures SET region = COALESCE(region, ?2), updated_at = ?3 WHERE id = ?1",
         (id.0, &track.region, now()),

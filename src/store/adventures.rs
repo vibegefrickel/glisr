@@ -21,9 +21,11 @@ use crate::model::{
 };
 
 impl Store {
-    /// The adventures in the order of their ids, each with its tracks.
+    /// The adventures in the order of their ids, each with its tracks. The reads share one read
+    /// transaction, so a merge of another process cannot land between them.
     pub(crate) fn adventures(&self) -> Result<Vec<Adventure>> {
-        let connection = self.connect()?;
+        let mut connection = self.connect()?;
+        let connection = connection.transaction()?;
         let mut tracks = read_tracks(&connection)?;
         let mut links = read_links(&connection, Links::Adventures)?;
         let mut parts = read_parts(&connection, None)?;

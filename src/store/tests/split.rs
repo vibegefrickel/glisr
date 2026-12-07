@@ -275,3 +275,20 @@ fn a_split_of_ranges_with_a_gap_gives_the_new_adventure_two_parts() {
         (Some(date(2026, 5, 2)), Some(date(2026, 5, 17)))
     );
 }
+
+#[test]
+fn the_days_of_the_moved_recording_leave_the_planned_adventure() {
+    let bench = Bench::new();
+    let id = both_tracks(&bench);
+    let recording = (date(2026, 7, 3), date(2026, 7, 3));
+    let plan = (date(2027, 8, 1), date(2027, 8, 5));
+    bench.store.set_ranges(id, &[recording, plan]).unwrap();
+    let split = AdventureSplit {
+        ranges: vec![recording],
+        ..tracked_split(&bench, id, false)
+    };
+    bench.store.split_adventure(&split).unwrap();
+    let remaining = adventure(&bench, id);
+    assert_eq!(remaining.ranges(), [plan]);
+    assert_eq!(remaining.start_date, Some(date(2027, 8, 1)));
+}

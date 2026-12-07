@@ -8,7 +8,7 @@ use crate::{
     model::Coordinate,
     tracks::shape::{Shape, point_at},
     tui::routes::{
-        app::{App, DetailBox, top_track},
+        app::{App, DetailBox},
         keys::Action,
     },
 };
@@ -33,7 +33,7 @@ impl App {
     pub(super) fn move_marker(&mut self, action: Action) {
         let length = self
             .selected()
-            .and_then(|adventure| adventure.track(top_track(adventure)?))
+            .and_then(|adventure| adventure.track(adventure.top_track()?))
             .map_or(0, |track| track.stats.distance_m);
         self.profile_marker = match action {
             Action::Left => self.profile_marker.saturating_sub(MARKER_STEP_M),
@@ -57,6 +57,6 @@ impl App {
     /// The shape of the track on top of the selected adventure.
     pub(crate) fn marker_shape(&self) -> Option<&Shape> {
         let adventure = self.selected()?;
-        self.shapes.get(&adventure.id)?.get(top_track(adventure)?)
+        self.shapes.get(&adventure.id)?.get(adventure.top_track()?)
     }
 }

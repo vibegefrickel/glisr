@@ -9,29 +9,25 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-12-06
-- Commit: a4e2305
-- Done (290221f..a4e2305, 32 commits): the framed detail boxes with a focus, the daily forecast
-  of an adventure, one keymap rule (keys, `g` `o` `z`, commands), one track view, the profile
-  that follows the map, four POI groups, Transitous stations and the search there and back.
-- Done: the trips in parts (schema 16, `adventure_parts`), the guarded notes write, the stamped
-  fetch writes, `glisr backup`, the shared format helpers and the split of the test modules.
-- Done (uncommitted): only the Nationalparke and the Naturschutzgebiete. The BfN gets 2 layers,
-  Overpass only national parks and nature reserves, and schema 17 deletes the other areas.
-- Done (uncommitted): the box order Water and Food, Sights and Stay & go, Protected areas and Water gaps,
-  Transport and Forecast, Packing list and Links, Notes and Post-trip notes.
-- Done (uncommitted): the popup of a POI with its OSM facts, `oo` and `ow`, one box per POI
-  group, and the POIs without a name (schema 18, `pois.tags`).
-- Done (uncommitted): the six review fixes (`last_day`, the picker prefix, `notes_failed`, the
-  click on the empty list, the guard of `set_dates`, `days_off`) and the four shared rules
-  (`prefix::KeyMap`, one `wrap`, `shape::along`, `ranges_of`).
-- Open (agent): nothing from the review.
+- Date: 2026-12-07
+- Commit: b4f391c
+- Done (1720a8d, b4f391c): schema 17 and 18, the POI popup with its OSM facts, four POI boxes,
+  the 500 m corridor, the POI cuts, the profile marker, the map clicks, the theme colours of the
+  POIs, the Water gaps box, the sun times of the Forecast box and the A4 sheets of `:sheet`.
+- Done (uncommitted): the 23 fixes of the repo audit, and the areas without the "no night" mark.
+  The Gotchas of AGENTS.md name each fix.
+- Done (uncommitted): a session test for "Saved, but the list does not load" (audit fix 13), and
+  `Adventure::top_track` in `model`. The sheet uses only `tui::routes::format` of the TUI.
+- Open (agent): nothing.
+- Open (user): commit the changes of `../tuilibr` first, then the changes of glisr.
 - Open (user): back up the database, then `just install`. The first start migrates to schema 18.
-  Then `r` on each track with POIs fetches the OSM facts of the popup.
-- Open (user): test the new boxes, the forecast, `d` with parts and `i` with yazi in Ghostty.
-  Six commits have the message ".".
-- Open (user): row 2 of a transport entry cuts in a 40-cell list pane.
-- Health: `just check` is green with the uncommitted changes (2031 tests). No worker is live.
+- Open (user): when Overpass is back, press `r` on each track with POIs. The stored POIs get the
+  new cuts and the tags of the popup only after `r`.
+- Open (user): print a sheet in the browser. Test the marker and the map clicks in Ghostty.
+- Open (user): row 2 of a transport entry cuts in a 40-cell list pane. Two commits have the
+  message ".".
+- Health: `just check` passes (2081 tests). The review of the uncommitted changes found no
+  defect. No worker is live.
 
 ## The workflow of the maintainer
 
@@ -427,15 +423,15 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   Naturschutzgebiete. glisr asks the WFS of the BfN only for these two layers. Abroad, it asks
   Overpass only for `boundary=national_park`, `boundary=protected_area` with `protect_class=2`
   and `leisure=nature_reserve`. Schema 17 deletes the stored areas of the other classes.
-- **The "no night" mark.** The two classes of the BfN get the mark. The national parks and the
-  nature reserves of OSM show without a mark. The mark is no legal advice.
+- **No "no night" mark** (2026-12-06). The box and the sheet list each area with its km, its
+  class and its name, and no mark. The maintainer knows the rules of the classes.
 - **The overlay of the map** (2026-12-05, one colour since 2026-12-06). The overlay of the BfN
   shows only the Naturschutzgebiete and the Nationalparke, both in purple, apart from the red
   and the blue of the tracks. The legend names one entry, `Protected area`. The WMS has only its default style,
   and the hatchings and the dots of the other classes hid the map.
 - **No band along the track** (2026-11-27). The map draws no section of an area along the
   track, in no view. `ga` shows or hides the overlay of the BfN only. The section list below the
-  map, the header count and the "no night" mark stay.
+  map and the header count stay.
 - **The elevation profile** (2026-11-27). The profile gets its rows before the map: the legend,
   10 curve rows and the x axis. The map takes the rest, two thirds of the pane at most. When the
   map has fewer than 12 rows, the profile gives rows back, down to 4 curve rows. A y axis at the

@@ -11,6 +11,7 @@ use tuilibr::text_field::editor::{Edited, EditorError};
 use super::{LineCommand, key, run_command, session};
 use crate::{
     model::{Activity, Adventure, AdventureId, NoteKind, Status, TrackKind},
+    paths::Paths,
     tui::{
         routes::app::{Mode, Overlay},
         session::{
@@ -131,6 +132,33 @@ async fn capital_r_renames_and_keeps_the_cursor_on_the_adventure() {
         session.app.status.text,
         "renamed \"Ridge\" to \"Ridge East\""
     );
+}
+
+#[tokio::test]
+async fn a_saved_edit_whose_reload_fails_says_saved() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, ridge) = on_ridge(&dir);
+    // The rename never reads the parts, so only the reload after it fails.
+    let database = Paths::below(dir.path()).database_file();
+    let raw = rusqlite::Connection::open(&database).unwrap();
+    raw.execute_batch("ALTER TABLE adventure_parts RENAME TO parts_gone")
+        .unwrap();
+    type_text(&mut session, "R");
+    answer(&mut session, " East");
+    let name: String = raw
+        .query_row(
+            "SELECT name FROM adventures WHERE id = ?1",
+            [ridge.0],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(name, "Ridge East");
+    let error = session.app.status.error.clone().unwrap();
+    assert!(
+        error.starts_with("Saved, but the list does not load:"),
+        "{error}"
+    );
+    assert!(error.contains("adventure_parts"), "{error}");
 }
 
 #[tokio::test]

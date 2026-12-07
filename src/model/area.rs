@@ -72,11 +72,6 @@ impl AreaClass {
             Self::NatureReserve => "NR",
         }
     }
-
-    /// The two classes of the BfN get the "no night" mark. The mark is no legal advice.
-    pub(crate) const fn no_night(self) -> bool {
-        matches!(self, Self::Naturschutzgebiet | Self::Nationalpark)
-    }
 }
 
 /// One part of a track inside one protected area, in metres along the track. The gap between
@@ -126,18 +121,6 @@ mod tests {
         }
         assert_eq!(AreaClass::from_key("park"), None);
         assert_eq!(AreaSource::from_key("wdpa"), None);
-    }
-
-    #[test]
-    fn the_classes_of_the_bfn_get_the_no_night_mark() {
-        let marked: Vec<AreaClass> = AreaClass::ALL
-            .into_iter()
-            .filter(|class| class.no_night())
-            .collect();
-        assert_eq!(
-            marked,
-            [AreaClass::Nationalpark, AreaClass::Naturschutzgebiet]
-        );
     }
 
     #[test]

@@ -72,7 +72,7 @@ impl Store {
 }
 
 /// Inserts a row at the end of a category on the connection of a transaction and gives back its
-/// id. The import calls it too.
+/// id.
 pub(super) fn add_row_on(
     connection: &Connection,
     category: CategoryId,

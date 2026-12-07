@@ -225,3 +225,28 @@ fn a_day_inside_a_long_trip_of_one_range_matches() {
     let found = planned_match(&adventures, start, date(2026, 5, 6), |_| true).unwrap();
     assert_eq!(found.id, AdventureId(1));
 }
+
+#[test]
+fn a_trip_across_the_antimeridian_matches_its_plan_and_no_other_line() {
+    // The plan crosses 180° on 50.9° north, and the recording follows it about 50 m north.
+    let plan = vec![vec![at(50.9, 179.9), at(50.9, -179.9)]];
+    let recording = vec![
+        (0..=20)
+            .map(|step| {
+                let longitude = 179.9 + 0.01 * f64::from(step);
+                at(
+                    50.9004,
+                    if longitude > 180.0 {
+                        longitude - 360.0
+                    } else {
+                        longitude
+                    },
+                )
+            })
+            .collect::<Vec<_>>(),
+    ];
+    assert!((share_near(&recording, &plan) - 1.0).abs() < 1e-9);
+    // A point on the same latitude far away is not near the short segment across 180°.
+    let far = vec![vec![at(50.9, 10.0)]];
+    assert!(share_near(&far, &plan).abs() < 1e-9);
+}

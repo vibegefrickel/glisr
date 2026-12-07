@@ -119,9 +119,7 @@ pub(crate) fn read(files: &TileFiles) -> io::Result<Option<Cached>> {
 
 /// Writes the picture and the meta file of a tile. A new picture replaces the old one whole.
 pub(crate) fn write(files: &TileFiles, bytes: &[u8], meta: &Meta) -> io::Result<()> {
-    if let Some(column) = files.picture.parent() {
-        fs::create_dir_all(column)?;
-    }
+    // The atomic write creates the folders.
     tuilibr::files::write_atomic_unsynced(&files.picture, bytes, None)?;
     write_meta(files, meta)
 }

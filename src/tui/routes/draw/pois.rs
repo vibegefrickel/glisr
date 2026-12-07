@@ -101,8 +101,12 @@ pub(super) fn water_gap_lines(
     let stored = adventure
         .track(kind)
         .is_some_and(|track| !track.pois.is_empty());
-    // While a fetch runs, the gaps wait for its POIs.
-    let asked = (stored || app.pois.asked.contains(&key)) && app.pois.loading != Some(key);
+    // While a fetch runs, the gaps wait for its POIs. A fetch that failed or stopped early gives
+    // no gap, because its empty list would read as a track without water.
+    let fetched = app.pois.asked.contains(&key)
+        && app.pois.error_of(key).is_none()
+        && app.pois.note_of(key).is_none();
+    let asked = (stored || fetched) && app.pois.loading != Some(key);
     let gaps = if asked {
         let length = adventure
             .track(kind)

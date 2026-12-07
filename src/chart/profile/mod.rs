@@ -7,7 +7,7 @@ mod tests;
 use tuilibr::cells;
 
 use super::{
-    axis::distance_rows,
+    axis::{distance_column, distance_rows},
     braille::{self, Range},
 };
 
@@ -47,8 +47,7 @@ impl Chart {
         if width == 0 || last <= first || !(first..=last).contains(&distance) {
             return None;
         }
-        let column = cells::trunc_to_usize((distance - first) / (last - first) * width as f64);
-        Some(column.min(width - 1))
+        Some(distance_column(width, self.extent, distance))
     }
 }
 

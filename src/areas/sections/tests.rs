@@ -3,6 +3,7 @@
 use geo::{LineString, Polygon, polygon};
 
 use super::*;
+use crate::tracks::stats::distance;
 
 fn at(latitude: f64, longitude: f64) -> Coordinate {
     Coordinate {

@@ -96,20 +96,21 @@ pub(crate) struct Session {
     pub(super) sheets_dir: PathBuf,
     /// Opens a written sheet in the browser. A test opens nothing.
     pub(super) open_sheet: fn(&std::path::Path) -> std::io::Result<()>,
+    /// A task writes a sheet now. A second `:sheet` waits for it, so the tile servers get no
+    /// burst.
+    writing_sheet: bool,
 }
 
 impl Session {
     /// The tab starts with the adventures of the store and the shapes of the first one.
-    /// `tiles_dir` is the tile cache.
+    /// `tiles_dir` is the tile cache, and `sheets_dir` takes the sheets of `:sheet`.
     pub(crate) fn new(
         config: &Config,
         store: Store,
         adventures: Vec<Adventure>,
         tx: mpsc::UnboundedSender<Msg>,
-        tiles_dir: PathBuf,
+        (tiles_dir, sheets_dir): (PathBuf, PathBuf),
     ) -> Self {
-        // The sheets stand beside the tiles in the cache directory, as `Paths::sheets_dir`.
-        let sheets_dir = tiles_dir.with_file_name("sheets");
         let mut session = Self {
             store,
             tx,
@@ -141,6 +142,7 @@ impl Session {
             gear_stale: false,
             sheets_dir,
             open_sheet: crate::sheet::open,
+            writing_sheet: false,
         };
         session.app.home = std::env::home_dir();
         session

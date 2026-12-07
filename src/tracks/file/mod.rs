@@ -182,20 +182,25 @@ pub(crate) fn retain_lines(mut gpx: Gpx, mut keep: impl FnMut(Option<Timestamp>)
     gpx
 }
 
-/// The tracks and the routes of `added` join the first track of `stored` as segments. The
-/// segments then sort by their first timestamp, and a segment without a time goes last.
+/// The tracks and the routes of `stored` and of `added` join the first track of `stored` as
+/// segments. The segments then sort by their first timestamp, and a segment without a time goes
+/// last.
 pub(crate) fn append(mut stored: Gpx, added: Gpx) -> Gpx {
     let mut tracks = std::mem::take(&mut stored.tracks).into_iter();
     let mut first = tracks.next().unwrap_or_default();
+    let routes = std::mem::take(&mut stored.routes)
+        .into_iter()
+        .chain(added.routes)
+        .map(|route| {
+            let mut segment = TrackSegment::new();
+            segment.points = route.points;
+            segment
+        });
     let mut segments: Vec<TrackSegment> = std::mem::take(&mut first.segments)
         .into_iter()
         .chain(tracks.flat_map(|track| track.segments))
         .chain(added.tracks.into_iter().flat_map(|track| track.segments))
-        .chain(added.routes.into_iter().map(|route| {
-            let mut segment = TrackSegment::new();
-            segment.points = route.points;
-            segment
-        }))
+        .chain(routes)
         .filter(|segment| !segment.points.is_empty())
         .collect();
     segments.sort_by_cached_key(|segment| {

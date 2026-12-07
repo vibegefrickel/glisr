@@ -10,7 +10,7 @@ use tuilibr::cells;
 
 use super::stats::distance;
 use crate::{
-    areas::corridor::{off_segment, plane},
+    areas::corridor::{self, off_segment, plane},
     model::{Adventure, Coordinate, Status, TrackKind},
 };
 
@@ -90,11 +90,19 @@ pub(super) fn share_near(points: &[Vec<Coordinate>], lines: &[Vec<Coordinate>]) 
         return 0.0;
     };
     let latitude = first.latitude;
-    let grid = Grid::of(lines, latitude);
+    let grid = Grid::of(lines, *first);
     let (mut near, mut all) = (0_u32, 0_u32);
     for point in points.iter().flatten() {
         all += 1;
-        if grid.near(plane(*point, latitude)) {
+        // Within 180° of the first point, so a trip across the antimeridian stays in one piece.
+        let longitude = corridor::near(point.longitude, first.longitude);
+        if grid.near(plane(
+            Coordinate {
+                longitude,
+                ..*point
+            },
+            latitude,
+        )) {
             near += 1;
         }
     }
@@ -113,14 +121,31 @@ struct Grid {
 
 impl Grid {
     /// Each segment goes into each cell that a step of at most one cell along it touches. A line
-    /// of one point is a segment of length 0.
-    fn of(lines: &[Vec<Coordinate>], latitude: f64) -> Self {
+    /// of one point is a segment of length 0. Each line stays in one piece across the
+    /// antimeridian and lies within 180° of `reference`, in the plane at its latitude.
+    fn of(lines: &[Vec<Coordinate>], reference: Coordinate) -> Self {
         let mut grid = Self {
             segments: Vec::new(),
             cells: HashMap::new(),
         };
         for line in lines {
-            let planar: Vec<Planar> = line.iter().map(|point| plane(*point, latitude)).collect();
+            let line = corridor::unwrapped(line);
+            let shift = line.first().map_or(0.0, |start| {
+                corridor::near(start.longitude, reference.longitude) - start.longitude
+            });
+            let planar: Vec<Planar> = line
+                .iter()
+                .map(|point| {
+                    let longitude = point.longitude + shift;
+                    plane(
+                        Coordinate {
+                            longitude,
+                            ..*point
+                        },
+                        reference.latitude,
+                    )
+                })
+                .collect();
             match planar.as_slice() {
                 [] => {}
                 [only] => grid.add(*only, *only),

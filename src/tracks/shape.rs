@@ -2,6 +2,7 @@
 //! distance for the profile. The session makes it one time from the GPX file of the store.
 
 use super::{Point, stats::distance};
+use crate::areas::corridor::near;
 use crate::model::{Coordinate, TrackKind};
 
 /// What the map and the profile of one track need.
@@ -56,9 +57,11 @@ pub(crate) fn point_at(lines: &[Vec<Coordinate>], metres: f64) -> Option<Coordin
                 return Some(point);
             };
             let share = (metres - start) / (total - start);
+            // The short way across the antimeridian: the map places a longitude past 180.
+            let longitude = near(point.longitude, before.longitude);
             return Some(Coordinate {
                 latitude: before.latitude + (point.latitude - before.latitude) * share,
-                longitude: before.longitude + (point.longitude - before.longitude) * share,
+                longitude: before.longitude + (longitude - before.longitude) * share,
             });
         }
         previous = Some((point, total));
@@ -126,6 +129,20 @@ mod tests {
         assert!((second.latitude - 50.505).abs() < 1e-3, "{second:?}");
         assert_eq!(point_at(&lines, 5000.0), None);
         assert_eq!(point_at(&[], 0.0), None);
+        // Across the antimeridian, the middle lies at 180 and not at 0.
+        let across = vec![vec![
+            Coordinate {
+                latitude: 50.9,
+                longitude: 179.99,
+            },
+            Coordinate {
+                latitude: 50.9,
+                longitude: -179.99,
+            },
+        ]];
+        let length = distance(across[0][0], across[0][1]);
+        let middle = point_at(&across, length / 2.0).unwrap();
+        assert!((middle.longitude - 180.0).abs() < 1e-6, "{middle:?}");
     }
 
     fn point(latitude: f64, elevation: Option<f64>) -> Point {

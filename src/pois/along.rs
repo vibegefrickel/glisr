@@ -7,18 +7,11 @@ use std::collections::HashSet;
 
 use crate::{
     areas::{
-        corridor::{off_segment, plane, share_on_segment},
-        sections::{metres, metres_along},
+        corridor::{near, off_segment, plane, share_on_segment},
+        sections::{Along, along, metres},
     },
     model::{Coordinate, Poi},
 };
-
-/// A point of the track with its distance from the start.
-#[derive(Debug, Clone, Copy)]
-struct Along {
-    point: Coordinate,
-    metres: f64,
-}
 
 /// The POIs of `found` within `corridor_m` of the track `lines`, with their place, by their
 /// metre. A second POI with the same OSM id drops.
@@ -43,25 +36,15 @@ pub(crate) fn place(lines: &[Vec<Coordinate>], found: Vec<Poi>, corridor_m: u32)
     placed
 }
 
-/// The points of each segment with their distance from the start, the one rule of
-/// `areas::sections`.
-fn along(lines: &[Vec<Coordinate>]) -> Vec<Vec<Along>> {
-    lines
-        .iter()
-        .zip(metres_along(lines))
-        .map(|(line, metres)| {
-            line.iter()
-                .zip(metres)
-                .map(|(&point, metres)| Along { point, metres })
-                .collect()
-        })
-        .collect()
-}
-
 /// The metre of the closest point of the track to `target` and the distance to it, both whole
 /// metres. `None` for a track without a point.
 fn closest(segments: &[Vec<Along>], target: Coordinate) -> Option<(u32, u32)> {
-    let flat = |point: Coordinate| plane(point, target.latitude);
+    // Each point moves to within 180° of the POI, so a track across the antimeridian keeps its
+    // short segments.
+    let flat = |point: Coordinate| {
+        let longitude = near(point.longitude, target.longitude);
+        plane(Coordinate { longitude, ..point }, target.latitude)
+    };
     let here = flat(target);
     let mut best: Option<(f64, f64)> = None;
     let mut consider = |off: f64, at: f64| {
@@ -184,5 +167,15 @@ mod tests {
         let placed = place(&lines, vec![poi("node/2", at(50.9, 10.011))], 100);
         near(placed[0].off_m, 70, 1);
         assert!(place(&[], vec![poi("node/3", at(50.9, 10.0))], 100).is_empty());
+    }
+
+    #[test]
+    fn a_poi_across_the_antimeridian_lies_near_the_track() {
+        // The track crosses 180° on 50.9° north, and the POI lies 100 m north of the crossing.
+        let track = vec![vec![at(50.9, 179.99), at(50.9, -179.99)]];
+        let found = vec![poi("node/1", at(50.9009, 180.0 - 360.0))];
+        let placed = place(&track, found, 500);
+        assert_eq!(placed.len(), 1);
+        near(placed[0].off_m, 100, 5);
     }
 }

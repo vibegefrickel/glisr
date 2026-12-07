@@ -23,7 +23,7 @@ const HOURLY: &str = "temperature_2m,precipitation,precipitation_probability,wea
                       is_day,wind_speed_10m,wind_direction_10m,wind_gusts_10m,snowfall";
 const DAILY: &str = "weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,\
                      precipitation_probability_max,wind_speed_10m_max,wind_direction_10m_dominant,\
-                     wind_gusts_10m_max,snowfall_sum,uv_index_max,sunshine_duration,sunrise,sunset";
+                     wind_gusts_10m_max,snowfall_sum,uv_index_max,sunshine_duration";
 
 /// One request fetches all places. `past_days` adds the days before today, for the weather of a
 /// past trip, and 0 asks only the forecast. The answers come in the order of `places`. A failure of the

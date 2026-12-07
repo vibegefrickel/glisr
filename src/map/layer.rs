@@ -13,9 +13,9 @@
 //! The overlay of the protected areas comes from the WMS 1.3.0 of the BfN, one transparent PNG
 //! per tile in EPSG:3857, so it stays in the tile cache with the same expiry. The layer names
 //! are the ones of the capabilities of 2026-11-27, and the parameters keep the order `SERVICE`,
-//! `REQUEST`, `VERSION`. Two layers of the cache split
-//! the four classes of the "no night" mark from the other classes, so the render tints them in
-//! two colours.
+//! `REQUEST`, `VERSION`. The overlay asks for two
+//! layers, the Nationalparke and the Naturschutzgebiete, and the render tints both in the colour
+//! of the areas.
 
 use super::tiles::{MapFrame, TileId};
 use crate::{areas::bfn, model::MapLayer};

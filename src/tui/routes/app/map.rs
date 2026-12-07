@@ -136,9 +136,7 @@ impl App {
 
     /// The store keeps the new layer of `id`. The adventures load again, and the cursor stays.
     pub(crate) fn layer_stored(&mut self, adventures: Vec<Adventure>, id: AdventureId) {
-        self.adventures = adventures;
-        self.refresh_order();
-        self.show(id);
+        self.reloaded(adventures);
         if let Some(adventure) = self.adventure_by_id(id) {
             self.status.text = format!("map: {}", adventure.map_layer.name());
         }

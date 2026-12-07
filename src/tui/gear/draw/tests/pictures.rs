@@ -190,6 +190,7 @@ fn the_fixed_entries_and_their_headers_take_their_icons_on_grey() {
 
 #[test]
 fn an_overlay_hides_the_pictures() {
+    let _ground = frame::test_ground(None);
     let mut app = app();
     let (mut terminal, mut pictures) =
         drawn_with_start(&mut app, 100, 30, Start::for_kitty(CELL), true);
@@ -197,4 +198,19 @@ fn an_overlay_hides_the_pictures() {
     app.apply(Action::Help);
     redraw(&mut terminal, &mut app, &mut pictures);
     assert!(pictures.placed().is_empty());
+}
+
+#[test]
+fn with_the_ground_of_the_terminal_an_overlay_keeps_the_icons_and_drops_the_selection_ground() {
+    let _ground = frame::test_ground(Some([30, 30, 46]));
+    let mut app = app();
+    let (mut terminal, mut pictures) =
+        drawn_with_start(&mut app, 100, 30, Start::for_kitty(CELL), true);
+    let (_, icon) = pictures.placed()[0];
+    let text = icon.right() + 2;
+    assert_eq!(cell(&terminal, text, icon.y).bg, Color::White, "selected");
+    app.apply(Action::Help);
+    redraw(&mut terminal, &mut app, &mut pictures);
+    assert!(pictures.placed().iter().any(|(_, cells)| *cells == icon));
+    assert_ne!(cell(&terminal, text, icon.y).bg, Color::White, "no ground");
 }

@@ -96,11 +96,12 @@ fn to_grams(weight: &str, unit: &str) -> Result<Grams> {
             .with_context(|| format!("`{text}` is not a weight"))?,
     };
     let factor = match unit.to_ascii_lowercase().as_str() {
-        "" | "gram" => 1.0,
-        "oz" => GRAMS_PER_OUNCE,
-        "lb" => GRAMS_PER_POUND,
-        "kg" => GRAMS_PER_KILOGRAM,
-        other => bail!("`{other}` is not a unit, use gram, oz, lb or kg"),
+        // lighterpack writes the full names, and older files the short ones.
+        "" | "gram" | "g" => 1.0,
+        "ounce" | "oz" => GRAMS_PER_OUNCE,
+        "pound" | "lb" => GRAMS_PER_POUND,
+        "kilogram" | "kg" => GRAMS_PER_KILOGRAM,
+        other => bail!("`{other}` is not a unit, use gram, ounce, pound or kilogram"),
     };
     let grams = (value * factor).round();
     anyhow::ensure!(

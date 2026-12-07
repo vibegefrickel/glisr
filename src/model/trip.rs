@@ -65,14 +65,9 @@ impl Leg {
 
     /// The whole minutes of the leg, rounded up, so a short walk never shows 0 minutes.
     pub(crate) fn minutes(&self) -> i64 {
-        minutes_between(self.departure, self.arrival)
+        let seconds = self.departure.duration_until(self.arrival).as_secs().max(0);
+        (seconds + 59) / 60
     }
-}
-
-/// The whole minutes from `start` to `end`, rounded up.
-pub(crate) fn minutes_between(start: Timestamp, end: Timestamp) -> i64 {
-    let seconds = start.duration_until(end).as_secs().max(0);
-    (seconds + 59) / 60
 }
 
 /// One connection from a place to a place.

@@ -43,7 +43,7 @@ impl Bench {
             store,
             adventures,
             tx,
-            dir.path().join("tiles"),
+            (dir.path().join("tiles"), dir.path().join("sheets")),
         );
         session.import_sites = ImportSites {
             elevation: server.base().to_owned(),

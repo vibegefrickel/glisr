@@ -142,7 +142,7 @@ async fn picture_of(
     (spec, pixels)
 }
 
-/// Stores a section of a "no night" class of the BfN and a section of a nature reserve of OSM
+/// Stores a section of a Naturschutzgebiet of the BfN and a section of a nature reserve of OSM
 /// over the whole tracked ridge.
 fn store_sections(session: &mut Session) {
     let id = session.app.selected().unwrap().id;
@@ -176,9 +176,7 @@ fn store_sections(session: &mut Session) {
             &writes,
         )
         .unwrap();
-    session
-        .app
-        .areas_stored(session.store.adventures().unwrap());
+    session.app.reloaded(session.store.adventures().unwrap());
 }
 
 /// A pixel within a small distance of `color` in each channel.

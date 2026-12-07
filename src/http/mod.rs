@@ -18,19 +18,15 @@ pub(crate) const USER_AGENT: &str = concat!(
     ")"
 );
 
-/// A clone shares the connections of the client. The client needs the TLS provider, so the
-/// function installs it. A second install does nothing, and the tests rely on this.
+/// A clone shares the connections of the client. The connect gets the whole `timeout`.
 pub(crate) fn http_client(timeout: Duration) -> anyhow::Result<reqwest::Client> {
-    crate::install_tls_provider();
-    reqwest::Client::builder()
-        .user_agent(USER_AGENT)
-        .timeout(timeout)
-        .build()
-        .context("build the HTTP client")
+    http_client_with_connect(timeout, timeout)
 }
 
 /// The client of `http_client` that also stops a connection that does not open within
-/// `connect`, so a stalled connection fails as a connect error and not as a slow answer.
+/// `connect`, so a stalled connection fails as a connect error and not as a slow answer. The
+/// client needs the TLS provider, so the function installs it. A second install does nothing,
+/// and the tests rely on this.
 pub(crate) fn http_client_with_connect(
     timeout: Duration,
     connect: Duration,
@@ -162,15 +158,36 @@ fn form(parameters: &[(&str, &str)]) -> String {
 /// `text` as a name or a value of a form: a letter, a digit and `*-._` stay, a space becomes `+`,
 /// and every other byte becomes `%` and two hex digits.
 pub(crate) fn form_encoded(text: &str) -> String {
-    text.bytes()
-        .map(|byte| match byte {
-            b' ' => "+".to_owned(),
-            _ if byte.is_ascii_alphanumeric() || b"*-._".contains(&byte) => {
-                char::from(byte).to_string()
+    const HEX: &[u8; 16] = b"0123456789ABCDEF";
+    let mut encoded = String::with_capacity(form_encoded_len(text));
+    for byte in text.bytes() {
+        match byte {
+            b' ' => encoded.push('+'),
+            _ if kept(byte) => encoded.push(char::from(byte)),
+            _ => {
+                encoded.push('%');
+                for nibble in [byte >> 4, byte & 0x0f] {
+                    encoded.push(char::from(
+                        HEX.get(usize::from(nibble)).copied().unwrap_or(b'0'),
+                    ));
+                }
             }
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
+        }
+    }
+    encoded
+}
+
+/// The length of `form_encoded(text)` without the text: 3 bytes for each byte that becomes `%`
+/// and two hex digits, else 1. The fit of the Overpass queries measures often and long texts.
+pub(crate) fn form_encoded_len(text: &str) -> usize {
+    text.bytes()
+        .map(|byte| if byte == b' ' || kept(byte) { 1 } else { 3 })
+        .sum()
+}
+
+/// A byte that stays as it is in a form.
+fn kept(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || b"*-._".contains(&byte)
 }
 
 #[cfg(test)]

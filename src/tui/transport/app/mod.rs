@@ -235,6 +235,9 @@ pub(crate) struct App {
     /// The adventures that went away while the running search had a link to them. Its results
     /// link nothing.
     pub(crate) unlinked: Vec<AdventureId>,
+    /// The transports that went away while the running search looked for their way back. Its
+    /// results save a new transport, so SQLite cannot give the way back to a reused id.
+    pub(crate) gone_backs: Vec<TransportId>,
     /// The hits of a place name that came while a question or the help was open. The picker
     /// opens when that overlay closes, so it never replaces a question.
     pub(crate) ready: Option<PlacePicker>,
@@ -269,6 +272,7 @@ impl App {
             searching: None,
             lookup: None,
             unlinked: Vec::new(),
+            gone_backs: Vec::new(),
             ready: None,
             status: Status::default(),
             overlay: None,
@@ -329,6 +333,12 @@ impl App {
             |way: Option<Way>| matches!(way, Some(Way::Back(id)) if self.transport(id).is_none());
         let target_gone = gone(self.form.target.as_ref().map(|target| target.way));
         let results_gone = gone(self.results.as_ref().and_then(|results| results.search.way));
+        if let Some(Way::Back(id)) = self.searching.as_ref().and_then(|search| search.way)
+            && self.transport(id).is_none()
+            && !self.gone_backs.contains(&id)
+        {
+            self.gone_backs.push(id);
+        }
         if target_gone {
             self.form.target = None;
         }

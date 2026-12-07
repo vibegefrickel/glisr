@@ -127,7 +127,7 @@ fn draw_entry(
     let Some(&entry) = app.entries.get(index) else {
         return;
     };
-    let selected = index == app.entry_cursor;
+    let selected = index == app.entry_cursor && !super::overlay_shows(app);
     let focused = app.pane == Pane::Lists;
     let (icon, (name, count, second_row)) = match entry {
         Selection::Closet => (KindIcon::closet(), closet_entry(app)),

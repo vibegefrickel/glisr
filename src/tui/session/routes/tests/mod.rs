@@ -77,7 +77,7 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>) {
         store,
         adventures,
         tx,
-        dir.path().join("tiles"),
+        (dir.path().join("tiles"), dir.path().join("sheets")),
     );
     // No test asks the BfN, Overpass or Open-Meteo. The tests of each fetch set the test server.
     session.area_sites = None;

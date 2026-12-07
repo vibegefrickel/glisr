@@ -123,9 +123,7 @@ impl App {
     /// The store keeps the packing list of `id`. The adventures load again, and the cursor
     /// stays.
     pub(crate) fn list_stored(&mut self, adventures: Vec<Adventure>, id: AdventureId) {
-        self.adventures = adventures;
-        self.refresh_order();
-        self.show(id);
+        self.reloaded(adventures);
         let name = self
             .adventure_by_id(id)
             .and_then(|adventure| self.packing_list(adventure))

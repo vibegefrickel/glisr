@@ -5,6 +5,11 @@
 //! tile. A timeout of one tile is no failed connection: a slow tile of the WMS of the BfN does
 //! not stop the other tiles.
 
+/// `true` for the bytes of a PNG picture: a tile of the cache or of a server.
+fn is_png(bytes: &[u8]) -> bool {
+    image::guess_format(bytes).ok() == Some(image::ImageFormat::Png)
+}
+
 #[cfg(test)]
 mod tests;
 
@@ -194,10 +199,13 @@ impl TileFetch {
     ) -> anyhow::Result<Fetched> {
         let layer = layer.into();
         let files = TileFiles::of(&self.dir, layer, tile);
-        let cached = cache::read(&files).unwrap_or_else(|error| {
-            tracing::warn!(%error, path = %files.picture.display(), "read a map tile");
-            None
-        });
+        // A short file after a crash is no picture, so it asks the server again.
+        let cached = cache::read(&files)
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, path = %files.picture.display(), "read a map tile");
+                None
+            })
+            .filter(|cached| is_png(&cached.bytes));
         if let Some(cached) = cached.as_ref().filter(|cached| cached.is_fresh(now)) {
             return Ok(from_cache(cached));
         }
@@ -260,7 +268,7 @@ impl TileFetch {
         };
         // A proxy or a captive portal can answer with a page of HTML and the status 200. Such an
         // answer must not stay in the cache as a fresh tile.
-        if image::guess_format(&bytes).ok() != Some(image::ImageFormat::Png) {
+        if !is_png(&bytes) {
             return expired(
                 cached,
                 anyhow!("request {url}: the answer is no PNG picture"),

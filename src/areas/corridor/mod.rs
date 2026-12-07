@@ -344,5 +344,5 @@ pub(crate) fn positions(points: &[Coordinate], separator: &str, between: &str) -
 
 /// The length of `text` as a value of the form that `http` sends.
 pub(crate) fn encoded_len(text: &str) -> usize {
-    http::form_encoded(text).len()
+    http::form_encoded_len(text)
 }

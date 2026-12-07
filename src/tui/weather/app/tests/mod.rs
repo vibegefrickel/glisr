@@ -119,8 +119,6 @@ fn day(start: Date, index: usize) -> Day {
         snowfall_sum: Some(0.0),
         uv_index_max: Some(2.0),
         sunshine_duration: Some(22_320.0),
-        sunrise: None,
-        sunset: None,
     }
 }
 

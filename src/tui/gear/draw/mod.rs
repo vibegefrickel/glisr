@@ -106,10 +106,16 @@ pub(crate) fn draw(
     } else if app.mode() == Mode::Help {
         help::draw(frame);
     }
-    if app.overlay.is_some() || app.mode() == Mode::Help {
-        // A terminal draws a picture above the cells, so an overlay hides every picture.
-        pictures.hide();
+    if overlay_shows(app) {
+        // The box covers the pictures under it, and the other pictures stay.
+        pictures.cover();
     }
+}
+
+/// `true` while a box covers a part of the screen. The pictures then lie under the cells, and the
+/// selected entry draws without its ground, so that the ground does not hide its icon.
+pub(super) fn overlay_shows(app: &App) -> bool {
+    app.overlay.is_some() || app.mode() == Mode::Help
 }
 
 /// The item form over the panes, and the picker over the right pane. The picker of the form

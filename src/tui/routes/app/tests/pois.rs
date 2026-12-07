@@ -186,7 +186,7 @@ fn a_reload_with_other_pois_keeps_the_inner_cursor_on_its_poi() {
             poi("node/2", 5400, 50.07),
         ],
     );
-    app.areas_stored(three);
+    app.reloaded(three);
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
     assert_eq!(
         (app.detail_box, app.in_box),
@@ -194,7 +194,7 @@ fn a_reload_with_other_pois_keeps_the_inner_cursor_on_its_poi() {
     );
     // The POI under the cursor went away: the cursor keeps its index within the new POIs.
     let gone = with_pois(&app, vec![poi("node/0", 100, 50.01)]);
-    app.areas_stored(gone);
+    app.reloaded(gone);
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/0");
 }
 

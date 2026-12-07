@@ -5,9 +5,7 @@ use jiff::civil::date;
 
 use super::*;
 use crate::{
-    model::{
-        AreaClass, AreaSource, Coordinate, Itinerary, Leg, PoiCategory, TrackKind, TransitStop,
-    },
+    model::{AreaClass, AreaSource, Coordinate, Itinerary, Leg, PoiCategory, TransitStop},
     tui::routes::app::tests::adventures,
 };
 
@@ -117,6 +115,10 @@ fn the_sheet_has_two_a4_pages_with_the_front_first() {
 #[test]
 fn the_back_lists_the_water_the_food_and_the_areas_with_their_caps() {
     let mut adventure = ridge();
+    // A trip before its start: only the planned track.
+    adventure
+        .tracks
+        .retain(|track| track.kind == TrackKind::Planned);
     let planned = adventure
         .tracks
         .iter_mut()
@@ -142,12 +144,27 @@ fn the_back_lists_the_water_the_food_and_the_areas_with_their_caps() {
     assert!(html.contains("Bäckerei &lt;Ost&gt;"), "{html}");
     assert!(html.contains("Mo-Sa 06:00-12:00"), "{html}");
     assert!(html.contains("41.2–44.0"), "{html}");
-    assert!(html.contains("no night"), "{html}");
+    assert!(!html.contains("night"), "{html}");
     // The springs come every km until 35 km, so only the rest of the track is a gap.
     assert!(html.contains("35.0–60.0"), "{html}");
     assert!(html.contains("25.0 km without water"), "{html}");
     // Each spring is a blue tick in the profile.
     assert_eq!(html.matches("stroke=\"#0a6bb3\"").count(), 35);
+}
+
+#[test]
+fn with_both_tracks_the_lists_take_the_pois_of_the_tracked_track() {
+    let mut adventure = ridge();
+    let tracked = adventure
+        .tracks
+        .iter_mut()
+        .find(|track| track.kind == TrackKind::Tracked)
+        .unwrap();
+    tracked.pois = vec![poi(PoiCategory::Spring, 20_000, Some("Quelle"))];
+    let html = html_of(&adventure, (None, None));
+    assert!(html.contains("Quelle"), "{html}");
+    // The km of the recording do not fit the profile of the plan, so no tick.
+    assert!(!html.contains("stroke=\"#0a6bb3\""), "{html}");
 }
 
 #[test]

@@ -10,7 +10,7 @@ use ratatui::layout::Position;
 use crate::{
     model::{Adventure, AdventureId, Coordinate, Poi, PoiGroup, TrackKind},
     pois::facts,
-    tui::routes::app::{App, Command, DetailBox, Pane, top_track},
+    tui::routes::app::{App, Command, DetailBox, Pane},
 };
 
 /// The POI in the centre of the map after Enter.
@@ -47,7 +47,7 @@ impl App {
         &self,
         adventure: &'a Adventure,
     ) -> Option<(TrackKind, &'a [Poi])> {
-        let kind = top_track(adventure)?;
+        let kind = adventure.top_track()?;
         Some((kind, adventure.track(kind)?.pois.as_slice()))
     }
 
@@ -165,7 +165,7 @@ impl App {
     /// `ow`: opens the website of the POI under the cursor. A POI without one shows an error.
     pub(super) fn open_website_key(&mut self) -> Option<Command> {
         let poi = self.poi_for("ow")?;
-        let (url, name) = (facts::website(poi).map(str::to_owned), label(poi));
+        let (url, name) = (facts::website(poi), label(poi));
         let Some(url) = url else {
             self.status.error = Some(format!("{name} has no website in OSM."));
             return None;

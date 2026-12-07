@@ -30,9 +30,11 @@ const EDGES: u16 = 4;
 /// The pointer from the popup to the POI: its cell and its arrow.
 type Pointer = (u16, u16, &'static str);
 
-/// The ground of the popup: the black of the palette, as the bar of the frame. Only a ground
-/// other than the default covers the picture under the cells.
-const GROUND: Color = Color::Black;
+/// The ground of the popup: the ground of the terminal as an explicit colour, else the black of
+/// the palette. Only a ground other than the default covers the picture under the cells.
+fn ground() -> Color {
+    frame::ground().unwrap_or(Color::Black)
+}
 
 /// Draws the popup of the POI of Enter into `area`, the whole map. Nothing after a pan or a
 /// zoom at the pointer, because the POI then leaves the centre.
@@ -57,7 +59,7 @@ pub(super) fn draw_popup(frame: &mut Frame<'_>, app: &App, adventure: &Adventure
         return;
     };
     let color = group_color(poi.category.group());
-    let ground = Style::new().bg(GROUND);
+    let ground = Style::new().bg(ground());
     let block = Block::bordered()
         .border_type(BorderType::Rounded)
         .border_style(Style::new().fg(color))

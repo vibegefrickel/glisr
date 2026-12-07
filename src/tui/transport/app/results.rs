@@ -18,12 +18,16 @@ impl App {
     /// row.
     pub(crate) fn found(&mut self, mut search: Search, result: Result<Vec<Found>, String>) {
         self.searching = None;
-        if let Some(Way::There(id)) = search.way
-            && self.unlinked.contains(&id)
-        {
+        let gone = match search.way {
+            Some(Way::There(id)) => self.unlinked.contains(&id),
+            Some(Way::Back(id)) => self.gone_backs.contains(&id),
+            None => false,
+        };
+        if gone {
             search.way = None;
         }
         self.unlinked.clear();
+        self.gone_backs.clear();
         match result {
             Err(error) => self.status.error = Some(format!("the search failed: {error}")),
             Ok(found) if found.is_empty() => {

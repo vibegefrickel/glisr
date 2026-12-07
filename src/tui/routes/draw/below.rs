@@ -9,14 +9,13 @@ use ratatui::{
 
 use crate::{
     chart::profile,
-    model::{Adventure, TrackKind, Trip},
+    model::{Adventure, AreaSource, TrackKind, Trip},
     tracks::shape::Shape,
     tui::{
         frame::{self, display_width},
         routes::{
-            app::{App, top_track},
+            app::App,
             draw::{
-                AREA_COLOR,
                 map::{LOADING, failure},
                 track_style,
             },
@@ -181,8 +180,8 @@ fn or_none(lines: Vec<Line<'static>>, none: &'static str) -> Vec<Line<'static>> 
     }
 }
 
-/// The sections of the protected areas along the track on top: the km, the class, the
-/// name and the "no night" mark. The state of the fetch follows: a running fetch, an error or
+/// The sections of the protected areas along the track on top: the km, the class and the
+/// name. The state of the fetch follows: a running fetch, an error or
 /// the note of a part that did not load.
 pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
     let Some((kind, areas)) = app.shown_areas(adventure) else {
@@ -202,8 +201,12 @@ pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<
     if let Some(text) = app.areas.note_of(key) {
         state.push(format!("{text} r fetches the areas again."));
     }
+    // Both sources marked in the store count as asked, also in a later run.
+    let marked = adventure
+        .track(kind)
+        .is_some_and(|track| track.area_marks.len() == AreaSource::ALL.len());
     if areas.is_empty() && state.is_empty() {
-        state.push(if app.areas.asked.contains(&key) {
+        state.push(if marked || app.areas.asked.contains(&key) {
             "None along the track.".to_owned()
         } else {
             "Not fetched yet. r fetches them.".to_owned()
@@ -217,7 +220,6 @@ pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<
     if areas.is_empty() {
         return state;
     }
-    let mark = Style::new().fg(AREA_COLOR).add_modifier(Modifier::BOLD);
     let ranges: Vec<String> = areas
         .iter()
         .map(|area| format!("{}—{}km", short_km(area.from_m), short_km(area.to_m)))
@@ -232,17 +234,11 @@ pub(super) fn area_lines(app: &App, adventure: &Adventure, width: usize) -> Vec<
         .iter()
         .zip(ranges)
         .map(|(area, range)| {
-            let mut spans = vec![
-                Span::raw(format!(
-                    "{range:>range_width$}  {:<4}  ",
-                    area.class.short()
-                )),
-                Span::raw(area.name.clone()),
-            ];
-            if area.class.no_night() {
-                spans.push(Span::styled("  no night", mark));
-            }
-            Line::from(spans)
+            Line::from(format!(
+                "{range:>range_width$}  {:<4}  {}",
+                area.class.short(),
+                area.name
+            ))
         })
         .collect();
     lines.extend(state);
@@ -272,7 +268,7 @@ pub(super) fn profile_lines(
     width: usize,
     below: usize,
 ) -> Vec<Line<'static>> {
-    let Some(top) = top_track(adventure) else {
+    let Some(top) = adventure.top_track() else {
         return vec![Line::from(Span::styled("No track yet.", frame::note()))];
     };
     let Some(shapes) = app.shapes.get(&adventure.id) else {
@@ -416,7 +412,7 @@ fn curve_spans(
 /// curve can miss a peak, so the numbers come from the stats. When both tracks do not fit one
 /// line, each track gets its own line.
 fn legend(adventure: &Adventure, kinds: &[TrackKind], width: usize) -> Vec<Line<'static>> {
-    let top = top_track(adventure);
+    let top = adventure.top_track();
     let parts: Vec<Vec<Span<'static>>> = kinds
         .iter()
         .filter_map(|&kind| {

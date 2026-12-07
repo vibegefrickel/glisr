@@ -109,7 +109,7 @@ async fn an_adventure_fetches_its_pois_once_and_shows_them_from_the_store() {
         store,
         adventures,
         tx,
-        dir.path().join("tiles"),
+        (dir.path().join("tiles"), dir.path().join("sheets")),
     );
     offline.area_sites = None;
     offline.poi_site = Some(Interpreter::below("http://127.0.0.1:9"));

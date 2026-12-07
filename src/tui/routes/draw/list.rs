@@ -119,7 +119,7 @@ fn draw_entry(
     let Some(adventure) = app.adventure_at(index) else {
         return;
     };
-    let selected = index == app.cursor;
+    let selected = index == app.cursor && !super::overlay_shows(app);
     let view = EntryView {
         name: name(app, adventure),
         faint: false,

@@ -237,19 +237,39 @@ fn the_kind_of_the_only_track_changes_and_both_tracks_refuse() {
     let ridge = bench.both_tracks("Ridge");
     let error = bench
         .store
-        .set_track_kind(ridge, TrackKind::Tracked)
+        .set_track_kind(ridge, TrackKind::Tracked, (None, None), &[])
         .unwrap_err();
     assert!(error.to_string().contains("has 2 tracks"), "{error}");
     bench.store.remove_track(ridge, TrackKind::Tracked).unwrap();
+    bench.store.set_status(ridge, Status::Planned).unwrap();
+    let day = date(2026, 7, 3);
     bench
         .store
-        .set_track_kind(ridge, TrackKind::Tracked)
+        .set_track_kind(
+            ridge,
+            TrackKind::Tracked,
+            (Some(7200), Some(6000)),
+            &[(day, day)],
+        )
         .unwrap();
     assert!(bench.touched(ridge));
     let adventure = bench.adventure(ridge);
     assert_eq!(adventure.tracks.len(), 1);
     assert_eq!(adventure.tracks[0].kind, TrackKind::Tracked);
-    assert_eq!(adventure.tracks[0].stats, stats(5000));
+    // A recording has its times, its days and the status done.
+    let stats = adventure.tracks[0].stats;
+    assert_eq!((stats.total_s, stats.moving_s), (Some(7200), Some(6000)));
+    assert_eq!(stats.distance_m, 5000);
+    assert_eq!(adventure.status, Status::Done);
+    assert_eq!(adventure.ranges(), [(day, day)]);
+    // Back to planned: no times, and the status planned.
+    bench
+        .store
+        .set_track_kind(ridge, TrackKind::Planned, (None, None), &[])
+        .unwrap();
+    let adventure = bench.adventure(ridge);
+    assert_eq!(adventure.tracks[0].stats.total_s, None);
+    assert_eq!(adventure.status, Status::Planned);
 }
 
 #[test]

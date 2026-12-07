@@ -81,3 +81,23 @@ fn the_server_of_a_url_has_the_port_only_when_one_is_known() {
     assert_eq!(server_of("glisr://tile.example.org/x"), "tile.example.org");
     assert_eq!(server_of("not a url"), "not a url");
 }
+
+#[tokio::test]
+async fn a_cached_tile_that_is_no_picture_asks_the_server_again() {
+    let server = Server::start(vec![(PATH, Reply::ok(png("new tile")))]).await;
+    let dir = tempfile::tempdir().unwrap();
+    // A short file after a crash, with a meta file that is still fresh.
+    let fresh = Meta {
+        expires: later(),
+        etag: None,
+        last_modified: None,
+    };
+    let files = TileFiles::of(dir.path(), MapLayer::OsmStandard, TILE);
+    cache::write(&files, b"", &fresh).unwrap();
+    let fetched = fetch(server.base(), dir.path())
+        .tile(MapLayer::OsmStandard, TILE, now())
+        .await
+        .unwrap();
+    assert_eq!(fetched.bytes, png("new tile"));
+    assert!(fetched.downloaded);
+}

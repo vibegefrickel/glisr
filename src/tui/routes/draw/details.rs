@@ -20,7 +20,7 @@ use crate::{
         frame::{self, HEADER_ROWS, lines::rule, spread},
         pictures::PictureCache,
         routes::{
-            app::{App, DetailBox, Pane, top_track},
+            app::{App, DetailBox, Pane},
             draw::{
                 activity_icon, below,
                 boxes::{self, Placed},
@@ -473,7 +473,7 @@ fn header_lines(
 
 /// One row per track, with the mark of its style on the map.
 fn track_lines(adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
-    let top = top_track(adventure);
+    let top = adventure.top_track();
     [TrackKind::Planned, TrackKind::Tracked]
         .into_iter()
         .filter_map(|kind| {

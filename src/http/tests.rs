@@ -171,3 +171,15 @@ async fn a_timeout_is_an_error() {
         "{text}"
     );
 }
+
+#[test]
+fn the_form_encoding_keeps_the_safe_bytes_and_its_length_needs_no_text() {
+    let text = "nwr[\"name\"~\"Ä\"](around:500,50.9,10.3); a*b-c_d.e";
+    let encoded = form_encoded(text);
+    assert_eq!(
+        encoded,
+        "nwr%5B%22name%22%7E%22%C3%84%22%5D%28around%3A500%2C50.9%2C10.3%29%3B+a*b-c_d.e"
+    );
+    assert_eq!(form_encoded_len(text), encoded.len());
+    assert_eq!(form_encoded(""), "");
+}

@@ -179,10 +179,7 @@ impl App {
             .selected_result()
             .map(|found| &found.itinerary)
             .or_else(|| self.selected_way().map(|trip| &trip.itinerary));
-        Command::Open(itinerary.map_or_else(
-            || booking::BAHN_SEARCH.to_owned(),
-            |itinerary| booking::bahn_url(itinerary, &self.zone),
-        ))
+        Command::Open(itinerary.map_or_else(|| booking::BAHN_SEARCH.to_owned(), booking::bahn_url))
     }
 
     /// `j` and `k` on a transport in the right pane: the box of the way there or of the way

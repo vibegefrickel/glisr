@@ -1,16 +1,17 @@
 //! The pure part of a merge: what happens to each kind of track, the joined notes, the widened
 //! dates with the parts of both and the status.
 
-use jiff::civil::Date;
-
 use crate::model::{
-    Adventure, AdventureId, AdventureMerge, DateRange, KeepPlanned, MergeSeen, Status, TrackKind,
-    joined,
+    Adventure, AdventureId, AdventureMerge, KeepPlanned, MergeSeen, Status, TrackKind, joined,
 };
 
 /// The merge of `from` into `into` without the joined tracked track, which needs the GPX files.
 pub(crate) fn plan(from: &Adventure, into: &Adventure, keep: KeepPlanned) -> AdventureMerge {
-    let (start_date, end_date) = widened(from, into);
+    let ranges = joined([from.ranges(), into.ranges()].concat());
+    let (start_date, end_date) = (
+        ranges.first().map(|&(start, _)| start),
+        ranges.last().map(|&(_, end)| end),
+    );
     AdventureMerge {
         from: from.id,
         into: into.id,
@@ -20,7 +21,8 @@ pub(crate) fn plan(from: &Adventure, into: &Adventure, keep: KeepPlanned) -> Adv
         post_notes: joined_text(&into.post_notes, &from.post_notes),
         start_date,
         end_date,
-        parts: parts(from, into),
+        // One joined range keeps only the span, and a gap gives a trip in parts.
+        parts: if ranges.len() < 2 { Vec::new() } else { ranges },
         status: status(from, into),
         seen_from: MergeSeen::of(from),
         seen_into: MergeSeen::of(into),
@@ -81,23 +83,6 @@ fn joined_text(into: &str, from: &str) -> String {
         (true, false) => from.to_owned(),
         (false, false) => format!("{}\n\n{}", into.trim_end(), from.trim_start()),
     }
-}
-
-/// The earliest start and the latest end of both adventures.
-fn widened(from: &Adventure, into: &Adventure) -> (Option<Date>, Option<Date>) {
-    let start = [from.start_date, into.start_date]
-        .into_iter()
-        .flatten()
-        .min();
-    let end = [from.end_date, into.end_date].into_iter().flatten().max();
-    (start, end)
-}
-
-/// The ranges of both, joined where they overlap or touch. A gap gives a trip in parts, also for
-/// two adventures in one range each. One joined range keeps only the widened span.
-fn parts(from: &Adventure, into: &Adventure) -> Vec<DateRange> {
-    let joined = joined([from.ranges(), into.ranges()].concat());
-    if joined.len() < 2 { Vec::new() } else { joined }
 }
 
 /// The trip happened if one of the two adventures is `done`.

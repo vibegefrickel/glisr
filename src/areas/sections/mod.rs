@@ -9,7 +9,7 @@ use geo::{BoundingRect, Intersects, MultiPolygon, Point, Rect};
 
 use crate::{
     model::{AreaClass, AreaSection, AreaSource, Coordinate},
-    tracks::stats::distance,
+    tracks::shape,
 };
 
 /// Two sections of one area closer than this join: a track along the border goes in and out.
@@ -30,44 +30,38 @@ pub(crate) struct Area {
 }
 
 /// One point of the track and its distance from the start in metres.
-struct Along {
-    point: Point<f64>,
-    metres: f64,
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Along {
+    pub(crate) point: Coordinate,
+    pub(crate) metres: f64,
 }
 
-/// The distance of each point of each segment from the start in metres. The gap between two
-/// segments adds no distance.
+impl Along {
+    /// The point for the tests of `geo`: x is the longitude.
+    fn geo(self) -> Point<f64> {
+        Point::new(self.point.longitude, self.point.latitude)
+    }
+}
+
+/// The distance of each point of each segment from the start in metres, by the one rule of
+/// `shape::along`: the gap between two segments adds no distance.
 pub(crate) fn metres_along(lines: &[Vec<Coordinate>]) -> Vec<Vec<f64>> {
-    let mut metres = 0.0;
+    let mut totals = shape::along(lines, |&point| point).map(|(_, metres)| metres);
     lines
         .iter()
-        .map(|line| {
-            let mut previous: Option<Coordinate> = None;
-            line.iter()
-                .map(|&coordinate| {
-                    if let Some(previous) = previous {
-                        metres += distance(previous, coordinate);
-                    }
-                    previous = Some(coordinate);
-                    metres
-                })
-                .collect()
-        })
+        .map(|line| totals.by_ref().take(line.len()).collect())
         .collect()
 }
 
-/// The points of each segment with their distance from the start.
-fn along(lines: &[Vec<Coordinate>]) -> Vec<Vec<Along>> {
+/// The points of each segment with their distance from the start. The POIs share it.
+pub(crate) fn along(lines: &[Vec<Coordinate>]) -> Vec<Vec<Along>> {
     lines
         .iter()
         .zip(metres_along(lines))
         .map(|(line, metres)| {
             line.iter()
                 .zip(metres)
-                .map(|(coordinate, metres)| Along {
-                    point: Point::new(coordinate.longitude, coordinate.latitude),
-                    metres,
-                })
+                .map(|(&point, metres)| Along { point, metres })
                 .collect()
         })
         .collect()
@@ -110,7 +104,7 @@ pub(crate) fn sections(lines: &[Vec<Coordinate>], areas: &[Area]) -> Vec<AreaSec
 fn inside_runs(segment: &[Along], area: &Area, bounds: Rect<f64>) -> Vec<(f64, f64)> {
     let inside: Vec<bool> = segment
         .iter()
-        .map(|point| bounds.intersects(&point.point) && area.shape.intersects(&point.point))
+        .map(|point| bounds.intersects(&point.geo()) && area.shape.intersects(&point.geo()))
         .collect();
     let mut runs = Vec::new();
     let mut start = None;

@@ -196,7 +196,7 @@ impl Session {
         match stored {
             Ok(adventures) => {
                 self.app.pois.ended(key, None);
-                self.app.areas_stored(adventures);
+                self.app.reloaded(adventures);
                 self.app.pois.clear(&mut self.app.status.error);
                 self.app.pois.noted(key, None);
             }

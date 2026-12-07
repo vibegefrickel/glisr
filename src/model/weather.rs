@@ -222,9 +222,6 @@ pub(crate) struct Day {
     pub(crate) uv_index_max: Option<f64>,
     /// In seconds.
     pub(crate) sunshine_duration: Option<f64>,
-    /// Open-Meteo has no sunrise and sunset in the polar night and in the midnight sun.
-    pub(crate) sunrise: Option<DateTime>,
-    pub(crate) sunset: Option<DateTime>,
 }
 
 #[cfg(test)]

@@ -9,7 +9,7 @@ use crate::{
     model::Place,
     tui::pictures::PictureCache,
     tui::weather::{
-        app::{App, Pane, PlaceList},
+        app::{App, Mode, Pane, PlaceList},
         draw::icon::weather_icon,
         format,
         frame::{self, ENTRY_ROWS, EntryView, Pictures as _, display_width, spread},
@@ -122,7 +122,8 @@ fn draw_place_entry(
     let forecast = app.forecast(place);
     let current = forecast.map(|forecast| &forecast.current);
     let mut icon = weather_icon(pictures, current.map(format::current_condition));
-    let selected = index == app.place_cursor;
+    // Under the help box, the pictures lie under the cells, so the ground would hide the icon.
+    let selected = index == app.place_cursor && app.mode() != Mode::Help;
     let focused = app.pane == Pane::Places;
     // The text starts one column after the box, as in `frame::draw_entry`.
     let box_columns = if current.is_none() {

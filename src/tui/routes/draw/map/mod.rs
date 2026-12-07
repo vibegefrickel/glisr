@@ -45,7 +45,7 @@ use crate::{
         frame,
         pictures::PictureCache,
         routes::{
-            app::{App, Drawn, top_track},
+            app::{App, Drawn},
             draw::{
                 below::marker_style,
                 map::{
@@ -300,7 +300,7 @@ fn around(at: Coordinate) -> (Coordinate, Coordinate) {
 /// it. The track on top is bright and marked, the planned track under a tracked track dim. A
 /// track without a shape has no stroke.
 fn strokes(adventure: &Adventure, shapes: &Shapes) -> Vec<Stroke> {
-    let top = top_track(adventure);
+    let top = adventure.top_track();
     [TrackKind::Planned, TrackKind::Tracked]
         .into_iter()
         .filter(|&kind| shapes.get(kind).is_some())

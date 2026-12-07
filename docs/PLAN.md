@@ -22,8 +22,8 @@ The facts below come from the lighterpack source (`client/dataTypes.js`, 2026-11
 exports of the maintainer in `lists/`.
 
 - A lighterpack export has these columns, in this order: `Item Name`, `Category`, `desc`,
-  `qty`, `weight`, `unit`, `url`, `price`, `worn`, `consumable`. The unit is `gram`, `oz`, `lb`
-  or `kg`. The `worn` column holds `Worn` or nothing. The `consumable` column holds `Consumable`
+  `qty`, `weight`, `unit`, `url`, `price`, `worn`, `consumable`. The unit is `gram`, `ounce`,
+  `pound` or `kilogram`, and glisr also reads `g`, `oz`, `lb` and `kg`. The `worn` column holds `Worn` or nothing. The `consumable` column holds `Consumable`
   or nothing. The file has no list name and no list description.
 - One export is one list. The same item name can appear more than one time in a list, with a
   different description and in a different category. The example has `Bandana` in `Worn Items`

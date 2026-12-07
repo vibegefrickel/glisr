@@ -153,16 +153,12 @@ fn a_file_name_with_the_id_that_is_taken_too_gets_a_counter() {
 }
 
 #[test]
-fn the_option_combinations_are_errors() {
+fn a_missing_list_or_no_list_is_an_error() {
     let bench = Bench::new();
     bench.import_fixture();
-    let directory = bench.directory.path().join("backup");
     let mut out = Vec::new();
-    let export = |list, file, all, out: &mut Vec<u8>| export(&bench.store, list, file, all, out);
-    export(Some("example"), None, Some(&directory), &mut out).unwrap_err();
-    export(None, None, None, &mut out).unwrap_err();
-    export(None, Some(&directory), Some(&directory), &mut out).unwrap_err();
-    export(Some("nothing"), None, None, &mut out).unwrap_err();
+    export(&bench.store, Some("nothing"), None, None, &mut out).unwrap_err();
+    export(&bench.store, None, None, None, &mut out).unwrap_err();
 }
 
 #[test]

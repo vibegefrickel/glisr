@@ -129,7 +129,13 @@ impl Store {
 
     /// `:kind`: the only track of the adventure gets `kind`. An adventure with both tracks is an
     /// error, because the two kinds are unique per adventure.
-    pub(crate) fn set_track_kind(&self, id: AdventureId, kind: TrackKind) -> Result<()> {
+    pub(crate) fn set_track_kind(
+        &self,
+        id: AdventureId,
+        kind: TrackKind,
+        (total_s, moving_s): (Option<u32>, Option<u32>),
+        days: &[DateRange],
+    ) -> Result<()> {
         self.edit(|connection| {
             ensure_adventure(connection, id)?;
             let count: i64 = connection.query_row(
@@ -143,9 +149,19 @@ impl Store {
                 id.0
             );
             connection.execute(
-                "UPDATE tracks SET kind = ?2 WHERE adventure_id = ?1",
-                (id.0, kind.key()),
+                "UPDATE tracks SET kind = ?2, total_s = ?3, moving_s = ?4 WHERE adventure_id = ?1",
+                (id.0, kind.key(), total_s, moving_s),
             )?;
+            // The only track decides the status, and a recording gives its days.
+            let status = match kind {
+                TrackKind::Tracked => Status::Done,
+                TrackKind::Planned => Status::Planned,
+            };
+            connection.execute(
+                "UPDATE adventures SET status = ?2 WHERE id = ?1",
+                (id.0, status.key()),
+            )?;
+            super::tracks::add_days(connection, id, days)?;
             touch(connection, id.0)
         })
     }

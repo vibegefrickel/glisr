@@ -438,7 +438,8 @@ A milestone that adds a module adds its line here.
   `tui::routes::format::adventure_dates`. The days of a tracked track are one range per segment,
   joined with `model::joined` (`tracks::import::days`). A split carries the ranges of the moved
   track and the hash of its file, and `Store::split_adventure` refuses a track that changed after
-  the plan.
+  the plan. The ranges of the remaining adventure that lie wholly inside the moved days go away
+  in the same transaction (`drop_moved_days`).
 - A test that rolls the schema back below version 15 runs `UNDO_V15` of `store/tests/mod.rs`
   first. `UNDO_V14` includes it. A test that drops `trips` without `UNDO_V14` also drops
   `transports`.
@@ -451,6 +452,14 @@ A milestone that adds a module adds its line here.
   per track without the areas. The status shows nowhere, because the list groups the adventures by it. The map follows the header
   without a second rule. The short header holds only the name line and moves the facets and the
   rows of the tracks into the column. A cut list entry shows no picture.
+- An append and a merge move the routes of both GPX files into the sorted segments
+  (`file::append`). `Store::adventures` reads in one read transaction, as `Store::load` does. A
+  cached tile that is no PNG counts as missing (`map::fetch::is_png`). `ow` adds `https://` to a
+  website without a scheme. The Areas box counts a track with both marks as fetched. A failed or
+  noted POI fetch gives no water gap. `Fetches::forget` also drops the error and the note of the
+  id. Only one `:sheet` task runs at a time (`Session::writing_sheet`). The forecast asks for no
+  sunrise and no sunset: the sun times come from `sky::sun_times`. The POI distance, the matching
+  and `shape::point_at` keep a track across the antimeridian in one piece (`corridor::near`).
 - The box `Water gaps` stands next to Protected areas. It lists each stretch of
   `pois::facts::GAP_MIN_M` or more without a POI of the group Water, from the start through each
   water point to the end of the track on top (`facts::water_gaps`), the longest in bold. It shares
@@ -497,9 +506,15 @@ A milestone that adds a module adds its line here.
   draws into the buffer of the whole map, so it scrolls with the map. It shows only while the POI
   is in the centre: a pan or a zoom at the pointer hides it. The tile map lies under the cells
   (`PictureCache::place_map` with `place_crop_under`). Thus only a cell with a ground other than
-  the default covers the picture, and the popup has the ground `Color::Black`. Inside the POIs,
-  `j` and `k` move the popup, and the first Esc closes it. The keys of the popup stand in the
-  message row (`poi_hint`), not in the popup.
+  the default covers the picture. The popup has the ground of the terminal (`frame::ground()`),
+  else `Color::Black`. Inside the POIs, `j` and `k` move the popup, and the first Esc closes it.
+  The keys of the popup stand in the message row (`poi_hint`), not in the popup.
+- A picker, a form or the help covers the pictures with `PictureCache::cover`, not with a hide.
+  The pictures of the frame go under the cells, and the box of `frame::dialog_box` has the ground
+  of the terminal, so the pictures beside the box stay. While such a box shows, the selected
+  entry of Gear, Weather and Routes draws without its ground (`overlay_shows`), because the
+  ground hides the icon under it. When the terminal does not give its ground (OSC 11),
+  `cover` hides every picture.
 - The fetch keeps only the OSM tags of `pois::facts::KEPT` in `pois.tags`, as a JSON object.
   `name` and `opening_hours` have columns of their own. A row of an older fetch has no tags until
   `r`. `ow` opens the website through `web::open`, so a tag with another scheme never opens.
@@ -534,7 +549,7 @@ A milestone that adds a module adds its line here.
   a pending `:import` ends the import (`adventure_gone`). The join of `:import` runs outside the loop
   (`tracks::import::loaded`).
 - The Routes tab has one track view. The track on top is the tracked track, else the planned
-  track (`top_track` in `app/mod.rs`). The POIs, the areas, `r` and the fetch stamps use it.
+  track (`Adventure::top_track`). The POIs, the areas, `r` and the fetch stamps use it.
   `App::follow_selection` resets the map of another adventure (`App::followed`). The session
   calls it after each event and each message. A new path that changes the selection outside
   the session must call it too.
@@ -629,7 +644,9 @@ A milestone that adds a module adds its line here.
   `App::fetch_key`. `CommandTab::tab_command` runs `:import`, `:kind`, `:merge`, `:sheet`, `:split`,
   `:group`, `:rename` and `:template`, and a session test can call it directly. `:kind` changes
   only the kind of the only track (`Store::set_track_kind`), because the kinds are unique per
-  adventure.
+  adventure. The session computes the times and the days of the new kind from the stored file
+  (`edit::kind_facts`), as the import does: a tracked track gets its times, its days and the
+  status done, a planned track loses its times and gets the status planned.
 - The map draws no band along the sections of the areas. `za` toggles the overlay of the BfN
   only. The profile gets its rows before the map (`details::map_rows`). Inside the
   Map box, the map box takes every row below the header, and the profile keeps its rows below

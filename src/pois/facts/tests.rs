@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::{Coordinate, PoiCategory};
+use crate::model::Coordinate;
 
 /// An invented POI of `category` at the metre `at_m`, with `tags`.
 fn poi(category: PoiCategory, at_m: u32, tags: &[(&str, &str)]) -> Poi {
@@ -81,13 +81,21 @@ fn the_tags_show_in_words_and_a_website_shows_its_host() {
             "website: example.org",
         ]
     );
-    assert_eq!(website(&shelter), Some("https://www.example.org/hut?id=3"));
+    assert_eq!(
+        website(&shelter).as_deref(),
+        Some("https://www.example.org/hut?id=3")
+    );
     let only_contact = poi(
         PoiCategory::Cafe,
         0,
         &[("contact:website", "https://cafe.example")],
     );
-    assert_eq!(website(&only_contact), Some("https://cafe.example"));
+    assert_eq!(
+        website(&only_contact).as_deref(),
+        Some("https://cafe.example")
+    );
+    let bare = poi(PoiCategory::Cafe, 0, &[("website", "www.cafe.example")]);
+    assert_eq!(website(&bare).as_deref(), Some("https://www.cafe.example"));
     assert_eq!(
         texts(&facts(&only_contact, &[], &[])),
         ["website: cafe.example"]

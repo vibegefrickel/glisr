@@ -56,8 +56,6 @@ fn the_first_day_has_its_hours_and_its_daily_values() {
     assert_eq!(day.uv_index_max, Some(0.6));
     assert_eq!(day.sunshine_duration, Some(0.0));
     assert_eq!(day.hours[0].wind_gusts, Some(34.9));
-    assert_eq!(day.sunrise.unwrap().to_string(), "2026-11-19T07:34:00");
-    assert_eq!(day.sunset.unwrap().to_string(), "2026-11-19T16:16:00");
     let night = &day.hours[0];
     assert_eq!(night.time.to_string(), "2026-11-19T00:00:00");
     assert!(!night.is_day);
@@ -88,25 +86,6 @@ fn a_null_probability_is_no_value() {
         None
     );
     assert_eq!(forecasts[0].days[0].precipitation_probability_max, None);
-}
-
-#[test]
-fn a_missing_sun_time_is_no_value() {
-    let forecasts = changed(|value| {
-        value["daily"]["sunrise"][0] = json!("");
-        value["daily"]["sunset"][0] = Value::Null;
-    })
-    .unwrap();
-    assert_eq!(forecasts[0].days[0].sunrise, None);
-    assert_eq!(forecasts[0].days[0].sunset, None);
-    assert!(forecasts[0].days[1].sunrise.is_some());
-}
-
-#[test]
-fn a_bad_sun_time_is_an_error() {
-    let error = changed(|value| value["daily"]["sunrise"][0] = json!("dawn")).unwrap_err();
-    let text = format!("{error:#}");
-    assert!(text.contains("daily sunrise in row 0"), "{text}");
 }
 
 #[test]

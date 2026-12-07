@@ -1,6 +1,6 @@
 //! The protected areas on the screen. The tests cover the stats of the header, the section
 //! below the map, the state of a fetch and the braille map without a band along the sections.
-//! The section shows the "no night" mark and the note of the BfN.
+//! The section lists the areas without a mark.
 
 use super::*;
 use crate::model::{AreaClass, AreaSection, AreaSource};
@@ -63,12 +63,9 @@ fn the_header_names_no_areas_and_the_section_lists_them_with_the_mark() {
     let text = screen(&drawn(&mut app, 120, 100));
     assert!(!text.contains("· 2 areas"), "{text}");
     assert!(text.contains("Protected areas"), "{text}");
-    assert!(
-        text.contains("41.2—44km  NSG   Invented Moor  no night"),
-        "{text}"
-    );
+    assert!(text.contains("41.2—44km  NSG   Invented Moor"), "{text}");
     assert!(text.contains("50—53.3km  NR    Invented Marsh"), "{text}");
-    assert!(!text.contains("Invented Marsh  no night"), "{text}");
+    assert!(!text.contains("night"), "{text}");
     assert!(text.contains("2 areas, 6.1 km inside"), "{text}");
     assert!(!text.contains("not suitable for planning"), "{text}");
     // The full credit of the BfN stands in the data sources of the help, not in the column.
@@ -200,4 +197,24 @@ fn the_short_credit_of_the_map_ends_the_column_after_one_free_row_without_the_bf
     assert_eq!(rows[credit - 1].trim_matches(['│', ' ']), "", "{text}");
     assert!(rows[credit - 2].contains("╰─"), "{text}");
     assert!(!text.contains("Bundesamt"), "{text}");
+}
+
+#[test]
+fn a_track_with_both_marks_counts_as_fetched_also_in_a_later_run() {
+    let mut app = on_ridge();
+    let index = app.order[app.cursor];
+    let tracked = app.adventures[index]
+        .tracks
+        .iter_mut()
+        .find(|track| track.kind == TrackKind::Tracked)
+        .unwrap();
+    tracked.areas.clear();
+    tracked.area_marks = AreaSource::ALL.to_vec();
+    let text = screen(&drawn(&mut app, 120, 120));
+    let first = text
+        .lines()
+        .skip_while(|line| !line.contains("╭─ Protected areas "))
+        .nth(1)
+        .unwrap_or_default();
+    assert!(first.contains("None along the track."), "{text}");
 }

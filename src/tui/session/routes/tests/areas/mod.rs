@@ -82,9 +82,7 @@ fn store_complete(session: &mut Session, id: AdventureId, sections: &[AreaSectio
             &writes,
         )
         .unwrap();
-    session
-        .app
-        .areas_stored(session.store.adventures().unwrap());
+    session.app.reloaded(session.store.adventures().unwrap());
 }
 
 fn ridge_areas(session: &Session) -> Vec<AreaSection> {

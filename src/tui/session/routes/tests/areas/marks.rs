@@ -56,9 +56,7 @@ async fn a_complete_bfn_stays_with_its_mark_when_overpass_fails_and_the_next_run
             &draft(TrackKind::Planned, border_gpx().as_bytes()),
         )
         .unwrap();
-    session
-        .app
-        .areas_stored(session.store.adventures().unwrap());
+    session.app.reloaded(session.store.adventures().unwrap());
     let index = session
         .app
         .order
@@ -130,9 +128,7 @@ async fn a_complete_bfn_stays_with_its_mark_when_overpass_fails_and_the_next_run
             }],
         )
         .unwrap();
-    session
-        .app
-        .areas_stored(session.store.adventures().unwrap());
+    session.app.reloaded(session.store.adventures().unwrap());
     session.app.areas.asked.clear();
     session.on_event(&Event::FocusGained);
     assert_eq!(session.app.areas.loading, None);
@@ -205,9 +201,7 @@ async fn a_failed_layer_and_a_failed_overpass_write_nothing_and_leave_both_notes
             &draft(TrackKind::Planned, border_gpx().as_bytes()),
         )
         .unwrap();
-    session
-        .app
-        .areas_stored(session.store.adventures().unwrap());
+    session.app.reloaded(session.store.adventures().unwrap());
     let index = session
         .app
         .order

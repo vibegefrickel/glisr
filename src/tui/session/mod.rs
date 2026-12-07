@@ -83,7 +83,7 @@ impl Session {
                 store.clone(),
                 adventures,
                 tx.clone(),
-                paths.tiles_dir(),
+                (paths.tiles_dir(), paths.sheets_dir()),
             ),
             weather: weather::Session::new(config, paths, store, places, tx),
             pictures: PictureCache::new(terminal, config.pictures),

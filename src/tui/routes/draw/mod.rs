@@ -153,8 +153,6 @@ pub(crate) fn draw(
     status::draw_bar(frame, app, bar, clock, tabs);
     status::draw_message(frame, app, message);
     if let Some(picker) = app.list_picker() {
-        // A terminal draws a picture above the cells, so the picker hides the map.
-        pictures.hide();
         let choices = app.list_choices(picker);
         let view = PickerView {
             title: LIST_PICKER_TITLE,
@@ -165,7 +163,6 @@ pub(crate) fn draw(
         draw_picker(frame, &view, panes.details);
     }
     if let Some(picker) = app.place_picker() {
-        pictures.hide();
         let choices = App::place_choices(picker);
         let view = PickerView {
             title: PLACE_PICKER_TITLE,
@@ -175,8 +172,11 @@ pub(crate) fn draw(
         };
         draw_picker(frame, &view, panes.details);
     }
+    if overlay_shows(app) {
+        // The box covers the pictures under it, and the other pictures stay.
+        pictures.cover();
+    }
     if app.mode() == Mode::Help {
-        pictures.hide();
         match app.overlay {
             Some(Overlay::Commands) => command::help::draw(frame, command::of(Tab::Routes)),
             Some(Overlay::Sources) => {
@@ -185,6 +185,13 @@ pub(crate) fn draw(
             _ => help::draw(frame),
         }
     }
+}
+
+/// `true` while a picker or the help covers a part of the screen. The pictures then lie under the
+/// cells, and the selected entry draws without its ground, so that the ground does not hide its
+/// icon.
+pub(super) fn overlay_shows(app: &App) -> bool {
+    app.list_picker().is_some() || app.place_picker().is_some() || app.mode() == Mode::Help
 }
 
 /// Splits `area` into the two panes and draws their frame: the line of the minimal layout or

@@ -1,6 +1,6 @@
-//! The glue that the Gear tab and the Routes tab share: Ctrl-G in a text field and the open of a
-//! web URL. The crate `tuilibr` holds the editor, the lend and the glue between them
-//! (`text_field::editor::edit_field`).
+//! The glue that the tab sessions share: Ctrl-G in a text field, the open of a web URL and of a
+//! written sheet, and the task of a place search. The crate `tuilibr` holds the editor, the lend
+//! and the glue between them (`text_field::editor::edit_field`).
 
 use ratatui::{Terminal, backend::Backend};
 use tuilibr::{
@@ -11,7 +11,19 @@ use tuilibr::{
     },
 };
 
-use crate::tui::web::{self, OpenUrl};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+use tokio::sync::mpsc;
+
+use crate::{
+    geo::search::{self, Hit},
+    http,
+    msg::Msg,
+    tui::web::{self, OpenUrl},
+};
 
 /// After Ctrl-G: `lend` gives the terminal to the editor with the text of the field with the
 /// focus. A failed editor keeps the text and shows the error. The editor draws over the screen,
@@ -44,4 +56,46 @@ pub(super) fn open_url(open: OpenUrl, url: &str, text: &mut String, error: &mut 
         Ok(opened) => *text = opened,
         Err(failed) => *error = Some(failed),
     }
+}
+
+/// Opens the sheet that `written` names with `open`, and writes the notice or the error.
+pub(super) fn open_sheet(
+    open: fn(&Path) -> std::io::Result<()>,
+    written: Result<PathBuf, String>,
+    status: (&mut String, &mut Option<String>),
+) {
+    let (text, error) = status;
+    let opened = written.and_then(|path| {
+        open(&path)
+            .map(|()| path.clone())
+            .map_err(|failure| format!("open {}: {failure}", path.display()))
+    });
+    match opened {
+        Ok(path) => *text = format!("sheet: {}", path.display()),
+        Err(failure) => *error = Some(format!("No sheet: {failure}")),
+    }
+}
+
+/// The wait for the answer of one place search.
+const SEARCH_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Asks the place search of Open-Meteo at `site` for `query` in a task. `message` makes the
+/// `Msg` of the tab from the query and the hits.
+pub(super) fn spawn_place_search(
+    tx: mpsc::UnboundedSender<Msg>,
+    site: String,
+    query: String,
+    message: fn(String, Result<Vec<Hit>, String>) -> Msg,
+) {
+    tokio::spawn(async move {
+        let result = async {
+            let client = http::http_client(SEARCH_TIMEOUT)?;
+            search::search(&client, &site, &query).await
+        }
+        .await
+        .map_err(|error| format!("{error:#}"));
+        if tx.send(message(query, result)).is_err() {
+            tracing::debug!("the loop ended before the place search");
+        }
+    });
 }

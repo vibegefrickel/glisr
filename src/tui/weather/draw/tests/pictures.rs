@@ -240,6 +240,7 @@ fn a_place_without_a_forecast_has_no_icon_and_the_plain_header() {
 
 #[test]
 fn the_help_box_hides_the_pictures() {
+    let _ground = frame::test_ground(None);
     let mut pictures = kitty();
     let mut app = app_in(FrameLayout::Maximal);
     let mut terminal = screen_with_pictures(&mut app, &mut pictures, (80, 26));
@@ -247,6 +248,19 @@ fn the_help_box_hides_the_pictures() {
     app.apply(Action::Help);
     draw_with(&mut terminal, &mut app, &mut pictures);
     assert!(pictures.placed().is_empty());
+}
+
+#[test]
+fn with_the_ground_of_the_terminal_the_help_box_keeps_the_pictures_beside_it() {
+    let _ground = frame::test_ground(Some([30, 30, 46]));
+    let mut pictures = kitty();
+    let mut app = app_in(FrameLayout::Maximal);
+    let mut terminal = screen_with_pictures(&mut app, &mut pictures, (80, 26));
+    let before = pictures.placed().len();
+    assert!(before > 0);
+    app.apply(Action::Help);
+    draw_with(&mut terminal, &mut app, &mut pictures);
+    assert_eq!(pictures.placed().len(), before);
 }
 
 #[test]

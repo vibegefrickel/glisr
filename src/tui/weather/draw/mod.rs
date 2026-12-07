@@ -95,8 +95,8 @@ pub(crate) fn draw(
     status::draw_bar(frame, app, bar, clock, tabs);
     status::draw_message(frame, app, message);
     if app.mode() == Mode::Help {
-        // The terminal draws a picture above the cells, so the help box hides the pictures.
-        pictures.hide();
+        // The help box covers the pictures under it, and the other pictures stay.
+        pictures.cover();
         match app.overlay {
             Some(Overlay::Commands) => command::help::draw(frame, command::of(Tab::Weather)),
             Some(Overlay::Sources) => help::draw_sources(frame),

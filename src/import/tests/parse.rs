@@ -21,6 +21,11 @@ fn every_unit_converts_to_rounded_grams() {
     assert_eq!(grams("2", "oz"), 57);
     assert_eq!(grams("1.2", "kg"), 1200);
     assert_eq!(grams("1.2", "KG"), 1200);
+    // lighterpack writes the full names.
+    assert_eq!(grams("0.5", "pound"), 227);
+    assert_eq!(grams("2", "ounce"), 57);
+    assert_eq!(grams("1.2", "kilogram"), 1200);
+    assert_eq!(grams("310", "g"), 310);
 }
 
 #[test]

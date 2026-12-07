@@ -7,12 +7,12 @@ use rusqlite::{Connection, OptionalExtension};
 use super::{
     Store,
     adventure_edits::write_ranges,
-    adventures::{ensure_adventure, insert_adventure},
+    adventures::{ensure_adventure, insert_adventure, read_ranges},
     now,
     positions::ADVENTURE_LINKS,
     tracks::outdooractive_label,
 };
-use crate::model::{AdventureId, AdventureSplit};
+use crate::model::{AdventureId, AdventureSplit, DateRange};
 
 impl Store {
     /// Moves the track of `split.kind` into a new adventure in one transaction and returns the
@@ -43,6 +43,7 @@ impl Store {
                 (from.0, id.0, split.kind.key()),
             )?;
             move_links(connection, split, id)?;
+            drop_moved_days(connection, split)?;
             connection.execute(
                 "UPDATE adventures SET status = ?2,
                      outdooractive_url = CASE WHEN ?3 THEN NULL ELSE outdooractive_url END,
@@ -92,6 +93,23 @@ fn fill_adventure(connection: &Connection, id: AdventureId, split: &AdventureSpl
         (id.0, split.status.key(), split.from.0, split.moves_page),
     )?;
     write_ranges(connection, id, &split.ranges)
+}
+
+/// The ranges of `from` that lie wholly inside the days of the moved track go with it, so the
+/// planned adventure keeps no day of the recording.
+fn drop_moved_days(connection: &Connection, split: &AdventureSplit) -> Result<()> {
+    let ranges = read_ranges(connection, split.from)?;
+    let moved = |(start, end): &DateRange| {
+        split
+            .ranges
+            .iter()
+            .any(|(from, to)| from <= start && end <= to)
+    };
+    if !ranges.iter().any(moved) {
+        return Ok(());
+    }
+    let kept: Vec<DateRange> = ranges.into_iter().filter(|range| !moved(range)).collect();
+    write_ranges(connection, split.from, &kept)
 }
 
 /// The links with the label of the import of the moved kind go to the new adventure in their

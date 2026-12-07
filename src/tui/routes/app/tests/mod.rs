@@ -161,13 +161,13 @@ pub(crate) fn app() -> App {
 #[test]
 fn the_tracked_track_is_on_top_else_the_planned_track() {
     let app = app();
-    assert_eq!(top_track(&app.adventures[0]), Some(TrackKind::Tracked));
-    assert_eq!(top_track(&app.adventures[2]), Some(TrackKind::Planned));
+    assert_eq!(app.adventures[0].top_track(), Some(TrackKind::Tracked));
+    assert_eq!(app.adventures[2].top_track(), Some(TrackKind::Planned));
     let bare = Adventure {
         tracks: Vec::new(),
         ..app.adventures[2].clone()
     };
-    assert_eq!(top_track(&bare), None);
+    assert_eq!(bare.top_track(), None);
 }
 
 #[test]
