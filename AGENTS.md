@@ -457,8 +457,10 @@ A milestone that adds a module adds its line here.
   rows of the tracks into the column. A cut list entry shows no picture.
 - The edits of the Routes tab give the shown name with the id (`store::Shown`). The store
   refuses a row with another name ("changed outside glisr"), because SQLite reuses the id of the
-  newest removed row. After each failed edit, the Routes tab loads the adventures again. A bare
-  `AdventureId` writes without this check.
+  newest removed row. An edit of an adventure that the screen no longer shows is an error
+  ("the adventure is gone"), never a write by a bare id. `zm` and a new link check the name too.
+  After each failed edit, the Routes tab loads the adventures again. A bare `AdventureId` writes
+  without this check: only the CLI and the tests use it.
 - A complete POI fetch marks its track in `poi_fetches`, also with 0 POIs. `follow_pois` reads
   the mark through `Store::pois_fetched` and does not ask again. `r` still asks. A new import
   drops the mark through the cascade.

@@ -10,25 +10,20 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: 5f36d4f
-- Done (1720a8d..5f36d4f): schema 17 to 19, the POI popup, four POI boxes, the profile marker,
+- Commit: d26be69
+- Done (1720a8d..d26be69): schema 17 to 19, the POI popup, four POI boxes, the profile marker,
   the map clicks, the Water gaps box, the A4 sheets, the 23 fixes of the first audit, the
   overlays over the pictures (`PictureCache::cover`) and the 16 fixes of the second audit.
-- Open (agent): the name guard has two holes (review of 5f36d4f). An edit of an adventure that
-  the app no longer holds sends `Shown` without a name (`edit.rs:100`, `:215`). `AddLink` and
-  `zm` write by a bare id. Refuse the first, and guard the second with `impl Into<Shown>`.
-- Open (agent): one builder of `Shown` in `routes/edit.rs`, one `top_length` for
-  `navigation.rs` and `marker.rs`, and a `shortcut:` comment for the NOW line in the double
-  02:00 hour (`weather/draw/bands/now.rs:26`).
-- Open (agent): the draw of the Routes details still clones the selected adventure and builds
-  the lines of every box (audit 2, finding 12).
+- Done (d26be69): the review of 5f36d4f. An edit of a gone adventure refuses, `zm` and a new
+  link check the name, one `top_length`, and two `shortcut:` comments: the NOW line in the
+  double 02:00 hour and the clone of the adventure in the draw of the Routes details.
+- Open (agent): nothing.
 - Open (user): back up the database, then `just install`. The first start migrates to schema 19.
 - Open (user): when Overpass is back, press `r` on each track with POIs.
 - Open (user): print a sheet and a packing list in the browser. Test the marker, the map clicks
   and the help over the pictures in Ghostty.
 - Open (user): row 2 of a transport entry cuts in a 40-cell list pane.
-- Health: `just check` passes (2102 tests) against tuilibr fb75ff7. The review of 5f36d4f found
-  0 must fix, 2 should fix and 3 nice to have. No worker is live.
+- Health: `just check` passes (2104 tests) against tuilibr fb75ff7. No worker is live.
 
 ## The workflow of the maintainer
 
