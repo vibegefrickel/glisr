@@ -29,12 +29,17 @@ impl App {
         self.profile_marker = cells::round_to_u32((from / step).ceil() * step);
     }
 
+    /// The length of the track on top of the selected adventure in metres, the end of the marker.
+    /// 0 without a track.
+    pub(super) fn top_length(&self) -> u32 {
+        self.selected()
+            .and_then(|adventure| adventure.track(adventure.top_track()?))
+            .map_or(0, |track| track.stats.distance_m)
+    }
+
     /// `h` and `l` inside the profile: the marker moves one step, within the track on top.
     pub(super) fn move_marker(&mut self, action: Action) {
-        let length = self
-            .selected()
-            .and_then(|adventure| adventure.track(adventure.top_track()?))
-            .map_or(0, |track| track.stats.distance_m);
+        let length = self.top_length();
         self.profile_marker = match action {
             Action::Left => self.profile_marker.saturating_sub(MARKER_STEP_M),
             _ => self

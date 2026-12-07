@@ -71,11 +71,7 @@ impl App {
             self.poi_focus = None;
             self.reset_map_view();
         }
-        let length = self
-            .selected()
-            .and_then(|adventure| adventure.track(adventure.top_track()?))
-            .map_or(0, |track| track.stats.distance_m);
-        self.profile_marker = self.profile_marker.min(length);
+        self.profile_marker = self.profile_marker.min(self.top_length());
     }
 
     /// `true` when the track on top of the selected adventure has the POI `osm_id`.

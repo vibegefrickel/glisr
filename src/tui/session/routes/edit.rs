@@ -47,40 +47,37 @@ fn kind_facts(
     Ok(((stats.total_s, stats.moving_s), days))
 }
 
-/// Writes `edit` and returns the id of a new adventure. `shown` is the name of the adventure
-/// on the screen, and the store refuses the write when the row has another name. `zone` gives
-/// the days of a split.
+/// Writes `edit` and returns the id of a new adventure. `shown` is the adventure of the edit with
+/// the name on the screen, and the store refuses the write when the row has another name. `zone`
+/// gives the days of a split.
 fn write(
     store: &Store,
     edit: &Edit,
-    shown: Option<&str>,
+    shown: Option<&Shown>,
     zone: &TimeZone,
 ) -> Result<Option<AdventureId>> {
-    let shown = |id: &AdventureId| Shown {
-        id: *id,
-        name: shown.map(str::to_owned),
-    };
+    let shown = |_: &AdventureId| shown.cloned().context("the edit names no adventure");
     match edit {
         Edit::AddAdventure(name) => return store.add_adventure(name).map(Some),
         Edit::Split(id, kind) => return split::split(store, *id, *kind, zone).map(Some),
-        Edit::Rename(id, name) => store.rename_adventure(shown(id), name)?,
-        Edit::Dates(id, ranges) => store.set_ranges(shown(id), ranges)?,
-        Edit::Notes(id, kind, stored, text) => store.set_notes(shown(id), *kind, stored, text)?,
-        Edit::Status(id, status) => store.set_status(shown(id), *status)?,
-        Edit::Activity(id, activity) => store.set_activity(shown(id), *activity)?,
-        Edit::Group(id, group) => store.set_group(shown(id), *group)?,
+        Edit::Rename(id, name) => store.rename_adventure(shown(id)?, name)?,
+        Edit::Dates(id, ranges) => store.set_ranges(shown(id)?, ranges)?,
+        Edit::Notes(id, kind, stored, text) => store.set_notes(shown(id)?, *kind, stored, text)?,
+        Edit::Status(id, status) => store.set_status(shown(id)?, *status)?,
+        Edit::Activity(id, activity) => store.set_activity(shown(id)?, *activity)?,
+        Edit::Group(id, group) => store.set_group(shown(id)?, *group)?,
         Edit::Outdooractive(id, url) | Edit::ChangeOutdooractive(id, Some(url)) => {
-            store.set_outdooractive_url(shown(id), url)?;
+            store.set_outdooractive_url(shown(id)?, url)?;
         }
-        Edit::ChangeOutdooractive(id, None) => store.remove_outdooractive_url(shown(id))?,
-        Edit::RemoveAdventure(id) => store.remove_adventure(shown(id))?,
-        Edit::RemoveTrack(id, kind) => store.remove_track(shown(id), *kind)?,
+        Edit::ChangeOutdooractive(id, None) => store.remove_outdooractive_url(shown(id)?)?,
+        Edit::RemoveAdventure(id) => store.remove_adventure(shown(id)?)?,
+        Edit::RemoveTrack(id, kind) => store.remove_track(shown(id)?, *kind)?,
         Edit::Kind(id, kind) => {
             let (times, days) = kind_facts(store, *id, *kind, zone)?;
-            store.set_track_kind(shown(id), *kind, times, &days)?;
+            store.set_track_kind(shown(id)?, *kind, times, &days)?;
         }
         Edit::AddLink(id, LinkDraft { label, url }) => {
-            store.add_adventure_link(*id, label, url)?;
+            store.add_adventure_link(shown(id)?, label, url)?;
         }
         Edit::UpdateLink(_, link, LinkDraft { label, url }) => {
             store.update_adventure_link(*link, label, url)?;
@@ -97,11 +94,11 @@ impl Session {
     /// them. A failed write of the notes opens their prompt again with the draft. A stored
     /// Outdooractive page opens at once.
     pub(super) fn edit(&mut self, edit: &Edit) {
-        let shown = edit
+        let written = edit
             .adventure()
-            .and_then(|id| self.app.adventure_by_id(id))
-            .map(|adventure| adventure.name.as_str());
-        let written = write(&self.store, edit, shown, &self.zone);
+            .map(|id| self.shown(id))
+            .transpose()
+            .and_then(|shown| write(&self.store, edit, shown.as_ref(), &self.zone));
         if written.is_ok()
             && let Edit::Activity(id, _) = edit
             && self
@@ -160,8 +157,8 @@ impl Session {
     /// message row and changes nothing.
     pub(super) fn set_layer(&mut self, id: AdventureId, layer: MapLayer) {
         let stored = self
-            .store
-            .set_map_layer(id, layer)
+            .shown(id)
+            .and_then(|shown| self.store.set_map_layer(shown, layer))
             .and_then(|()| self.store.adventures());
         match stored {
             Ok(adventures) => self.app.layer_stored(adventures, id),
@@ -177,7 +174,9 @@ impl Session {
     pub(super) fn set_list(&mut self, id: AdventureId, list: Option<ListId>) {
         let stored = match list {
             Some(template) => self.copy_list(id, template),
-            None => self.store.set_packing_list(self.shown(id), None),
+            None => self
+                .shown(id)
+                .and_then(|shown| self.store.set_packing_list(shown, None)),
         }
         .and_then(|()| self.store.adventures());
         match stored {
@@ -205,21 +204,24 @@ impl Session {
             .map(App::copy_name)
             .with_context(|| format!("the adventure {} does not exist", id.0))?;
         self.store
-            .copy_list_to_adventure(template, &name, self.shown(id))?;
+            .copy_list_to_adventure(template, &name, self.shown(id)?)?;
         self.gear_stale = true;
         self.app.lists = links::packing_lists(&self.store.load()?);
         Ok(())
     }
 
-    /// The adventure `id` with the name on the screen, so the store refuses a reused id.
-    fn shown(&self, id: AdventureId) -> Shown {
-        Shown {
+    /// The adventure `id` with the name on the screen, so the store refuses a reused id. An
+    /// adventure that the screen no longer shows is an error, because its id can belong to a new
+    /// adventure.
+    fn shown(&self, id: AdventureId) -> Result<Shown> {
+        let adventure = self
+            .app
+            .adventure_by_id(id)
+            .context("the adventure is gone")?;
+        Ok(Shown {
             id,
-            name: self
-                .app
-                .adventure_by_id(id)
-                .map(|adventure| adventure.name.clone()),
-        }
+            name: Some(adventure.name.clone()),
+        })
     }
 
     /// The name of the list `id` before the copy, for the message of the Packing list box.

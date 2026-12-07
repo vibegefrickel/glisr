@@ -204,13 +204,15 @@ impl Store {
     }
 
     /// `zm`: stores the tile layer of the map of the adventure.
-    pub(crate) fn set_map_layer(&self, id: AdventureId, layer: MapLayer) -> Result<()> {
-        let connection = self.connect()?;
-        let changed = connection.execute(
-            "UPDATE adventures SET map_layer = ?2, updated_at = ?3 WHERE id = ?1",
-            (id.0, layer.key(), now()),
-        )?;
-        expect_changed(changed, &format!("the adventure {}", id.0))
+    pub(crate) fn set_map_layer(&self, adventure: impl Into<Shown>, layer: MapLayer) -> Result<()> {
+        self.edit(|connection| {
+            let id = ensure_shown(connection, adventure.into())?;
+            let changed = connection.execute(
+                "UPDATE adventures SET map_layer = ?2, updated_at = ?3 WHERE id = ?1",
+                (id.0, layer.key(), now()),
+            )?;
+            expect_changed(changed, &format!("the adventure {}", id.0))
+        })
     }
 
     /// `t`: stores the activity of the adventure and sets the kind of a linked trip list. A linked

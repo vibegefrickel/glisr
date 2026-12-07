@@ -12,6 +12,7 @@ use super::{LineCommand, key, run_command, session};
 use crate::{
     model::{Activity, Adventure, AdventureId, NoteKind, Status, TrackKind},
     paths::Paths,
+    store::Shown,
     tui::{
         routes::app::{Mode, Overlay},
         session::{
@@ -533,4 +534,48 @@ async fn x_refuses_a_new_adventure_with_the_reused_id_of_the_shown_one() {
         .collect();
     assert!(names.contains(&"Coast"), "{names:?}");
     assert!(!names.contains(&"Broken"), "{names:?}");
+}
+
+#[tokio::test]
+async fn a_second_enter_on_the_notes_of_a_removed_adventure_writes_into_no_new_adventure() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    let broken = session.app.selected().unwrap().id;
+    type_text(&mut session, "eDay 1");
+    session.store.remove_adventure(broken).unwrap();
+    session.on_event(&key(KeyCode::Enter));
+    assert_eq!(prompt_text(&session), "Day 1");
+    // Another process adds an adventure with the id of "Broken", and its notes are empty too.
+    assert_eq!(session.store.add_adventure("Coast").unwrap(), broken);
+    session.on_event(&key(KeyCode::Enter));
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("the adventure is gone"), "{error}");
+    assert_eq!(stored(&session, broken).unwrap().notes, "");
+}
+
+#[tokio::test]
+async fn zm_and_a_new_link_refuse_a_new_adventure_with_the_reused_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    let broken = session.app.selected().unwrap().id;
+    session.store.remove_adventure(broken).unwrap();
+    assert_eq!(session.store.add_adventure("Coast").unwrap(), broken);
+    let layer = stored(&session, broken).unwrap().map_layer;
+    type_text(&mut session, "zm");
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("changed outside glisr"), "{error}");
+    assert_eq!(stored(&session, broken).unwrap().map_layer, layer);
+    let shown = Shown {
+        id: broken,
+        name: Some("Broken".to_owned()),
+    };
+    let error = session
+        .store
+        .add_adventure_link(shown, "Hut", "https://hut.example")
+        .unwrap_err();
+    assert!(
+        error.to_string().contains("changed outside glisr"),
+        "{error}"
+    );
+    assert!(stored(&session, broken).unwrap().links.is_empty());
 }

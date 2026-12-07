@@ -23,6 +23,9 @@ impl Band<'_> {
         if self.width == 0 || !self.days.iter().any(|day| day.date == now.date()) {
             return None;
         }
+        // shortcut: the night of the autumn change has two hours labelled 02:00, and the line takes
+        // the second one from 02:00 to 03:00 summer time, one hour late. Fix it with the offset of
+        // each hour in `Hour` if that hour matters.
         let index = self.hours.iter().rposition(|hour| hour.time <= now)?;
         let into = now.duration_since(self.hours[index].time).as_secs_f64() / 3600.0;
         let time = index as f64 + into.clamp(0.0, 1.0);

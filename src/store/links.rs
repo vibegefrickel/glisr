@@ -6,8 +6,12 @@ use anyhow::Result;
 use rusqlite::Connection;
 
 use super::positions::{ADVENTURE_LINKS, LINKS, Siblings};
-use super::{Store, ensure_exists, expect_changed, lookup, now};
-use crate::model::{AdventureId, LinkId, ListId};
+use super::{
+    Store,
+    adventures::{Shown, ensure_shown},
+    ensure_exists, expect_changed, lookup, now,
+};
+use crate::model::{LinkId, ListId};
 
 /// A table of links: the table, the column of the owner and the order of the links.
 #[derive(Debug, Clone, Copy)]
@@ -61,11 +65,12 @@ impl Store {
     /// Adds a link at the end of the links of an adventure.
     pub(crate) fn add_adventure_link(
         &self,
-        adventure: AdventureId,
+        adventure: impl Into<Shown>,
         label: &str,
         url: &str,
     ) -> Result<LinkId> {
         self.edit(|connection| {
+            let adventure = ensure_shown(connection, adventure.into())?;
             let id = insert(connection, ADVENTURE_LINK_TABLE, adventure.0, label, url)?;
             touch(connection, adventure.0)?;
             Ok(id)

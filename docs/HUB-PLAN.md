@@ -10,29 +10,25 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-07
-- Commit: 74fc801
-- Done (1720a8d, b4f391c): schema 17 and 18, the POI popup with its OSM facts, four POI boxes,
-  the 500 m corridor, the POI cuts, the profile marker, the map clicks, the theme colours of the
-  POIs, the Water gaps box, the sun times of the Forecast box and the A4 sheets of `:sheet`.
-- Done (74fc801): the 23 fixes of the repo audit, and the areas without the "no night" mark.
-  The Gotchas of AGENTS.md name each fix.
-- Done (74fc801): a session test for "Saved, but the list does not load" (audit fix 13), and
-  `Adventure::top_track` in `model`. The overlays cover the pictures (`PictureCache::cover`).
-- Done (uncommitted): the 16 fixes of the second audit: the name guard of the Routes edits,
-  schema 19 with `poi_fetches`, the shapes after a reload, the packing sheet columns, `↑` `↓`
-  of the Transport search, the wall-clock hours, `PAST_DAYS` 70, stops without a name, the
-  sheet map across 180°, the POI blocks, the elevation spacing and the draw of the rows in view.
+- Commit: 5f36d4f
+- Done (1720a8d..5f36d4f): schema 17 to 19, the POI popup, four POI boxes, the profile marker,
+  the map clicks, the Water gaps box, the A4 sheets, the 23 fixes of the first audit, the
+  overlays over the pictures (`PictureCache::cover`) and the 16 fixes of the second audit.
+- Open (agent): the name guard has two holes (review of 5f36d4f). An edit of an adventure that
+  the app no longer holds sends `Shown` without a name (`edit.rs:100`, `:215`). `AddLink` and
+  `zm` write by a bare id. Refuse the first, and guard the second with `impl Into<Shown>`.
+- Open (agent): one builder of `Shown` in `routes/edit.rs`, one `top_length` for
+  `navigation.rs` and `marker.rs`, and a `shortcut:` comment for the NOW line in the double
+  02:00 hour (`weather/draw/bands/now.rs:26`).
 - Open (agent): the draw of the Routes details still clones the selected adventure and builds
   the lines of every box (audit 2, finding 12).
-- Open (user): commit glisr. tuilibr is at fb75ff7.
 - Open (user): back up the database, then `just install`. The first start migrates to schema 19.
-- Open (user): when Overpass is back, press `r` on each track with POIs. The stored POIs get the
-  new cuts and the tags of the popup only after `r`.
+- Open (user): when Overpass is back, press `r` on each track with POIs.
 - Open (user): print a sheet and a packing list in the browser. Test the marker, the map clicks
   and the help over the pictures in Ghostty.
-- Open (user): row 2 of a transport entry cuts in a 40-cell list pane. Two commits have the
-  message ".".
-- Health: `just check` passes (2102 tests) against tuilibr fb75ff7. No worker is live.
+- Open (user): row 2 of a transport entry cuts in a 40-cell list pane.
+- Health: `just check` passes (2102 tests) against tuilibr fb75ff7. The review of 5f36d4f found
+  0 must fix, 2 should fix and 3 nice to have. No worker is live.
 
 ## The workflow of the maintainer
 

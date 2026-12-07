@@ -60,7 +60,8 @@ pub(super) fn map_rows(height: u16, rest: u16, (full, least): (u16, u16)) -> u16
     rows.max(MAP_MIN_ROWS)
 }
 
-/// Draws the pane and returns the row of the rule under the header, if it shows. The year of `clock` goes into the attribution of basemap.de.
+/// Draws the pane and returns the row of the rule under the header, if it shows. The year of
+/// `clock` goes into the attribution of basemap.de.
 pub(super) fn draw_details(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -69,6 +70,10 @@ pub(super) fn draw_details(
     area: Rect,
 ) -> Vec<u16> {
     app.detail_lines = 0;
+    // shortcut: the draw clones the selected adventure with all its POIs, because the column needs
+    // `&mut App` while it reads the adventure, and `boxes::place` builds the lines of every box,
+    // because their heights decide the layout. Both grow with the POIs of the track. If a profile
+    // shows them, keep the POIs of a track behind an `Arc` and cache the lines per draw state.
     let Some(adventure) = app.selected().cloned() else {
         let text = if app.adventures.is_empty() {
             "No adventures yet. a adds one, and `glisr route import <file.gpx> --planned` adds one with a track."
