@@ -137,13 +137,18 @@ const POI_OPENS: [Action; 3] = [Action::OpenMaps, Action::OpenOsm, Action::OpenW
 /// The pairs that work where the cursor is: all of them outside a box. Inside a box, the `z`
 /// keys, `gg` inside the POIs and the links, and `og`, `oo` and `ow` inside the POIs. So the
 /// hint names only the keys that work.
-pub(crate) fn pairs(inside: Option<DetailBox>) -> impl Iterator<Item = &'static Pair<Action>> {
+pub(crate) fn pairs(
+    inside: Option<DetailBox>,
+    popup: bool,
+) -> impl Iterator<Item = &'static Pair<Action>> {
     PREFIXES.iter().filter(move |pair| {
         inside.is_none_or(|inside| {
             let cursor = matches!(inside, DetailBox::Pois(_) | DetailBox::Links);
+            // The open keys of a POI work in the POIs, and on the map while its popup shows.
+            let opens = matches!(inside, DetailBox::Pois(_)) || (inside == DetailBox::Map && popup);
             pair.key.prefix == "z"
                 || (cursor && pair.action == Action::First)
-                || (matches!(inside, DetailBox::Pois(_)) && POI_OPENS.contains(&pair.action))
+                || (opens && POI_OPENS.contains(&pair.action))
         })
     })
 }
@@ -155,8 +160,18 @@ impl KeyMap {
     /// `None` for a key without a meaning and for the first key of a pair. A second key that
     /// does not complete the pair only drops it. Inside the box `inside`, only the `pairs` of
     /// that box start a prefix, so `g` and `o` do nothing there.
-    pub(crate) fn action(&mut self, key: KeyEvent, inside: Option<DetailBox>) -> Option<Action> {
-        let key = match self.step(key, pairs(inside), Action::ToggleList, control_action) {
+    pub(crate) fn action(
+        &mut self,
+        key: KeyEvent,
+        inside: Option<DetailBox>,
+        popup: bool,
+    ) -> Option<Action> {
+        let key = match self.step(
+            key,
+            pairs(inside, popup),
+            Action::ToggleList,
+            control_action,
+        ) {
             ControlFlow::Break(action) => return action,
             ControlFlow::Continue(key) => key,
         };

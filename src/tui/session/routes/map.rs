@@ -28,7 +28,7 @@ use crate::{
     msg::Msg,
     tui::{
         pictures::PictureCache,
-        routes::draw::{AREA_COLOR, poi_color, track_alpha, track_color},
+        routes::draw::{AREA_COLOR, MARKER_COLOR, poi_color, track_alpha, track_color},
     },
 };
 
@@ -122,7 +122,7 @@ impl Session {
             area_color: palette.rgb(AREA_COLOR),
             wide: false,
             marker: spec.marker,
-            marker_color: palette.rgb(Color::Red),
+            marker_color: palette.rgb(MARKER_COLOR),
         };
         self.app.map.loading = Some(spec.clone());
         let tiles = self.tiles.clone();

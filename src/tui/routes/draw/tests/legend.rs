@@ -199,7 +199,12 @@ fn each_poi_group_has_its_own_colour_apart_from_the_tracks_and_the_areas() {
     for (index, color) in colors.iter().enumerate() {
         assert!(!colors[index + 1..].contains(color), "{color:?}");
         assert!(
-            ![Color::Red, Color::Blue, AREA_COLOR].contains(color),
+            ![
+                track_color(TrackKind::Tracked),
+                track_color(TrackKind::Planned),
+                AREA_COLOR
+            ]
+            .contains(color),
             "{color:?}"
         );
     }

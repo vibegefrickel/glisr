@@ -261,8 +261,9 @@ impl App {
             Action::Up | Action::Down | Action::Left | Action::Right => self.move_focus(action),
             Action::First => self.focus(DetailBox::Map),
             Action::Last => self.focus(DetailBox::PostNotes),
-            Action::EnterBox => return ControlFlow::Break(self.enter_box()),
-            // Only `i` enters a box. `e` edits, and only the notes have an edit outside a box.
+            // Enter has no other use on a box, so it enters the box as `i` does.
+            Action::EnterBox | Action::Enter => return ControlFlow::Break(self.enter_box()),
+            // `i` and Enter enter a box. `e` edits, and only the notes have an edit outside a box.
             Action::Edit if matches!(target, DetailBox::Notes | DetailBox::PostNotes) => {
                 return ControlFlow::Break(self.enter_box());
             }
@@ -318,7 +319,7 @@ impl App {
         self.detail_follow = true;
     }
 
-    /// `i` on the focused box: a box with a mode inside takes the keys, a box with a jump runs
+    /// `i` or Enter on the focused box: a box with a mode inside takes the keys, a box with a jump runs
     /// it, and a box of the notes opens the prompt of the note, as `e` does there.
     fn enter_box(&mut self) -> Option<Command> {
         let target = self.detail_box;
@@ -350,7 +351,7 @@ impl App {
     /// commands go on to the keys of the tab.
     fn inside_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
         match (self.detail_box, action) {
-            (DetailBox::Pois(_), Action::Back) if self.poi_focus.is_some() => self.close_popup(),
+            (DetailBox::Map, Action::Back) if self.poi_focus.is_some() => self.close_popup(),
             (_, Action::Back) => self.in_box = false,
             (_, Action::Help | Action::NextLayer | Action::ToggleAreas | Action::ToggleLegend) => {
                 return ControlFlow::Continue(());
@@ -374,19 +375,15 @@ impl App {
                     .map_or(0, |adventure| self.poi_rows(adventure, group).len());
                 self.poi_cursor = inner_move(self.poi_cursor, count, action);
                 self.detail_follow = true;
-                // The popup follows the cursor, so j and k walk from POI to POI on the map.
-                if self.poi_focus.is_some() {
-                    self.focus_poi(self.poi_cursor);
-                }
             }
             (DetailBox::Pois(_), Action::Enter) => self.focus_poi(self.poi_cursor),
-            (DetailBox::Pois(_), Action::OpenMaps) => {
+            (DetailBox::Pois(_) | DetailBox::Map, Action::OpenMaps) => {
                 return ControlFlow::Break(self.open_maps_key());
             }
-            (DetailBox::Pois(_), Action::OpenOsm) => {
+            (DetailBox::Pois(_) | DetailBox::Map, Action::OpenOsm) => {
                 return ControlFlow::Break(self.open_osm_key());
             }
-            (DetailBox::Pois(_), Action::OpenWebsite) => {
+            (DetailBox::Pois(_) | DetailBox::Map, Action::OpenWebsite) => {
                 return ControlFlow::Break(self.open_website_key());
             }
             (DetailBox::Links, Action::Up | Action::Down | Action::First | Action::Last) => {
@@ -468,16 +465,24 @@ impl App {
         self.selected()?.links.get(self.link_cursor)
     }
 
-    /// The POI under the inner cursor, while the user is inside a box of POIs: the first POI of
-    /// the row.
+    /// The POI of the open keys: inside a box of POIs, the first POI of the row under the cursor,
+    /// and inside the map, the POI of the popup.
     pub(crate) fn cursor_poi(&self) -> Option<&Poi> {
-        let Some(DetailBox::Pois(group)) = self.inside_box() else {
-            return None;
-        };
-        self.poi_rows(self.selected()?, group)
-            .get(self.poi_cursor)?
-            .first()
-            .copied()
+        let adventure = self.selected()?;
+        match self.inside_box()? {
+            DetailBox::Pois(group) => self
+                .poi_rows(adventure, group)
+                .get(self.poi_cursor)?
+                .first()
+                .copied(),
+            // On the map, the POI of the popup.
+            DetailBox::Map => {
+                let focus = self.focus_of(adventure.id)?;
+                let (_, pois) = self.shown_pois(adventure)?;
+                pois.iter().find(|poi| poi.osm_id == focus.osm_id)
+            }
+            _ => None,
+        }
     }
 
     /// `J` and `K` move the link one step. At the end, the link stays.

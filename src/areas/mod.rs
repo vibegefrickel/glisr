@@ -84,6 +84,8 @@ pub(crate) enum Outcome {
 pub(crate) struct Fetched {
     pub(crate) bfn: Option<Outcome>,
     pub(crate) osm: Option<Outcome>,
+    /// `true` when the fetch asked the BfN or Overpass. Only then does `r` wait for the pause.
+    pub(crate) web: bool,
 }
 
 /// The end of the note of a failed source.
@@ -430,6 +432,7 @@ pub(crate) async fn fetch(
     tokio::task::spawn_blocking(move || Fetched {
         bfn: bfn.map(|answer| outcome(&lines, answer)),
         osm: osm.map(|answer| outcome(&lines, answer)),
+        web: asked > 0,
     })
     .await
     .map_err(|error| format!("find the sections: {error}"))

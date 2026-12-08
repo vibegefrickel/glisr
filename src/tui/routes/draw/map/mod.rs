@@ -6,7 +6,7 @@
 //! Until the picture comes, and in a terminal without pictures, the box shows the tracks in
 //! braille dots. Both share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
-//! The map draws the planned track in blue. A tracked track goes on top in red, and the planned
+//! The map draws the planned track in magenta. A tracked track goes on top in green, and the planned
 //! track under it is dim. Each track keeps its colour along its whole length. After `za`, the
 //! picture gets the overlay of the BfN with the protected areas from zoom `OVERLAY_MIN_ZOOM` on.
 //! Below it, the credit row says so. The POIs

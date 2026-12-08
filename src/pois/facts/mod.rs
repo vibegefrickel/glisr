@@ -171,8 +171,9 @@ pub(crate) fn rows<'a>(pois: &[&'a Poi]) -> Vec<Vec<&'a Poi>> {
 /// The shortest stretch without water that the box `Water gaps` lists, in metres.
 pub(crate) const GAP_MIN_M: u32 = 5000;
 
-/// The stretches of `GAP_MIN_M` or more without a water point along a track of `length_m`, in
-/// the order of the track: from the start, from each POI of the group Water and to the end.
+/// The stretches without a water point along a track of `length_m`, in the order of the track:
+/// from the start, from each POI of the group Water and to the end. The first stretch always
+/// stays, because it gives the water to carry from the start. The others need `GAP_MIN_M`.
 pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32) -> Vec<(u32, u32)> {
     let mut stops: Vec<u32> = pois
         .iter()
@@ -184,7 +185,9 @@ pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32) -> Vec<(u32, u32)> {
     stops
         .windows(2)
         .filter_map(|pair| Some((*pair.first()?, *pair.last()?)))
-        .filter(|&(from, to)| to - from >= GAP_MIN_M)
+        .enumerate()
+        .filter(|&(index, (from, to))| index == 0 || to - from >= GAP_MIN_M)
+        .map(|(_, gap)| gap)
         .collect()
 }
 

@@ -21,8 +21,9 @@ use crate::{
 /// The zoom and the centre of the map of the adventure in view. `follow_selection` resets them.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub(crate) struct MapView {
-    /// The tile levels above the fit of the tracks.
-    pub(crate) steps: u8,
+    /// The tile levels above the fit of the tracks, or below it when negative. The fit after
+    /// Enter on a POI is a small box, so `-` must go below it.
+    pub(crate) steps: i8,
     /// The centre in shares of the world after a pan or a zoom at the pointer. `None` keeps the
     /// centre of the fit.
     pub(crate) centre: Option<(f64, f64)>,
@@ -40,6 +41,16 @@ pub(crate) struct MapView {
     /// The POI of Enter in the centre of the fit. It stays after Esc closes the popup, so the
     /// map keeps its view. `0` and another adventure end it.
     pub(crate) around: Option<Coordinate>,
+    /// The cut of the profile at the start of the marker. While the marker moves the map, the
+    /// profile keeps this cut, so the curve stays still under it.
+    pub(crate) held: Option<Cut>,
+}
+
+/// The cut of the profile: the whole track at the fit, else the part inside a box.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Cut {
+    Whole,
+    Inside(MapFrame),
 }
 
 /// The place of the tile map in the last draw.
@@ -47,7 +58,7 @@ pub(crate) struct MapView {
 pub(crate) struct Drawn {
     /// The frame of the box at the zoom and the centre of the view, without the pan.
     pub(crate) frame: MapFrame,
-    /// The zoom of the fit of the tracks, the lowest zoom of the view.
+    /// The zoom of the fit of the tracks, the base of the steps of the view.
     pub(crate) fit_zoom: u8,
     /// The screen column and row of the top left cell of the box. The row lies above the pane
     /// when the column scrolls into the map.
@@ -110,9 +121,10 @@ impl MapView {
     /// The frame of the box at the steps and the centre of the view over `fit`, the frame of
     /// the fit of the tracks. The tile map and the profile share it, so both show one box.
     pub(crate) fn boxed(&self, fit: &MapFrame) -> MapFrame {
-        let steps = self.steps.min(MAX_ZOOM.saturating_sub(fit.zoom));
+        let zoom = (i16::from(fit.zoom) + i16::from(self.steps)).clamp(0, i16::from(MAX_ZOOM));
+        let zoom = u8::try_from(zoom).unwrap_or(fit.zoom);
         let centre = self.centre.unwrap_or_else(|| fit.centre_share());
-        MapFrame::around(centre, fit.zoom + steps, fit.scale, (fit.width, fit.height))
+        MapFrame::around(centre, zoom, fit.scale, (fit.width, fit.height))
     }
 
     /// The frame of the box after a zoom or a pan, from the steps and the centre of now, so the
@@ -144,16 +156,17 @@ impl MapView {
         self.pan = (0, 0);
     }
 
-    /// Zooms by `delta` levels between the fit and `MAX_ZOOM`. With `pointer`, the place under
+    /// Zooms by `delta` levels between zoom 0 and `MAX_ZOOM`. With `pointer`, the place under
     /// the pointer stays under it.
     fn zoom(&mut self, delta: i32, pointer: Option<Position>) {
         self.settle();
         let Some(drawn) = self.drawn else {
             return;
         };
-        let most = MAX_ZOOM.saturating_sub(drawn.fit_zoom);
-        let steps = (i32::from(self.steps) + delta).clamp(0, i32::from(most));
-        let Ok(steps) = u8::try_from(steps) else {
+        let least = -i32::from(drawn.fit_zoom);
+        let most = i32::from(MAX_ZOOM.saturating_sub(drawn.fit_zoom));
+        let steps = (i32::from(self.steps) + delta).clamp(least, most);
+        let Ok(steps) = i8::try_from(steps) else {
             return;
         };
         if steps == self.steps {
@@ -267,8 +280,8 @@ impl App {
                 self.map_view.drag = None;
                 self.map_view.settle();
                 let poi = self.poi_at(position).filter(|_| !self.map_view.moved);
-                if let Some((group, osm_id)) = poi.filter(|_| !self.merging()) {
-                    self.click_poi(group, &osm_id);
+                if let Some(osm_id) = poi.filter(|_| !self.merging()) {
+                    self.click_poi(&osm_id);
                     return true;
                 }
             }

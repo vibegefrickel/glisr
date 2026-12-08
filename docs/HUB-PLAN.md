@@ -10,18 +10,21 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-08
-- Commit: 416a97b (O3 and O4 are uncommitted)
-- Done: H11 milestones O0 to O4 of `docs/OFFLINE-PLAN.md`. O3: the key `offline.network` is
-  gone. The rule is "offline first, then the web" (the maintainer). The sources page shows the
-  days of the offline copies, the DEM notice of the licence and Natural Earth.
-  `Offline::areas` filters by source in SQL, and the shapes keep 6 decimals. O4: the README
-  and AGENTS.md describe the offline copy.
-- Open (agent): O5, the offline map, with its spike first. The O0 task of the BfN terms of use
-  stays open.
-- Open (user): commit O3 and O4. Then run `just install` and `glisr data update`. The update
-  runs the steps `bfn` and `dem` for the first time and writes the shorter shapes. Then
-  `glisr route regions` proposes the local names once. Then press `r` on each track with POIs.
-- Health: `just check` passes (2214 tests). No worker is live.
+- Commit: bc08174 (the Routes polish below is uncommitted)
+- Done: H11 O0 to O4. `offline.network` is gone: offline first, then the web (the maintainer).
+- Done: the Routes polish. The tracked track is plain green, the planned track plain magenta
+  and the areas plain red (overlay 0.38). Sights POIs are light blue, and the marker is smaller.
+  Enter enters a box as `i` does. The Water gaps box always lists the first stretch.
+- Done: the map centres on the profile marker, and the profile keeps its cut. Enter or a
+  click on a POI gives the map the keys, and Esc closes only the popup. `-` zooms out below
+  the fit. `r` waits 30 s only after a fetch that asked a web service.
+- Open (agent): O5, the offline map, with its spike first. The O0 task of the BfN terms of
+  use stays open. Ask the maintainer if the water gaps need a limit below 5 km: after km 77.1
+  of Zittauschweizverbindung, the longest stretch without water is 4.7 km.
+- Open (user): commit the Routes polish. Run `just install` and `glisr data update` for the
+  shorter shapes, then try the new colours and keys in Ghostty.
+- Health: `just check` passes (2208 tests). The review of this session has no open finding.
+  No worker is live.
 
 ## The workflow of the maintainer
 
@@ -182,8 +185,8 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   | trekking_site | Stay & go | `tourism=camp_site` with `backcountry=yes` or `camp_site=basic` |
 
   The groups have their own colours (2026-12-06): ANSI slots of the terminal theme, as agendr
-  gives each calendar a slot. Water cyan, Food yellow, Sights green, Stay & go white. Red and blue
-  belong to the tracks, magenta to the protected areas. The dots on the tile map have a radius of
+  gives each calendar a slot. Water cyan, Food yellow, Sights light blue, Stay & go white. Green and magenta
+  belong to the tracks, red to the protected areas and the marker (since 2026-12-08). The dots on the tile map have a radius of
   4 px and a dark ring. The maintainer carries a water filter, so
   every spring counts as water. The list has no `historic=memorial` and no wayside crosses,
   because OSM has very many of them. The query asks for `denotation=natural_monument`, not for
@@ -424,8 +427,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **No "no night" mark** (2026-12-06). The box and the sheet list each area with its km, its
   class and its name, and no mark. The maintainer knows the rules of the classes.
 - **The overlay of the map** (2026-12-05, one colour since 2026-12-06). The overlay of the BfN
-  shows only the Naturschutzgebiete and the Nationalparke, both in purple, apart from the red
-  and the blue of the tracks. The legend names one entry, `Protected area`. The WMS has only its default style,
+  shows only the Naturschutzgebiete and the Nationalparke, both in red (purple until 2026-12-08),
+  apart from the green and the magenta of the tracks. The legend names one entry, `Protected area`. The WMS has only its default style,
   and the hatchings and the dots of the other classes hid the map.
 - **No band along the track** (2026-11-27). The map draws no section of an area along the
   track, in no view. `ga` shows or hides the overlay of the BfN only. The section list below the
@@ -487,8 +490,15 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   sunrise, the sunset and the daylight of the first day at the start of the track. It needs no
   forecast, so a trip months ahead shows it too.
 - **A click on a POI** (2026-12-06). A click on a POI of the tile map does what Enter on that POI
-  in its box does. Then Esc closes the popup, and the focus stays in the box of the POI. A drag
-  that starts on a POI only pans. The braille map takes no click.
+  in its box does. A drag that starts on a POI only pans. The braille map takes no click.
+- **The map takes the keys after a POI** (2026-12-08). Enter on a POI row and a click on a POI
+  give the Map box the focus, because the column scrolls to the map and the POI box leaves the
+  view. Esc on the map closes only the popup, and the map keeps the keys and its zoom. `og`,
+  `oo` and `ow` work on the map while the popup shows. `j` and `k` no longer move the popup.
+- **The map follows the marker** (2026-12-08). Each step of the marker centres the map on it at
+  its zoom. The profile keeps its cut meanwhile.
+- **No pause after an offline fetch** (2026-12-08). `r` waits 30 s only after a fetch that asked
+  a web service.
 - **The marker of the profile** (2026-12-06). The box is `Elevation profile`. `i` there starts a
   red marker at the first full km in view, and `h` and `l` move it one km. The profile shows a
   red line at its km and the km with the elevation under the legend. The map shows a red dot at
@@ -524,7 +534,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   side layout of the notes.
 - **One track view** (2026-12-05). The view of `Tab` is gone. The tracked track is on top, else
   the planned track, and the POIs and the areas follow it. With a tracked track, the planned
-  track is dim under the red tracked track, and the red has an alpha of 0.75, so the blue shows
+  track is dim under the green tracked track (red until 2026-12-08), and the green has an alpha
+  of 0.75, so the magenta (blue until 2026-12-08) shows
   through where they overlap. The profile shows both curves on one scale, without the label
   "Elevation of the … track". `x` asks `y`, `p` or `t`. `:split` and `:import` ask `p` or `t`.
 - **The profile follows the map** (2026-12-05). After a zoom or a pan, the profile shows the
@@ -546,7 +557,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   commands with completion (`:merge`, `:split`, `:group`, `:rename`, `:import`, `:delete`, Gear
   `:merge` and `:template`). A command has no focus. One table per tab feeds the key handler and
   the hint of a pending prefix in the status bar, and the help builds its prefix rows from the
-  same table. `B` stays a key in every tab. Only `i` enters a box of the Routes details. `e`
+  same table. `B` stays a key in every tab. `i` and Enter enter a box of the Routes details (Enter since
+  2026-12-08). `e`
   never enters a box, and it only edits. Inside a box, only the `z` prefix, `gg` of the inner
   cursors and `og` of the POIs start. The rule is item 14 of the decisions in
   `../tuilibr/docs/plan.md`, and the other apps follow it.
@@ -846,7 +858,7 @@ facets and the rows of the tracks move into the column. The migration to schema 
 word start) and the speed of the tracked track.
 
 The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks: the tracked
-track in red on top of the dimmed planned track.
+track in green on top of the dimmed planned track.
 
 ```
  Planned                      2 ⎸ Rennsteig, May 2026 · 18–20 May 2026 · Hörschel
@@ -914,10 +926,9 @@ track in red on top of the dimmed planned track.
     stops on each area, on each POI, on the headings `Notes`, `Post-trip notes` and `Links` and
     on each link.
   - `Ctrl-d`, `Ctrl-u` and the wheel scroll the column and do not move the cursor.
-  - On a POI, `Enter` centres the map on the POI and opens its popup next to the centre. `j` and
-    `k` move the popup to the next POI. `og` opens the POI in Google Maps, `oo` on OpenStreetMap
-    and `ow` on its website. The first Esc closes the popup, and the map keeps its view. `0` or
-    another adventure shows the whole track again. The second Esc leaves the box.
+  - On a POI, `Enter` centres the map on the POI, opens its popup next to the centre and gives
+    the map the keys. `og` opens the POI in Google Maps, `oo` on OpenStreetMap and `ow` on its
+    website. Esc closes the popup, and the map keeps the keys, its zoom and its view. `0` or another adventure shows the whole track again.
 
 ## The screen of the Transport tab
 

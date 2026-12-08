@@ -85,8 +85,9 @@ fn fetch_state(app: &App, key: (AdventureId, TrackKind)) -> Vec<String> {
     state
 }
 
-/// The lines of the box `Water gaps`: each stretch of `GAP_MIN_M` or more without a water point
-/// along the track on top, the longest in bold, then the state of the fetch of the POIs.
+/// The lines of the box `Water gaps`: the stretch to the first water point, then each stretch of
+/// `GAP_MIN_M` or more without one along the track on top, the longest in bold, then the state
+/// of the fetch of the POIs.
 pub(super) fn water_gap_lines(
     app: &App,
     adventure: &Adventure,
@@ -107,10 +108,10 @@ pub(super) fn water_gap_lines(
         && app.pois.error_of(key).is_none()
         && app.pois.note_of(key).is_none();
     let asked = (stored || fetched) && app.pois.loading != Some(key);
+    let length = adventure
+        .track(kind)
+        .map_or(0, |track| track.stats.distance_m);
     let gaps = if asked {
-        let length = adventure
-            .track(kind)
-            .map_or(0, |track| track.stats.distance_m);
         facts::water_gaps(&app.listed_pois(adventure, PoiGroup::Water), length)
     } else {
         if state.is_empty() {
@@ -118,7 +119,8 @@ pub(super) fn water_gap_lines(
         }
         Vec::new()
     };
-    if asked && gaps.is_empty() && state.is_empty() {
+    let short = |&(from, to): &(u32, u32)| to - from < facts::GAP_MIN_M;
+    if asked && gaps.iter().all(short) && state.is_empty() {
         let text = format!(
             "No stretch of {} km or more without water.",
             facts::GAP_MIN_M / 1000
@@ -128,7 +130,8 @@ pub(super) fn water_gap_lines(
     let longest = gaps.iter().map(|(from, to)| to - from).max();
     let mut lines: Vec<Line<'static>> = gaps
         .iter()
-        .map(|&(from, to)| {
+        .enumerate()
+        .map(|(index, &(from, to))| {
             let text = format!(
                 "km {:.1}–{:.1}  {:.1} km",
                 f64::from(from) / 1000.0,
@@ -140,7 +143,11 @@ pub(super) fn water_gap_lines(
             } else {
                 Style::new()
             };
-            Line::from(Span::styled(text, style))
+            let mut spans = vec![Span::styled(text, style)];
+            if index == 0 && to < length {
+                spans.push(Span::styled("  first water", frame::note()));
+            }
+            Line::from(spans)
         })
         .collect();
     lines.extend(

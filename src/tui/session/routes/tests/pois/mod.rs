@@ -269,12 +269,14 @@ async fn the_box_lists_the_pois_where_enter_centres_the_map_and_og_opens_it() {
         opened(),
         ["https://www.google.com/maps/search/?api=1&query=50.906000%2C10.312000"]
     );
-    // The first Esc closes the popup, the second leaves the box.
+    // The first Esc closes the popup and the map keeps the keys, the second leaves the map.
     session.on_event(&key(KeyCode::Esc));
+    assert_eq!(session.app.inside_box(), Some(DetailBox::Map));
     session.on_event(&key(KeyCode::Esc));
     assert_eq!(session.app.poi_focus, None);
     assert_eq!(session.app.pane, Pane::Details);
     // Another adventure ends the focus too.
+    session.app.focus(DetailBox::Pois(PoiGroup::Food));
     session.on_event(&key(KeyCode::Char('i')));
     session.on_event(&key(KeyCode::Enter));
     assert!(session.app.poi_focus.is_some());
@@ -343,8 +345,9 @@ async fn pois_with_a_note_are_stored_without_the_mark_and_show_the_note() {
     let key = (id, TrackKind::Tracked);
     session.store.clear_pois(id, TrackKind::Tracked).unwrap();
     let stamp = session.store.stamp(id, TrackKind::Tracked);
-    let note = "Part of the track is outside the offline data.".to_owned();
+    let note = "Overpass stopped early.".to_owned();
     let result = Ok(crate::pois::Fetched {
+        web: true,
         pois: pois.clone(),
         note: Some(note.clone()),
     });

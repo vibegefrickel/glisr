@@ -225,6 +225,7 @@ async fn a_track_inside_the_offline_coverage_asks_no_web_service() {
         .unwrap();
     assert_eq!(ids(&fetched), ["node/101", "node/102"]);
     assert_eq!(fetched.note, None);
+    assert!(!fetched.web, "r needs no pause after it");
     assert!(server.bodies().is_empty());
 }
 
@@ -246,6 +247,7 @@ async fn the_part_outside_goes_to_overpass_and_its_pois_join_the_offline_pois() 
     .await
     .unwrap();
     assert_eq!(ids(&fetched), ["node/101", "node/102", "node/7"]);
+    assert!(fetched.web);
     assert_eq!(server.bodies().len(), 1);
 }
 

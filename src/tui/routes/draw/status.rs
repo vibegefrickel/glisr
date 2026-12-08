@@ -11,7 +11,7 @@ use ratatui::{
 use tuilibr::time;
 
 use crate::{
-    model::{PoiGroup, Status},
+    model::Status,
     pois::facts,
     tracks::merge,
     tui::{
@@ -78,7 +78,7 @@ fn prefix_hint(app: &App) -> Option<BarText> {
         .keys
         .pending()
         .filter(|_| matches!(app.mode(), Mode::Normal | Mode::Box));
-    prefix::hint(keys::pairs(app.inside_box()), pending)
+    prefix::hint(keys::pairs(app.inside_box(), app.popup_shows()), pending)
 }
 
 /// The note after the tabs while an import of `:import` runs, as the fetch of the Weather tab.
@@ -205,7 +205,7 @@ fn hint(app: &App, width: usize) -> String {
         Status::Done => "D planned",
     };
     let keys = match (app.inside_box(), app.focused_box()) {
-        (Some(DetailBox::Pois(_)), _) => return poi_hint(app),
+        (Some(DetailBox::Map), _) if app.popup_shows() => return popup_hint(app),
         (Some(inside), _) => return inside_hint(inside).to_owned(),
         (None, Some(focused)) => {
             let enter = enter_hint(focused);
@@ -259,21 +259,14 @@ const fn inside_hint(inside: DetailBox) -> &'static str {
     }
 }
 
-/// The keys inside the POIs. With the popup open, `j k` move the popup, `ow` shows only for a
-/// POI with a website, and Esc closes the popup.
-fn poi_hint(app: &App) -> String {
-    if app
-        .selected()
-        .and_then(|adventure| app.focus_of(adventure.id))
-        .is_none()
-    {
-        return inside_hint(DetailBox::Pois(PoiGroup::Water)).to_owned();
-    }
+/// The keys on the map with the popup of a POI. `ow` shows only for a POI with a website, and
+/// Esc closes the popup.
+fn popup_hint(app: &App) -> String {
     let website = app
         .cursor_poi()
         .and_then(facts::website)
         .map_or("", |_| " · ow website");
-    format!("j k next POI · oo osm{website} · og google maps · esc close · ? help")
+    format!("oo osm{website} · og google maps · h j k l pan · esc close · ? help")
 }
 
 /// The keys of the focused box that work without `i`, with the separator before them.

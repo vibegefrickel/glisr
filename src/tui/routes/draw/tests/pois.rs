@@ -129,14 +129,25 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     app.apply(Action::Enter);
     let terminal = drawn(&mut app, 120, 100);
     let (column, row) = find(&terminal, '◆').unwrap();
-    let text = screen(&terminal);
-    assert!(text.contains("◆   39km"), "{text}");
+    // The map takes the keys and fills the frame of its box: the ◆ sits in its middle.
     let rows = rows(&terminal);
+    let (top, bottom) = box_rows(&rows, "Map").unwrap();
+    let middle = usize::midpoint(top, bottom);
+    assert!(row.abs_diff(middle) <= 1, "row {row}, middle {middle}");
+    assert!(column > 60, "{column}");
+    // Esc closes the popup, and the map keeps the keys.
+    app.apply(Action::Back);
+    let terminal = drawn(&mut app, 120, 100);
+    assert_eq!(find(&terminal, '◆'), None);
+    assert_eq!(app.inside_box(), Some(DetailBox::Map));
+    inside(&mut app, DetailBox::Pois(PoiGroup::Food));
+    let terminal = drawn(&mut app, 120, 100);
+    let rows = super::rows(&terminal);
     // The selection wins over the colour of the group on the row of the inner cursor.
     let (cursor_row, line) = rows
         .iter()
         .enumerate()
-        .find(|(_, line)| line.contains("◆   39km"))
+        .find(|(_, line)| line.contains("39km") && line.contains("bakery"))
         .unwrap();
     let start = line.split("bakery").next().unwrap().chars().count();
     let cell = (
@@ -145,15 +156,6 @@ fn the_braille_map_marks_the_pois_and_enter_puts_one_in_the_centre() {
     );
     let style = terminal.backend().buffer()[cell].style();
     assert_eq!(style.fg, Some(Color::Black));
-    // The map fills the frame of its box: the ◆ sits in its middle.
-    let (top, bottom) = box_rows(&rows, "Map").unwrap();
-    let middle = usize::midpoint(top, bottom);
-    assert!(row.abs_diff(middle) <= 1, "row {row}, middle {middle}");
-    assert!(column > 60, "{column}");
-    app.apply(Action::Back);
-    app.apply(Action::Back);
-    let terminal = drawn(&mut app, 120, 100);
-    assert_eq!(find(&terminal, '◆'), None);
 }
 
 #[test]
@@ -178,8 +180,7 @@ fn a_poi_beyond_the_box_after_enter_has_no_mark() {
     inside(&mut app, DetailBox::Pois(PoiGroup::Water));
     app.apply(Action::Enter);
     let terminal = drawn(&mut app, 120, 100);
-    let text = screen(&terminal);
-    assert!(text.contains("◆   12km"), "{text}");
+    assert!(find(&terminal, '◆').is_some(), "{}", screen(&terminal));
     // The bakery lies 4 km north-east of the tap and the third POI 4 km south-east, beyond the
     // box of 1500 m.
     assert_eq!(rows(&terminal).join("").matches('●').count(), 0);
@@ -211,7 +212,7 @@ fn enter_opens_the_popup_of_the_poi_next_to_the_centre_and_esc_closes_it() {
         .bg;
     assert_eq!(ground, Some(Color::Black));
     // The keys of the popup stand in the message row, and `ow` only for a POI with a website.
-    let keys = "j k next POI · oo osm · og google maps · esc close";
+    let keys = "oo osm · og google maps · h j k l pan · esc close";
     assert!(rows.last().unwrap().contains(keys), "{rows:#?}");
     app.adventures[0].tracks[1].pois[1]
         .tags
@@ -245,7 +246,7 @@ fn the_water_gaps_run_between_the_water_points_and_name_the_fetch() {
     let text = screen(&drawn(&mut app, 120, 120));
     assert!(text.contains("╭─ Water gaps "), "{text}");
     // The tap at 12.4 km is the only water point of the 62.1 km, and the bakery is no water.
-    assert!(text.contains("km 0.0–12.4  12.4 km"), "{text}");
+    assert!(text.contains("km 0.0–12.4  12.4 km  first water"), "{text}");
     assert!(text.contains("km 12.4–62.1  49.7 km"), "{text}");
     let mut app = on_ridge();
     let text = screen(&drawn(&mut app, 120, 120));

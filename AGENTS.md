@@ -351,7 +351,9 @@ A milestone that adds a module adds its line here.
   go into the store per source: a complete source replaces its rows and gets a mark in
   `area_fetches`, and a failed source (a failed layer, a failed service or a `remark`) keeps its
   rows and gets no mark. The marks load into `Track::area_marks`. The automatic fetch asks only
-  the unmarked sources, and `r` asks all. A session test that stores invented areas and wants no
+  the unmarked sources, and `r` asks all. `r` waits `fetches::PAUSE` (30 s) after the start of
+  a fetch, but only after a fetch that asked a web service: `Fetched::web` of the POIs and of
+  the areas, else `Fetches::offline_only` ends the pause, also for a result that drops. A session test that stores invented areas and wants no
   fetch writes both marks and loads the adventures again. A test that rolls the schema back below
   version 11 drops `area_fetches` first. The status
   row shows the error or the note of a fetch only while its track is in view (`App::shows`), and
@@ -367,10 +369,12 @@ A milestone that adds a module adds its line here.
 - A POI category gets its group from `PoiCategory::group`: Water, Food, Sights or Stay & go. The
   colour of the group comes only from `tui::routes::draw::poi_color`, an ANSI slot of the terminal
   theme, for the tile map, the braille map, the legend and the box. All protected areas take
-  `draw::AREA_COLOR`, magenta. As in agendr, the POIs keep away from the slots with a meaning:
-  red for the tracked track and the marker, blue for the planned track, magenta for the areas.
-  `load_map` resolves the slots to RGB with the terminal palette into the `Scene`
-  (`poi_colors`, `pin_ring`, `area_color`), as it does for the tracks. The order of `PoiCategory::ALL` decides the category of an
+  `draw::AREA_COLOR`. The tracks, the areas and the marker take plain RGB, not a slot of the
+  theme (since 2026-12-08): the tracked track `0,255,0`, the planned track `255,0,255`, the areas
+  and the marker `255,0,0`. A theme gave tones that faded on the softened tiles. The POIs keep
+  the slots: Water cyan, Food yellow, Sights light blue, Stay & go white. `load_map` resolves all
+  colours to RGB with the terminal palette into the `Scene` (`poi_colors`, `pin_ring`,
+  `area_color`, `marker_color`). The BfN overlay mixes in the area colour at 0.38 of its alpha. The marker has a radius of 3.5 px. The order of `PoiCategory::ALL` decides the category of an
   element with two tags: supermarket, bakery and fuel come first. The tree rule asks for
   `denotation=natural_monument` with `also: natural=tree`, because a query for every
   `natural=tree` gets every street tree of a town. The query asks by key and value only, and
@@ -407,6 +411,8 @@ A milestone that adds a module adds its line here.
   and a new spec. Until the new picture comes, a picture that differs only in its frame stands in
   with its crop (`MapSpec::same_scene`). A draw test reads the crop from the flush of
   `PictureCache` (`tests/zoom.rs`, `crop_of`).
+- `MapView::steps` is signed: `-` zooms out below the fit down to zoom 0 (since 2026-12-08),
+  because the fit after Enter on a POI is the box of `FOCUS_M` around it.
 - `App::map_view` belongs to the adventure in view. `follow_selection`, `0` and `Enter` on a
   POI reset it. Esc only closes the popup: `MapView::around` keeps the POI in the centre of the
   fit. The draw writes `map_view.drawn`, and it is `None` while the tile map is not in view. `=`
@@ -517,7 +523,9 @@ A milestone that adds a module adds its line here.
   and `shape::point_at` keep a track across the antimeridian in one piece (`corridor::near`).
 - The box `Water gaps` stands next to Protected areas. It lists each stretch of
   `pois::facts::GAP_MIN_M` or more without a POI of the group Water, from the start through each
-  water point to the end of the track on top (`facts::water_gaps`), the longest in bold. It shares
+  water point to the end of the track on top (`facts::water_gaps`), the longest in bold. The
+  first stretch always stays, also below `GAP_MIN_M`: it gives the water to carry from the
+  start. The box marks it `first water`, and the sheet `to the first water`. It shares
   the fetch state of the POI boxes (`draw::pois::fetch_state`) and waits while a fetch runs.
 - The Forecast box starts with the sunrise, the sunset and the daylight of the first day at the
   start of the track (`forecast::sun_text`, `sky::sun_times`). The line needs no forecast, so it
@@ -533,9 +541,12 @@ A milestone that adds a module adds its line here.
   point the tiles at the test server. `:sheet` of the Gear tab writes the checklist of the open
   list in the loop (`sheet::write_packing`), because it needs no network. The session tests of
   Gear set `Session::open_sheet`.
-- A click on a POI of the tile map is Enter on that POI in its box (`App::click_poi`). The box
-  of its group takes the focus with the cursor on it, so Esc closes the popup and stays in that
-  box. `App::poi_at` finds the nearest POI within one cell from `map_view.drawn` and the pan. A
+- Enter on a POI row and a click on a POI of the tile map (`App::click_poi`) open the popup and
+  give the Map box the keys (since 2026-12-08). Inside the map, the map takes every row, so the
+  box in focus is the box in view. Esc on the map closes only the popup: the map keeps the
+  keys, its zoom and its view, and the second Esc leaves the map. `og`, `oo` and
+  `ow` work on the map only while the popup shows (`keys::pairs` takes `popup`), and
+  `App::cursor_poi` gives the POI of the popup there. `App::poi_at` finds the nearest POI within one cell from `map_view.drawn` and the pan. A
   release counts as a click only when the drag did not move (`MapView::moved`). The braille map
   takes no click.
 - Inside the box `Elevation profile`, `h` and `l` move the marker one km along the track on top
@@ -544,6 +555,9 @@ A milestone that adds a module adds its line here.
   draws the marker into its picture, a red dot in the dark ring of the POIs (`MapSpec::marker`,
   `Scene::marker`). `MapSpec::same_scene` ignores the marker, so the old picture stands in until
   the picture with the moved marker comes. The braille map draws a red `●` from the `Viewport`. The marker shows only while the user is inside the profile.
+  The map centres on the marker at each step (`follow_marker`, `tiles::share_of`) and keeps
+  its zoom. The profile keeps the cut of the start of the marker meanwhile (`MapView::held`,
+  `App::profile_span`), so the curve stays still under the marker.
 - Below the header, the details are framed boxes: Map, Elevation profile, then a grid of two columns. Its
   last row holds Notes left and Post-trip notes right. The draw and the moves of the focus read one table, `GRID`. When a grid
   column gets fewer than `SIDE_MIN_WIDTH` cells, the grid becomes one column in the order of
@@ -562,8 +576,8 @@ A milestone that adds a module adds its line here.
   is in the centre: a pan or a zoom at the pointer hides it. The tile map lies under the cells
   (`PictureCache::place_map` with `place_crop_under`). Thus only a cell with a ground other than
   the default covers the picture. The popup has the ground of the terminal (`frame::ground()`),
-  else `Color::Black`. Inside the POIs, `j` and `k` move the popup, and the first Esc closes it.
-  The keys of the popup stand in the message row (`poi_hint`), not in the popup.
+  else `Color::Black`. The keys of the popup stand in the message row (`popup_hint`), not in
+  the popup.
 - A picker, a form or the help covers the pictures with `PictureCache::cover`, not with a hide.
   The pictures of the frame go under the cells, and the box of `frame::dialog_box` has the ground
   of the terminal, so the pictures beside the box stay. While such a box shows, the selected
@@ -577,7 +591,8 @@ A milestone that adds a module adds its line here.
   next key (`prompt::label`). `Store::set_notes` takes the stored text that the edit started
   from and refuses the write when the store holds another text. After a refusal, the notes prompt
   opens again with the new stored text, a blank line and the draft.
-- `i` has no import. In the details, only `i` enters the focused box. `e` edits: on the boxes
+- `i` has no import. In the details, `i` and Enter enter the focused box (since 2026-12-08).
+  Inside the POIs and the Links, Enter keeps its own use. `e` edits: on the boxes
   of the notes, it opens the prompt of the note, as `i` does, and Ctrl-G in the prompt opens the
   editor. Inside the Links box, it edits the link under
   the cursor. On the other boxes, `e` does nothing. In the list, `i` does nothing. Only `:import` and `glisr route import` import a GPX file. A routes session test runs
@@ -611,7 +626,7 @@ A milestone that adds a module adds its line here.
   the session must call it too.
 - The planned track under a tracked track is dim (`UNDER_MODIFIER`, `UNDER_ALPHA`). The tracked
   track has the alpha `TRACKED_ALPHA`. The tile render draws all edges before the lines, so the
-  blue line shows through the red line. The profile draws both tracks on one scale
+  magenta line shows through the green line. The profile draws both tracks on one scale
   (`chart::profile::chart` takes several series).
 - `x` asks `y` (the adventure), `p` or `t` (one track), with only the keys of the tracks that
   exist. `:split` asks `p` or `t`, then `y`. `:import` always asks `p` or `t`.
@@ -670,8 +685,9 @@ A milestone that adds a module adds its line here.
   reason in `[app.glisr]` of `tuilibr/lints-allow.toml`.
 - `frame::accent()` is the one colour of everything active. A highlight of the active state goes
   through `frame::selection()`, `unfocused_selection()`, `pill()` or
-  `accent()`, never through a colour literal of its own. The category colours are the one
-  exception: `tui::colors` gives each category of a list one of ten RGB colours with distinct
+  `accent()`, never through a colour literal of its own. Two exceptions exist. The plain RGB of the
+  tracks, the areas and the marker of Routes is the first (`tui::routes::draw`). The category
+  colours are the second: `tui::colors` gives each category of a list one of ten RGB colours with distinct
   hues. The ANSI palette has too many blue tones for a chart. The heading block and the chart bar
   of a category take that colour. The list kinds keep ANSI colours. The closet and lists table
   headings take `DarkGray` with `White`. In the unfocused pane, `soften_headings` removes the dim

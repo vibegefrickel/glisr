@@ -208,9 +208,9 @@ async fn the_stored_sections_draw_no_band_along_the_track() {
     // The equality with the picture without sections makes sure that no band of the areas lies
     // along the track.
     assert_eq!(with_sections, plain);
-    let purple = Palette::default().rgb(AREA_COLOR);
+    let area_rgb = Palette::default().rgb(AREA_COLOR);
     assert!(
-        !with_sections.pixels().any(|pixel| near(pixel.0, purple)),
-        "the purple of the areas lies along the track"
+        !with_sections.pixels().any(|pixel| near(pixel.0, area_rgb)),
+        "the colour of the areas lies along the track"
     );
 }

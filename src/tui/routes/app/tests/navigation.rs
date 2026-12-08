@@ -65,8 +65,10 @@ fn ctrl_d_and_ctrl_u_scroll_the_column_of_the_details() {
         !app.detail_follow,
         "a scroll keeps the lines where they are"
     );
-    // Enter on a box does nothing in normal mode.
+    // Enter on a box enters it, as `i` does, and Esc leaves it.
     app.apply(Action::Enter);
+    assert_eq!((app.pane, app.in_box), (Pane::Details, true));
+    app.apply(Action::Back);
     assert_eq!((app.pane, app.in_box), (Pane::Details, false));
     // A new adventure starts its details at the top.
     app.detail_box = DetailBox::Links;

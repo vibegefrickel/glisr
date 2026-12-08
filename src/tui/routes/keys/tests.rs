@@ -5,7 +5,7 @@ use crossterm::event::{KeyEventKind, KeyModifiers};
 use super::*;
 
 fn press(map: &mut KeyMap, code: KeyCode, modifiers: KeyModifiers) -> Option<Action> {
-    map.action(KeyEvent::new(code, modifiers), None)
+    map.action(KeyEvent::new(code, modifiers), None, false)
 }
 
 /// The action of the plain keys `first` and `second`, one after the other.
@@ -100,18 +100,21 @@ fn o_opens_outside_glisr() {
 }
 
 #[test]
-fn inside_the_pois_only_the_open_keys_of_a_poi_start_with_o() {
-    let opens = |inside| {
-        pairs(Some(inside))
+fn inside_the_pois_and_on_the_map_with_a_popup_only_the_open_keys_of_a_poi_start_with_o() {
+    let opens = |inside, popup| {
+        pairs(Some(inside), popup)
             .filter(|pair| pair.key.prefix == "o")
             .map(|pair| pair.action)
             .collect::<Vec<_>>()
     };
+    let poi_opens = [Action::OpenMaps, Action::OpenOsm, Action::OpenWebsite];
     assert_eq!(
-        opens(DetailBox::Pois(crate::model::PoiGroup::Water)),
-        [Action::OpenMaps, Action::OpenOsm, Action::OpenWebsite]
+        opens(DetailBox::Pois(crate::model::PoiGroup::Water), false),
+        poi_opens
     );
-    assert!(opens(DetailBox::Links).is_empty());
+    assert_eq!(opens(DetailBox::Map, true), poi_opens);
+    assert!(opens(DetailBox::Map, false).is_empty(), "no popup, no POI");
+    assert!(opens(DetailBox::Links, true).is_empty());
 }
 
 #[test]
@@ -168,5 +171,5 @@ fn the_control_keys_and_a_release() {
     );
     let mut release = KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE);
     release.kind = KeyEventKind::Release;
-    assert_eq!(map.action(release, None), None);
+    assert_eq!(map.action(release, None, false), None);
 }

@@ -2,7 +2,7 @@
 //! end of the focus on another adventure.
 
 use super::*;
-use crate::model::{Poi, PoiCategory};
+use crate::model::{Poi, PoiCategory, PoiGroup};
 
 fn poi(osm_id: &str, at_m: u32, latitude: f64) -> Poi {
     Poi {
@@ -31,7 +31,7 @@ fn on_ridge() -> App {
         .pois = vec![poi("node/1", 1200, 50.05), poi("node/2", 5400, 50.07)];
     app.select(2);
     app.follow_selection();
-    inside(&mut app, DetailBox::Pois(crate::model::PoiGroup::Water));
+    inside(&mut app, DetailBox::Pois(PoiGroup::Water));
     app
 }
 
@@ -64,10 +64,7 @@ fn the_inner_cursor_moves_over_the_listed_pois_of_the_track_of_the_view() {
     app.apply(Action::Left);
     assert_eq!(
         (app.pane, app.detail_box),
-        (
-            Pane::Details,
-            DetailBox::Pois(crate::model::PoiGroup::Water)
-        )
+        (Pane::Details, DetailBox::Pois(PoiGroup::Water))
     );
     // Outside the box, no POI is under the cursor.
     app.apply(Action::Back);
@@ -75,7 +72,7 @@ fn the_inner_cursor_moves_over_the_listed_pois_of_the_track_of_the_view() {
 }
 
 #[test]
-fn enter_centres_the_map_on_the_poi_and_esc_keeps_the_view() {
+fn enter_centres_the_map_on_the_poi_and_esc_closes_only_the_popup() {
     let mut app = on_ridge();
     app.detail_scroll = 7;
     app.poi_cursor = 1;
@@ -86,23 +83,22 @@ fn enter_centres_the_map_on_the_poi_and_esc_keeps_the_view() {
     assert_eq!(app.detail_scroll, 0, "the map shows");
     assert!(app.status.text.is_empty(), "the popup names the POI");
     assert_eq!(app.focus_of(AdventureId(3)), None);
-    // With the popup open, `k` moves the popup to the POI before.
-    app.apply(Action::Up);
-    assert_eq!(app.focus_of(AdventureId(1)).unwrap().osm_id, "node/1");
+    // The map takes the keys, so the box in focus is the box in view.
+    assert_eq!(app.inside_box(), Some(DetailBox::Map));
+    assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2", "og opens it");
     app.map_view.steps = 2;
     app.apply(Action::Back);
     assert_eq!(app.poi_focus, None, "the first Esc closes the popup");
-    assert!(app.in_box);
+    assert_eq!(
+        app.inside_box(),
+        Some(DetailBox::Map),
+        "the map keeps the keys"
+    );
     assert!(
         app.map_view.around.is_some(),
         "the map keeps the POI in its centre"
     );
     assert_eq!(app.map_view.steps, 2, "the map keeps its zoom");
-    app.apply(Action::Up);
-    assert_eq!(
-        app.poi_focus, None,
-        "without the popup, k only moves the cursor"
-    );
     app.apply(Action::Back);
     assert!(!app.in_box, "the second Esc leaves the box");
     app.apply(Action::Back);
@@ -196,7 +192,7 @@ fn a_reload_with_other_pois_keeps_the_inner_cursor_on_its_poi() {
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
     assert_eq!(
         (app.detail_box, app.in_box),
-        (DetailBox::Pois(crate::model::PoiGroup::Water), true)
+        (DetailBox::Pois(PoiGroup::Water), true)
     );
     // The POI under the cursor went away: the cursor keeps its index within the new POIs.
     let gone = with_pois(&app, vec![poi("node/0", 100, 50.01)]);
@@ -216,16 +212,14 @@ fn a_reload_without_the_focused_poi_ends_the_focus_and_the_zoom() {
 }
 
 #[test]
-fn zero_ends_the_poi_focus_only_in_the_map_box() {
+fn zero_on_the_map_ends_the_poi_focus() {
     let mut app = on_ridge();
     app.apply(Action::Enter);
     assert!(app.poi_focus.is_some());
-    app.apply(Action::FitMap);
-    assert!(app.poi_focus.is_some(), "0 inside the POIs does nothing");
-    app.apply(Action::Back);
-    app.focus(DetailBox::Map);
+    assert_eq!(app.inside_box(), Some(DetailBox::Map));
     app.apply(Action::FitMap);
     assert_eq!(app.poi_focus, None);
+    assert_eq!(app.map_view.around, None, "the map shows the whole track");
 }
 
 #[test]
@@ -243,10 +237,7 @@ fn each_group_has_its_own_box_and_another_box_starts_its_cursor_at_the_top() {
     app.apply(Action::Back);
     app.apply(Action::Right);
     app.apply(Action::EnterBox);
-    assert_eq!(
-        app.inside_box(),
-        Some(DetailBox::Pois(crate::model::PoiGroup::Food))
-    );
+    assert_eq!(app.inside_box(), Some(DetailBox::Pois(PoiGroup::Food)));
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/5");
 }
 
@@ -258,15 +249,15 @@ fn the_cursor_moves_over_the_rows_and_a_click_focuses_the_clicked_poi_of_a_row()
         .pois
         .insert(1, poi("node/3", 1300, 50.051));
     let id = app.adventures[0].id;
-    let rows = app.poi_rows(&app.adventures[0], crate::model::PoiGroup::Water);
+    let rows = app.poi_rows(&app.adventures[0], PoiGroup::Water);
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].len(), 2);
     app.apply(Action::Down);
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
     app.apply(Action::Down);
     assert_eq!(app.poi_cursor, 1, "the cursor stays on the last row");
-    // The click on the second POI of the first row focuses that POI, with the cursor on its row.
-    app.click_poi(crate::model::PoiGroup::Water, "node/3");
-    assert_eq!(app.poi_cursor, 0);
+    // The click on the second POI of the first row focuses that POI, and the map takes the keys.
+    app.click_poi("node/3");
     assert_eq!(app.focus_of(id).unwrap().osm_id, "node/3");
+    assert_eq!(app.inside_box(), Some(DetailBox::Map));
 }

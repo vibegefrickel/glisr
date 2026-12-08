@@ -38,34 +38,41 @@ use crate::{
     },
 };
 
-/// The colour of the planned track, from the terminal palette.
-const PLANNED_COLOR: Color = Color::Blue;
-/// The colour of the tracked track, from the terminal palette.
-const TRACKED_COLOR: Color = Color::Red;
+// The tracks, the areas and the marker take plain RGB, not the slots of the terminal theme: a
+// theme gives soft tones that fade on the softened tiles of the map.
 
-/// The one colour of all protected areas, from the terminal palette: purple, apart from the red
-/// and the blue of the tracks.
-pub(crate) const AREA_COLOR: Color = Color::Magenta;
+/// The colour of the planned track: plain magenta. Plain blue was too dark in the profile.
+const PLANNED_COLOR: Color = Color::Rgb(255, 0, 255);
+/// The colour of the tracked track: plain green.
+const TRACKED_COLOR: Color = Color::Rgb(0, 255, 0);
+
+/// The one colour of all protected areas: plain red, apart from the green and the magenta of
+/// the tracks.
+pub(crate) const AREA_COLOR: Color = Color::Rgb(255, 0, 0);
+
+/// The colour of the marker of the profile, in the profile and on the map: plain red.
+pub(crate) const MARKER_COLOR: Color = Color::Rgb(255, 0, 0);
 
 /// The colour of the POIs of `group`, from the terminal palette, on the tile map, the braille map,
 /// the legend and the boxes. As agendr gives each calendar a free slot, the POIs keep away from
-/// the slots with a meaning: red and blue for the tracks and magenta for the areas.
+/// the colours with a meaning: green and magenta for the tracks and red for the areas and the
+/// marker.
 pub(crate) const fn poi_color(group: PoiGroup) -> Color {
     match group {
         PoiGroup::Water => Color::Cyan,
         PoiGroup::Food => Color::Yellow,
-        PoiGroup::Sights => Color::Green,
+        PoiGroup::Sights => Color::LightBlue,
         PoiGroup::StayAndGo => Color::White,
     }
 }
-/// The planned track under a tracked track keeps its blue, dimmed, in the braille map and the
+/// The planned track under a tracked track keeps its magenta, dimmed, in the braille map and the
 /// profile.
 const UNDER_MODIFIER: Modifier = Modifier::DIM;
 /// The opacity of the planned track under a tracked track on the tile map: a clearly weaker
-/// blue that lets the map show through.
+/// magenta that lets the map show through.
 const UNDER_ALPHA: u8 = 140;
-/// The opacity of the tracked track on the tile map: three quarters, so the blue of the planned
-/// track shows through where both tracks overlap. The white edge under the red keeps it readable
+/// The opacity of the tracked track on the tile map: three quarters, so the magenta of the planned
+/// track shows through where both tracks overlap. The white edge under the green keeps it readable
 /// on all three map layers.
 const TRACKED_ALPHA: u8 = 0xc0;
 

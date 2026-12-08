@@ -1,10 +1,13 @@
 //! The marker of the profile. Inside the box `Elevation profile`, `h` and `l` move a red marker
 //! one km along the track on top. The profile draws a red line at its km, and the map a red dot
-//! at its point, so a peak of the profile shows on the map.
+//! at its point, so a peak of the profile shows on the map. The map centres on the marker at
+//! each step, and the profile keeps its cut meanwhile.
 
 use tuilibr::cells;
 
+use super::zoom::{Cut, shown_span};
 use crate::{
+    map::tiles,
     model::Coordinate,
     tracks::shape::{Shape, point_at},
     tui::routes::{
@@ -17,7 +20,8 @@ use crate::{
 const MARKER_STEP_M: u32 = 1000;
 
 impl App {
-    /// `i` on the profile: the marker starts at the first full km of the profile in view.
+    /// `i` on the profile: the marker starts at the first full km of the profile in view. The
+    /// profile keeps its cut, and the map centres on the marker.
     pub(super) fn start_marker(&mut self) {
         self.in_box = true;
         self.detail_follow = true;
@@ -27,6 +31,27 @@ impl App {
             .map_or(0.0, |(from, _)| from);
         let step = f64::from(MARKER_STEP_M);
         self.profile_marker = cells::round_to_u32((from / step).ceil() * step);
+        self.map_view.held = Some(self.map_view.zoomed_frame().map_or(Cut::Whole, Cut::Inside));
+        self.follow_marker();
+    }
+
+    /// The map centres on the marker at its zoom, so the point of the profile shows on the map.
+    fn follow_marker(&mut self) {
+        let Some(point) = self.marker_point() else {
+            return;
+        };
+        self.map_view.pan = (0, 0);
+        self.map_view.centre = Some(tiles::share_of(point));
+    }
+
+    /// The cut of `shape` in the profile. While the marker moves the map, the box at the start
+    /// of the marker, else the box of the map now. `None` for the whole track.
+    pub(crate) fn profile_span(&self, shape: &Shape) -> Option<(f64, f64)> {
+        match self.map_view.held.filter(|_| self.marker().is_some()) {
+            Some(Cut::Whole) => None,
+            Some(Cut::Inside(frame)) => shown_span(shape, &frame),
+            None => self.map_view.track_span(shape),
+        }
     }
 
     /// The length of the track on top of the selected adventure in metres, the end of the marker.
@@ -37,7 +62,8 @@ impl App {
             .map_or(0, |track| track.stats.distance_m)
     }
 
-    /// `h` and `l` inside the profile: the marker moves one step, within the track on top.
+    /// `h` and `l` inside the profile: the marker moves one step, within the track on top, and
+    /// the map follows it.
     pub(super) fn move_marker(&mut self, action: Action) {
         let length = self.top_length();
         self.profile_marker = match action {
@@ -47,6 +73,7 @@ impl App {
                 .saturating_add(MARKER_STEP_M)
                 .min(length),
         };
+        self.follow_marker();
     }
 
     /// The metre of the marker while the user is inside the profile, else `None`.

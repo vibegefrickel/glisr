@@ -106,7 +106,7 @@ fn the_marker_draws_a_red_line_in_the_profile_and_a_red_dot_on_the_map() {
             .buffer()
             .content()
             .iter()
-            .filter(|cell| cell.symbol() == symbol && cell.style().fg == Some(Color::Red))
+            .filter(|cell| cell.symbol() == symbol && cell.style().fg == Some(MARKER_COLOR))
             .count()
     };
     // The line runs through each row of the curves, below the km of the marker.

@@ -62,6 +62,7 @@ async fn the_bfn_copy_answers_a_track_in_germany_without_a_request() {
         .unwrap();
     assert_eq!(names(fetched.bfn.as_ref()), ["NSG01"]);
     assert_eq!(names(fetched.osm.as_ref()), Vec::<String>::new());
+    assert!(!fetched.web, "r needs no pause after it");
     assert!(server.requests().is_empty());
 }
 
@@ -153,6 +154,7 @@ fn the_offline_areas_win_when_the_web_part_fails() {
 #[test]
 fn a_partial_osm_result_replaces_the_sections_and_writes_no_mark() {
     let fetched = Fetched {
+        web: true,
         bfn: None,
         osm: Some(Outcome::Partial {
             sections: vec![section(AreaSource::Osm, "way/1", (0, 10))],

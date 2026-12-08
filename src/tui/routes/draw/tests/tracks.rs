@@ -29,22 +29,34 @@ fn the_tracked_track_draws_red_over_the_dimmed_planned_track() {
     app.pane = Pane::Details;
     // At this size, the end of the planned track falls into a cell without the tracked track.
     let terminal = drawn(&mut app, 100, 38);
-    // The planned track has one more point than the tracked track, so one end shows blue.
-    let red = dims_of(&terminal, "Map", TRACKED_COLOR);
-    assert!(!red.is_empty() && red.iter().all(|&dim| !dim), "{red:?}");
-    let blue = dims_of(&terminal, "Map", PLANNED_COLOR);
-    assert!(!blue.is_empty() && blue.iter().all(|&dim| dim), "{blue:?}");
+    // The planned track has one more point than the tracked track, so one end shows magenta.
+    let tracked = dims_of(&terminal, "Map", TRACKED_COLOR);
+    assert!(
+        !tracked.is_empty() && tracked.iter().all(|&dim| !dim),
+        "{tracked:?}"
+    );
+    let planned = dims_of(&terminal, "Map", PLANNED_COLOR);
+    assert!(
+        !planned.is_empty() && planned.iter().all(|&dim| dim),
+        "{planned:?}"
+    );
     // The profile draws both curves in the same styles.
     app.focus(DetailBox::Elevation);
     let terminal = drawn(&mut app, 100, 38);
-    let red = dims_of(&terminal, "Elevation", TRACKED_COLOR);
-    assert!(!red.is_empty() && red.iter().all(|&dim| !dim), "{red:?}");
-    let blue = dims_of(&terminal, "Elevation", PLANNED_COLOR);
-    assert!(!blue.is_empty() && blue.iter().all(|&dim| dim), "{blue:?}");
+    let tracked = dims_of(&terminal, "Elevation", TRACKED_COLOR);
+    assert!(
+        !tracked.is_empty() && tracked.iter().all(|&dim| !dim),
+        "{tracked:?}"
+    );
+    let planned = dims_of(&terminal, "Elevation", PLANNED_COLOR);
+    assert!(
+        !planned.is_empty() && planned.iter().all(|&dim| dim),
+        "{planned:?}"
+    );
 }
 
 #[test]
-fn a_planned_track_alone_draws_in_full_blue() {
+fn a_planned_track_alone_draws_in_full_magenta() {
     let mut app = app();
     let id = app.selected().unwrap().id;
     app.store_shapes(
@@ -57,8 +69,11 @@ fn a_planned_track_alone_draws_in_full_blue() {
     app.focus(DetailBox::Map);
     app.pane = Pane::Details;
     let terminal = drawn(&mut app, 100, 38);
-    let blue = dims_of(&terminal, "Map", PLANNED_COLOR);
-    assert!(!blue.is_empty() && blue.iter().all(|&dim| !dim), "{blue:?}");
+    let planned = dims_of(&terminal, "Map", PLANNED_COLOR);
+    assert!(
+        !planned.is_empty() && planned.iter().all(|&dim| !dim),
+        "{planned:?}"
+    );
     assert!(dims_of(&terminal, "Map", TRACKED_COLOR).is_empty());
     let text = screen(&terminal);
     assert_eq!(text.matches("━━ ↑").count(), 1, "{text}");

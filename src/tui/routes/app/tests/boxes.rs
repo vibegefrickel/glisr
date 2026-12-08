@@ -95,17 +95,20 @@ fn j_and_k_go_through_the_boxes_in_reading_order_in_one_column() {
 }
 
 #[test]
-fn i_enters_a_box_with_a_mode_and_esc_leaves_it() {
-    for target in [
+fn i_or_enter_enters_a_box_with_a_mode_and_esc_leaves_it() {
+    for (target, key) in [
         DetailBox::Map,
         DetailBox::Elevation,
         DetailBox::Pois(PoiGroup::Water),
         DetailBox::Areas,
         DetailBox::Links,
-    ] {
+    ]
+    .into_iter()
+    .flat_map(|target| [(target, Action::EnterBox), (target, Action::Enter)])
+    {
         let mut app = on_ridge();
         app.focus(target);
-        assert_eq!(app.apply(Action::EnterBox), None);
+        assert_eq!(app.apply(key), None);
         assert_eq!(app.inside_box(), Some(target), "{target:?}");
         assert_eq!(app.mode(), Mode::Box);
         app.apply(Action::Back);
@@ -136,6 +139,51 @@ fn inside_the_profile_h_and_l_move_the_marker_one_km_within_the_track() {
     assert_eq!(app.marker(), Some(length), "the marker stops at the end");
     app.apply(Action::Back);
     assert_eq!(app.marker(), None);
+}
+
+#[test]
+fn the_map_centres_on_the_marker_and_the_profile_keeps_its_cut() {
+    use crate::map::tiles::share_of;
+    let mut app = on_ridge();
+    let id = app.selected().unwrap().id;
+    app.shapes.insert(
+        id,
+        Shapes {
+            planned: Some(shape(10, 50.0)),
+            tracked: Some(shape(9, 60.0)),
+            ..Shapes::default()
+        },
+    );
+    // A box of about 10 × 6 km around the start, two levels above the fit: the track of 9 km
+    // to the north-east leaves it.
+    let start = Coordinate {
+        latitude: 50.0,
+        longitude: 10.0,
+    };
+    app.map_view.fit = Some(MapFrame::around(share_of(start), 10, 1.0, (400, 240)));
+    app.map_view.steps = 2;
+    app.focus(DetailBox::Elevation);
+    app.apply(Action::EnterBox);
+    let track = app.marker_shape().unwrap().clone();
+    let cut = app.profile_span(&track);
+    assert!(cut.is_some());
+    app.apply(Action::Right);
+    app.apply(Action::Right);
+    let point = app.marker_point().unwrap();
+    assert_eq!(
+        app.map_view.centre,
+        Some(share_of(point)),
+        "the map follows"
+    );
+    assert_eq!(app.profile_span(&track), cut, "the profile keeps its cut");
+    assert_ne!(
+        app.map_view.track_span(&track),
+        cut,
+        "the box of the map moved"
+    );
+    // Without the marker, the profile follows the box of the map again.
+    app.apply(Action::Back);
+    assert_eq!(app.profile_span(&track), app.map_view.track_span(&track));
 }
 
 #[test]

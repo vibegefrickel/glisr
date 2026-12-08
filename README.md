@@ -13,13 +13,13 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   opens it in the browser for the print.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
   The tab shows the stats, the tracks on a map and the elevation profile. With only a planned
-  track, the map shows it in blue. With a tracked track, the tracked track is red on top of the
-  dimmed planned track, and the blue shows through where the two overlap. The profile shows
+  track, the map shows it in magenta. With a tracked track, the tracked track is green on top of
+  the dimmed planned track, and the magenta shows through where the two overlap. The profile shows
   both curves on one scale.
   - Below the header, the details are boxes: the map, the elevation, then a grid with Along the
     track, Protected areas, Transport, Forecast, Packing list, Links, Notes and Post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
-    between the boxes, and `h` in the left column moves the focus to the list. `i` enters a box,
-    and Esc leaves it. Inside the map, `h` `j` `k` `l` pan. On Transport, Forecast and
+    between the boxes, and `h` in the left column moves the focus to the list. `i` or Enter
+    enters a box, and Esc leaves it. Inside the map, `h` `j` `k` `l` pan. On Transport, Forecast and
     Packing list, `i` opens the tab or the picker. On the notes, `i` or `e` opens the editor.
     Inside the boxes of the POIs and the links, `gg` goes to the first entry.
   - The Forecast box shows the daily forecast at the start of the track for the days of the
@@ -39,8 +39,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     fills the search of a missing direction.
   - The box `Protected areas` lists the parts of each track inside a protected area, from the
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad, with the km, the
-    class and the name. The BfN says that its data is not suitable for planning. The overlay of the map shows all protected areas in purple, apart from the red
-    and the blue of the tracks. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
+    class and the name. The BfN says that its data is not suitable for planning. The overlay of the map shows all protected areas in red, apart from the green
+    and the magenta of the tracks. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
     of the colours of the tracks, the POIs and the overlay, and `zl` hides it. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
     the tracks again, and inside the box `m` and `a` change the layer and the overlay. The elevation profile
     shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
@@ -49,12 +49,13 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     Water, Food, Sights, and Stay & go with the stations and the shelters. The POIs of one category within
     300 m of each other share a row, for example `3× Linde, Post, Krone` in a town. Each row shows
     the km along the track and the distance from it, for example `0.9km`, `11km` and `400m`. Each category word
-    has the colour of its group from the terminal theme: Water cyan, Food yellow, Sights green,
+    has the colour of its group from the terminal theme: Water cyan, Food yellow, Sights light blue,
     Stay & go white. The map
     dots and the `zl` legend use the same colours. `Enter` centres the map on one and opens its
     popup with the opening hours, the details from OpenStreetMap, the elevation of the track and
-    the way to the next water. `j` and `k` move the popup to the next POI of the box. A click on a POI of the
-    map opens its popup too. The box `Water gaps` lists each stretch of 5 km or more without
+    the way to the next water. The map then takes the keys, and Esc closes the popup and keeps
+    the zoom. A click on a POI of the map opens its popup too. Inside the elevation profile, `h` and
+    `l` move a marker, and the map centres on it. The box `Water gaps` lists each stretch of 5 km or more without
     water. The Forecast box starts with the sunrise, the sunset and the daylight of the first day. `og` opens the POI in
     Google Maps, `oo` on OpenStreetMap and `ow` on its website. `r` fetches the areas and the POIs
     again. An adventure with POIs from an

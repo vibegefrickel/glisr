@@ -17,6 +17,7 @@ fn a_new_osm_result_drops_against_the_stored_bfn_sections() {
     let same = section(AreaSource::Osm, "Moor (OSM)", (120, 880));
     let marsh = section(AreaSource::Osm, "Marsh", (2000, 2500));
     let fetched = Fetched {
+        web: true,
         bfn: None,
         osm: Some(complete_with(vec![same, marsh.clone()])),
     };
@@ -39,6 +40,7 @@ fn a_new_bfn_result_drops_the_stored_osm_sections_that_it_covers_without_an_osm_
     let marsh = section(AreaSource::Osm, "Marsh", (2000, 2500));
     let failed = Some(Outcome::Failed("Overpass does not answer.".to_owned()));
     let fetched = Fetched {
+        web: true,
         bfn: Some(complete_with(vec![moor.clone()])),
         osm: failed,
     };
@@ -62,6 +64,7 @@ fn a_new_bfn_result_drops_the_stored_osm_sections_that_it_covers_without_an_osm_
     assert!(fetched.failed());
     // A failed BfN writes nothing for the BfN.
     let only_osm = Fetched {
+        web: true,
         bfn: Some(Outcome::Failed(
             "The BfN layer Naturparke does not answer.".to_owned(),
         )),
@@ -82,6 +85,7 @@ fn a_new_bfn_result_drops_the_stored_osm_sections_that_it_covers_without_an_osm_
 #[test]
 fn the_note_names_the_failed_sources_first_and_then_the_full_layers() {
     let fetched = Fetched {
+        web: true,
         bfn: Some(Outcome::Complete {
             sections: Vec::new(),
             note: Some("The BfN layer Naturparke has 1000 areas or more here.".to_owned()),

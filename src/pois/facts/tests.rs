@@ -140,7 +140,13 @@ fn the_water_gaps_run_from_the_start_through_each_water_point_to_the_end() {
         [(0, 7_000), (10_000, 24_000), (24_000, 30_000)]
     );
     assert_eq!(water_gaps(&[], 30_000), [(0, 30_000)]);
-    assert!(water_gaps(&[], 4_000).is_empty());
+    assert_eq!(water_gaps(&[], 4_000), [(0, 4_000)]);
+    // The first stretch stays below 5 km: it is the water to carry from the start.
+    let near = poi(PoiCategory::Spring, 1_500, &[]);
+    assert_eq!(
+        water_gaps(&[&near, &tap], 30_000),
+        [(0, 1_500), (1_500, 10_000), (10_000, 30_000)]
+    );
 }
 
 #[test]

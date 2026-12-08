@@ -3,7 +3,7 @@
 //! and the post-trip notes.
 
 use ratatui::{
-    style::{Color, Modifier, Style},
+    style::{Modifier, Style},
     text::{Line, Span},
 };
 
@@ -48,7 +48,9 @@ const MARKER_LINE: char = '┃';
 /// The style of the marker of the profile, in the profile and on the map: red and bold, as the
 /// line of the current time in Weather.
 pub(in crate::tui::routes::draw) const fn marker_style() -> Style {
-    Style::new().fg(Color::Red).add_modifier(Modifier::BOLD)
+    Style::new()
+        .fg(super::MARKER_COLOR)
+        .add_modifier(Modifier::BOLD)
 }
 
 /// The narrowest column of the grid of boxes, with its borders. A narrower pane stands the
@@ -332,10 +334,8 @@ fn zoomed_chart(
     legend: &[Line<'static>],
     (width, below): (usize, usize),
 ) -> Option<(Vec<Line<'static>>, profile::Chart)> {
-    let spans: Vec<Option<(f64, f64)>> = shown
-        .iter()
-        .map(|shape| app.map_view.track_span(shape))
-        .collect();
+    let spans: Vec<Option<(f64, f64)>> =
+        shown.iter().map(|shape| app.profile_span(shape)).collect();
     if spans.iter().all(Option::is_none) {
         return None;
     }

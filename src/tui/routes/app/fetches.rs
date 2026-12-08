@@ -96,6 +96,11 @@ impl Fetches {
         }
     }
 
+    /// The fetch asked no web service, so `r` needs no pause after it.
+    pub(crate) const fn offline_only(&mut self) {
+        self.started = None;
+    }
+
     /// `true` while `r` must wait at `now`.
     pub(crate) fn waits(&self, now: Instant) -> bool {
         self.started
@@ -138,6 +143,16 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fetch_without_a_web_request_ends_the_pause() {
+        let mut fetches = Fetches::default();
+        let now = Instant::now();
+        fetches.start((AdventureId(1), TrackKind::Planned), now);
+        assert!(fetches.waits(now));
+        fetches.offline_only();
+        assert!(!fetches.waits(now));
+    }
 
     #[test]
     fn forget_drops_the_asks_the_error_and_the_note_of_the_adventure_only() {

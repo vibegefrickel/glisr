@@ -404,7 +404,7 @@ fn the_marker_is_a_dot_of_its_colour_in_the_ring_of_the_pois() {
     };
     let picture = render(&frame(), &tiles, &scene, PLAIN);
     assert!(near(pixel(&picture, 32, 16), [0xe0, 0x20, 0x20]));
-    let ring = pixel(&picture, 32, 21);
+    let ring = pixel(&picture, 32, 19);
     assert!(ring.iter().all(|&channel| channel < 80), "{ring:?}");
     assert!(near(pixel(&picture, 32, 24), GREEN));
 }

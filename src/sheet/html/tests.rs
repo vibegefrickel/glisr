@@ -172,7 +172,8 @@ fn the_water_gaps_stop_at_their_cap() {
         .tracks
         .retain(|track| track.kind == TrackKind::Planned);
     let html = html_of(&adventure, (None, None));
-    assert_eq!(html.matches("without water").count(), 12, "{html}");
+    assert!(html.contains("6.0 km to the first water"), "{html}");
+    assert_eq!(html.matches("without water").count(), 11, "{html}");
     assert!(html.contains("… 21 more"), "{html}");
 }
 

@@ -148,7 +148,7 @@ fn an_axis_without_a_margin_waits_while_the_other_axis_moves() {
 }
 
 #[test]
-fn equals_and_minus_zoom_one_level_between_the_fit_and_the_highest_zoom() {
+fn equals_and_minus_zoom_one_level_between_zoom_0_and_the_highest_zoom() {
     let (mut app, mut pictures, spec, _) = shown();
     let cells = app.map_view.drawn.unwrap().cells;
     // The keys zoom only in the details pane.
@@ -169,11 +169,18 @@ fn equals_and_minus_zoom_one_level_between_the_fit_and_the_highest_zoom() {
     for _ in 0..30 {
         app.apply(Action::ZoomIn);
     }
-    assert_eq!(app.map_view.steps, MAX_ZOOM - spec.frame.zoom);
+    assert_eq!(
+        app.map_view.steps,
+        i8::try_from(MAX_ZOOM - spec.frame.zoom).unwrap()
+    );
     assert_eq!(wanted(&mut app, &mut pictures).frame.zoom, MAX_ZOOM);
+    // `-` goes below the fit down to zoom 0, so the map can show more than the track.
     for _ in 0..30 {
         app.apply(Action::ZoomOut);
     }
+    assert_eq!(app.map_view.steps, -i8::try_from(spec.frame.zoom).unwrap());
+    assert_eq!(wanted(&mut app, &mut pictures).frame.zoom, 0);
+    app.apply(Action::FitMap);
     assert_eq!(app.map_view.steps, 0);
     assert_eq!(wanted(&mut app, &mut pictures), spec);
 }
@@ -345,8 +352,8 @@ fn the_marker_of_the_profile_goes_into_the_picture_and_the_old_picture_stands_in
 }
 
 #[test]
-fn a_click_on_a_poi_of_the_tile_map_opens_it_and_esc_stays_in_its_box() {
-    use crate::model::{Poi, PoiCategory, PoiGroup};
+fn a_click_on_a_poi_of_the_tile_map_opens_it_and_esc_closes_the_popup() {
+    use crate::model::{Poi, PoiCategory};
     let (mut app, mut pictures, _, _) = shown();
     let index = app.order[app.cursor];
     let id = app.adventures[index].id;
@@ -377,13 +384,13 @@ fn a_click_on_a_poi_of_the_tile_map_opens_it_and_esc_stays_in_its_box() {
     let cell = on_poi(&app);
     press(&mut app, MouseEventKind::Down(MouseButton::Left), cell);
     press(&mut app, MouseEventKind::Up(MouseButton::Left), cell);
-    assert_eq!(app.inside_box(), Some(DetailBox::Pois(PoiGroup::Food)));
+    assert_eq!(app.inside_box(), Some(DetailBox::Map));
     assert_eq!(app.focus_of(id).unwrap().osm_id, "node/7");
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/7");
-    // Esc closes the popup and stays in the box of the clicked POI.
+    // Esc closes the popup, and the map keeps the keys.
     app.apply(Action::Back);
     assert_eq!(app.poi_focus, None);
-    assert_eq!(app.inside_box(), Some(DetailBox::Pois(PoiGroup::Food)));
+    assert_eq!(app.inside_box(), Some(DetailBox::Map));
     // A drag that starts on the POI pans the map and opens nothing.
     app.apply(Action::Back);
     drawn_with(&mut app, &mut pictures, 100, 34);

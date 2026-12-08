@@ -114,7 +114,7 @@ pub(crate) struct Scene {
 }
 
 /// The radius of the marker of the profile.
-const MARKER_RADIUS: f32 = 5.0;
+const MARKER_RADIUS: f32 = 3.5;
 
 /// The factor of the lines and the marks of the tracks on the sheet on paper.
 const WIDE: f32 = 2.5;

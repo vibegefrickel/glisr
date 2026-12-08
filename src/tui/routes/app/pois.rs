@@ -1,14 +1,14 @@
 //! The POIs of the selected adventure. The POIs come from the store. A track without POIs asks the
-//! network one time per run, and `r` asks again (`Fetches`). Inside a box of POIs,
-//! Enter centres the map on the POI under the cursor and opens its popup, `j` and `k` then move
-//! the popup from POI to POI, and `og`, `oo` and `ow` open the POI in Google Maps, on OSM and on
-//! its website. Esc closes the popup, and the map keeps its view. `0` in the Map box and another
-//! adventure bring the map of the whole track back.
+//! network one time per run, and `r` asks again (`Fetches`). Inside a box of POIs, Enter centres
+//! the map on the POI under the cursor, opens its popup and gives the Map box the keys. `og`,
+//! `oo` and `ow` open the POI in Google Maps, on OSM and on its website, inside the POIs and on
+//! the map with the popup. Esc on the map closes the popup, and the map keeps the keys, its zoom
+//! and its view. `0` in the Map box and another adventure bring the map of the whole track back.
 
 use ratatui::layout::Position;
 
 use crate::{
-    model::{Adventure, AdventureId, Coordinate, Poi, PoiGroup, TrackKind},
+    model::{Adventure, AdventureId, Coordinate, Poi, TrackKind},
     pois::facts,
     tui::routes::app::{App, Command, DetailBox, Pane},
 };
@@ -58,6 +58,13 @@ impl App {
             .filter(|focus| focus.adventure == adventure)
     }
 
+    /// `true` while the map shows the popup of a POI of the selected adventure.
+    pub(crate) fn popup_shows(&self) -> bool {
+        self.selected()
+            .and_then(|adventure| self.focus_of(adventure.id))
+            .is_some()
+    }
+
     /// Enter on the row `index` of the focused box: the map shows its first POI in its centre.
     pub(super) fn focus_poi(&mut self, index: usize) {
         let Some(adventure) = self.selected() else {
@@ -79,48 +86,41 @@ impl App {
     }
 
     /// The map shows the POI of `focus` in its centre, with its popup. The column scrolls to the
-    /// top, so the map shows.
+    /// top, so the map shows, and the Map box takes the keys, so the box in focus is in view.
     fn focus_on(&mut self, focus: PoiFocus) {
         self.reset_map_view();
         self.map_view.around = Some(focus.at);
         self.poi_focus = Some(focus);
         // The popup names the POI, and the message row keeps the keys of the popup.
         self.status.text.clear();
+        self.pane = Pane::Details;
+        self.focus(DetailBox::Map);
+        self.in_box = true;
         self.detail_scroll = 0;
         self.detail_follow = false;
     }
 
-    /// A click on a POI of the tile map: as Enter on the POI in its box. The box of its group
-    /// takes the focus with the cursor on it, so Esc closes the popup and stays in that box.
-    pub(super) fn click_poi(&mut self, group: PoiGroup, osm_id: &str) {
+    /// A click on a POI of the tile map: as Enter on the POI in its box. The map takes the keys.
+    pub(super) fn click_poi(&mut self, osm_id: &str) {
         let Some(adventure) = self.selected() else {
             return;
         };
-        let rows = self.poi_rows(adventure, group);
-        let Some(index) = rows
-            .iter()
-            .position(|row| row.iter().any(|poi| poi.osm_id == osm_id))
+        let Some(poi) = self
+            .shown_pois(adventure)
+            .and_then(|(_, pois)| pois.iter().find(|poi| poi.osm_id == osm_id))
         else {
             return;
         };
-        let Some(poi) = rows[index].iter().find(|poi| poi.osm_id == osm_id) else {
-            return;
-        };
-        // The clicked POI, also when it is not the first of its row.
         let focus = PoiFocus {
             adventure: adventure.id,
             osm_id: poi.osm_id.clone(),
             at: poi.at,
         };
-        self.pane = Pane::Details;
-        self.focus(DetailBox::Pois(group));
-        self.in_box = true;
-        self.poi_cursor = index;
         self.focus_on(focus);
     }
 
-    /// The POI of the tile map nearest to the cell `position`, within one cell, with its group.
-    pub(crate) fn poi_at(&self, position: Position) -> Option<(PoiGroup, String)> {
+    /// The OSM id of the POI of the tile map nearest to the cell `position`, within one cell.
+    pub(crate) fn poi_at(&self, position: Position) -> Option<String> {
         let drawn = self.map_view.drawn?;
         let (_, pois) = self.shown_pois(self.selected()?)?;
         let cell = (
@@ -141,10 +141,11 @@ impl App {
             })
             .filter(|&(distance, _)| distance <= reach)
             .min_by(|left, right| left.0.total_cmp(&right.0))
-            .map(|(_, poi)| (poi.category.group(), poi.osm_id.clone()))
+            .map(|(_, poi)| poi.osm_id.clone())
     }
 
-    /// Esc after Enter on a POI: only the popup closes, and the map keeps its view.
+    /// Esc after Enter on a POI: only the popup closes. The map keeps the keys, its zoom and its
+    /// view.
     pub(super) fn close_popup(&mut self) {
         self.poi_focus = None;
     }
@@ -183,7 +184,7 @@ impl App {
     fn poi_for(&mut self, key: &str) -> Option<&Poi> {
         if self.cursor_poi().is_none() {
             self.status.error = Some(format!(
-                "{key} opens a POI: enter a box of POIs with i, then pick a POI."
+                "{key} opens a POI: enter a box of POIs with i, then pick a POI or open its popup."
             ));
         }
         self.cursor_poi()

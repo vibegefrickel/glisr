@@ -269,7 +269,8 @@ impl Session {
             return self.run(command);
         }
         let inside = self.app.inside_box();
-        let Some(action) = self.app.keys.action(*key, inside) else {
+        let popup = self.app.popup_shows();
+        let Some(action) = self.app.keys.action(*key, inside, popup) else {
             return false;
         };
         let command = self.app.apply(action);

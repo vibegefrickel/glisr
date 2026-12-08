@@ -126,16 +126,19 @@ fn back(sheet: &Sheet<'_>) -> String {
     if !gaps.is_empty() && !pois.is_empty() {
         let rows: Vec<String> = gaps
             .iter()
-            .map(|&(from, to)| {
+            .enumerate()
+            .map(|(index, &(from, to))| {
+                let what = if index == 0 && to < length {
+                    "to the first water"
+                } else {
+                    "without water"
+                };
                 row(&[
                     (
                         format!("{}–{}", tracks::km_number(from), tracks::km_number(to)),
                         "km",
                     ),
-                    (
-                        format!("{} without water", tracks::kilometres(to - from)),
-                        "",
-                    ),
+                    (format!("{} {what}", tracks::kilometres(to - from)), ""),
                 ])
             })
             .collect();

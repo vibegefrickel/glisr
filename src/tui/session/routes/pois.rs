@@ -195,6 +195,10 @@ impl Session {
             .adventure_by_id(id)
             .and_then(|adventure| adventure.track(kind))
             .map(Stamp::of);
+        // Also a result that drops tells whether the fetch asked Overpass.
+        if result.as_ref().is_ok_and(|fetched| !fetched.web) {
+            self.app.pois.offline_only();
+        }
         if current.as_ref() != Some(stamp) {
             self.app.pois.ended(key, None);
             return;

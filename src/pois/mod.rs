@@ -27,6 +27,8 @@ use crate::{
 pub(crate) struct Fetched {
     pub(crate) pois: Vec<Poi>,
     pub(crate) note: Option<String>,
+    /// `true` when the fetch asked Overpass. Only then does `r` wait for the pause.
+    pub(crate) web: bool,
 }
 
 /// The work of the blocking task: the track, the POIs of the offline file, and the queries for
@@ -62,8 +64,10 @@ pub(crate) async fn fetch(
         return Ok(Fetched {
             pois: Vec::new(),
             note: None,
+            web: false,
         });
     }
+    let web = !queries.is_empty();
     let mut note = None;
     let client = http::http_client(overpass::TIMEOUT).map_err(|error| format!("{error:#}"))?;
     if let Some((text, is_error)) =
@@ -77,6 +81,7 @@ pub(crate) async fn fetch(
                 Ok(Fetched {
                     pois: Vec::new(),
                     note: Some(text),
+                    web,
                 })
             };
         }
@@ -86,7 +91,7 @@ pub(crate) async fn fetch(
     let pois = tokio::task::spawn_blocking(move || along::place(&lines, found, corridor_m))
         .await
         .map_err(|error| format!("place the POIs: {error}"))?;
-    Ok(Fetched { pois, note })
+    Ok(Fetched { pois, note, web })
 }
 
 /// Asks the queries one after the other and adds the POIs to `found`. `along::place` drops a POI

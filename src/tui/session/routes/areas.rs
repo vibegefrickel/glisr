@@ -129,6 +129,10 @@ impl Session {
     /// while the track is in view.
     fn keep_areas(&mut self, key: TrackKey, stamp: &Stamp, result: Result<Fetched, String>) {
         let (id, kind) = key;
+        // Also a result that drops tells whether the fetch asked a web service.
+        if result.as_ref().is_ok_and(|fetched| !fetched.web) {
+            self.app.areas.offline_only();
+        }
         let track = self
             .app
             .adventure_by_id(id)
