@@ -1,14 +1,6 @@
 //! The read of the offline file for the Routes tab and `glisr data status`, synchronous. The
 //! R*Tree indexes give the rows in a box, and the exact checks follow in Rust.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "milestone O2 reads the POIs, the areas and the places"
-    )
-)]
-
 use std::{collections::BTreeMap, path::Path};
 
 use anyhow::{Context, bail};
