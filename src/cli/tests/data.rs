@@ -23,6 +23,14 @@ fn region(path: &'static str, body: &'static str, poly: &'static str) -> Vec<(St
     ]
 }
 
+/// A page of the WFS of the BfN with one invented area.
+fn protected_area(name: &str) -> String {
+    format!(
+        r#"{{"features":[{{"type":"Feature","properties":{{"NAME":"{name}","BFN_ID":"1"}},
+        "geometry":{{"type":"Polygon","coordinates":[[[9,50],[9,51],[10,51],[9,50]]]}}}}]}}"#
+    )
+}
+
 fn data_bench() -> Bench {
     let routes: Vec<(String, Reply)> = [
         region("example", "an invented extract", POLY),
@@ -34,12 +42,16 @@ fn data_bench() -> Bench {
         ),
     ]
     .concat();
-    Bench::new(
-        routes
-            .iter()
-            .map(|(pattern, reply)| (pattern.as_str(), reply.clone()))
-            .collect(),
-    )
+    let mut routes: Vec<(&str, Reply)> = routes
+        .iter()
+        .map(|(pattern, reply)| (pattern.as_str(), reply.clone()))
+        .collect();
+    routes.push(("Nationalparke", Reply::ok(protected_area("Invented Park"))));
+    routes.push((
+        "Naturschutzgebiete",
+        Reply::ok(protected_area("Invented Moor")),
+    ));
+    Bench::new(routes)
 }
 
 /// Writes `config.toml` with the regions.
@@ -110,7 +122,10 @@ fn data_update_builds_the_offline_file_and_removes_the_downloads() {
         output.contains("coverage: example, country/other ("),
         "{output}"
     );
-    assert!(output.contains("bfn: not yet ("), "{output}");
+    assert!(
+        output.contains("bfn: 1 Nationalparke, 1 Naturschutzgebiete ("),
+        "{output}"
+    );
     assert!(output.contains("dem: not yet ("), "{output}");
     assert!(output.contains("clean: removed 9 files ("), "{output}");
     assert_eq!(entries(&bench.paths.offline_dir()), ["osm.sqlite3"]);
@@ -119,16 +134,17 @@ fn data_update_builds_the_offline_file_and_removes_the_downloads() {
     let lines: Vec<&str> = status.lines().collect();
     assert!(lines[0].starts_with("file      "), "{status}");
     assert!(lines[0].ends_with(" kB)"), "{status}");
+    assert!(lines[1].starts_with("source    bfn  20"), "{status}");
     assert_eq!(
-        lines[1],
+        lines[2],
         "source    osm.country/other  2026-12-08T00:13:57Z"
     );
-    assert_eq!(lines[2], "source    osm.example  2026-12-08T00:13:57Z");
+    assert_eq!(lines[3], "source    osm.example  2026-12-08T00:13:57Z");
     assert_eq!(
-        lines[3..],
+        lines[4..],
         [
             "POIs      6",
-            "areas     2",
+            "areas     4",
             "places    4",
             "coverage  example, country/other"
         ]

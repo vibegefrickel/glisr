@@ -11,7 +11,7 @@ use super::{
     feature::{OsmArea, Place, Record},
     shape::{self, Rings},
 };
-use crate::model::Poi;
+use crate::model::{AreaSource, Poi};
 
 /// The version of the tables. A file with another version needs a new `glisr data update`.
 pub(crate) const VERSION: i64 = 1;
@@ -80,7 +80,7 @@ pub(crate) fn set_meta(connection: &Connection, key: &str, value: &str) -> anyho
 pub(crate) fn insert(connection: &Connection, record: Record) -> anyhow::Result<()> {
     match record {
         Record::Poi(poi) => insert_poi(connection, &poi),
-        Record::Area(area) => insert_area(connection, area),
+        Record::Area(area) => insert_area(connection, AreaSource::Osm, area),
         Record::Place(place) => insert_place(connection, &place),
     }
 }
@@ -105,17 +105,22 @@ fn insert_poi(connection: &Connection, poi: &Poi) -> anyhow::Result<()> {
     index(connection, "pois_index", Rect::new(at, at))
 }
 
-/// An OSM area row and its box in `areas_index`. An area without a position is skipped.
-fn insert_area(connection: &Connection, area: OsmArea) -> anyhow::Result<()> {
+/// An area row of `source` and its box in `areas_index`. An area without a position is skipped.
+pub(crate) fn insert_area(
+    connection: &Connection,
+    source: AreaSource,
+    area: OsmArea,
+) -> anyhow::Result<()> {
     let Some(rect) = bounds(&area.rings) else {
         return Ok(());
     };
     connection
         .prepare_cached(
             "INSERT INTO areas (source, class, name, area_id, shape)
-             VALUES ('osm', ?1, ?2, ?3, ?4)",
+             VALUES (?1, ?2, ?3, ?4, ?5)",
         )?
         .execute(params![
+            source.key(),
             area.class.key(),
             area.name,
             area.area_id,

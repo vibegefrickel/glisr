@@ -57,7 +57,7 @@ const PREFIX: &str = "schutzgebiet:";
 
 /// The layers of the WFS and their classes. The other layers of the BfN stay out, because the
 /// maintainer plans only around these two (2026-12-06).
-const LAYERS: [(&str, AreaClass); 2] = [
+pub(crate) const LAYERS: [(&str, AreaClass); 2] = [
     ("Nationalparke", AreaClass::Nationalpark),
     ("Naturschutzgebiete", AreaClass::Naturschutzgebiet),
 ];
@@ -243,6 +243,54 @@ async fn get(client: &reqwest::Client, url: reqwest::Url) -> Result<Collection, 
     serde_json::from_slice(&bytes).map_err(|error| {
         Failure::Final(anyhow::Error::new(error).context(format!("parse the answer of {host}")))
     })
+}
+
+/// One page of `layer`: its areas and the number of features that the answer held, also those
+/// without a polygon. The page starts at feature `start`. A failed request gets one retry after
+/// `RETRY_WAIT`. The copy into the offline file reads a layer page by page: the first page with
+/// fewer than `count` features is the last.
+pub(crate) async fn page(
+    client: &reqwest::Client,
+    base: &str,
+    (layer, class): (&str, AreaClass),
+    (start, count): (usize, usize),
+) -> Result<(Vec<Area>, usize)> {
+    let url = page_url(base, layer, (start, count))?;
+    let collection = match get(client, url.clone()).await {
+        Err(Failure::Retry(error)) => {
+            tracing::warn!(
+                error = format!("{error:#}"),
+                layer,
+                "retry a page of the BfN"
+            );
+            tokio::time::sleep(RETRY_WAIT).await;
+            get(client, url).await
+        }
+        first => first,
+    }
+    .map_err(Failure::into_error)?;
+    let features = collection.features.total;
+    Ok((parse(collection, class), features))
+}
+
+/// The URL of the page of `layer` that starts at `start`. `STARTINDEX` follows the layer, so the
+/// order of the first three parameters stays.
+fn page_url(base: &str, layer: &str, (start, count): (usize, usize)) -> Result<reqwest::Url> {
+    let type_name = format!("{PREFIX}{layer}");
+    http::url(
+        base,
+        "",
+        &[
+            ("SERVICE", "WFS"),
+            ("REQUEST", "GetFeature"),
+            ("VERSION", "2.0.0"),
+            ("TYPENAMES", &type_name),
+            ("STARTINDEX", &start.to_string()),
+            ("OUTPUTFORMAT", "GEOJSON"),
+            ("SRSNAME", WGS84),
+            ("COUNT", &count.to_string()),
+        ],
+    )
 }
 
 /// The URL of the request of `layer` with `filter`.

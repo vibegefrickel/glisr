@@ -3,7 +3,7 @@
 //! `<data dir>/offline/osm.sqlite3`. `glisr data update` builds it with osmium-tool, and
 //! `glisr data status` describes it. Only this module opens the file.
 
-mod bfn;
+pub(crate) mod bfn;
 pub(crate) mod dem;
 pub(crate) mod download;
 pub(crate) mod feature;
