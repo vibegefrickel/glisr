@@ -198,7 +198,9 @@ src/offline/       the offline copy of the OSM data in `<data dir>/offline/osm.s
                    a GeoJSON line into a POI, an area or a place (feature/, pure), the `.poly`
                    read (poly.rs, pure), the shapes and the boxes (shape.rs, pure), the tables
                    and the writer (schema.rs), the R*Tree queries (read/), the pipeline of
-                   `glisr data update` with the list `FURTHER_STEPS` (update.rs), fixtures/
+                   `glisr data update` with the list `FURTHER_STEPS` and its `Environment`
+                   (update.rs), the step of the BfN copy (bfn.rs), the step of the DEM (dem/),
+                   `Source`: the offline file and the network setting (mod.rs), fixtures/
 src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
                    URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM (layer.rs,
                    pure), the tile cache with the expiry and the cap (cache/), the fetch through the
@@ -682,7 +684,15 @@ A milestone that adds a module adds its line here.
   `update::read_export` writes the first POI of an id and skips the second. The read tests
   build their file through `read_export`.
 - A new source of the offline file is one entry in `offline::update::FURTHER_STEPS`. The step
-  gets the connection of the new file inside its transaction and the offline directory.
+  takes `&update::Environment`: the connection of the new file inside its transaction, the
+  offline directory, the runtime, the HTTP client and the `Tools` with the base URLs
+  (`Tools::bfn`, `Tools::dem`) that a test points at the test server.
+- Read the offline file only through `offline::Source::open`. `routes::Session::offline`,
+  `ImportSites.offline`, `weather::Session.offline` (the reverse lookup only),
+  `tracks::import::Services.offline` and `geo::add::Bases.offline` hold it. A test sets
+  `None`. `Sites.offline` of the CLI is a `bool`, and `offline_source` loads the configuration
+  only in `glisr route import`, `glisr route regions` and `glisr weather add`. The place search
+  of the Weather tab keeps the geocoder and passes `None`.
 - Each Nerd Font glyph takes a slot of 2 cells, because `unicode-width` gives 1 for the Private
   Use Area and many terminals draw the glyph wider. No text starts in the cell after a glyph.
   When a glyph stands directly left of the picker border, the picker box moves one cell right
