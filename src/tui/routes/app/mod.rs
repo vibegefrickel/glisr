@@ -123,8 +123,6 @@ pub(crate) enum Command {
         id: AdventureId,
         kind: TrackKind,
     },
-    /// `i` or `e` on a box of the notes: the loop opens the editor of Ctrl-G for the open draft.
-    OpenEditor,
 }
 
 #[expect(

@@ -337,7 +337,8 @@ A milestone that adds a module adds its line here.
 - No test asks Overpass for the POIs. The session tests of Routes set `Session::poi_site` to
   `None`, and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets
   one Overpass request run at a time, for the areas and the POIs. It asks the instances of
-  `INTERPRETERS` in order: no answer, 429 or a 5xx passes the query to the next. After a round
+  `INTERPRETERS` in order: no answer, 429, a 5xx or a body that is no JSON passes the query to
+  the next. After a round
   with 429, 502 or 504, it waits and asks again. The session drops a `PoisFetched` of a changed
   track (`Stamp`). The start of a POI fetch removes the POIs and the mark of its track
   (`Store::clear_pois`). The first remark of Overpass ends the POI fetch and stores no POIs.
@@ -555,7 +556,8 @@ A milestone that adds a module adds its line here.
   from and refuses the write when the store holds another text. After a refusal, the notes prompt
   opens again with the new stored text, a blank line and the draft.
 - `i` has no import. In the details, only `i` enters the focused box. `e` edits: on the boxes
-  of the notes, it opens the editor, as `i` does. Inside the Links box, it edits the link under
+  of the notes, it opens the prompt of the note, as `i` does, and Ctrl-G in the prompt opens the
+  editor. Inside the Links box, it edits the link under
   the cursor. On the other boxes, `e` does nothing. In the list, `i` does nothing. Only `:import` and `glisr route import` import a GPX file. A routes session test runs
   the import with `Session::import` and `after_command`.
 - A transport stands alone: the way there and an optional way back. The removal of an adventure

@@ -115,6 +115,7 @@ async fn a_busy_overpass_gets_one_more_request_per_wait_then_is_the_error() {
 async fn a_failed_interpreter_passes_the_query_to_the_next() {
     let server = Server::start(vec![
         ("/busy", Reply::status(502)),
+        ("/html", Reply::ok("<html>runtime error</html>")),
         ("/broken", Reply::status(400)),
         ("/overpass", Reply::ok(answer())),
     ])
@@ -123,6 +124,7 @@ async fn a_failed_interpreter_passes_the_query_to_the_next() {
     let interpreter = Interpreter {
         urls: vec![
             format!("{base}/busy"),
+            format!("{base}/html"),
             "http://127.0.0.1:9/down".to_owned(),
             format!("{base}/overpass"),
         ],
@@ -132,7 +134,7 @@ async fn a_failed_interpreter_passes_the_query_to_the_next() {
         .await
         .unwrap();
     assert_eq!(fetched.pois.len(), 3);
-    assert_eq!(server.requests().len(), 2, "no wait after an answer");
+    assert_eq!(server.requests().len(), 3, "no wait after an answer");
     // A refused query fails on every interpreter, so the next one gets no request.
     let refused = Interpreter {
         urls: vec![format!("{base}/broken"), format!("{base}/overpass")],
@@ -142,7 +144,7 @@ async fn a_failed_interpreter_passes_the_query_to_the_next() {
         .await
         .unwrap_err();
     assert!(error.contains("400"), "{error}");
-    assert_eq!(server.requests().len(), 3);
+    assert_eq!(server.requests().len(), 4);
 }
 
 #[tokio::test]

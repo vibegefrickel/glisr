@@ -126,7 +126,8 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   - The timeout is 120 s on the client and 60 s in the query. A busy server sent the remark of a
     query that ran out of time after 94 s.
   - `ask` asks overpass-api.de, then overpass.private.coffee, then overpass.kumi.systems
-    (`overpass::INTERPRETERS`). No answer, 429 or a 5xx passes the query to the next instance.
+    (`overpass::INTERPRETERS`). No answer, 429, a 5xx or a body that is no JSON passes the query
+    to the next instance. A broken instance sends an HTML error page with the status 200.
     After a round with 429, 502 or 504, `ask` waits 15 s, then 45 s. Then the status of the last
     instance is the error (2026-12-08).
   - A track splits into several queries when the simplified line is too far from the track: more
@@ -1005,7 +1006,8 @@ The milestones H0 to H10 are done:
 - H9: the legend of `gl` and the polish of the Gear tab (2026-11-29).
 - H10: one transport per adventure, after the trip in the Colditz forest (2026-12-04).
 
-No milestone is open. A new milestone goes here with its tasks.
+H11 is open: the offline data of the Routes tab for Germany and the Czech Republic. The plan,
+its milestones O0 to O5 and its worker split are in `docs/OFFLINE-PLAN.md`.
 
 ## Open questions
 

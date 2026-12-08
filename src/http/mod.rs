@@ -106,14 +106,15 @@ pub(crate) fn busy(error: &anyhow::Error) -> bool {
     status_of(error).is_some_and(|code| BUSY.contains(&code))
 }
 
-/// Tells if another server of the same service can answer: the request got no answer, or the
-/// answer was 429 or a 5xx status.
+/// Tells if another server of the same service can answer: the request got no answer, the
+/// answer was 429 or a 5xx status, or its body was no JSON. A broken Overpass instance sends
+/// an HTML error page with the status 200.
 pub(crate) fn server_failed(error: &anyhow::Error) -> bool {
     match status_of(error) {
         Some(code) => code == 429 || code >= 500,
         None => error
             .chain()
-            .any(<dyn std::error::Error>::is::<reqwest::Error>),
+            .any(|cause| cause.is::<reqwest::Error>() || cause.is::<serde_json::Error>()),
     }
 }
 

@@ -1,0 +1,262 @@
+# glisr offline plan
+
+This plan moves the data of the Routes tab from web services to local files. The Weather tab
+and the Transport tab stay online, because their data must be current. The plan covers Germany
+and the Czech Republic (the maintainer, 2026-12-08). Austria, Switzerland, Poland and other
+regions come later through the same pipeline.
+
+The goal is "offline first": glisr reads the local data first. A request to a web service goes
+out only for a part of a track outside the local data. The configuration can forbid that
+request too.
+
+## Facts (measured on 2026-12-08)
+
+- The public Overpass instances failed for German data on 2026-12-08:
+  - `overpass-api.de` answered 502 ("the request queue is full").
+  - `overpass.private.coffee` and `overpass.kumi.systems` share one backend
+    (`PC-Overpass-Worker: h3`). It answered 200 with an HTML page:
+    `runtime error: open64: 2 No such file or directory /opt/osm/db//osm3s_osm_base`.
+  - `maps.mail.ru` answered 504.
+  - `overpass.osm.ch` answered, but it holds Swiss data only. It gives 0 POIs for Germany.
+- Geofabrik extracts:
+
+  | File | Size |
+  |---|---|
+  | `europe/germany-latest.osm.pbf` | 4.90 GB |
+  | `europe/czech-republic-latest.osm.pbf` | 0.96 GB |
+  | `europe/germany.poly` | 46 kB |
+  | `europe/czech-republic.poly` | 13 kB |
+
+  Each `.pbf` has a `.md5` file next to it. Geofabrik updates the extracts once a day.
+- One Copernicus DEM GLO-90 tile (1° × 1°, N50 E010) is a GeoTIFF of 3.66 MB on
+  `copernicus-dem-90m.s3.amazonaws.com`. Open-Meteo uses the same DEM for its Elevation API.
+  Germany and the Czech Republic touch about 80 tiles, so the DEM takes about 0.3 GB.
+- The bundled SQLite of `libsqlite3-sys` compiles with `SQLITE_ENABLE_RTREE`. glisr can use an
+  R*Tree index without a new crate. Phase O0 makes sure that the version in `Cargo.lock` has the
+  flag.
+- osmium-tool and the pmtiles CLI are not installed on the Mac of the maintainer.
+
+## What goes offline
+
+| Feature | Today | Offline source | Fallback |
+|---|---|---|---|
+| POIs along a track | Overpass | the OSM extracts | Overpass, outside the coverage only |
+| OSM protected areas (abroad) | Overpass | the OSM extracts | Overpass, outside the coverage only |
+| BfN protected areas | the WFS of the BfN | a bulk copy of the two WFS layers | the WFS, without the copy |
+| Elevation of a GPX without `ele` | the Elevation API of Open-Meteo | the Copernicus DEM tiles | the API, outside the coverage only |
+| Region of a track (`glisr route regions`, the import) | Nominatim | the places and the states of the OSM extracts | Nominatim, outside the coverage only |
+| Place search of `ob` | the geocoder of Open-Meteo | the places of the OSM extracts | the geocoder, without a local hit |
+| Map tiles of the Routes tab and the sheet | OSM, basemap.de, CyclOSM | a vector extract that glisr draws itself (phase O5) | the tile servers and the tile cache |
+| Weather, the forecast of an adventure | Open-Meteo | none, stays online | none |
+| Transport | Transitous | none, stays online | none |
+
+## Decisions
+
+1. **osmium-tool is a requirement of `glisr data update` only.** The TUI and the other commands
+   run without it. osmium builds the multipolygons of the areas and of the boundaries, and it
+   keeps a location index on disk. A pure-Rust reader (the `osmpbf` crate) needs three passes
+   over 4.9 GB and its own assembly of the multipolygons. glisr keeps that as a later option.
+   If osmium is missing, `glisr data update` stops with the error and the fix:
+   `brew install osmium-tool`.
+2. **glisr makes the osmium filter from its own tables.** The tag rules of
+   `pois::categories`, the filters of `areas::overpass`, the places and the state boundaries give
+   one expression file. The filter holds every category of `PoiCategory::ALL`, so a change of
+   `pois.categories` needs no new build.
+3. **The offline data is a separate SQLite file:** `~/.local/share/glisr/offline/osm.sqlite3`.
+   The store `glisr.sqlite3` stays the only copy of the data of the user. glisr can rebuild the
+   offline file at any time, so `glisr backup` does not copy it. Only the module `offline` opens
+   this file. The rule "No other module opens the database" stays true for the store.
+4. **The build writes a new file and then renames it.** A failed or stopped update keeps the old
+   offline data. The build deletes the downloaded `.pbf` files after a successful build. The next
+   update downloads the current extracts again.
+5. **The fetch flow of the session stays.** The POIs and the areas still go through
+   `Msg::PoisFetched` and `Msg::AreasFetched`, `Store::replace_pois`, `Store::replace_areas`,
+   the `Stamp` checks and the fetch marks. Only the source behind `pois::fetch` and
+   `areas::fetch` changes. The local query runs in `spawn_blocking`.
+6. **The coverage comes from the `.poly` files of Geofabrik.** A part of a track inside the
+   coverage uses the local data only. A part outside uses the web service, as today. The rule
+   for Germany stays: the areas in Germany come from the BfN, the areas abroad from OSM.
+7. **The configuration gets one section `[offline]`:**
+   - `regions = ["germany", "czech-republic"]`: the Geofabrik paths below `europe/`.
+   - `network = "fallback"` or `"never"`: with `"never"`, glisr sends no request for the Routes
+     tab. The tile map then shows only cached tiles and the offline layer.
+8. **The DEM is Copernicus GLO-90.** It gives the same values as the Elevation API of today.
+   The tiles go to `~/.local/share/glisr/offline/dem/`. The credit goes to the sources page of
+   the help: `© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under
+   COPERNICUS by the European Union and ESA`.
+9. **The BfN copy comes from the same WFS.** `glisr data update` asks the two layers
+   `Nationalparke` and `Naturschutzgebiete` page by page as GeoJSON in EPSG:4326. The existing
+   reader `areas::bfn::geojson` reads the pages. If the WFS refuses a bulk read, phase O0 picks
+   the shapefile download of the BfN and a reprojection from EPSG:25832.
+10. **There is no Overpass instance on the Mac.** The maintainer decided against a Docker
+    instance on 2026-12-08.
+
+## The pipeline of `glisr data update`
+
+`glisr data update` runs these steps in order. Each step prints one line with its result. A
+failed step stops the update and keeps the old offline data.
+
+1. Make sure that `osmium` is on `PATH`.
+2. For each region of `offline.regions`, download the `.pbf`, its `.md5` and the `.poly` into
+   `offline/download/`. Make sure that the MD5 sum matches. The client sends
+   `http::USER_AGENT`.
+3. Write the filter file from the tables of glisr (decision 2).
+4. For each region, run `osmium tags-filter <region>.osm.pbf --expressions=<filter> -o
+   <region>-glisr.osm.pbf`. The filter keeps the nodes of the ways and the members of the
+   relations.
+5. Run `osmium merge` over the filtered files. An object on a border is in both extracts, and
+   the merge keeps one copy.
+6. Run `osmium export -f geojsonseq` with the type and the id of each object, and with the tags.
+7. Read the GeoJSON sequence line by line into `osm.sqlite3.new`:
+   - The POIs: `pois::categories::category_of` gives the category. A way or a relation gives the
+     centroid of its shape.
+   - The OSM areas: the class of `areas::overpass::class`, the name, the shape and its box.
+   - The places: `place=city|town|village|hamlet` with the name, the point and the population.
+   - The states: `boundary=administrative` with `admin_level=4`, the name and `name:en`.
+   - The coverage: the polygons of the `.poly` files.
+8. Read the two BfN layers page by page into the same file (decision 9).
+9. Download the missing DEM tiles that touch the coverage.
+10. Write the date of each extract and of the BfN copy into the table `meta`. Rename
+    `osm.sqlite3.new` to `osm.sqlite3`. Delete the downloads.
+
+`glisr data status` shows the date of each source, the size of each file and the count of the
+POIs, the areas and the places.
+
+## The offline file
+
+The schema of `osm.sqlite3`:
+
+| Table | Columns |
+|---|---|
+| `meta` | `key`, `value`: the dates of the sources, the schema version |
+| `pois` | `id`, `osm_id`, `category`, `name`, `latitude`, `longitude`, `opening_hours`, `tags` (JSON) |
+| `pois_index` | R*Tree over the point of each POI |
+| `areas` | `id`, `source` (`osm` or `bfn`), `class`, `name`, `area_id`, `shape` (GeoJSON) |
+| `areas_index` | R*Tree over the box of each shape |
+| `places` | `id`, `name`, `kind`, `latitude`, `longitude`, `population` |
+| `places_index` | R*Tree over the point of each place |
+| `states` | `id`, `name`, `shape` (GeoJSON), with an R*Tree over its box |
+| `coverage` | `region`, `shape` (GeoJSON) |
+
+The `tags` column keeps only the tags of `pois::facts::KEPT`, as the store does today.
+
+## The queries
+
+- **POIs:** the corridor of the track (`pois.corridor_m`) gives one box per part
+  (`areas::corridor`). The R*Tree gives the POIs in the boxes. `pois::along` then measures the
+  km and the distance, as for an Overpass answer. The result is a `pois::Fetched` without a
+  note.
+- **Areas:** the R*Tree gives the shapes whose box touches the track. `areas::sections` then
+  computes the sections, as today.
+- **Elevation:** a bilinear read of the DEM tile under each asked point. The spacing of
+  `SPACING_M` and the linear values between the asked points stay.
+- **Region:** the closest place within 10 km gives the name. The state that holds the point
+  gives the region. The text follows `model::with_region`, as the Nominatim answer does today.
+- **Place search of `ob`:** a match on the start of the name, the largest population first,
+  at most 10 hits.
+
+## Milestones
+
+Each milestone ends with `just check` green and a coverage report of the changed files. A pure
+module reaches 90 % line coverage.
+
+### O0: the spike (orchestrator, no worker)
+
+1. The maintainer runs `brew install osmium-tool`.
+2. Run the pipeline by hand for the Czech Republic: the filter, the export and the sizes.
+3. Measure the time and the size of each step for Germany.
+4. Make sure that the version of `libsqlite3-sys` in `Cargo.lock` has `SQLITE_ENABLE_RTREE`.
+5. Read the terms of the BfN WFS. Ask one page of `Naturschutzgebiete` with `COUNT` and
+   `STARTINDEX`, and measure its size.
+6. Read the licence of the DEM. Pick the crate for the GeoTIFF read (`tiff`, MIT) and make sure
+   that `cargo deny` accepts it.
+7. Write the results into the section "Facts" of this plan. Write the worker briefs.
+
+### O1: the offline file and `glisr data update` (one worker)
+
+The module `src/offline/` with the paths, the configuration, the download, the osmium steps, the
+schema, the read of the GeoJSON sequence, the R*Tree queries and `glisr data update` and
+`glisr data status`. The steps of later milestones plug into one list of steps in
+`src/offline/update.rs`.
+
+### O2: the users of the offline file (four workers in parallel)
+
+- **O2a POIs:** `pois::fetch` asks the offline file first. Only the parts outside the coverage
+  go to Overpass.
+- **O2b areas:** the OSM areas and the BfN areas come from the offline file. The BfN copy is a
+  step of `glisr data update`.
+- **O2c elevation:** the DEM download is a step of `glisr data update`. `tracks::elevation`
+  reads the DEM first.
+- **O2d places:** `geo::reverse` and the place search of `ob` ask the offline file first.
+
+### O3: the network policy and the texts (one worker)
+
+`offline.network = "never"`, the sources page with the OSM date, the DEM credit and the BfN
+date, the note "outside the offline data" in the boxes of the POIs and the areas, and the
+status of a missing offline file with the fix `glisr data update`.
+
+### O4: the docs and the handoff (orchestrator)
+
+`AGENTS.md` (layout, gotchas, the list of pure modules), `docs/HUB-PLAN.md` (decisions, the
+milestone), the README (the requirement of osmium for the update).
+
+### O5: the offline map (spike first, then one worker)
+
+The OSMF policy forbids a prefetch of the OSM tiles, so the offline map needs its own data:
+
+1. Spike: an extract of the daily vector basemap of Protomaps for the coverage
+   (`pmtiles extract`), its size and its licence.
+2. A reader of the PMTiles file and of the Mapbox Vector Tiles, and a render with `tiny-skia`
+   into the existing tile pipeline as a new layer of `zm`. The style draws the water, the
+   forests, the roads, the paths, the railways and the place names.
+3. With the network policy `"never"`, the sheet of `:sheet` uses the offline layer.
+
+O5 is the largest milestone. It starts only after O1 to O4 are merged.
+
+## The worker split (herdr-worktrees)
+
+The workers branch from the last commit. The maintainer commits the open changes and this plan
+before the first spawn. The shared files stay with the orchestrator: `Cargo.toml` (except for
+the worker that adds a crate), `Cargo.lock`, `src/main.rs`, `src/model/`, `src/config/`,
+`src/paths.rs`, `src/msg.rs`, `AGENTS.md`, `README.md` and `docs/`. A worker writes the change
+that it needs in a shared file into its report.
+
+| Batch | Branch | Scope | Tier | Goal |
+|---|---|---|---|---|
+| 1 | `offline-core` | `src/offline/**`, `src/cli/**`, `Cargo.toml`, `Cargo.lock`, `src/config/**`, `src/paths.rs` | heavy | O1: the offline file, the pipeline, `glisr data update` and `status` |
+| 2 | `offline-pois` | `src/pois/**`, `src/tui/session/routes/pois.rs`, `src/tui/session/routes/tests/pois/**` | normal | O2a |
+| 2 | `offline-areas` | `src/areas/**`, `src/offline/bfn.rs`, `src/tui/session/routes/areas.rs`, `src/tui/session/routes/tests/areas/**` | normal | O2b |
+| 2 | `offline-elevation` | `src/tracks/elevation.rs`, `src/tracks/import/load.rs`, `src/offline/dem/**`, `Cargo.toml`, `Cargo.lock` | normal | O2c, with the `tiff` crate |
+| 2 | `offline-places` | `src/geo/**`, `src/offline/places.rs`, `src/tui/session/routes/places.rs`, `src/tracks/regions.rs` | normal | O2d |
+| 3 | `offline-policy` | `src/tui/sources.rs`, `src/tui/routes/draw/**`, `src/tui/routes/app/fetches.rs` | cheap | O3 |
+| 4 | `offline-map` | `src/map/**`, `src/offline/tiles/**`, `src/sheet/map.rs`, `Cargo.toml`, `Cargo.lock` | heavy | O5, after its spike |
+
+- Batch 1 runs alone, because every later worker uses its module.
+- The four workers of batch 2 run in parallel. Each adds its step of `glisr data update` as a
+  new file. The orchestrator adds the line of each step to the list in `src/offline/update.rs`
+  after the merge.
+- Only `offline-elevation` changes `Cargo.toml` in batch 2.
+- Merge order of batch 2: `offline-elevation` first (the crate), then `offline-pois`,
+  `offline-areas` and `offline-places`.
+- Batch 3 starts after batch 2 is merged. Batch 4 starts after O4.
+- The review mode of all batches is `auto` (the maintainer, 2026-12-08). Each `spawn.sh` gets
+  `--review auto`.
+- The briefs go to `/tmp/glisr-brief-offline-<topic>.md`. Each brief names this plan, its
+  milestone, its scope and the checks.
+
+## Risks
+
+- **Disk:** the downloads of Germany and the Czech Republic take 5.9 GB during the update. The
+  offline file and the DEM take less than 1 GB after it. Phase O0 measures the real size.
+- **The time of an update:** osmium needs minutes for Germany. glisr runs the update only on
+  request, never at the start of the TUI.
+- **Old data:** the local POIs and areas are as old as the last update. `glisr data status` and
+  the sources page show the date.
+- **The BfN bulk read:** the BfN can refuse a read of a whole layer. Decision 9 names the
+  alternative.
+- **The offline map:** the render of vector tiles is new code of a large size. O5 has its own
+  spike, and the tile servers stay the fallback.
+
+## Open questions
+
+1. Must `glisr data update` run on a schedule, for example once a week through `launchd`?

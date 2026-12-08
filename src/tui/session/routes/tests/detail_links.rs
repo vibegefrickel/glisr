@@ -172,14 +172,12 @@ async fn outside_the_links_the_keys_work_on_the_adventure() {
     type_text(&mut session, "R");
     assert_eq!(prompt_text(&session), "Ridge");
     session.on_event(&key(KeyCode::Esc));
-    // On the box of the post-trip notes, `e` drafts them and opens the editor.
+    // On the box of the post-trip notes, `e` drafts them in the prompt. Only Ctrl-G opens the
+    // editor.
     type_text(&mut session, "G");
     assert_eq!(session.app.focused_box(), Some(DetailBox::PostNotes));
     type_text(&mut session, "e");
-    assert!(
-        session.take_editor_pending(),
-        "the editor of the note opens"
-    );
+    assert!(!session.take_editor_pending(), "no editor without Ctrl-G");
     answer(&mut session, "Windy");
     assert_eq!(stored(&session, ridge).unwrap().post_notes, "Windy");
     // The notes stand left of the post-trip notes. On the box of the notes, `x` and `a` do

@@ -285,7 +285,6 @@ impl Session {
             Some(Command::Import { id, kind, file }) => self.start_import(id, kind, file),
             Some(Command::ImportAnswer(yes)) => self.import_answer(yes),
             Some(Command::Fetch { id, kind }) => self.fetch_along(id, kind),
-            Some(Command::OpenEditor) => self.editor_pending = true,
             None => {}
         }
         false

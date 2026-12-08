@@ -319,7 +319,7 @@ impl App {
     }
 
     /// `i` on the focused box: a box with a mode inside takes the keys, a box with a jump runs
-    /// it, and a box of the notes opens the editor of the note, as `e` does there.
+    /// it, and a box of the notes opens the prompt of the note, as `e` does there.
     fn enter_box(&mut self) -> Option<Command> {
         let target = self.detail_box;
         match target {
@@ -333,8 +333,8 @@ impl App {
                 } else {
                     NoteKind::After
                 };
+                // Ctrl-G in the prompt opens the editor.
                 self.note_prompt(id, note);
-                return Some(Command::OpenEditor);
             }
             DetailBox::Elevation => self.start_marker(),
             _ => {

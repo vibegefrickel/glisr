@@ -174,7 +174,7 @@ fn the_boxes_with_a_jump_and_the_notes_run_their_action() {
         for key in [Action::EnterBox, Action::Edit] {
             let mut app = on_ridge();
             app.focus(target);
-            assert_eq!(app.apply(key), Some(Command::OpenEditor), "{key:?}");
+            assert_eq!(app.apply(key), None, "{key:?}: Ctrl-G opens the editor");
             let Some(Overlay::Prompt(prompt)) = &app.overlay else {
                 panic!("no prompt");
             };
