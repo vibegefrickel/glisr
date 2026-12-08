@@ -31,6 +31,8 @@ pub(crate) struct Config {
     pub(crate) routes: RoutesConfig,
     /// The POIs along the tracks of the Routes tab.
     pub(crate) pois: PoisConfig,
+    /// The offline copy of the OSM data of `glisr data update`.
+    pub(crate) offline: OfflineConfig,
 }
 
 /// The table `[map]` of `config.toml`.
@@ -129,6 +131,35 @@ impl Default for PoisConfig {
     }
 }
 
+/// The table `[offline]` of `config.toml`.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct OfflineConfig {
+    /// The Geofabrik paths below `https://download.geofabrik.de/europe/`, for example `germany`.
+    pub(crate) regions: Vec<String>,
+    /// When glisr asks a web service for the data of the offline file.
+    pub(crate) network: Network,
+}
+
+impl Default for OfflineConfig {
+    fn default() -> Self {
+        Self {
+            regions: vec!["germany".to_owned(), "czech-republic".to_owned()],
+            network: Network::Fallback,
+        }
+    }
+}
+
+/// The key `offline.network`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Network {
+    /// The web service answers for a part of a track outside the offline data.
+    Fallback,
+    /// glisr asks no web service for this data.
+    Never,
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -138,6 +169,7 @@ impl Default for Config {
             map: MapConfig::default(),
             routes: RoutesConfig::default(),
             pois: PoisConfig::default(),
+            offline: OfflineConfig::default(),
         }
     }
 }
@@ -184,6 +216,22 @@ impl Config {
                 CORRIDOR_M.start(),
                 CORRIDOR_M.end(),
                 self.pois.corridor_m
+            );
+        }
+        let path = |region: &String| {
+            !region.is_empty()
+                && region.split('/').all(|part| {
+                    !part.is_empty()
+                        && part.chars().all(|character| {
+                            character.is_ascii_lowercase()
+                                || character.is_ascii_digit()
+                                || character == '-'
+                        })
+                })
+        };
+        if let Some(region) = self.offline.regions.iter().find(|region| !path(region)) {
+            bail!(
+                "offline.regions must hold Geofabrik paths of lower-case letters, digits, `-` and `/`, but one is \"{region}\""
             );
         }
         if FORECAST_DAYS.contains(&self.forecast_days) {

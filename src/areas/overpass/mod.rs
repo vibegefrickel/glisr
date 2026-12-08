@@ -130,6 +130,14 @@ const FILTERS: [&str; 2] = [
     "[\"boundary\"=\"protected_area\"][\"protect_class\"=\"2\"]",
 ];
 
+/// The tags of `FILTERS`, one pair each. The osmium filter of the offline file asks for them, and
+/// `class` drops an area without its class.
+pub(crate) const TAGS: [(&str, &str); 3] = [
+    ("boundary", "national_park"),
+    ("boundary", "protected_area"),
+    ("leisure", "nature_reserve"),
+];
+
 /// The most `is_in` statements of a query. Each part abroad starts with a point in Germany or
 /// at the border, so most parts start outside a large park. Eight statements cost less than
 /// 300 bytes, and the simplification cannot shrink them, so a track with many parts still fits
@@ -320,7 +328,7 @@ fn parse(answer: Answer) -> Vec<Area> {
 }
 
 /// The class of the tags. An area that is no national park and no nature reserve gives `None`.
-fn class(tags: &HashMap<String, String>) -> Option<AreaClass> {
+pub(crate) fn class(tags: &HashMap<String, String>) -> Option<AreaClass> {
     let tag = |key: &str| tags.get(key).map(String::as_str);
     if tag("boundary") == Some("national_park") || tag("protect_class") == Some("2") {
         return Some(AreaClass::NationalPark);

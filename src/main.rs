@@ -13,6 +13,7 @@ mod map;
 mod meteo;
 mod model;
 mod msg;
+mod offline;
 mod paths;
 mod pois;
 mod sheet;

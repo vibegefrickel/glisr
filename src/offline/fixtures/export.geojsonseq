@@ -1,0 +1,16 @@
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.2,50.2]},"properties":{"@type":"node","@id":101,"amenity":"drinking_water","name":"Example Fountain","fee":"no"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.21,50.21]},"properties":{"@type":"node","@id":102,"shop":"bakery","name":"Example Bakery","opening_hours":"Mo-Sa 06:00-18:00"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.9,50.9]},"properties":{"@type":"node","@id":103,"natural":"peak","name":"Example Peak","wikidata":"Q1"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.95,50.95]},"properties":{"@type":"node","@id":104,"natural":"peak","name":"Nameless Rock"}}
+{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[10.3,50.3],[10.31,50.3],[10.31,50.309999999999995],[10.3,50.309999999999995],[10.3,50.3]]]]},"properties":{"@type":"way","@id":201,"shop":"supermarket","name":"Example Market"}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[10.4,50.4],[10.42,50.4]]},"properties":{"@type":"way","@id":202,"railway":"halt","name":"Example Halt"}}
+{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[10.1,50.1],[10.299999999999999,50.1],[10.299999999999999,50.300000000000004],[10.1,50.300000000000004],[10.1,50.1]]]]},"properties":{"@type":"relation","@id":301,"leisure":"nature_reserve","name":"Example Moor"}}
+{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[20.5,47.1],[20.8,47.1],[20.8,47.4],[20.5,47.4],[20.5,47.1]]]]},"properties":{"@type":"relation","@id":302,"boundary":"national_park","name":"Example National Park"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.5,50.5]},"properties":{"@type":"node","@id":401,"place":"town","name":"Exampleton","population":"12000"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.55,50.52]},"properties":{"@type":"node","@id":402,"place":"village","name":"Example Village","population":"800"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.6,50.6]},"properties":{"@type":"node","@id":403,"place":"hamlet","name":"Exhamlet"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.7,50.7]},"properties":{"@type":"node","@id":404,"place":"city","name":"Other_City","population":"500000"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[10.31,50.31]},"properties":{"@type":"node","@id":501}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[10.3,50.3],[10.31,50.3]]},"properties":{"@type":"way","@id":502}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[10.8,50.8],[10.81,50.8],[10.81,50.81],[10.8,50.81],[10.8,50.8]]},"properties":{"@type":"way","@id":203,"amenity":"cafe","name":"Example Cafe"}}
+{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[10.8,50.8],[10.81,50.8],[10.81,50.81],[10.8,50.81],[10.8,50.8]]]]},"properties":{"@type":"way","@id":203,"amenity":"cafe","name":"Example Cafe"}}

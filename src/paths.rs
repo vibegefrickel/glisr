@@ -61,6 +61,12 @@ impl Paths {
         self.data_dir.join("glisr.sqlite3")
     }
 
+    /// The offline copy of the OSM data, the downloads of `glisr data update` below it. Only the
+    /// module `offline` reads and writes here, and `glisr backup` does not copy it.
+    pub(crate) fn offline_dir(&self) -> PathBuf {
+        self.data_dir.join("offline")
+    }
+
     pub(crate) fn log_file(&self) -> PathBuf {
         self.state_dir.join("glisr.log")
     }
@@ -94,6 +100,7 @@ impl Paths {
     pub(crate) fn print(&self) {
         println!("config    {}", self.config_file().display());
         println!("database  {}", self.database_file().display());
+        println!("offline   {}", self.offline_dir().display());
         println!("forecast  {}", self.forecast_dir().display());
         println!("tiles     {}", self.tiles_dir().display());
         println!("log       {}", self.log_file().display());
@@ -129,6 +136,10 @@ mod tests {
             PathBuf::from("/home/hiker/.local/share/glisr/glisr.sqlite3")
         );
         assert_eq!(
+            paths.offline_dir(),
+            PathBuf::from("/home/hiker/.local/share/glisr/offline")
+        );
+        assert_eq!(
             paths.log_file(),
             PathBuf::from("/home/hiker/.local/state/glisr/glisr.log")
         );
@@ -151,6 +162,7 @@ mod tests {
         .unwrap();
         assert!(paths.config_file().starts_with("/tmp/profile"));
         assert!(paths.database_file().starts_with("/tmp/profile"));
+        assert!(paths.offline_dir().starts_with("/tmp/profile"));
         assert!(paths.log_file().starts_with("/tmp/profile"));
     }
 

@@ -211,3 +211,26 @@ fn a_relation_joins_its_outer_ways_and_keeps_its_hole() {
     assert!(!areas[0].shape.intersects(&Point::new(10.05, 50.045)));
     assert!(areas[0].shape.intersects(&Point::new(10.08, 50.08)));
 }
+
+#[test]
+fn each_tag_of_the_osmium_filter_is_in_the_overpass_filters() {
+    for (key, value) in TAGS {
+        assert!(
+            FILTERS
+                .iter()
+                .any(|filter| filter.contains(key) && filter.contains(value)),
+            "{key}={value}"
+        );
+    }
+    let tags = |pairs: &[(&str, &str)]| -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|&(key, value)| (key.to_owned(), value.to_owned()))
+            .collect()
+    };
+    assert_eq!(
+        class(&tags(&[("boundary", "protected_area")])),
+        None,
+        "an area without the class 2 is no national park"
+    );
+}

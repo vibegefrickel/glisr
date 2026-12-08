@@ -161,6 +161,8 @@ gpx = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 # The times and the dates of the store, the forecast, the trips and the sun, and the clock.
 jiff = { version = "1", features = ["serde"] }
+# The MD5 check of the Geofabrik extracts of `glisr data update`.
+md-5 = "0.11"
 # The widgets, the layout and the buffer of the TUI.
 ratatui = "0.30"
 # The requests to Open-Meteo, Nominatim, the tile servers, the BfN, Overpass and Transitous.

@@ -1,6 +1,7 @@
 //! The parse of the commands and their run on a temporary store and the test server. Each topic
 //! has its own file, and this file holds the shared helpers.
 
+mod data;
 mod network;
 mod parse;
 mod store;
@@ -50,6 +51,8 @@ impl Bench {
             pause: Duration::ZERO,
             tiles: Some(Sources::below(self.server.base())),
             open: |_| Ok(()),
+            geofabrik: self.server.base(),
+            osmium: offline::osmium::fake,
         };
         let mut output = Vec::new();
         let terminal = Terminal {

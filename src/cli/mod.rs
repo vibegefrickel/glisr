@@ -19,7 +19,7 @@ use crate::{
     config::Config,
     geo, http, import,
     map::{fetch::Blocked, layer::Sources},
-    open_store, runtime, sheet, tracks,
+    offline, open_store, runtime, sheet, tracks,
 };
 
 #[derive(Debug, Parser)]
@@ -71,6 +71,20 @@ pub(super) enum Command {
         #[command(subcommand)]
         command: RouteCommand,
     },
+    /// The offline copy of the OSM data for the Routes tab.
+    Data {
+        #[command(subcommand)]
+        command: DataCommand,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub(super) enum DataCommand {
+    /// Download the extracts of `offline.regions` from Geofabrik and build the offline file.
+    /// Needs osmium-tool on `PATH`.
+    Update,
+    /// Show the date of each source, the size, the counts and the coverage of the offline file.
+    Status,
 }
 
 #[derive(Debug, Subcommand)]
@@ -183,6 +197,10 @@ pub(super) struct Sites<'a> {
     pub(super) tiles: Option<Sources>,
     /// Opens the written sheet. A test opens nothing.
     pub(super) open: fn(&Path) -> std::io::Result<()>,
+    /// The Geofabrik directory of `glisr data update`.
+    pub(super) geofabrik: &'a str,
+    /// The run of osmium-tool. A test gives a fake.
+    pub(super) osmium: offline::osmium::Osmium,
 }
 
 impl Sites<'static> {
@@ -194,6 +212,8 @@ impl Sites<'static> {
         pause: tracks::import::PAUSE,
         tiles: None,
         open: sheet::open,
+        geofabrik: offline::GEOFABRIK,
+        osmium: offline::osmium::run,
     };
 }
 
@@ -264,6 +284,19 @@ pub(super) fn run_with(
             let terminal = Terminal { zone, input, out };
             run_route(command, &open_store(paths)?, paths, sites, terminal)
         }
+        Command::Data {
+            command: DataCommand::Update,
+        } => {
+            let tools = offline::update::Tools {
+                osmium: sites.osmium,
+                geofabrik: sites.geofabrik,
+            };
+            let regions = Config::load(paths)?.offline.regions;
+            offline::update::update(paths, &regions, &tools, &mut out)
+        }
+        Command::Data {
+            command: DataCommand::Status,
+        } => offline::status(paths, &mut out),
     }
 }
 
