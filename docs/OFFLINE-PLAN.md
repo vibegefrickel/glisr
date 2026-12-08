@@ -31,10 +31,45 @@ request too.
 - One Copernicus DEM GLO-90 tile (1° × 1°, N50 E010) is a GeoTIFF of 3.66 MB on
   `copernicus-dem-90m.s3.amazonaws.com`. Open-Meteo uses the same DEM for its Elevation API.
   Germany and the Czech Republic touch about 80 tiles, so the DEM takes about 0.3 GB.
-- The bundled SQLite of `libsqlite3-sys` compiles with `SQLITE_ENABLE_RTREE`. glisr can use an
-  R*Tree index without a new crate. Phase O0 makes sure that the version in `Cargo.lock` has the
-  flag.
-- osmium-tool and the pmtiles CLI are not installed on the Mac of the maintainer.
+- The tile N50 E010 is 800 × 1200 pixels: float32, Deflate (compression 8), the floating-point
+  predictor (predictor 3) and one internal tile of 2048 × 2048. The width of a tile shrinks
+  north of 50° N.
+- The crate `tiff` 0.11.3 (MIT) is already in `Cargo.lock` as the dependency of another crate.
+  Milestone O2c makes sure that it decodes the predictor 3 of the real tile.
+- `libsqlite3-sys` 0.40.0 in `Cargo.lock` compiles the bundled SQLite with
+  `SQLITE_ENABLE_RTREE`. glisr can use an R*Tree index without a new crate.
+- osmium-tool 1.19.1 is installed through Homebrew. The pmtiles CLI is not installed.
+
+### The spike O0 on 2026-12-08
+
+- The downloads: the Czech extract took 452 s at about 2.1 MB/s, Germany took 93 s at about
+  53 MB/s. The MD5 sums matched.
+- The filter of the plan (`osmium tags-filter`, see below) took 6.6 s for the Czech Republic
+  and 34 s for Germany. The filtered files are 10 MB and 72 MB.
+- `osmium merge` of the two filtered files took 0.8 s. The merged file is 83 MB.
+- `osmium export -f geojsonseq -a type,id` of the merged file took 5.3 s. The GeoJSON sequence
+  is 562 MB with 1 091 609 features:
+
+  | Kind | Features | Size |
+  |---|---|---|
+  | POIs as ways and relations | 396 289 | 212 MB |
+  | POIs as nodes | 478 321 | 150 MB |
+  | protected areas | 33 145 | 123 MB |
+  | places | 101 447 | 25 MB |
+  | other (member ways and nodes without a glisr tag) | 82 407 | 51 MB |
+
+  The build keeps only the centroid of a POI shape, so the offline file stays below the size
+  of the GeoJSON sequence.
+- A filter on `admin_level=4` failed: a Czech state relation holds its districts as `subarea`
+  members, and osmium follows them down to the cadastral areas. That filter added 375 MB to the
+  Czech export alone. The plan takes the states from Natural Earth instead (decision 11).
+- The BfN WFS answers a bulk read. It refuses `OUTPUTFORMAT=application/json` and accepts
+  `OUTPUTFORMAT=GEOJSON` with `SRSNAME=urn:ogc:def:crs:EPSG::4326`, as glisr sends today:
+  - `Nationalparke`: 16 features, 2.1 MB in one request.
+  - `Naturschutzgebiete`: 9035 features. One page of 500 is 7.8 MB and takes 3 s. The whole
+    layer is about 19 pages, 140 MB and 1 minute.
+  - `COUNT` and `STARTINDEX` page through the layer. The answer has no `numberMatched`. The
+    first page with fewer features than `COUNT` is the last page.
 
 ## What goes offline
 
@@ -90,6 +125,10 @@ request too.
    the shapefile download of the BfN and a reprojection from EPSG:25832.
 10. **There is no Overpass instance on the Mac.** The maintainer decided against a Docker
     instance on 2026-12-08.
+11. **The states come from Natural Earth, not from OSM.** The module `areas::germany` already
+    uses Natural Earth. A new pure module holds the simplified states of Germany and of the
+    Czech Republic from Natural Earth 1:10m Admin 1, with the English names. Natural Earth is in
+    the public domain. The OSM filter has no `admin_level` line.
 
 ## The pipeline of `glisr data update`
 
@@ -100,7 +139,22 @@ failed step stops the update and keeps the old offline data.
 2. For each region of `offline.regions`, download the `.pbf`, its `.md5` and the `.poly` into
    `offline/download/`. Make sure that the MD5 sum matches. The client sends
    `http::USER_AGENT`.
-3. Write the filter file from the tables of glisr (decision 2).
+3. Write the filter file from the tables of glisr (decision 2). The filter of the spike O0:
+
+   ```text
+   nwr/shop=supermarket,bakery,convenience,kiosk
+   nwr/amenity=fuel,restaurant,cafe,drinking_water,water_point,grave_yard,shelter
+   nwr/man_made=water_tap
+   nwr/natural=spring,peak
+   nwr/landuse=cemetery
+   nwr/tourism=viewpoint,attraction,wilderness_hut,camp_site
+   nwr/historic=castle,ruins,monument
+   nwr/denotation=natural_monument
+   nwr/railway=station,halt
+   wr/boundary=national_park,protected_area
+   wr/leisure=nature_reserve
+   n/place=city,town,village,hamlet
+   ```
 4. For each region, run `osmium tags-filter <region>.osm.pbf --expressions=<filter> -o
    <region>-glisr.osm.pbf`. The filter keeps the nodes of the ways and the members of the
    relations.
@@ -112,7 +166,6 @@ failed step stops the update and keeps the old offline data.
      centroid of its shape.
    - The OSM areas: the class of `areas::overpass::class`, the name, the shape and its box.
    - The places: `place=city|town|village|hamlet` with the name, the point and the population.
-   - The states: `boundary=administrative` with `admin_level=4`, the name and `name:en`.
    - The coverage: the polygons of the `.poly` files.
 8. Read the two BfN layers page by page into the same file (decision 9).
 9. Download the missing DEM tiles that touch the coverage.
@@ -135,7 +188,6 @@ The schema of `osm.sqlite3`:
 | `areas_index` | R*Tree over the box of each shape |
 | `places` | `id`, `name`, `kind`, `latitude`, `longitude`, `population` |
 | `places_index` | R*Tree over the point of each place |
-| `states` | `id`, `name`, `shape` (GeoJSON), with an R*Tree over its box |
 | `coverage` | `region`, `shape` (GeoJSON) |
 
 The `tags` column keeps only the tags of `pois::facts::KEPT`, as the store does today.
@@ -150,8 +202,8 @@ The `tags` column keeps only the tags of `pois::facts::KEPT`, as the store does 
   computes the sections, as today.
 - **Elevation:** a bilinear read of the DEM tile under each asked point. The spacing of
   `SPACING_M` and the linear values between the asked points stay.
-- **Region:** the closest place within 10 km gives the name. The state that holds the point
-  gives the region. The text follows `model::with_region`, as the Nominatim answer does today.
+- **Region:** the closest place within 10 km gives the name. The state of Natural Earth that
+  holds the point gives the region (decision 11). The text follows `model::with_region`, as the Nominatim answer does today.
 - **Place search of `ob`:** a match on the start of the name, the largest population first,
   at most 10 hits.
 
@@ -160,17 +212,13 @@ The `tags` column keeps only the tags of `pois::facts::KEPT`, as the store does 
 Each milestone ends with `just check` green and a coverage report of the changed files. A pure
 module reaches 90 % line coverage.
 
-### O0: the spike (orchestrator, no worker)
+### O0: the spike (orchestrator, no worker, done on 2026-12-08)
 
-1. The maintainer runs `brew install osmium-tool`.
-2. Run the pipeline by hand for the Czech Republic: the filter, the export and the sizes.
-3. Measure the time and the size of each step for Germany.
-4. Make sure that the version of `libsqlite3-sys` in `Cargo.lock` has `SQLITE_ENABLE_RTREE`.
-5. Read the terms of the BfN WFS. Ask one page of `Naturschutzgebiete` with `COUNT` and
-   `STARTINDEX`, and measure its size.
-6. Read the licence of the DEM. Pick the crate for the GeoTIFF read (`tiff`, MIT) and make sure
-   that `cargo deny` accepts it.
-7. Write the results into the section "Facts" of this plan. Write the worker briefs.
+The results are in the section "The spike O0 on 2026-12-08". Two tasks stay open, and they do
+not block O1:
+
+- Read the terms of use of the BfN WFS for a bulk read of 20 requests per update.
+- Read the licence text of the Copernicus DEM GLO-90 and copy the credit into decision 8.
 
 ### O1: the offline file and `glisr data update` (one worker)
 
