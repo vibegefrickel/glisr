@@ -186,7 +186,7 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   | trekking_site | Stay & go | `tourism=camp_site` with `backcountry=yes` or `camp_site=basic` |
 
   The groups have their own colours (2026-12-06): ANSI slots of the terminal theme, as agendr
-  gives each calendar a slot. Water cyan, Food yellow, Sights light blue, Stay & go white. Green and magenta
+  gives each calendar a slot. Water light blue, Food light yellow, Sights light cyan, Stay & go white. Green and magenta
   belong to the tracks, red to the protected areas and the marker (since 2026-12-08). The dots on the tile map have a radius of
   4 px and a dark ring. The maintainer carries a water filter, so
   every spring counts as water. The list has no `historic=memorial` and no wayside crosses,

@@ -35,7 +35,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
             "Keys: details boxes",
             &[
                 ("h j k l", "focus a box, h: the list"),
-                ("i enter", "enter a box, esc leaves"),
+                ("i enter", "enter a box, esc/q leave"),
                 ("hjkl =-0", "map: pan / zoom / fit"),
                 ("m a", "in the map: layer / areas"),
                 ("jk enter", "POIs, links: move/open"),

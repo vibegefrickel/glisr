@@ -18,6 +18,10 @@ use crate::{
     },
 };
 
+/// The error of a search before today.
+const PAST: &str =
+    "Transitous has no connections for a day before today: pick today or a later day";
+
 /// The title of the picker of the hits.
 pub(crate) const PLACE_PICKER_TITLE: &str = "Stations and places of Transitous";
 /// The title of the picker of the stops near a track end.
@@ -45,6 +49,13 @@ impl App {
             }
             Err(error) => return self.search_error(error),
         };
+        // Transitous answers a day before today with HTTP status 400.
+        let past = |moment: &when::Moment| {
+            moment.time.to_zoned_datetime(self.zone.clone()).date() < self.today()
+        };
+        if past(&moment) || back.as_ref().is_some_and(|(_, moment)| past(moment)) {
+            return self.search_error(PAST.to_owned());
+        }
         let to = match self.destination_point(&spoken.rest) {
             Ok(Some(point)) => point,
             Ok(None) => {

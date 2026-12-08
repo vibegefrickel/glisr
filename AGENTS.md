@@ -369,10 +369,10 @@ A milestone that adds a module adds its line here.
 - A POI category gets its group from `PoiCategory::group`: Water, Food, Sights or Stay & go. The
   colour of the group comes only from `tui::routes::draw::poi_color`, an ANSI slot of the terminal
   theme, for the tile map, the braille map, the legend and the box. All protected areas take
-  `draw::AREA_COLOR`. The tracks, the areas and the marker take plain RGB, not a slot of the
-  theme (since 2026-12-08): the tracked track `0,255,0`, the planned track `255,0,255`, the areas
-  and the marker `255,0,0`. A theme gave tones that faded on the softened tiles. The POIs keep
-  the slots: Water cyan, Food yellow, Sights light blue, Stay & go white. `load_map` resolves all
+  `draw::AREA_COLOR`. Every colour of the map is a bright slot of the terminal theme (the
+  maintainer, 2026-12-08): the tracked track LightGreen, the planned track LightMagenta, the
+  areas and the marker LightRed, and the POIs Water LightBlue, Food LightYellow, Sights
+  LightCyan, Stay & go White. `load_map` resolves all
   colours to RGB with the terminal palette into the `Scene` (`poi_colors`, `pin_ring`,
   `area_color`, `marker_color`). The BfN overlay mixes in the area colour at 0.38 of its alpha. The marker has a radius of 3.5 px. The order of `PoiCategory::ALL` decides the category of an
   element with two tags: supermarket, bakery and fuel come first. The tree rule asks for
@@ -511,6 +511,9 @@ A milestone that adds a module adds its line here.
   (`draw_box`).
 - Open-Meteo labels all hours with the offset of today. `answer::wall_clock` converts them to
   the zone of the forecast, so the day of a change of the summer time has 23 or 25 hours.
+- Transitous answers a search before today with HTTP status 400. `run_search` refuses such a
+  moment of the way there or back with an error and sends nothing. `gt` and `R` on a past trip
+  leave the date out, so the search goes from today (`fill_way_there`, `search_back`).
 - `↑` and `↓` in the Transport search move the days that the merged read gives. A search there
   and back moves both ways. `transit::stops` drops a hit without a name.
 - The packing sheet fills 3 columns of 80 lines per page, and the head takes 12 lines of each
@@ -689,9 +692,8 @@ A milestone that adds a module adds its line here.
   reason in `[app.glisr]` of `tuilibr/lints-allow.toml`.
 - `frame::accent()` is the one colour of everything active. A highlight of the active state goes
   through `frame::selection()`, `unfocused_selection()`, `pill()` or
-  `accent()`, never through a colour literal of its own. Two exceptions exist. The plain RGB of the
-  tracks, the areas and the marker of Routes is the first (`tui::routes::draw`). The category
-  colours are the second: `tui::colors` gives each category of a list one of ten RGB colours with distinct
+  `accent()`, never through a colour literal of its own. The category colours are the one
+  exception: `tui::colors` gives each category of a list one of ten RGB colours with distinct
   hues. The ANSI palette has too many blue tones for a chart. The heading block and the chart bar
   of a category take that colour. The list kinds keep ANSI colours. The closet and lists table
   headings take `DarkGray` with `White`. In the unfocused pane, `soften_headings` removes the dim

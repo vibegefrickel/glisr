@@ -119,6 +119,22 @@ fn i_or_enter_enters_a_box_with_a_mode_and_esc_leaves_it() {
 }
 
 #[test]
+fn q_leaves_a_box_as_esc_does_and_never_quits_from_it() {
+    let mut app = on_ridge();
+    app.focus(DetailBox::Areas);
+    app.apply(Action::EnterBox);
+    assert_eq!(app.inside_box(), Some(DetailBox::Areas));
+    assert_eq!(app.apply(Action::Quit), None, "no quit from inside a box");
+    assert_eq!(app.inside_box(), None);
+    assert_eq!(
+        (app.pane, app.detail_box),
+        (Pane::Details, DetailBox::Areas)
+    );
+    // Outside a box, `q` quits.
+    assert_eq!(app.apply(Action::Quit), Some(Command::Quit));
+}
+
+#[test]
 fn inside_the_profile_h_and_l_move_the_marker_one_km_within_the_track() {
     let mut app = on_ridge();
     app.focus(DetailBox::Elevation);
@@ -471,7 +487,6 @@ fn inside_a_box_a_key_that_the_box_does_not_use_does_nothing() {
         Action::Dates,
         Action::ToggleStatus,
         Action::Filter,
-        Action::Quit,
         Action::OpenList,
     ] {
         assert_eq!(app.apply(action), None, "{action:?}");

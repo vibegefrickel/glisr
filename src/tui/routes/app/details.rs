@@ -346,13 +346,16 @@ impl App {
         None
     }
 
-    /// A key inside a box. Esc leaves the box, and in the POIs it first closes the popup of a
-    /// POI. A key that the box does not use does nothing. Only `?`, the view keys of `z` and the
+    /// A key inside a box. Esc and `q` leave the box, and on the map they first close the popup
+    /// of a POI. A key that the box does not use does nothing. Only `?`, the view keys of `z` and the
     /// commands go on to the keys of the tab.
     fn inside_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
         match (self.detail_box, action) {
-            (DetailBox::Map, Action::Back) if self.poi_focus.is_some() => self.close_popup(),
-            (_, Action::Back) => self.in_box = false,
+            // `q` leaves a box as Esc does, so it never quits from inside a box.
+            (DetailBox::Map, Action::Back | Action::Quit) if self.poi_focus.is_some() => {
+                self.close_popup();
+            }
+            (_, Action::Back | Action::Quit) => self.in_box = false,
             (_, Action::Help | Action::NextLayer | Action::ToggleAreas | Action::ToggleLegend) => {
                 return ControlFlow::Continue(());
             }

@@ -93,8 +93,8 @@ fn the_way_back_after_a_part_takes_the_part_of_the_way_there_not_the_next_part()
     app.clock = || at("2026-06-16T12:00:00Z");
     app.select_transport(TransportId(6));
     app.apply(Action::SearchBack);
-    // A day before today carries its year.
-    assert_eq!(app.form.line.text(), "Ashford 15.6.2026 by 18");
+    // The last day of that part is over, so the way back searches from today.
+    assert_eq!(app.form.line.text(), "Ashford by 18");
 }
 
 #[test]
@@ -153,6 +153,25 @@ fn gt_without_a_transport_fills_the_search_from_home_to_the_start_of_the_track()
     assert_eq!(search.query.from.latitude, 51.34);
     assert_eq!(search.query.to.latitude, 50.0);
     assert_eq!(search.query.time, at("2026-06-14T07:00:00Z"));
+}
+
+#[test]
+fn gt_on_a_past_trip_searches_from_today_and_a_day_before_today_sends_no_search() {
+    let mut app = app();
+    // The trip of 14 June is over on 20 June.
+    app.clock = || at("2026-06-20T12:00:00Z");
+    gt(&mut app, AdventureId(3));
+    assert_eq!(app.form.line.text(), "Example Village at 7");
+    let search = search_of(app.search_key(&key(KeyCode::Enter)));
+    assert_eq!(search.query.time, at("2026-06-21T07:00:00Z"));
+    // A date before today, typed by hand, shows the error and asks Transitous nothing.
+    app.form.line = "Example Village 14.6.2026 at 7".into();
+    assert_eq!(app.search_key(&key(KeyCode::Enter)), None);
+    let error = app.status.error.clone().unwrap();
+    assert!(
+        error.contains("no connections for a day before today"),
+        "{error}"
+    );
 }
 
 #[test]

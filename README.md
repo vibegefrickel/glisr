@@ -51,7 +51,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     Water, Food, Sights, and Stay & go with the stations and the shelters. The POIs of one category within
     300 m of each other share a row, for example `3× Linde, Post, Krone` in a town. Each row shows
     the km along the track and the distance from it, for example `0.9km`, `11km` and `400m`. Each category word
-    has the colour of its group from the terminal theme: Water cyan, Food yellow, Sights light blue,
+    has the colour of its group from the terminal theme: Water light blue, Food light yellow, Sights light cyan,
     Stay & go white. The map
     dots and the `zl` legend use the same colours. `Enter` centres the map on one and opens its
     popup with the opening hours, the details from OpenStreetMap, the elevation of the track and

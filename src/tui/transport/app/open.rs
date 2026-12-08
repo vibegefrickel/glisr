@@ -76,8 +76,9 @@ impl App {
 
     /// Fills the search of the way back of the transport `id`: from the destination of the way
     /// there to its origin, with the points of the stops at both ends, at the date and the time
-    /// of `back`, else of the adventure or of the arrival. Both fields stay editable, and a save
-    /// of its result becomes the way back. `false` without the transport.
+    /// of `back`, else of the adventure or of the arrival. A day before today drops. Both fields
+    /// stay editable, and a save of its result becomes the way back. `false` without the
+    /// transport.
     pub(crate) fn search_back(&mut self, id: TransportId, back: Option<&Spoken>) -> bool {
         let Some(transport) = self.transport(id) else {
             return false;
@@ -99,6 +100,8 @@ impl App {
             let (date, time) = hour_after(there.itinerary.arrival, &self.zone);
             (Some(date), Some(time), Anchor::At)
         };
+        // A day before today drops, so the way back of a past trip searches from today.
+        let date = date.filter(|&day| day >= self.today());
         let place = |text: &str, point: Option<Coordinate>| {
             point.map(|point| KnownPlace {
                 text: text.to_owned(),
@@ -150,8 +153,12 @@ impl App {
             .clone()
             .filter(|region| !region.trim().is_empty())
             .unwrap_or_else(|| adventure.name.clone());
+        // A past trip searches from today, because Transitous has no connections for the past.
         let spoken = Spoken {
-            date: adventure.range_on(self.today()).map(|(start, _)| start),
+            date: adventure
+                .range_on(self.today())
+                .map(|(start, _)| start)
+                .filter(|&start| start >= self.today()),
             time: Some(LEAVE_AT),
             anchor: Anchor::At,
             rest: track.clone(),

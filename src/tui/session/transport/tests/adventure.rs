@@ -101,9 +101,10 @@ async fn the_way_back_keeps_the_parts_of_a_trip_in_parts() {
     let (mut session, mut messages, id) = session(&dir);
     let _server = serve(&mut session, ONE_HIT).await;
     let day = |year, month, day| jiff::civil::date(year, month, day);
+    // Days after today: Transitous answers no search before today.
     let parts = [
-        (day(2020, 5, 2), day(2020, 5, 3)),
-        (day(2020, 5, 16), day(2020, 5, 17)),
+        (day(2099, 5, 2), day(2099, 5, 3)),
+        (day(2099, 5, 16), day(2099, 5, 17)),
     ];
     session.store.set_ranges(id, &parts).unwrap();
     let adventures = session.store.adventures().unwrap();
@@ -120,7 +121,7 @@ async fn the_way_back_keeps_the_parts_of_a_trip_in_parts() {
     assert!(session.store.transports().unwrap()[0].back.is_some());
     let adventure = session.store.adventures().unwrap().remove(0);
     assert_eq!(adventure.parts, parts.to_vec());
-    assert_eq!(adventure.end_date, Some(day(2020, 5, 17)));
+    assert_eq!(adventure.end_date, Some(day(2099, 5, 17)));
 }
 
 #[tokio::test]

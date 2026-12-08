@@ -38,20 +38,20 @@ use crate::{
     },
 };
 
-// The tracks, the areas and the marker take plain RGB, not the slots of the terminal theme: a
-// theme gives soft tones that fade on the softened tiles of the map.
+// The tracks, the areas, the marker and the POIs take the slots of the terminal theme, the
+// bright ones, so each of them keeps its own hue.
 
-/// The colour of the planned track: plain magenta. Plain blue was too dark in the profile.
-const PLANNED_COLOR: Color = Color::Rgb(255, 0, 255);
-/// The colour of the tracked track: plain green.
-const TRACKED_COLOR: Color = Color::Rgb(0, 255, 0);
+/// The colour of the planned track: light magenta.
+const PLANNED_COLOR: Color = Color::LightMagenta;
+/// The colour of the tracked track: light green.
+const TRACKED_COLOR: Color = Color::LightGreen;
 
-/// The one colour of all protected areas: plain red, apart from the green and the magenta of
+/// The one colour of all protected areas: light red, apart from the green and the magenta of
 /// the tracks.
-pub(crate) const AREA_COLOR: Color = Color::Rgb(255, 0, 0);
+pub(crate) const AREA_COLOR: Color = Color::LightRed;
 
-/// The colour of the marker of the profile, in the profile and on the map: plain red.
-pub(crate) const MARKER_COLOR: Color = Color::Rgb(255, 0, 0);
+/// The colour of the marker of the profile, in the profile and on the map: light red.
+pub(crate) const MARKER_COLOR: Color = Color::LightRed;
 
 /// The colour of the POIs of `group`, from the terminal palette, on the tile map, the braille map,
 /// the legend and the boxes. As agendr gives each calendar a free slot, the POIs keep away from
@@ -59,9 +59,9 @@ pub(crate) const MARKER_COLOR: Color = Color::Rgb(255, 0, 0);
 /// marker.
 pub(crate) const fn poi_color(group: PoiGroup) -> Color {
     match group {
-        PoiGroup::Water => Color::Cyan,
-        PoiGroup::Food => Color::Yellow,
-        PoiGroup::Sights => Color::LightBlue,
+        PoiGroup::Water => Color::LightBlue,
+        PoiGroup::Food => Color::LightYellow,
+        PoiGroup::Sights => Color::LightCyan,
         PoiGroup::StayAndGo => Color::White,
     }
 }
