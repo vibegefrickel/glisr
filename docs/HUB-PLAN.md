@@ -9,21 +9,19 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-12-07
-- Commit: d26be69
-- Done (1720a8d..d26be69): schema 17 to 19, the POI popup, four POI boxes, the profile marker,
-  the map clicks, the Water gaps box, the A4 sheets, the 23 fixes of the first audit, the
-  overlays over the pictures (`PictureCache::cover`) and the 16 fixes of the second audit.
-- Done (d26be69): the review of 5f36d4f. An edit of a gone adventure refuses, `zm` and a new
-  link check the name, one `top_length`, and two `shortcut:` comments: the NOW line in the
-  double 02:00 hour and the clone of the adventure in the draw of the Routes details.
-- Open (agent): nothing.
-- Open (user): back up the database, then `just install`. The first start migrates to schema 19.
-- Open (user): when Overpass is back, press `r` on each track with POIs.
-- Open (user): print a sheet and a packing list in the browser. Test the marker, the map clicks
-  and the help over the pictures in Ghostty.
-- Open (user): row 2 of a transport entry cuts in a 40-cell list pane.
-- Health: `just check` passes (2104 tests) against tuilibr fb75ff7. No worker is live.
+- Date: 2026-12-08
+- Commit: a9e6667 (O1 of the offline plan)
+- Done: the Overpass fallback over three instances, the clear of the POIs at the start of a
+  fetch, Esc on a POI keeps the map view, `i` and `e` on the notes open the prompt only. The
+  maintainer erased all stored POIs (backup: `glisr-backup-2026-12-08-094042.sqlite3`).
+- Done: H11 started. The spike O0 and the milestone O1 of `docs/OFFLINE-PLAN.md` are done.
+  `glisr data update` builds `offline/osm.sqlite3` (156 MB) for Germany and the Czech Republic.
+- Open (agent): write the four briefs of O2 (POIs, areas, elevation, places) and spawn them with
+  `--review auto`. Merge `offline-elevation` first. The two open tasks of O0 stay: the BfN terms
+  of use and the text of the DEM licence.
+- Open (user): `just install`, then `glisr data update` (about 6 GB of downloads, osmium-tool
+  from Homebrew). Delete `/tmp/glisr-o0/` and `/tmp/glisr-o1/` after the update.
+- Health: `just check` passes (2153 tests). No worker is live.
 
 ## The workflow of the maintainer
 

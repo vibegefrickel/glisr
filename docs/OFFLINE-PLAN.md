@@ -71,6 +71,19 @@ request too.
   - `COUNT` and `STARTINDEX` page through the layer. The answer has no `numberMatched`. The
     first page with fewer features than `COUNT` is the last page.
 
+### The milestone O1 on 2026-12-08
+
+- O1 is merged as `a9e6667`. The live run on the spike extracts took 72 s. The MD5 check of the
+  kept extracts took 6.5 s for Germany and 1.5 s for the Czech Republic.
+- The offline file is 156 MB, with 523 512 POIs, 13 124 areas (30 national parks and 13 094
+  nature reserves) and 101 107 places.
+- The export holds 138 858 closed ways with a POI tag twice, as a `LineString` and as an area.
+  The build keeps the first POI of an id.
+- The rules of glisr drop features that the spike counted: a peak without a wiki tag, a
+  viewpoint without a name, the shelter of a bus stop and `boundary=protected_area` without
+  `protect_class=2`.
+- O1 keeps the `.md5` text in memory and writes no `.md5` file.
+
 ## What goes offline
 
 | Feature | Today | Offline source | Fallback |
@@ -181,10 +194,10 @@ The schema of `osm.sqlite3`:
 
 | Table | Columns |
 |---|---|
-| `meta` | `key`, `value`: the dates of the sources, the schema version |
+| `meta` | `key`, `value`: `schema_version` and `source.osm.<region>`, the date of each extract |
 | `pois` | `id`, `osm_id`, `category`, `name`, `latitude`, `longitude`, `opening_hours`, `tags` (JSON) |
 | `pois_index` | R*Tree over the point of each POI |
-| `areas` | `id`, `source` (`osm` or `bfn`), `class`, `name`, `area_id`, `shape` (GeoJSON) |
+| `areas` | `id`, `source` (`osm` or `bfn`, with a `CHECK`), `class`, `name`, `area_id`, `shape` (GeoJSON) |
 | `areas_index` | R*Tree over the box of each shape |
 | `places` | `id`, `name`, `kind`, `latitude`, `longitude`, `population` |
 | `places_index` | R*Tree over the point of each place |
@@ -220,7 +233,7 @@ not block O1:
 - Read the terms of use of the BfN WFS for a bulk read of 20 requests per update.
 - Read the licence text of the Copernicus DEM GLO-90 and copy the credit into decision 8.
 
-### O1: the offline file and `glisr data update` (one worker)
+### O1: the offline file and `glisr data update` (one worker, done on 2026-12-08)
 
 The module `src/offline/` with the paths, the configuration, the download, the osmium steps, the
 schema, the read of the GeoJSON sequence, the R*Tree queries and `glisr data update` and
@@ -304,6 +317,26 @@ that it needs in a shared file into its report.
   alternative.
 - **The offline map:** the render of vector tiles is new code of a large size. O5 has its own
   spike, and the tile servers stay the fallback.
+
+## Later
+
+These changes make a new region a pure change of the configuration. They wait until O1 to O4
+are merged (the maintainer, 2026-12-08).
+
+1. **The states of every configured region.** Decision 11 embeds the states of Germany and of
+   the Czech Republic only. Later, `glisr data update` downloads Natural Earth 1:10m Admin 1
+   once (public domain, a few MB). It keeps the states of the countries in `offline.regions`
+   and stores them in the offline file. Then Switzerland, Austria or Poland need no code
+   change.
+2. **Full Geofabrik paths in `offline.regions`.** O1 reads the names below `europe/`, for
+   example `germany`. Later, the key takes the full path, for example `europe/switzerland`.
+   Then regions outside Europe work too.
+
+With both changes, a new region needs three steps:
+
+1. Add the region to `offline.regions`, for example `"europe/switzerland"`.
+2. Run `glisr data update`.
+3. Read `glisr data status` for the new counts and the size.
 
 ## Open questions
 
