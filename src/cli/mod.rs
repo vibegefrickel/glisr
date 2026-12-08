@@ -16,6 +16,7 @@ use crate::model::TrackKind;
 use crate::paths::Paths;
 use crate::store::Store;
 use crate::{
+    areas,
     config::Config,
     geo, http, import,
     map::{fetch::Blocked, layer::Sources},
@@ -201,6 +202,12 @@ pub(super) struct Sites<'a> {
     pub(super) geofabrik: &'a str,
     /// The run of osmium-tool. A test gives a fake.
     pub(super) osmium: offline::osmium::Osmium,
+    /// The WFS of the BfN for `glisr data update`.
+    pub(super) bfn: &'a str,
+    /// The tile server of the DEM for `glisr data update`.
+    pub(super) dem: &'a str,
+    /// `true` reads the offline file in the commands that use it. A test gives `false`.
+    pub(super) offline: bool,
 }
 
 impl Sites<'static> {
@@ -214,6 +221,9 @@ impl Sites<'static> {
         open: sheet::open,
         geofabrik: offline::GEOFABRIK,
         osmium: offline::osmium::run,
+        bfn: areas::bfn::WFS,
+        dem: offline::dem::BASE_URL,
+        offline: true,
     };
 }
 
@@ -233,6 +243,18 @@ pub(super) struct Terminal<'a> {
     pub(super) zone: TimeZone,
     pub(super) input: &'a mut dyn BufRead,
     pub(super) out: &'a mut dyn Write,
+}
+
+/// The offline file for the commands that read it. A broken `config.toml` is an error here, so
+/// `offline.network = "never"` is never ignored.
+fn offline_source(paths: &Paths, sites: &Sites<'_>) -> anyhow::Result<Option<offline::Source>> {
+    if !sites.offline {
+        return Ok(None);
+    }
+    Ok(Some(offline::Source::new(
+        paths,
+        &Config::load(paths)?.offline,
+    )))
 }
 
 /// `run` with the services and the terminal as parameters.
@@ -279,7 +301,13 @@ pub(super) fn run_with(
         } => geo::list::list(&open_store(paths)?, &mut out),
         Command::Weather {
             command: WeatherCommand::Add { query },
-        } => run_add(query, &open_store(paths)?, sites, &mut input, &mut out),
+        } => run_add(
+            query,
+            (&open_store(paths)?, paths),
+            sites,
+            &mut input,
+            &mut out,
+        ),
         Command::Route { command } => {
             let terminal = Terminal { zone, input, out };
             run_route(command, &open_store(paths)?, paths, sites, terminal)
@@ -290,6 +318,8 @@ pub(super) fn run_with(
             let tools = offline::update::Tools {
                 osmium: sites.osmium,
                 geofabrik: sites.geofabrik,
+                bfn: sites.bfn,
+                dem: sites.dem,
             };
             let regions = Config::load(paths)?.offline.regions;
             offline::update::update(paths, &regions, &tools, &mut out)
@@ -322,11 +352,13 @@ fn run_route(
             name,
         } => {
             let client = http::http_client(Duration::from_secs(30))?;
+            let offline = offline_source(paths, sites)?;
             let services = tracks::import::Services {
                 client: &client,
                 elevation: sites.elevation,
                 reverse: sites.reverse,
                 pause: sites.pause,
+                offline: offline.as_ref(),
             };
             let request = tracks::import::Request {
                 file: Path::new(""),
@@ -366,11 +398,13 @@ fn run_route(
         }
         RouteCommand::Regions => {
             let client = http::http_client(Duration::from_secs(30))?;
+            let offline = offline_source(paths, sites)?;
             let services = tracks::import::Services {
                 client: &client,
                 elevation: sites.elevation,
                 reverse: sites.reverse,
                 pause: sites.pause,
+                offline: offline.as_ref(),
             };
             runtime()?.block_on(tracks::regions::run(&services, store, &mut input, &mut out))
         }
@@ -405,15 +439,17 @@ fn run_sheet(
 /// `glisr weather add`: the question and the answer use the terminal on purpose.
 fn run_add(
     query: &[String],
-    store: &Store,
+    (store, paths): (&Store, &Paths),
     sites: &Sites<'_>,
     input: &mut impl BufRead,
     out: &mut impl Write,
 ) -> anyhow::Result<()> {
     let client = http::http_client(Duration::from_secs(10))?;
+    let offline = offline_source(paths, sites)?;
     let bases = geo::add::Bases {
         search: sites.search,
         reverse: sites.reverse,
+        offline: offline.as_ref(),
     };
     runtime()?.block_on(geo::add::add(
         &client,

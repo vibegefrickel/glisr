@@ -253,6 +253,7 @@ pub(crate) async fn fetch(
     sites: &AreaSites,
     lines: Vec<Vec<Coordinate>>,
     marked: Vec<AreaSource>,
+    _offline: Option<&crate::offline::Source>,
 ) -> Result<Fetched, String> {
     let client = http::http_client(overpass::TIMEOUT).map_err(|error| format!("{error:#}"))?;
     let base = sites.bfn.clone();

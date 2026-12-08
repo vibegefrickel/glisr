@@ -53,6 +53,9 @@ impl Bench {
             open: |_| Ok(()),
             geofabrik: self.server.base(),
             osmium: offline::osmium::fake,
+            bfn: self.server.base(),
+            dem: self.server.base(),
+            offline: false,
         };
         let mut output = Vec::new();
         let terminal = Terminal {

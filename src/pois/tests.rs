@@ -49,7 +49,7 @@ fn answer() -> String {
 async fn the_fetch_asks_overpass_once_and_places_the_wanted_pois() {
     let server = Server::start(vec![("/overpass", Reply::ok(answer()))]).await;
     let interpreter = Interpreter::below(server.base());
-    let fetched = fetch(&interpreter, track(), &PoisConfig::default())
+    let fetched = fetch(&interpreter, track(), &PoisConfig::default(), None)
         .await
         .unwrap();
     assert_eq!(fetched.note, None);
@@ -84,7 +84,7 @@ async fn a_remark_of_overpass_ends_the_fetch_with_a_note() {
     let line = (0..280)
         .map(|step| at(50.9, 10.0 + f64::from(step) / 100.0))
         .collect();
-    let fetched = fetch(&interpreter, vec![line], &PoisConfig::default())
+    let fetched = fetch(&interpreter, vec![line], &PoisConfig::default(), None)
         .await
         .unwrap();
     assert!(fetched.pois.is_empty());
@@ -103,7 +103,7 @@ async fn a_busy_overpass_gets_one_more_request_per_wait_then_is_the_error() {
         waits: vec![Duration::from_millis(1)],
         ..Interpreter::below(server.base())
     };
-    let error = fetch(&interpreter, track(), &PoisConfig::default())
+    let error = fetch(&interpreter, track(), &PoisConfig::default(), None)
         .await
         .unwrap_err();
     assert!(error.contains("Overpass does not answer"), "{error}");
@@ -130,7 +130,7 @@ async fn a_failed_interpreter_passes_the_query_to_the_next() {
         ],
         waits: vec![Duration::from_millis(1)],
     };
-    let fetched = fetch(&interpreter, track(), &PoisConfig::default())
+    let fetched = fetch(&interpreter, track(), &PoisConfig::default(), None)
         .await
         .unwrap();
     assert_eq!(fetched.pois.len(), 3);
@@ -140,7 +140,7 @@ async fn a_failed_interpreter_passes_the_query_to_the_next() {
         urls: vec![format!("{base}/broken"), format!("{base}/overpass")],
         ..interpreter
     };
-    let error = fetch(&refused, track(), &PoisConfig::default())
+    let error = fetch(&refused, track(), &PoisConfig::default(), None)
         .await
         .unwrap_err();
     assert!(error.contains("400"), "{error}");
@@ -156,10 +156,10 @@ async fn no_category_or_no_point_asks_nothing() {
         ..PoisConfig::default()
     };
     assert_eq!(
-        fetch(&interpreter, track(), &none).await,
+        fetch(&interpreter, track(), &none, None).await,
         Ok(Fetched::default())
     );
-    let fetched = fetch(&interpreter, Vec::new(), &PoisConfig::default()).await;
+    let fetched = fetch(&interpreter, Vec::new(), &PoisConfig::default(), None).await;
     assert_eq!(fetched, Ok(Fetched::default()));
     assert!(server.requests().is_empty());
 }
@@ -176,7 +176,7 @@ async fn a_long_track_asks_several_queries_and_a_poi_of_two_answers_counts_once(
     let line = (0..280)
         .map(|step| at(50.9, 10.0 + f64::from(step) / 100.0))
         .collect();
-    let fetched = fetch(&interpreter, vec![line], &PoisConfig::default())
+    let fetched = fetch(&interpreter, vec![line], &PoisConfig::default(), None)
         .await
         .unwrap();
     let ids: Vec<&str> = fetched.pois.iter().map(|poi| poi.osm_id.as_str()).collect();
@@ -196,7 +196,9 @@ async fn a_track_that_needs_too_many_queries_asks_nothing_and_is_the_error() {
         corridor_m: 1000,
         ..PoisConfig::default()
     };
-    let error = fetch(&interpreter, vec![line], &config).await.unwrap_err();
+    let error = fetch(&interpreter, vec![line], &config, None)
+        .await
+        .unwrap_err();
     assert!(error.ends_with("more than 16."), "{error}");
     assert!(server.requests().is_empty());
 }

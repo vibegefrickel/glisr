@@ -50,6 +50,8 @@ pub(crate) struct Services<'a> {
     pub(crate) reverse: &'a str,
     /// The pause between two files. A test waits for nothing.
     pub(crate) pause: Duration,
+    /// The offline file of the elevations (O2c) and the places (O2d). `None` reads no file.
+    pub(crate) offline: Option<&'a crate::offline::Source>,
 }
 
 /// What the user asked for on the command line.

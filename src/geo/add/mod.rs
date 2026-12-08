@@ -19,6 +19,8 @@ use crate::{
 pub(crate) struct Bases<'a> {
     pub(crate) search: &'a str,
     pub(crate) reverse: &'a str,
+    /// The offline file for the name of a point (O2d). `None` reads no file.
+    pub(crate) offline: Option<&'a crate::offline::Source>,
 }
 
 /// Adds the place of the query to the end of the places and writes the place to `output`. Two
@@ -34,7 +36,7 @@ pub(crate) async fn add(
 ) -> anyhow::Result<Place> {
     let query = query.trim();
     let place = match coordinates::of_text(query) {
-        Some(coordinates) => by_coordinates(client, bases.reverse, coordinates?, output).await?,
+        Some(coordinates) => by_coordinates(client, bases, coordinates?, output).await?,
         None => by_search(client, bases.search, query, input, output).await?,
     };
     store.add_place(&place)?;
@@ -50,12 +52,20 @@ pub(crate) async fn add(
 /// If Nominatim fails, the place has no name, and the output says so.
 async fn by_coordinates(
     client: &reqwest::Client,
-    base: &str,
+    bases: &Bases<'_>,
     coordinates: Coordinates,
     output: &mut impl Write,
 ) -> anyhow::Result<Place> {
     let mut place = Place::at(coordinates.latitude, coordinates.longitude);
-    match reverse::reverse(client, base, place.latitude, place.longitude).await {
+    match reverse::reverse(
+        client,
+        bases.reverse,
+        place.latitude,
+        place.longitude,
+        bases.offline,
+    )
+    .await
+    {
         Ok(closest) => closest.name_place(&mut place),
         Err(error) => writeln!(
             output,

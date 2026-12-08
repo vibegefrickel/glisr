@@ -36,6 +36,7 @@ async fn run(query: &str, replies: Vec<(&str, Reply)>, typed: &str) -> Run {
     let bases = Bases {
         search: server.base(),
         reverse: server.base(),
+        offline: None,
     };
     let mut output = Vec::new();
     let result = add(
@@ -146,6 +147,7 @@ async fn a_place_in_the_list_is_an_error_and_the_places_stay() {
     let bases = Bases {
         search: server.base(),
         reverse: server.base(),
+        offline: None,
     };
     let known = Place {
         latitude: 48.771,
@@ -179,6 +181,7 @@ async fn a_new_place_goes_to_the_end_of_the_list() {
     let bases = Bases {
         search: server.base(),
         reverse: server.base(),
+        offline: None,
     };
     let other = Place {
         latitude: 50.4289,
@@ -217,6 +220,7 @@ async fn a_closed_output_fails_after_the_save_of_a_hit_and_before_the_save_of_co
     let bases = Bases {
         search: server.base(),
         reverse: server.base(),
+        offline: None,
     };
     for (query, closed, saved_places) in [("Talheim", "Added", 1), ("47.4, 10.4467", "No name", 1)]
     {

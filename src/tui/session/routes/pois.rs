@@ -132,8 +132,9 @@ impl Session {
         self.app.pois.start((id, kind), Instant::now());
         self.clear_pois(id, kind);
         let tx = self.tx.clone();
+        let offline = self.offline.clone();
         tokio::spawn(async move {
-            let result = pois::fetch(&interpreter, lines, &config).await;
+            let result = pois::fetch(&interpreter, lines, &config, offline.as_ref()).await;
             if let Err(error) = &result {
                 tracing::warn!(error, adventure = id.0, "fetch the POIs");
             }

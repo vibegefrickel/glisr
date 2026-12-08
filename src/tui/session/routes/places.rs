@@ -11,6 +11,12 @@ impl Session {
     pub(super) fn start_place_search(&mut self, query: String) {
         self.app.search_place(query.clone());
         let message = |query, result| Msg::PlacesFound { query, result };
-        editor::spawn_place_search(self.tx.clone(), self.place_site.clone(), query, message);
+        editor::spawn_place_search(
+            self.tx.clone(),
+            self.place_site.clone(),
+            query,
+            message,
+            self.offline.clone(),
+        );
     }
 }

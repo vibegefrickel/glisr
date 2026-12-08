@@ -48,6 +48,7 @@ impl Bench {
         session.import_sites = ImportSites {
             elevation: server.base().to_owned(),
             reverse: server.base().to_owned(),
+            offline: None,
         };
         session.zone = TimeZone::UTC;
         Self {

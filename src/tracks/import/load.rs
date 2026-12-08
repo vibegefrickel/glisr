@@ -54,6 +54,7 @@ async fn fill_elevations(
         services.elevation,
         &missing,
         &elevation::WAITS,
+        services.offline,
     )
     .await;
     let found = values.iter().flatten().count();

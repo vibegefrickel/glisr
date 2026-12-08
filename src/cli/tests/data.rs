@@ -89,6 +89,8 @@ fn data_update_builds_the_offline_file_and_removes_the_downloads() {
             "export",
             "build",
             "coverage",
+            "bfn",
+            "dem",
             "clean"
         ]
     );
@@ -108,6 +110,8 @@ fn data_update_builds_the_offline_file_and_removes_the_downloads() {
         output.contains("coverage: example, country/other ("),
         "{output}"
     );
+    assert!(output.contains("bfn: not yet ("), "{output}");
+    assert!(output.contains("dem: not yet ("), "{output}");
     assert!(output.contains("clean: removed 9 files ("), "{output}");
     assert_eq!(entries(&bench.paths.offline_dir()), ["osm.sqlite3"]);
     let (result, status) = bench.run(&["data", "status"], "");

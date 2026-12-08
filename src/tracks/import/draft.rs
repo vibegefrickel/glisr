@@ -71,6 +71,7 @@ async fn region(services: &Services<'_>, start: Coordinate) -> Option<String> {
         services.reverse,
         start.latitude,
         start.longitude,
+        services.offline,
     )
     .await
     {

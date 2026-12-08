@@ -15,6 +15,7 @@ async fn import_many(
         elevation: bench.server.base(),
         reverse: bench.server.base(),
         pause,
+        offline: None,
     };
     let files: Vec<PathBuf> = names.iter().map(|name| fixture(name)).collect();
     let request = Request {

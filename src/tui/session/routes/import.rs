@@ -28,6 +28,8 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 pub(super) struct ImportSites {
     pub(super) elevation: String,
     pub(super) reverse: String,
+    /// The offline file for the elevations and the regions.
+    pub(super) offline: Option<crate::offline::Source>,
 }
 
 impl Default for ImportSites {
@@ -35,6 +37,7 @@ impl Default for ImportSites {
         Self {
             elevation: crate::tracks::elevation::BASE_URL.to_owned(),
             reverse: crate::geo::reverse::BASE_URL.to_owned(),
+            offline: None,
         }
     }
 }
@@ -83,13 +86,14 @@ impl Session {
         });
         let elevation = self.import_sites.elevation.clone();
         let reverse = self.import_sites.reverse.clone();
+        let offline = self.import_sites.offline.clone();
         let store = self.store.clone();
         let zone = self.zone.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
             let result = async {
                 let client = http::http_client(TIMEOUT)?;
-                let services = services(&client, &elevation, &reverse);
+                let services = services(&client, &elevation, &reverse, offline.as_ref());
                 let mut notes = Vec::new();
                 let prepared = import::load(&services, &file, &mut notes).await?;
                 let notes = String::from_utf8_lossy(&notes).trim().replace('\n', " ");
@@ -198,12 +202,13 @@ impl Session {
         let adventure = pending.adventure.clone();
         let elevation = self.import_sites.elevation.clone();
         let reverse = self.import_sites.reverse.clone();
+        let offline = self.import_sites.offline.clone();
         let zone = self.zone.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
             let result = async {
                 let client = http::http_client(TIMEOUT)?;
-                let services = services(&client, &elevation, &reverse);
+                let services = services(&client, &elevation, &reverse, offline.as_ref());
                 import::draft(&services, adventure.as_ref(), kind, &zone, prepared)
                     .await
                     .map(Box::new)
@@ -289,12 +294,14 @@ const fn services<'a>(
     client: &'a reqwest::Client,
     elevation: &'a str,
     reverse: &'a str,
+    offline: Option<&'a crate::offline::Source>,
 ) -> Services<'a> {
     Services {
         client,
         elevation,
         reverse,
         pause: Duration::ZERO,
+        offline,
     }
 }
 

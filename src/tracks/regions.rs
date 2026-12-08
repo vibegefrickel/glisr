@@ -44,6 +44,7 @@ pub(crate) async fn run(
             services.reverse,
             start.latitude,
             start.longitude,
+            services.offline,
         )
         .await;
         match closest {
@@ -148,6 +149,7 @@ mod tests {
             elevation: server.base(),
             reverse: server.base(),
             pause: Duration::ZERO,
+            offline: None,
         };
         let mut output = Vec::new();
         run(&services, store, input, &mut output).await.unwrap();

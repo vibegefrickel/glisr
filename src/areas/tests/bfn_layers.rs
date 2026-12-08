@@ -17,7 +17,7 @@ async fn a_track_in_germany_asks_only_the_bfn_and_names_a_full_layer() {
     ])
     .await;
     let lines = in_germany();
-    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new())
+    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new(), None)
         .await
         .unwrap();
     let (sections, note) = complete(&fetched);
@@ -53,9 +53,14 @@ async fn a_layer_that_fails_its_retry_ends_the_fetch_as_a_service_that_does_not_
             ("/wfs", Reply::ok(wfs(&[]))),
         ])
         .await;
-        let error = fetch(&AreaSites::below(server.base()), in_germany(), Vec::new())
-            .await
-            .unwrap_err();
+        let error = fetch(
+            &AreaSites::below(server.base()),
+            in_germany(),
+            Vec::new(),
+            None,
+        )
+        .await
+        .unwrap_err();
         assert!(error.starts_with("The BfN does not answer"), "{error}");
         assert!(error.contains("Nationalparke"), "{error}");
         // The failed request of the first layer gets one retry, and the layer after it gets no
@@ -80,9 +85,14 @@ async fn a_refused_request_and_an_answer_that_does_not_parse_get_no_retry() {
             ("/wfs", Reply::ok(wfs(&[]))),
         ])
         .await;
-        let fetched = fetch(&AreaSites::below(server.base()), in_germany(), Vec::new())
-            .await
-            .unwrap();
+        let fetched = fetch(
+            &AreaSites::below(server.base()),
+            in_germany(),
+            Vec::new(),
+            None,
+        )
+        .await
+        .unwrap();
         let note = partial(&fetched);
         assert!(
             note.contains(&format!("The BfN layer {failing} does not answer.")),
@@ -115,7 +125,7 @@ async fn a_long_track_asks_each_layer_once_per_filter_and_an_area_of_two_answers
             })
             .collect(),
     ];
-    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new())
+    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new(), None)
         .await
         .unwrap();
     let (sections, note) = complete(&fetched);
@@ -150,9 +160,14 @@ async fn a_track_from_abroad_asks_the_bfn_only_near_germany_and_overpass_only_ab
     let mut line = vec![at(38.7, -9.2), at(40.4, -3.7)];
     line.extend(into_czechia()[0].iter().rev());
     line.extend(in_germany()[0].iter());
-    let fetched = fetch(&AreaSites::below(server.base()), vec![line], Vec::new())
-        .await
-        .unwrap();
+    let fetched = fetch(
+        &AreaSites::below(server.base()),
+        vec![line],
+        Vec::new(),
+        None,
+    )
+    .await
+    .unwrap();
     assert_eq!(complete(&fetched), (Vec::new(), None));
     let requests = server.requests();
     assert_eq!(requests.len(), 3, "{requests:?}");
@@ -182,9 +197,14 @@ async fn a_cut_answer_of_a_layer_is_a_network_failure_with_one_retry() {
         ("/wfs", Reply::ok(wfs(&[]))),
     ])
     .await;
-    let error = fetch(&AreaSites::below(server.base()), in_germany(), Vec::new())
-        .await
-        .unwrap_err();
+    let error = fetch(
+        &AreaSites::below(server.base()),
+        in_germany(),
+        Vec::new(),
+        None,
+    )
+    .await
+    .unwrap_err();
     assert!(error.contains("Naturschutzgebiete"), "{error}");
     let requests = server.requests();
     let cut = requests

@@ -40,6 +40,7 @@ pub(crate) async fn elevations(
     base: &str,
     coordinates: &[Coordinate],
     waits: &[Duration],
+    _offline: Option<&crate::offline::Source>,
 ) -> (Vec<Option<f64>>, Option<anyhow::Error>) {
     let along = metres_along(&[coordinates.to_vec()]).concat();
     let asked = asked(&along);
@@ -167,7 +168,7 @@ mod tests {
     }
 
     async fn ask(base: &str, count: usize) -> (Vec<Option<f64>>, Option<anyhow::Error>) {
-        elevations(&client(), base, &line(count), &[Duration::ZERO]).await
+        elevations(&client(), base, &line(count), &[Duration::ZERO], None).await
     }
 
     #[tokio::test]
@@ -265,7 +266,7 @@ mod tests {
             Reply::ok(format!("{{\"elevation\":[{}]}}", ramp.join(","))),
         )])
         .await;
-        let (values, failure) = elevations(&client(), server.base(), &close, &[]).await;
+        let (values, failure) = elevations(&client(), server.base(), &close, &[], None).await;
         assert!(failure.is_none());
         assert_eq!(server.requests().len(), 1);
         let values: Vec<f64> = values.into_iter().map(Option::unwrap).collect();
@@ -294,6 +295,7 @@ mod tests {
             server.base(),
             &line(1),
             &[Duration::ZERO, Duration::ZERO],
+            None,
         )
         .await;
         assert!(failure.is_some());

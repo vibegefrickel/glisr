@@ -17,6 +17,7 @@ impl Session {
             self.search_site.clone(),
             query,
             message,
+            None,
         );
     }
 
@@ -24,10 +25,11 @@ impl Session {
     pub(super) fn start_lookup(&self, id: PlaceId, latitude: f64, longitude: f64) {
         let site = self.reverse_site.clone();
         let tx = self.tx.clone();
+        let offline = self.offline.clone();
         tokio::spawn(async move {
             let result = async {
                 let client = http::http_client(TIMEOUT)?;
-                reverse::reverse(&client, &site, latitude, longitude).await
+                reverse::reverse(&client, &site, latitude, longitude, offline.as_ref()).await
             }
             .await
             .map_err(|error| format!("{error:#}"));

@@ -106,18 +106,18 @@ async fn a_marked_source_is_not_asked() {
     ])
     .await;
     let sites = AreaSites::below(server.base());
-    let fetched = fetch(&sites, into_czechia(), vec![AreaSource::Bfn])
+    let fetched = fetch(&sites, into_czechia(), vec![AreaSource::Bfn], None)
         .await
         .unwrap();
     assert_eq!(fetched.bfn, None);
     assert_eq!(fetched.osm, Some(complete_with(Vec::new())));
     assert_eq!(server.requests(), ["/overpass"]);
-    let none = fetch(&sites, into_czechia(), AreaSource::ALL.to_vec())
+    let none = fetch(&sites, into_czechia(), AreaSource::ALL.to_vec(), None)
         .await
         .unwrap();
     assert_eq!(none, Fetched::default());
     // A track in Germany does not need Overpass: OSM completes without a request.
-    let inland = fetch(&sites, in_germany(), vec![AreaSource::Bfn])
+    let inland = fetch(&sites, in_germany(), vec![AreaSource::Bfn], None)
         .await
         .unwrap();
     assert_eq!(inland.osm, Some(complete_with(Vec::new())));

@@ -13,8 +13,10 @@ use std::{
 use anyhow::Context;
 use jiff::Timestamp;
 use rusqlite::Connection;
+use tokio::runtime::Runtime;
 
 use super::{
+    bfn, dem,
     download::{self, Download},
     feature::{self, Record},
     filter,
@@ -25,21 +27,33 @@ use crate::paths::Paths;
 
 /// The osmium and the Geofabrik of an update. A test gives a fake osmium and the test server.
 #[derive(Debug, Clone, Copy)]
+#[expect(dead_code, reason = "O2b and O2c use the BfN and the DEM sources")]
 pub(crate) struct Tools<'a> {
     pub(crate) osmium: Osmium,
     pub(crate) geofabrik: &'a str,
+    /// The WFS of the BfN, for the step `bfn`.
+    pub(crate) bfn: &'a str,
+    /// The tile server of the DEM, for the step `dem`.
+    pub(crate) dem: &'a str,
+}
+
+/// What a step after the OSM tables gets: the new file inside its transaction, the offline
+/// directory, the runtime and the client of the downloads, and the base URLs.
+#[expect(dead_code, reason = "O2b and O2c use the BfN and the DEM sources")]
+pub(super) struct Environment<'a> {
+    pub(super) connection: &'a Connection,
+    pub(super) directory: &'a Path,
+    pub(super) runtime: &'a Runtime,
+    pub(super) client: &'a reqwest::Client,
+    pub(super) tools: &'a Tools<'a>,
 }
 
 /// A step after the OSM tables: its name and its run on the new offline file inside the offline
 /// directory. Its result is the text of its line.
-type Step = (
-    &'static str,
-    fn(&Connection, &Path) -> anyhow::Result<String>,
-);
+type Step = (&'static str, fn(&Environment<'_>) -> anyhow::Result<String>);
 
-/// The steps after the OSM tables, in their order. Milestone O2 adds the copy of the BfN areas and
-/// the download of the DEM here.
-const FURTHER_STEPS: [Step; 0] = [];
+/// The steps after the OSM tables, in their order: the BfN areas (O2b) and the DEM (O2c).
+const FURTHER_STEPS: [Step; 2] = [("bfn", bfn::copy), ("dem", dem::download)];
 
 /// The files of one run below the offline directory.
 struct Work {
@@ -73,7 +87,9 @@ pub(crate) fn update(
     };
     std::fs::create_dir_all(&work.downloads)
         .with_context(|| format!("create {}", work.downloads.display()))?;
-    let downloads = fetch(regions, tools.geofabrik, &work, out)?;
+    let runtime = crate::runtime()?;
+    let client = download::client()?;
+    let downloads = fetch(regions, (&runtime, &client), tools.geofabrik, &work, out)?;
     let filter = work.between("glisr-filter.txt");
     step(out, "filter", || {
         std::fs::write(&filter, filter::expressions())?;
@@ -120,7 +136,14 @@ pub(crate) fn update(
         ])?;
         Ok(((), size(&export)))
     })?;
-    build(&work, &export, regions, &downloads, out)?;
+    build(
+        &work,
+        &export,
+        regions,
+        &downloads,
+        (&runtime, &client, tools),
+        out,
+    )?;
     let mut between = vec![filter, merged, export];
     between.extend(filtered);
     step(out, "clean", || {
@@ -131,18 +154,17 @@ pub(crate) fn update(
 /// Downloads each region with one line each.
 fn fetch(
     regions: &[String],
+    (runtime, client): (&Runtime, &reqwest::Client),
     base: &str,
     work: &Work,
     out: &mut dyn Write,
 ) -> anyhow::Result<Vec<Download>> {
-    let runtime = crate::runtime()?;
-    let client = download::client()?;
     regions
         .iter()
         .map(|region| {
             step(out, &format!("download {region}"), || {
                 let download =
-                    runtime.block_on(download::fetch(&client, base, region, &work.downloads))?;
+                    runtime.block_on(download::fetch(client, base, region, &work.downloads))?;
                 let how = if download.kept {
                     "kept, the MD5 matches"
                 } else {
@@ -161,6 +183,7 @@ fn build(
     export: &Path,
     regions: &[String],
     downloads: &[Download],
+    (runtime, client, tools): (&Runtime, &reqwest::Client, &Tools<'_>),
     out: &mut dyn Write,
 ) -> anyhow::Result<()> {
     let new = work.directory.join("osm.sqlite3.new");
@@ -180,8 +203,15 @@ fn build(
         }
         Ok(((), regions.join(", ")))
     })?;
+    let context = Environment {
+        connection: &connection,
+        directory: &work.directory,
+        runtime,
+        client,
+        tools,
+    };
     for (name, run) in FURTHER_STEPS {
-        step(out, name, || Ok(((), run(&connection, &work.directory)?)))?;
+        step(out, name, || Ok(((), run(&context)?)))?;
     }
     for (region, download) in regions.iter().zip(downloads) {
         let date = Timestamp::from_second(download.date.as_second())?;

@@ -85,8 +85,9 @@ impl Session {
         let lines = shape.lines.clone();
         self.app.areas.start((id, kind), Instant::now());
         let tx = self.tx.clone();
+        let offline = self.offline.clone();
         tokio::spawn(async move {
-            let result = areas::fetch(&sites, lines, marked).await;
+            let result = areas::fetch(&sites, lines, marked, offline.as_ref()).await;
             match &result {
                 Err(error) => tracing::warn!(error, adventure = id.0, "fetch the protected areas"),
                 Ok(fetched) if fetched.failed() => {

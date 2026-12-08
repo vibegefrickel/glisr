@@ -69,6 +69,7 @@ impl Session {
             std::env::var_os("PATH").as_deref(),
             paths.chooser_file(),
         );
+        let offline = crate::offline::Source::new(&paths, &config.offline);
         let mut session = Self {
             bar: TabBar::new(Tab::Weather),
             gear: gear::Session::new(config, library, store.clone(), paths.sheets_dir()),
@@ -90,6 +91,8 @@ impl Session {
             answer_keys: LateAnswerFilter::new(terminal.owed),
         };
         session.routes.use_file_picker(picker);
+        session.routes.use_offline(Some(offline.clone()));
+        session.weather.offline = Some(offline);
         session.share_links();
         session
     }

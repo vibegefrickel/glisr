@@ -23,7 +23,7 @@ async fn a_track_into_czechia_also_asks_overpass_and_drops_the_doubles() {
     ])
     .await;
     let lines = into_czechia();
-    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new())
+    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new(), None)
         .await
         .unwrap();
     let (sections, note) = complete(&fetched);
@@ -61,7 +61,7 @@ async fn a_remark_of_overpass_gives_a_partial_result() {
     )])
     .await;
     let lines = vec![vec![at(38.70, -9.20), at(38.71, -9.19)]];
-    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new())
+    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new(), None)
         .await
         .unwrap();
     assert_eq!(
@@ -74,7 +74,7 @@ async fn a_remark_of_overpass_gives_a_partial_result() {
 async fn a_track_abroad_asks_only_overpass_and_its_error_is_the_result() {
     let server = Server::start(vec![("/overpass", Reply::status(429))]).await;
     let lines = vec![vec![at(38.70, -9.20), at(38.71, -9.19)]];
-    let error = fetch(&AreaSites::below(server.base()), lines, Vec::new())
+    let error = fetch(&AreaSites::below(server.base()), lines, Vec::new(), None)
         .await
         .unwrap_err();
     assert!(error.starts_with("Overpass does not answer"), "{error}");
@@ -94,7 +94,7 @@ async fn without_overpass_the_result_is_partial() {
     ])
     .await;
     let lines = into_czechia();
-    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new())
+    let fetched = fetch(&AreaSites::below(server.base()), lines, Vec::new(), None)
         .await
         .unwrap();
     let note = partial(&fetched);
@@ -109,7 +109,7 @@ async fn without_overpass_the_result_is_partial() {
 async fn when_both_services_fail_the_errors_join() {
     let server = Server::start(vec![]).await;
     let lines = into_czechia();
-    let error = fetch(&AreaSites::below(server.base()), lines, Vec::new())
+    let error = fetch(&AreaSites::below(server.base()), lines, Vec::new(), None)
         .await
         .unwrap_err();
     assert!(error.contains("The BfN does not answer"), "{error}");
@@ -135,9 +135,14 @@ async fn a_wide_track_asks_several_queries_and_an_area_of_two_answers_counts_onc
             at(38.70 + north, -9.20 + f64::from(index) * 0.005)
         })
         .collect();
-    let fetched = fetch(&AreaSites::below(server.base()), vec![zigzag], Vec::new())
-        .await
-        .unwrap();
+    let fetched = fetch(
+        &AreaSites::below(server.base()),
+        vec![zigzag],
+        Vec::new(),
+        None,
+    )
+    .await
+    .unwrap();
     let (sections, _) = complete(&fetched);
     let names: Vec<&str> = sections
         .iter()

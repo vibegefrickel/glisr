@@ -58,6 +58,8 @@ pub(crate) struct Session {
     /// The base URLs of the place search and of the reverse lookup, for the same reason.
     search_site: String,
     pub(super) reverse_site: String,
+    /// The offline file for the name of a place. `None` reads no file, as in the tests.
+    pub(super) offline: Option<crate::offline::Source>,
     /// The program behind `oo`. A test points it at a script.
     open_program: String,
 }
@@ -97,6 +99,7 @@ impl Session {
             site: BASE_URL.to_owned(),
             search_site: geo::search::BASE_URL.to_owned(),
             reverse_site: geo::reverse::BASE_URL.to_owned(),
+            offline: None,
             open_program: "open".to_owned(),
         }
     }

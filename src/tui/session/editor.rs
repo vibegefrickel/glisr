@@ -86,6 +86,7 @@ pub(super) fn spawn_place_search(
     site: String,
     query: String,
     message: fn(String, Result<Vec<Hit>, String>) -> Msg,
+    _offline: Option<crate::offline::Source>,
 ) {
     tokio::spawn(async move {
         let result = async {

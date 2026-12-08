@@ -82,6 +82,7 @@ pub(crate) async fn reverse(
     base: &str,
     latitude: f64,
     longitude: f64,
+    _offline: Option<&crate::offline::Source>,
 ) -> anyhow::Result<ClosestName> {
     let url = http::url(
         base,
@@ -111,7 +112,7 @@ mod tests {
     async fn lookup(body: &str) -> anyhow::Result<ClosestName> {
         let server = Server::start(vec![("/reverse", Reply::ok(body))]).await;
         let client = http::http_client(Duration::from_secs(5)).unwrap();
-        reverse(&client, server.base(), 51.3396, 12.3713).await
+        reverse(&client, server.base(), 51.3396, 12.3713, None).await
     }
 
     #[tokio::test]
@@ -206,7 +207,7 @@ mod tests {
     async fn the_request_has_the_coordinates_the_format_and_the_language() {
         let server = Server::start(vec![("/reverse", Reply::ok(LEIPZIG))]).await;
         let client = http::http_client(Duration::from_secs(5)).unwrap();
-        reverse(&client, server.base(), 48.771, -9.882)
+        reverse(&client, server.base(), 48.771, -9.882, None)
             .await
             .unwrap();
         let requests = server.requests();
@@ -225,7 +226,9 @@ mod tests {
     async fn a_status_429_is_an_error() {
         let server = Server::start(vec![("/reverse", Reply::status(429))]).await;
         let client = http::http_client(Duration::from_secs(5)).unwrap();
-        let error = reverse(&client, server.base(), 1.0, 2.0).await.unwrap_err();
+        let error = reverse(&client, server.base(), 1.0, 2.0, None)
+            .await
+            .unwrap_err();
         assert!(format!("{error:#}").contains("429"));
     }
 }

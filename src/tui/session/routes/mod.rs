@@ -99,6 +99,8 @@ pub(crate) struct Session {
     /// A task writes a sheet now. A second `:sheet` waits for it, so the tile servers get no
     /// burst.
     writing_sheet: bool,
+    /// The offline file of the OSM data. `None` reads no file, as in the tests.
+    pub(super) offline: Option<crate::offline::Source>,
 }
 
 impl Session {
@@ -143,6 +145,7 @@ impl Session {
             sheets_dir,
             open_sheet: crate::sheet::open,
             writing_sheet: false,
+            offline: None,
         };
         session.app.home = std::env::home_dir();
         session
@@ -151,6 +154,12 @@ impl Session {
             .clone_from(&config.routes.brouter_profile);
         session.follow_selection();
         session
+    }
+
+    /// Gives the offline file to the fetches and the import. `None` takes it away.
+    pub(super) fn use_offline(&mut self, source: Option<crate::offline::Source>) {
+        self.import_sites.offline.clone_from(&source);
+        self.offline = source;
     }
 
     /// `true` while the filter, the help, a merge, the picker or a dialog takes the keys, so

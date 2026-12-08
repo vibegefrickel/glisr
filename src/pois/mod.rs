@@ -33,6 +33,7 @@ pub(crate) async fn fetch(
     interpreter: &Interpreter,
     lines: Vec<Vec<Coordinate>>,
     config: &PoisConfig,
+    _offline: Option<&crate::offline::Source>,
 ) -> Result<Fetched, String> {
     // The simplification runs up to 40 times over each point of a long track.
     let (categories, corridor_m) = (config.categories.clone(), config.corridor_m);

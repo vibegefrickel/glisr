@@ -54,6 +54,9 @@ fn session_on(dir: &Path, start: Start) -> (Session, mpsc::UnboundedReceiver<Msg
     let mut session = Session::new(&config(), paths, store, data, start, tx);
     // No test asks Open-Meteo for the forecast of an adventure.
     session.routes.forecast_site = None;
+    // No test reads the offline file.
+    session.routes.use_offline(None);
+    session.weather.offline = None;
     (session, messages)
 }
 
@@ -205,6 +208,9 @@ fn session_with(
     let mut session = Session::new(&config(), paths, store, data, Start::without_kitty(), tx);
     // No test asks Open-Meteo for the forecast of an adventure.
     session.routes.forecast_site = None;
+    // No test reads the offline file.
+    session.routes.use_offline(None);
+    session.weather.offline = None;
     (session, messages)
 }
 

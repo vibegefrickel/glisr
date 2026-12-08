@@ -82,6 +82,7 @@ async fn a_closed_output_stops_the_load_after_the_fill() {
             elevation: bench.server.base(),
             reverse: bench.server.base(),
             pause: Duration::ZERO,
+            offline: None,
         };
         let error = load(&services, &fixture("no_elevation.gpx"), &mut Closed)
             .await
