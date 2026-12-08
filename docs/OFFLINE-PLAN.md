@@ -124,14 +124,16 @@ request too.
 6. **The coverage comes from the `.poly` files of Geofabrik.** A part of a track inside the
    coverage uses the local data only. A part outside uses the web service, as today. The rule
    for Germany stays: the areas in Germany come from the BfN, the areas abroad from OSM.
-7. **The configuration gets one section `[offline]`:**
-   - `regions = ["germany", "czech-republic"]`: the Geofabrik paths below `europe/`.
-   - `network = "fallback"` or `"never"`: with `"never"`, glisr sends no request for the Routes
-     tab. The tile map then shows only cached tiles and the offline layer.
+7. **The configuration gets one section `[offline]`** with one key:
+   `regions = ["germany", "czech-republic"]`, the Geofabrik paths below `europe/`. The offline
+   data answers first, and the web always answers the rest. The network is always there, but a
+   service can be down (the maintainer, 2026-12-08). O3 removed the key `network` and its value
+   `"never"`.
 8. **The DEM is Copernicus GLO-90.** It gives the same values as the Elevation API of today.
    The tiles go to `~/.local/share/glisr/offline/dem/`. The credit goes to the sources page of
-   the help: `© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under
-   COPERNICUS by the European Union and ESA`.
+   the help. It is the notice of article 6 (b) of the licence for modified data:
+   `produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space
+   GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved`.
 9. **The BfN copy comes from the same WFS.** `glisr data update` asks the two layers
    `Nationalparke` and `Naturschutzgebiete` page by page as GeoJSON in EPSG:4326. The existing
    reader `areas::bfn::geojson` reads the pages. If the WFS refuses a bulk read, phase O0 picks
@@ -227,11 +229,11 @@ module reaches 90 % line coverage.
 
 ### O0: the spike (orchestrator, no worker, done on 2026-12-08)
 
-The results are in the section "The spike O0 on 2026-12-08". Two tasks stay open, and they do
+The results are in the section "The spike O0 on 2026-12-08". One task stays open, and it does
 not block O1:
 
 - Read the terms of use of the BfN WFS for a bulk read of 20 requests per update.
-- Read the licence text of the Copernicus DEM GLO-90 and copy the credit into decision 8.
+- Done in O3: the licence of the Copernicus DEM GLO-90 gives the credit of decision 8.
 
 ### O1: the offline file and `glisr data update` (one worker, done on 2026-12-08)
 
@@ -262,27 +264,27 @@ schema, the read of the GeoJSON sequence, the R*Tree queries and `glisr data upd
   search of `ob` ask the offline file first. The names are local (decision of the maintainer):
   München, Sachsen, Praha. The state outlines are off by about 1 km.
 
-### O3: the network policy and the texts (one worker)
+### O3: the network policy and the texts (orchestrator, done on 2026-12-08)
 
-Notes from the O2 workers for O3:
+- The rule is "offline first, then the web". glisr has no setting that turns the web off. When
+  the offline file is missing, old or fails to read, the web services answer the whole track.
+  A failed offline read of the POIs now also goes to Overpass. Before O3, it ended the fetch.
+- The sources page of Routes shows the day of the oldest OSM extract and of the BfN copy
+  (`offline::Source::dates`, read once at the start). It also shows the DEM notice
+  (`offline::dem::CREDIT`) and the credit of Natural Earth.
+- The DEM notice is the text of article 6 (b) of the licence of the WorldDEM-90, for modified
+  data, because glisr interpolates between the pixels. Decision 8 holds the same text.
+- `Offline::areas` takes the source and filters in SQL. `shape::text` rounds each position to
+  6 decimals. The next `glisr data update` writes the shorter shapes.
 
-- With `network = "never"` and a missing or old offline file, the status row must say
-  `The offline data is missing or old. Run glisr data update.` Today only the log says it.
-- The sources page gets two credits: "State outlines: Natural Earth (public domain)" and the
-  DEM credit of decision 8. Make sure that the DEM text matches the licence text.
-- `offline::read::areas` parses the shape of every row in a box before it filters by source.
-  A filter by source in the SQL saves that work.
-- `shape::text` keeps the full `f64` text. A round to 6 decimals makes the offline file
-  smaller (the BfN copy alone is 84 MB).
-
-`offline.network = "never"`, the sources page with the OSM date, the DEM credit and the BfN
-date, the note "outside the offline data" in the boxes of the POIs and the areas, and the
-status of a missing offline file with the fix `glisr data update`.
-
-### O4: the docs and the handoff (orchestrator)
+### O4: the docs and the handoff (orchestrator, done on 2026-12-08)
 
 `AGENTS.md` (layout, gotchas, the list of pure modules), `docs/HUB-PLAN.md` (decisions, the
 milestone), the README (the requirement of osmium for the update).
+
+Done: the README names the offline copy, osmium-tool, `glisr data update`, `glisr data status`
+and the section `[offline]`. AGENTS.md has the gotchas of O3. The layout and the list of pure
+modules in AGENTS.md came with O1 and O2.
 
 ### O5: the offline map (spike first, then one worker)
 
@@ -293,7 +295,8 @@ The OSMF policy forbids a prefetch of the OSM tiles, so the offline map needs it
 2. A reader of the PMTiles file and of the Mapbox Vector Tiles, and a render with `tiny-skia`
    into the existing tile pipeline as a new layer of `zm`. The style draws the water, the
    forests, the roads, the paths, the railways and the place names.
-3. With the network policy `"never"`, the sheet of `:sheet` uses the offline layer.
+3. When the tile servers do not answer, the map and the sheet of `:sheet` use the offline
+   layer.
 
 O5 is the largest milestone. It starts only after O1 to O4 are merged.
 

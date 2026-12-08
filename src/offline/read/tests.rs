@@ -99,16 +99,26 @@ fn the_areas_whose_box_touches_a_box_come_with_their_shape() {
         "INSERT INTO areas (source, class, name, area_id, shape) VALUES ('bfn', 'gone', 'x', 'x', '');
          INSERT INTO areas_index VALUES (last_insert_rowid(), 10.0, 11.0, 50.0, 51.0);",
     );
-    let areas = offline.areas(rect(10.29, 50.29, 10.5, 50.5)).unwrap();
+    let moor = rect(10.29, 50.29, 10.5, 50.5);
+    let areas = offline.areas(moor, AreaSource::Osm).unwrap();
     assert_eq!(areas.len(), 1);
     assert_eq!(areas[0].source, AreaSource::Osm);
     assert_eq!(areas[0].class, AreaClass::NatureReserve);
     assert_eq!(areas[0].name, "Example Moor");
     assert_eq!(areas[0].id, "relation/301");
     assert!(areas[0].shape.contains(&Point::new(10.2, 50.2)));
-    let park = offline.areas(rect(20.0, 47.0, 20.6, 47.2)).unwrap();
+    // The BfN row in the same box has an empty shape: the filter by source never parses it.
+    assert!(offline.areas(moor, AreaSource::Bfn).unwrap().is_empty());
+    let park = offline
+        .areas(rect(20.0, 47.0, 20.6, 47.2), AreaSource::Osm)
+        .unwrap();
     assert_eq!(park[0].class, AreaClass::NationalPark);
-    assert!(offline.areas(rect(0.0, 0.0, 1.0, 1.0)).unwrap().is_empty());
+    assert!(
+        offline
+            .areas(rect(0.0, 0.0, 1.0, 1.0), AreaSource::Osm)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]

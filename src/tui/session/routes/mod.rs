@@ -159,6 +159,11 @@ impl Session {
     /// Gives the offline file to the fetches and the import. `None` takes it away.
     pub(super) fn use_offline(&mut self, source: Option<crate::offline::Source>) {
         self.import_sites.offline.clone_from(&source);
+        // shortcut: the dates stay until the next start; read them again when an update can run
+        // inside the TUI.
+        self.app.offline_dates = source
+            .as_ref()
+            .map_or_default(crate::offline::Source::dates);
         self.offline = source;
     }
 

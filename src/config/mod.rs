@@ -137,27 +137,14 @@ impl Default for PoisConfig {
 pub(crate) struct OfflineConfig {
     /// The Geofabrik paths below `https://download.geofabrik.de/europe/`, for example `germany`.
     pub(crate) regions: Vec<String>,
-    /// When glisr asks a web service for the data of the offline file.
-    pub(crate) network: Network,
 }
 
 impl Default for OfflineConfig {
     fn default() -> Self {
         Self {
             regions: vec!["germany".to_owned(), "czech-republic".to_owned()],
-            network: Network::Fallback,
         }
     }
-}
-
-/// The key `offline.network`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum Network {
-    /// The web service answers for a part of a track outside the offline data.
-    Fallback,
-    /// glisr asks no web service for this data.
-    Never,
 }
 
 impl Default for Config {

@@ -163,7 +163,7 @@ src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs)
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
                    `map.cache_mib`, `map.saturation`, `map.fade`, `routes.brouter_profile` and
                    `routes.file_picker`,
-                   `pois.categories`, `pois.corridor_m`, `offline.regions`, `offline.network`,
+                   `pois.categories`, `pois.corridor_m`, `offline.regions`,
                    the defaults for a missing file, tests.rs
 src/http/          the reqwest client, the form POST with the backoff, and its test server
                    (server.rs) with JSON fixtures
@@ -695,33 +695,39 @@ A milestone that adds a module adds its line here.
   build their file through `read_export`.
 - The offline reverse lookup takes the closest place within 10 km inside the coverage and the
   state of `offline::states` that holds the point. A point in no state, or without a place,
-  goes to Nominatim with `network = "fallback"`. The offline names are local (the maintainer,
+  goes to Nominatim. The offline names are local (the maintainer,
   2026-12-08): München, Sachsen, Praha, where Nominatim gave Munich, Saxony, Prague. Thus
   `glisr route regions` proposes once to rename the stored English regions. It sleeps `PAUSE`
   only before a web request.
-- `ob` lists the local hits first. The geocoder of Open-Meteo answers too, unless the network
-  is `never` or a local name equals the query (ASCII case-insensitive). A test of another
+- `ob` lists the local hits first. The geocoder of Open-Meteo answers too, unless a local name
+  equals the query (ASCII case-insensitive). A test of another
   module builds an offline file with `offline::write_test_file`.
 - The DEM tiles sit in `<offline dir>/dem/` (`Source::dem_directory()`). The tiles are
   PixelIsPoint: the tiepoint is the centre of pixel (0, 0). `tracks::elevation::elevations`
-  reads the DEM first and asks the API only for the asked points without a DEM value, and only
-  with `network = "fallback"`. The step `dem` keeps a present tile, counts a failed download
+  reads the DEM first and asks the API only for the asked points without a DEM value. The step `dem` keeps a present tile, counts a failed download
   and removes each `.tif` outside the cells of the coverage by its path. A cell without land
   has no tile, and each update asks for it again. A point at a tile edge repeats the edge pixel
   and does not read the next tile. A test uses `offline::dem::fixture::tile()`.
 - An area fetch reads the offline file first (`areas::Local`): the BfN copy for the parts in
   Germany, when `meta` has `source.bfn`, and the OSM areas for the parts abroad inside the
-  coverage. The parts outside the coverage ask the web only with `network = "fallback"`. When
-  that part fails, or the network is off, the offline areas stay with a note
+  coverage. The parts outside the coverage ask the web. When that part fails, the offline
+  areas stay with a note
   (`Outcome::Partial`), and the source gets no mark in `area_fetches`. The step `bfn` of
   `glisr data update` copies the two BfN layers, 500 features per page, with `STARTINDEX` after
   `TYPENAMES`. The first page with fewer features is the last. `offline::bfn::fixture` builds a
   test file.
 - A POI fetch reads the offline file first (`pois::local`). The parts outside the coverage go
-  to Overpass only with `network = "fallback"`. When that part fails, or the network is off,
-  the offline POIs stay with a note, and `Store::replace_partial_pois` writes no mark in
-  `poi_fetches`, so `r` and the next start ask again. A test uses
-  `offline::testing::source(dir, network)`.
+  to Overpass. When that part fails, the offline POIs stay with a note, and
+  `Store::replace_partial_pois` writes no mark in `poi_fetches`, so `r` and the next start ask
+  again. A test uses `offline::testing::source(dir)`.
+- Offline first, then the web: the network is always there, but a service can be down
+  (the maintainer, 2026-12-08). glisr has no setting that turns the web off. When the offline
+  file is missing, old or fails to read, the web services answer the whole track.
+  `Offline::areas` takes the `AreaSource` and filters in SQL. `shape::text` rounds each
+  position to 6 decimals.
+- The sources page of Routes shows the days of the offline copies. `use_offline` reads them
+  once into `App::offline_dates` (`Source::dates`). The DEM notice is `offline::dem::CREDIT`,
+  the text of article 6 (b) of the licence of the WorldDEM-90. Do not shorten it.
 - A new source of the offline file is one entry in `offline::update::FURTHER_STEPS`. The step
   takes `&update::Environment`: the connection of the new file inside its transaction, the
   offline directory, the runtime, the HTTP client and the `Tools` with the base URLs

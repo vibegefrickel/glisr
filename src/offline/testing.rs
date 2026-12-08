@@ -3,10 +3,7 @@
 use std::path::Path;
 
 use super::{Source, file, poly, schema, update};
-use crate::{
-    config::{Network, OfflineConfig},
-    paths::Paths,
-};
+use crate::paths::Paths;
 
 const POLY: &str = include_str!("fixtures/example.poly");
 
@@ -23,16 +20,10 @@ pub(crate) fn write(path: &Path, more: &str) -> String {
 }
 
 /// The source of an offline file below `root`, written by `write`.
-pub(crate) fn source(root: &Path, network: Network) -> Source {
+pub(crate) fn source(root: &Path) -> Source {
     let paths = Paths::below(root);
     let path = file(&paths);
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     write(&path, "");
-    Source::new(
-        &paths,
-        &OfflineConfig {
-            network,
-            ..OfflineConfig::default()
-        },
-    )
+    Source::new(&paths)
 }

@@ -226,8 +226,6 @@ impl Plan {
             let filters = bfn::filters(bfn, lines).map_err(|error| format!("{error:#}"))?;
             if filters.is_empty() || local.bfn.is_some() {
                 Ask::Needless
-            } else if let Some(cause) = &local.bfn_refused {
-                Ask::Refused(cause.clone())
             } else {
                 Ask::Send(filters)
             }
@@ -258,14 +256,10 @@ const BOX_MARGIN: f64 = 0.01;
 struct Local {
     /// The BfN areas near the track, when the file holds the BfN copy and the BfN has no mark.
     bfn: Option<Vec<sections::Area>>,
-    /// The cause that the BfN cannot answer: no copy in the file, and the web is off.
-    bfn_refused: Option<String>,
     /// The OSM areas near the parts abroad inside the coverage.
     osm: Vec<sections::Area>,
     /// The parts abroad that Overpass answers.
     web_parts: Vec<Vec<Coordinate>>,
-    /// The note of OSM parts that no source answers.
-    osm_note: Option<String>,
 }
 
 impl Local {
@@ -277,25 +271,18 @@ impl Local {
             web_parts: abroad,
             ..Self::default()
         };
-        let Some((source, file)) = offline.and_then(|source| Some((source, source.open()?))) else {
+        let Some(file) = offline.and_then(Source::open) else {
             return web(abroad);
         };
-        Self::from_file(
-            &file,
-            source.network_allowed(),
-            (lines, abroad.clone()),
-            marked,
-        )
-        .unwrap_or_else(|error| {
+        Self::from_file(&file, (lines, abroad.clone()), marked).unwrap_or_else(|error| {
             tracing::warn!("read the offline areas: {error:#}");
             web(abroad)
         })
     }
 
-    /// The answers of `file`. `network` is `true` when a web service may answer the rest.
+    /// The answers of `file`. The web services answer the rest.
     fn from_file(
         file: &Offline,
-        network: bool,
         (lines, abroad): (&[Vec<Coordinate>], Vec<Vec<Coordinate>>),
         marked: &[AreaSource],
     ) -> anyhow::Result<Self> {
@@ -304,30 +291,14 @@ impl Local {
             .iter()
             .any(|(key, _)| key == offline::bfn::META_KEY);
         let mut local = Self::default();
-        if !marked.contains(&AreaSource::Bfn) {
-            if has_copy {
-                local.bfn = Some(read(file, lines, AreaSource::Bfn)?);
-            } else if !network {
-                local.bfn_refused = Some(
-                    "The offline file has no BfN areas, and offline.network is never. \
-                     Run glisr data update."
-                        .to_owned(),
-                );
-            }
+        if has_copy && !marked.contains(&AreaSource::Bfn) {
+            local.bfn = Some(read(file, lines, AreaSource::Bfn)?);
         }
         let (inside, outside): (Vec<_>, Vec<_>) =
             abroad.into_iter().partition(|part| covered(file, part));
         if !marked.contains(&AreaSource::Osm) {
             local.osm = read(file, &inside, AreaSource::Osm)?;
-            if network {
-                local.web_parts = outside;
-            } else if !outside.is_empty() {
-                local.osm_note = Some(
-                    "Parts of the track lie outside the offline data, so OSM areas can be \
-                     missing there."
-                        .to_owned(),
-                );
-            }
+            local.web_parts = outside;
         }
         Ok(local)
     }
@@ -356,8 +327,8 @@ fn read(
         .flat_map(|line| line.chunks(BOX_POINTS))
         .filter_map(boxed)
     {
-        for area in file.areas(rect)? {
-            if area.source == source && !areas.iter().any(|known| known.id == area.id) {
+        for area in file.areas(rect, source)? {
+            if !areas.iter().any(|known| known.id == area.id) {
                 areas.push(area);
             }
         }
@@ -444,7 +415,7 @@ pub(crate) async fn fetch(
     if let (Some(Answer::Areas { areas, .. }), Some(found)) = (&mut bfn, local.bfn) {
         areas.extend(found);
     }
-    osm = osm.map(|answer| join_osm(answer, local.osm, local.osm_note));
+    osm = osm.map(|answer| join_osm(answer, local.osm));
     let down: Vec<&str> = [&bfn, &osm]
         .into_iter()
         .flatten()
@@ -465,9 +436,8 @@ pub(crate) async fn fetch(
 }
 
 /// Adds the offline OSM areas `found` to the web `answer`. The offline data wins: when the web
-/// part fails, or `unasked` names parts that no service may answer, the offline areas stay as a
-/// partial answer. Without an offline area, such a source fails, so the stored areas stay.
-fn join_osm(answer: Answer, found: Vec<sections::Area>, unasked: Option<String>) -> Answer {
+/// part fails, the offline areas stay as a partial answer.
+fn join_osm(answer: Answer, found: Vec<sections::Area>) -> Answer {
     match answer {
         Answer::Areas { mut areas, note } => {
             for area in found {
@@ -475,11 +445,7 @@ fn join_osm(answer: Answer, found: Vec<sections::Area>, unasked: Option<String>)
                     areas.push(area);
                 }
             }
-            match unasked {
-                Some(cause) if areas.is_empty() => Answer::refused(cause),
-                Some(note) => Answer::Partial { areas, note },
-                None => Answer::Areas { areas, note },
-            }
+            Answer::Areas { areas, note }
         }
         Answer::Failed { cause, .. } if !found.is_empty() => Answer::Partial {
             areas: found,

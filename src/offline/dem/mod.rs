@@ -21,6 +21,12 @@ pub(crate) use tiles::Tiles;
 /// The tiles of the Copernicus DEM on AWS.
 pub(crate) const BASE_URL: &str = "https://copernicus-dem-90m.s3.amazonaws.com";
 
+/// The notice of article 6 (b) of the licence of the WorldDEM-90, for modified data: glisr
+/// interpolates the values between the pixels.
+pub(crate) const CREDIT: &str = "produced using Copernicus WorldDEM™-90 © DLR e.V. 2010-2014 and \
+     © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and \
+     ESA; all rights reserved";
+
 /// The directory of the tiles inside the offline directory.
 pub(super) const DIRECTORY: &str = "dem";
 

@@ -4,7 +4,7 @@
 use geo::MultiPolygon;
 
 use super::*;
-use crate::{config::Network, offline::bfn::fixture};
+use crate::offline::bfn::fixture;
 
 /// A square area of `source` with the box `(west, south, east, north)`.
 fn area(source: AreaSource, id: &str, [west, south, east, north]: [f64; 4]) -> sections::Area {
@@ -48,7 +48,6 @@ async fn the_bfn_copy_answers_a_track_in_germany_without_a_request() {
     let directory = tempfile::tempdir().unwrap();
     let source = fixture(
         directory.path(),
-        Network::Fallback,
         vec![
             area(AreaSource::Bfn, "NSG01", THURINGIA),
             area(AreaSource::Osm, "way/1", THURINGIA),
@@ -71,7 +70,6 @@ async fn a_file_without_a_bfn_copy_leaves_the_bfn_to_the_wfs() {
     let directory = tempfile::tempdir().unwrap();
     let source = fixture(
         directory.path(),
-        Network::Fallback,
         vec![area(AreaSource::Bfn, "NSG01", THURINGIA)],
         (None, false),
     );
@@ -85,24 +83,10 @@ async fn a_file_without_a_bfn_copy_leaves_the_bfn_to_the_wfs() {
 }
 
 #[tokio::test]
-async fn a_file_without_a_bfn_copy_and_without_the_network_fails_the_bfn() {
-    let directory = tempfile::tempdir().unwrap();
-    let source = fixture(directory.path(), Network::Never, Vec::new(), (None, false));
-    let server = quiet().await;
-    let sites = AreaSites::below(server.base());
-    let fetched = fetch(&sites, in_germany(), Vec::new(), Some(&source))
-        .await
-        .unwrap();
-    assert!(partial(&fetched).contains("glisr data update"));
-    assert!(server.requests().is_empty());
-}
-
-#[tokio::test]
 async fn the_osm_areas_of_the_coverage_answer_the_part_abroad_without_a_request() {
     let directory = tempfile::tempdir().unwrap();
     let source = fixture(
         directory.path(),
-        Network::Fallback,
         vec![area(AreaSource::Osm, "way/1", CZECH)],
         (Some(ALL_OF_CZECHIA), true),
     );
@@ -116,11 +100,10 @@ async fn the_osm_areas_of_the_coverage_answer_the_part_abroad_without_a_request(
 }
 
 #[tokio::test]
-async fn a_part_outside_the_coverage_asks_overpass_and_without_the_network_gets_a_note() {
+async fn a_part_outside_the_coverage_asks_overpass() {
     let directory = tempfile::tempdir().unwrap();
     let source = fixture(
         directory.path(),
-        Network::Fallback,
         Vec::new(),
         (Some([0.0, 0.0, 1.0, 1.0]), true),
     );
@@ -131,26 +114,13 @@ async fn a_part_outside_the_coverage_asks_overpass_and_without_the_network_gets_
         .unwrap();
     assert_eq!(names(fetched.osm.as_ref()), Vec::<String>::new());
     assert_eq!(server.requests(), ["/overpass"]);
-
-    let other = tempfile::tempdir().unwrap();
-    let never = fixture(
-        other.path(),
-        Network::Never,
-        Vec::new(),
-        (Some([0.0, 0.0, 1.0, 1.0]), true),
-    );
-    let fetched = fetch(&sites, into_czechia(), Vec::new(), Some(&never))
-        .await
-        .unwrap();
-    assert!(partial(&fetched).contains("outside the offline data"));
-    assert_eq!(server.requests().len(), 1);
 }
 
 #[tokio::test]
 async fn a_missing_file_leaves_everything_to_the_web_services() {
     let directory = tempfile::tempdir().unwrap();
     let paths = crate::paths::Paths::below(directory.path());
-    let source = Source::new(&paths, &crate::config::OfflineConfig::default());
+    let source = Source::new(&paths);
     let server = quiet().await;
     let sites = AreaSites::below(server.base());
     fetch(&sites, into_czechia(), Vec::new(), Some(&source))
@@ -160,13 +130,13 @@ async fn a_missing_file_leaves_everything_to_the_web_services() {
 }
 
 #[test]
-fn the_offline_areas_win_when_the_web_part_fails_or_cannot_be_asked() {
+fn the_offline_areas_win_when_the_web_part_fails() {
     let found = vec![area(AreaSource::Osm, "way/1", CZECH)];
     let failed = Answer::Failed {
         cause: "Overpass does not answer.".to_owned(),
         down: true,
     };
-    let Answer::Partial { areas, note } = join_osm(failed, found.clone(), None) else {
+    let Answer::Partial { areas, note } = join_osm(failed, found.clone()) else {
         panic!("the offline areas stay");
     };
     assert_eq!((areas.len(), note.contains("Overpass")), (1, true));
@@ -174,18 +144,9 @@ fn the_offline_areas_win_when_the_web_part_fails_or_cannot_be_asked() {
         areas: Vec::new(),
         note: None,
     };
-    let cause = Some("Outside.".to_owned());
     assert!(matches!(
-        join_osm(none(), found.clone(), cause.clone()),
-        Answer::Partial { .. }
-    ));
-    assert!(matches!(
-        join_osm(none(), Vec::new(), cause),
-        Answer::Failed { down: false, .. }
-    ));
-    assert!(matches!(
-        join_osm(none(), found, None),
-        Answer::Areas { .. }
+        join_osm(none(), found),
+        Answer::Areas { areas, .. } if areas.len() == 1
     ));
 }
 

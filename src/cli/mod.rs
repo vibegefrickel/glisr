@@ -245,16 +245,9 @@ pub(super) struct Terminal<'a> {
     pub(super) out: &'a mut dyn Write,
 }
 
-/// The offline file for the commands that read it. A broken `config.toml` is an error here, so
-/// `offline.network = "never"` is never ignored.
-fn offline_source(paths: &Paths, sites: &Sites<'_>) -> anyhow::Result<Option<offline::Source>> {
-    if !sites.offline {
-        return Ok(None);
-    }
-    Ok(Some(offline::Source::new(
-        paths,
-        &Config::load(paths)?.offline,
-    )))
+/// The offline file for the commands that read it. A test reads none.
+fn offline_source(paths: &Paths, sites: &Sites<'_>) -> Option<offline::Source> {
+    sites.offline.then(|| offline::Source::new(paths))
 }
 
 /// `run` with the services and the terminal as parameters.
@@ -352,7 +345,7 @@ fn run_route(
             name,
         } => {
             let client = http::http_client(Duration::from_secs(30))?;
-            let offline = offline_source(paths, sites)?;
+            let offline = offline_source(paths, sites);
             let services = tracks::import::Services {
                 client: &client,
                 elevation: sites.elevation,
@@ -398,7 +391,7 @@ fn run_route(
         }
         RouteCommand::Regions => {
             let client = http::http_client(Duration::from_secs(30))?;
-            let offline = offline_source(paths, sites)?;
+            let offline = offline_source(paths, sites);
             let services = tracks::import::Services {
                 client: &client,
                 elevation: sites.elevation,
@@ -445,7 +438,7 @@ fn run_add(
     out: &mut impl Write,
 ) -> anyhow::Result<()> {
     let client = http::http_client(Duration::from_secs(10))?;
-    let offline = offline_source(paths, sites)?;
+    let offline = offline_source(paths, sites);
     let bases = geo::add::Bases {
         search: sites.search,
         reverse: sites.reverse,

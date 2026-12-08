@@ -222,6 +222,8 @@ pub(crate) struct App {
     pub(crate) transports: Vec<Transport>,
     /// The zone of the dates of `d`.
     pub(crate) zone: TimeZone,
+    /// The dates of the offline data for the sources page. The session reads them at the start.
+    pub(crate) offline_dates: crate::offline::Dates,
 }
 
 impl App {
@@ -277,6 +279,7 @@ impl App {
             file_pick: None,
             import_dir: None,
             place_search: None,
+            offline_dates: crate::offline::Dates::default(),
             transports: Vec::new(),
             zone: TimeZone::system(),
         };

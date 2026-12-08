@@ -8,6 +8,7 @@ use crate::{
     areas::{bfn, overpass},
     map::layer,
     model::MapLayer,
+    offline::{Dates, dem},
     tui::{
         frame::{self, HelpView, Section},
         prefix,
@@ -101,10 +102,15 @@ pub(crate) fn draw(frame: &mut Frame<'_>) {
 /// The title of the second page of the help.
 const SOURCES_TITLE: &str = "Routes data sources";
 
-/// The full credit of each source of the tab. `year` is the year of the data of basemap.de.
-fn source_columns(year: i16) -> [Vec<Group>; 2] {
+/// The full credit of each source of the tab. `year` is the year of the data of basemap.de, and
+/// `dates` are the days of the offline copies.
+fn source_columns(year: i16, dates: &Dates) -> [Vec<Group>; 2] {
     let tiles = |layer| layer::attribution(layer, usize::MAX, year);
     let open_meteo = || "Open-Meteo.com, CC BY 4.0".to_owned();
+    let copy = |date: &Option<String>| {
+        date.as_ref()
+            .map_or_else(String::new, |date| format!(", offline copy of {date}"))
+    };
     [
         vec![
             (
@@ -117,25 +123,39 @@ fn source_columns(year: i16) -> [Vec<Group>; 2] {
             ),
             (
                 "Protected areas in Germany",
-                vec![("BfN", format!("{}, GeoNutzV", bfn::attribution()))],
+                vec![(
+                    "BfN",
+                    format!("{}, GeoNutzV{}", bfn::attribution(), copy(&dates.bfn)),
+                )],
+            ),
+            (
+                "Outlines of states",
+                vec![("NE", "Natural Earth (public domain)".to_owned())],
             ),
         ],
         vec![
             (
-                "Areas abroad, POIs",
-                vec![("Overpass", overpass::ATTRIBUTION.to_owned())],
+                "POIs, places, areas abroad",
+                vec![(
+                    "OSM",
+                    format!("{}, ODbL{}", overpass::ATTRIBUTION, copy(&dates.osm)),
+                )],
             ),
             (
                 "Elevations, forecast",
-                vec![("heights", open_meteo()), ("forecast", open_meteo())],
+                vec![
+                    ("DEM", dem::CREDIT.to_owned()),
+                    ("heights", open_meteo()),
+                    ("forecast", open_meteo()),
+                ],
             ),
         ],
     ]
 }
 
 /// The second page of the help: the full credit of each source.
-pub(crate) fn draw_sources(frame: &mut Frame<'_>, year: i16) {
-    sources::draw(frame, SOURCES_TITLE, source_columns(year));
+pub(crate) fn draw_sources(frame: &mut Frame<'_>, year: i16, dates: &Dates) {
+    sources::draw(frame, SOURCES_TITLE, source_columns(year, dates));
 }
 
 #[cfg(test)]
@@ -143,6 +163,13 @@ mod tests {
     use ratatui::layout::Rect;
 
     use super::*;
+
+    fn dates() -> Dates {
+        Dates {
+            osm: Some("2026-12-05".to_owned()),
+            bfn: Some("2026-12-08".to_owned()),
+        }
+    }
 
     /// The widths are fixed, so the draw cuts a longer key or description without a sign.
     #[test]
@@ -155,13 +182,15 @@ mod tests {
 
     #[test]
     fn the_data_sources_fit_80x26_with_every_credit() {
-        let fits = sources::with_view(SOURCES_TITLE, source_columns(2026), |view| {
+        let fits = sources::with_view(SOURCES_TITLE, source_columns(2026, &dates()), |view| {
             view.first_misfit().is_none() && view.fits(Rect::new(0, 0, 80, 26))
         });
         assert!(fits);
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
-        terminal.draw(|frame| draw_sources(frame, 2026)).unwrap();
+        terminal
+            .draw(|frame| draw_sources(frame, 2026, &dates()))
+            .unwrap();
         let text = frame::buffer::joined(terminal.backend().buffer());
         for line in [
             "Routes data sources",
@@ -174,8 +203,14 @@ mod tests {
             "OSM-FR",
             "© Bundesamt für",
             "Naturschutz (BfN) 2025,",
-            "GeoNutzV",
-            "Overpass",
+            "GeoNutzV, offline copy of",
+            "2026-12-08",
+            "contributors, ODbL,",
+            "offline copy of",
+            "2026-12-05",
+            "WorldDEM™-90 © DLR e.V.",
+            "rights reserved",
+            "Natural Earth (public",
             "Open-Meteo.com, CC BY 4.0",
         ] {
             assert!(text.contains(line), "{line}: {text}");

@@ -218,21 +218,17 @@ fn a_config_path_that_is_a_directory_is_an_error() {
 }
 
 #[test]
-fn config_reads_the_regions_and_the_network_of_the_offline_file() {
+fn config_reads_the_regions_of_the_offline_file() {
     let default = load_config("").unwrap().offline;
     assert_eq!(default.regions, ["germany", "czech-republic"]);
-    assert_eq!(default.network, Network::Fallback);
-    let config = load_config(
-        "[offline]\nregions = [\"germany/bayern\", \"austria\"]\nnetwork = \"never\"\n",
-    )
-    .unwrap()
-    .offline;
+    let config = load_config("[offline]\nregions = [\"germany/bayern\", \"austria\"]\n")
+        .unwrap()
+        .offline;
     assert_eq!(config.regions, ["germany/bayern", "austria"]);
-    assert_eq!(config.network, Network::Never);
 }
 
 #[test]
-fn a_bad_region_or_network_of_the_offline_file_is_an_error() {
+fn a_bad_region_of_the_offline_file_is_an_error() {
     for region in ["", "../germany", "Germany", "germany/", "germany latest"] {
         let error = load_config(&format!("[offline]\nregions = [\"{region}\"]\n")).unwrap_err();
         let text = format!("{error:#}");
@@ -241,9 +237,4 @@ fn a_bad_region_or_network_of_the_offline_file_is_an_error() {
             "{text}"
         );
     }
-    let error = load_config("[offline]\nnetwork = \"always\"\n").unwrap_err();
-    assert!(
-        format!("{error:#}").contains("unknown variant"),
-        "{error:#}"
-    );
 }

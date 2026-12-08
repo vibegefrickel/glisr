@@ -29,21 +29,16 @@ pub(crate) struct Fetched {
     pub(crate) note: Option<String>,
 }
 
-/// The note when the web may not answer for a part of the track outside the offline data.
-const OUTSIDE_NOTE: &str = "Part of the track is outside the offline data.";
-
 /// The work of the blocking task: the track, the POIs of the offline file, and the queries for
 /// the parts that only Overpass can answer.
 struct Prepared {
     lines: Vec<Vec<Coordinate>>,
     found: Vec<Poi>,
     queries: Vec<crate::areas::corridor::Query>,
-    note: Option<&'static str>,
 }
 
 /// The POIs of the categories of `config` within its corridor of the track `lines`. The offline
-/// file answers for the parts inside its coverage, and Overpass for the rest when the offline
-/// rule allows the web. Without an offline file, Overpass answers for the whole track. A track
+/// file answers for the parts inside its coverage, and Overpass for the rest. Without an offline file, Overpass answers for the whole track. A track
 /// without a point, or a config without a category, asks nothing and finds nothing.
 pub(crate) async fn fetch(
     interpreter: &Interpreter,
@@ -58,19 +53,18 @@ pub(crate) async fn fetch(
         lines,
         mut found,
         queries,
-        note,
     } = tokio::task::spawn_blocking(move || {
         prepare(lines, &categories, corridor_m, source.as_ref())
     })
     .await
-    .map_err(|error| format!("build the query: {error}"))??;
-    let mut note = note.map(str::to_owned);
+    .map_err(|error| format!("build the query: {error}"))?;
     if queries.is_empty() && found.is_empty() {
         return Ok(Fetched {
             pois: Vec::new(),
-            note,
+            note: None,
         });
     }
+    let mut note = None;
     let client = http::http_client(overpass::TIMEOUT).map_err(|error| format!("{error:#}"))?;
     if let Some((text, is_error)) =
         ask_all(&client, interpreter, &queries, config, &mut found).await
@@ -127,34 +121,28 @@ async fn ask_all(
     None
 }
 
-/// The offline read and the queries of the rest of the track.
+/// The offline read and the queries of the rest of the track. A missing file or a failed read
+/// leaves the whole track to Overpass.
 fn prepare(
     lines: Vec<Vec<Coordinate>>,
     categories: &[PoiCategory],
     corridor_m: u32,
     source: Option<&Source>,
-) -> Result<Prepared, String> {
-    let web_allowed = source.is_none_or(Source::network_allowed);
-    let (found, web_lines) = match source.and_then(Source::open) {
-        Some(offline) => {
-            let local = local::read(&offline, &lines, categories, corridor_m)
-                .map_err(|error| format!("read the offline data: {error:#}"))?;
-            (local.found, local.outside)
-        }
-        None => (Vec::new(), lines.clone()),
-    };
-    let note = (!web_allowed && !web_lines.is_empty()).then_some(OUTSIDE_NOTE);
-    let queries = if web_allowed {
-        query::build(&web_lines, categories, corridor_m)
-    } else {
-        Vec::new()
-    };
-    Ok(Prepared {
+) -> Prepared {
+    let local = source.and_then(Source::open).and_then(|offline| {
+        local::read(&offline, &lines, categories, corridor_m)
+            .inspect_err(|error| tracing::warn!("read the offline POIs: {error:#}"))
+            .ok()
+    });
+    let (found, web_lines) = local.map_or_else(
+        || (Vec::new(), lines.clone()),
+        |local| (local.found, local.outside),
+    );
+    Prepared {
+        queries: query::build(&web_lines, categories, corridor_m),
         lines,
         found,
-        queries,
-        note,
-    })
+    }
 }
 
 /// An answer of Overpass with `out center`. A query that runs out of time or memory still

@@ -69,7 +69,7 @@ impl Session {
             std::env::var_os("PATH").as_deref(),
             paths.chooser_file(),
         );
-        let offline = crate::offline::Source::new(&paths, &config.offline);
+        let offline = crate::offline::Source::new(&paths);
         let mut session = Self {
             bar: TabBar::new(Tab::Weather),
             gear: gear::Session::new(config, library, store.clone(), paths.sheets_dir()),

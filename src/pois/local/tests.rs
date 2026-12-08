@@ -1,7 +1,7 @@
 //! The read of the offline file along a track, with the invented export of the fixtures.
 
 use super::*;
-use crate::{config::Network, offline::testing};
+use crate::offline::testing;
 
 fn at(latitude: f64, longitude: f64) -> Coordinate {
     Coordinate {
@@ -16,9 +16,7 @@ fn ids(local: &Local) -> Vec<&str> {
 
 fn read_with(lines: &[Vec<Coordinate>], categories: &[PoiCategory]) -> Local {
     let dir = tempfile::tempdir().unwrap();
-    let offline = testing::source(dir.path(), Network::Fallback)
-        .open()
-        .unwrap();
+    let offline = testing::source(dir.path()).open().unwrap();
     read(&offline, lines, categories, 500).unwrap()
 }
 

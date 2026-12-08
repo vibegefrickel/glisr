@@ -180,7 +180,11 @@ pub(crate) fn draw(
         match app.overlay {
             Some(Overlay::Commands) => command::help::draw(frame, command::of(Tab::Routes)),
             Some(Overlay::Sources) => {
-                help::draw_sources(frame, clock.zone.to_datetime(clock.now).year());
+                help::draw_sources(
+                    frame,
+                    clock.zone.to_datetime(clock.now).year(),
+                    &app.offline_dates,
+                );
             }
             _ => help::draw(frame),
         }

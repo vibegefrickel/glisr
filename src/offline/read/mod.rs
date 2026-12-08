@@ -87,15 +87,18 @@ impl Offline {
         Ok(found.into_values().collect())
     }
 
-    /// The areas whose box touches `rect`, in the order of the file.
-    pub(crate) fn areas(&self, rect: Rect<f64>) -> anyhow::Result<Vec<Area>> {
+    /// The areas of `source` whose box touches `rect`, in the order of the file. The filter by
+    /// source runs in SQL, so the shapes of the other source stay unparsed.
+    pub(crate) fn areas(&self, rect: Rect<f64>, source: AreaSource) -> anyhow::Result<Vec<Area>> {
         let mut statement = self.connection.prepare_cached(
             "SELECT a.source, a.class, a.name, a.area_id, a.shape
              FROM areas_index AS i JOIN areas AS a ON a.id = i.id
              WHERE i.west <= ?2 AND i.east >= ?1 AND i.south <= ?4 AND i.north >= ?3
+               AND a.source = ?5
              ORDER BY a.id",
         )?;
-        let mut rows = statement.query(corners(rect))?;
+        let [west, east, south, north] = corners(rect);
+        let mut rows = statement.query(params![west, east, south, north, source.key()])?;
         let mut areas = Vec::new();
         while let Some(row) = rows.next()? {
             let (Some(source), Some(class)) = (

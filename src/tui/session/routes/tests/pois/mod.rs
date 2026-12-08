@@ -331,7 +331,7 @@ async fn a_stored_fetch_clears_only_the_error_of_the_pois() {
     assert_eq!(session.app.status.error, None);
 }
 
-/// Offline POIs with a note (the part outside is down, or the network is off) reach the store
+/// Offline POIs with a note (the part outside is down) reach the store
 /// and the view, and no mark stops the next fetch.
 #[tokio::test]
 async fn pois_with_a_note_are_stored_without_the_mark_and_show_the_note() {

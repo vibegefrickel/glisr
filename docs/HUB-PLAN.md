@@ -10,21 +10,18 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-08
-- Commit: 416a97b
-- Done: H11 milestones O0, O1 and O2 of `docs/OFFLINE-PLAN.md`. The POIs, the protected areas
-  (BfN copy and OSM), the elevations (Copernicus DEM) and the region names and the `ob` search
-  come from `offline/osm.sqlite3` and `offline/dem/` first. The web answers only outside the
-  coverage of Germany and the Czech Republic, and only with `offline.network = "fallback"`.
-- Decision of the maintainer: the offline place and state names are local (München, Sachsen,
-  Praha).
-- Open (agent): O3, the network policy and the texts, with the notes in its section of the
-  offline plan. Then O4 (docs) and O5 (the offline map, spike first). The two open tasks of O0
-  stay: the BfN terms of use and the text of the DEM licence.
-- Open (user): `just install`, then `glisr data update`. The new steps `bfn` (about 25 s,
-  84 MB more in the file) and `dem` (83 tiles, 332 MB, about 14 s) run for the first time.
-  Then `glisr route regions` proposes the local names once. Then press `r` on each track with
-  POIs.
-- Health: `just check` passes (2210 tests). No worker is live.
+- Commit: 416a97b (O3 and O4 are uncommitted)
+- Done: H11 milestones O0 to O4 of `docs/OFFLINE-PLAN.md`. O3: the key `offline.network` is
+  gone. The rule is "offline first, then the web" (the maintainer). The sources page shows the
+  days of the offline copies, the DEM notice of the licence and Natural Earth.
+  `Offline::areas` filters by source in SQL, and the shapes keep 6 decimals. O4: the README
+  and AGENTS.md describe the offline copy.
+- Open (agent): O5, the offline map, with its spike first. The O0 task of the BfN terms of use
+  stays open.
+- Open (user): commit O3 and O4. Then run `just install` and `glisr data update`. The update
+  runs the steps `bfn` and `dem` for the first time and writes the shorter shapes. Then
+  `glisr route regions` proposes the local names once. Then press `r` on each track with POIs.
+- Health: `just check` passes (2214 tests). No worker is live.
 
 ## The workflow of the maintainer
 
@@ -1008,7 +1005,8 @@ The milestones H0 to H10 are done:
 - H10: one transport per adventure, after the trip in the Colditz forest (2026-12-04).
 
 H11 is open: the offline data of the Routes tab for Germany and the Czech Republic. The plan,
-its milestones O0 to O5 and its worker split are in `docs/OFFLINE-PLAN.md`.
+its milestones O0 to O5 and its worker split are in `docs/OFFLINE-PLAN.md`. O0 to O4 are done
+(2026-12-08). O5, the offline map, is open.
 
 ## Open questions
 

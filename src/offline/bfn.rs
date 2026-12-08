@@ -92,7 +92,6 @@ fn rings(shape: &MultiPolygon<f64>) -> Rings {
 #[cfg(test)]
 pub(crate) fn fixture(
     directory: &std::path::Path,
-    network: crate::config::Network,
     areas: Vec<Area>,
     (coverage, copy): (Option<[f64; 4]>, bool),
 ) -> super::Source {
@@ -117,11 +116,7 @@ pub(crate) fn fixture(
         schema::set_meta(&connection, META_KEY, "2026-12-08T00:00:00Z").unwrap();
     }
     drop(connection);
-    let config = crate::config::OfflineConfig {
-        regions: Vec::new(),
-        network,
-    };
-    super::Source::new(&paths, &config)
+    super::Source::new(&paths)
 }
 
 #[cfg(test)]
@@ -206,9 +201,8 @@ mod tests {
         let meta = offline.meta().unwrap();
         assert!(meta.iter().any(|(key, _)| key == META_KEY));
         let rect = geo::Rect::new((9.0, 50.0), (13.0, 51.0));
-        let areas = offline.areas(rect).unwrap();
+        let areas = offline.areas(rect, AreaSource::Bfn).unwrap();
         assert_eq!(areas.len(), 4);
-        assert!(areas.iter().all(|area| area.source == AreaSource::Bfn));
         assert_eq!(areas[0].name, "Harz");
         assert_eq!(areas[0].id, "1");
         assert_eq!(areas[0].shape.0[0].interiors().len(), 1);

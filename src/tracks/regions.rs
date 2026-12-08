@@ -39,7 +39,7 @@ pub(crate) async fn run(
         let closest = if let Some(answer) =
             local::reverse(services.offline, start.latitude, start.longitude)
         {
-            answer
+            Ok(answer)
         } else {
             if !first {
                 tokio::time::sleep(services.pause).await;

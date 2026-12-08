@@ -18,8 +18,12 @@ enum Text {
     MultiPolygon(Rings),
 }
 
-/// The GeoJSON text of `rings`.
-pub(crate) fn text(rings: Rings) -> anyhow::Result<String> {
+/// The GeoJSON text of `rings`, each position rounded to 6 decimals (about 0.1 m), so the text
+/// of the offline file stays short.
+pub(crate) fn text(mut rings: Rings) -> anyhow::Result<String> {
+    for position in rings.iter_mut().flatten().flatten() {
+        *position = position.map(|value| (value * 1e6).round() / 1e6);
+    }
     serde_json::to_string(&Text::MultiPolygon(rings)).context("write a shape")
 }
 
@@ -118,6 +122,13 @@ mod tests {
         assert!(text.starts_with("{\"type\":\"MultiPolygon\",\"coordinates\":[[[[10.0,50.0]"));
         assert_eq!(read(&text).unwrap(), rings);
         read("{\"type\":\"Point\",\"coordinates\":[1,2]}").unwrap_err();
+    }
+
+    #[test]
+    fn the_text_rounds_each_position_to_six_decimals() {
+        let rings = vec![vec![vec![[10.123_456_789, -50.000_000_4]]]];
+        let text = text(rings).unwrap();
+        assert!(text.contains("[[[[10.123457,-50.0]]]]"), "{text}");
     }
 
     #[test]

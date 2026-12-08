@@ -1,5 +1,5 @@
 //! The answers of the offline file for the reverse lookup and the place search. The web answers
-//! only for what the offline data lacks, and only when `offline.network` is `fallback`.
+//! only for what the offline data lacks.
 
 use super::{plain, reverse::ClosestName, search::Hit};
 use crate::{
@@ -33,22 +33,17 @@ fn closest(offline: &Offline, at: Coordinate) -> Option<ClosestName> {
     })
 }
 
-/// The final answer of the offline file for a reverse lookup. `None` means that the web must
-/// answer. Without `offline`, the web always answers.
+/// The answer of the offline file for a reverse lookup. `None` means that the web must answer.
 pub(crate) fn reverse(
     offline: Option<&Source>,
     latitude: f64,
     longitude: f64,
-) -> Option<anyhow::Result<ClosestName>> {
-    let source = offline?;
+) -> Option<ClosestName> {
     let at = Coordinate {
         latitude,
         longitude,
     };
-    if let Some(found) = source.open().and_then(|file| closest(&file, at)) {
-        return Some(Ok(found));
-    }
-    (!source.network_allowed()).then(|| Err(anyhow::anyhow!("no place in the offline data")))
+    closest(&offline?.open()?, at)
 }
 
 /// The places whose name starts with `text`, the largest first. The state of each place gives
@@ -76,7 +71,7 @@ fn named(offline: &Offline, text: &str) -> Vec<Hit> {
 }
 
 /// The local hits of a place search, and whether the geocoder must ask too. The geocoder asks
-/// unless the network is off or a local name equals the text, so `Wien` finds Vienna and not
+/// unless a local name equals the text, so `Wien` finds Vienna and not
 /// only Wienhausen.
 pub(crate) fn search(offline: Option<&Source>, text: &str) -> (Vec<Hit>, bool) {
     let Some(source) = offline else {
@@ -85,7 +80,7 @@ pub(crate) fn search(offline: Option<&Source>, text: &str) -> (Vec<Hit>, bool) {
     let text = text.trim();
     let hits = source.open().map_or_default(|file| named(&file, text));
     let exact = hits.iter().any(|hit| hit.name.eq_ignore_ascii_case(text));
-    (hits, source.network_allowed() && !exact)
+    (hits, !exact)
 }
 
 /// The local hits first, then the hits of the geocoder that no local hit names already.
@@ -107,7 +102,6 @@ pub(crate) fn merge(mut local: Vec<Hit>, web: Vec<Hit>) -> Vec<Hit> {
 mod tests {
     use super::*;
     use crate::{
-        config::{Network, OfflineConfig},
         offline::{self, feature::Place},
         paths::Paths,
     };
@@ -127,8 +121,8 @@ mod tests {
         }
     }
 
-    /// A source over an invented file below `dir`, with `network` as the rule.
-    fn source(dir: &tempfile::TempDir, network: Network) -> Source {
+    /// A source over an invented file below `dir`.
+    fn source(dir: &tempfile::TempDir) -> Source {
         let paths = Paths::below(dir.path());
         let places = vec![
             place("Leipzig", 51.34, 12.37, 600_000),
@@ -136,91 +130,58 @@ mod tests {
             place("Abroad", 51.6, 14.98, 0),
         ];
         offline::write_test_file(&paths, places, POLY);
-        let config = OfflineConfig {
-            network,
-            ..OfflineConfig::default()
-        };
-        Source::new(&paths, &config)
+        Source::new(&paths)
     }
 
     #[test]
     fn the_reverse_gives_the_closest_place_and_the_state() {
         let dir = tempfile::tempdir().unwrap();
-        let source = source(&dir, Network::Never);
-        let found = reverse(Some(&source), 51.35, 12.38).unwrap().unwrap();
+        let found = reverse(Some(&source(&dir)), 51.35, 12.38).unwrap();
         assert_eq!(found.name, "Leipzig");
         assert_eq!(found.region.as_deref(), Some("Sachsen"));
         assert_eq!(found.country.as_deref(), Some("Germany"));
     }
 
     #[test]
-    fn a_point_in_no_state_is_for_the_network_rule() {
+    fn outside_a_state_the_coverage_or_the_reach_of_a_place_the_web_answers() {
         let dir = tempfile::tempdir().unwrap();
-        let never = source(&dir, Network::Never);
-        // Inside the coverage, with a place within 10 km, but in Poland: no state.
-        reverse(Some(&never), 51.6, 14.99).unwrap().unwrap_err();
-        let other = tempfile::tempdir().unwrap();
-        let fallback = source(&other, Network::Fallback);
-        assert!(reverse(Some(&fallback), 51.6, 14.99).is_none());
-    }
-
-    #[test]
-    fn outside_the_coverage_or_far_from_a_place_the_network_rule_decides() {
-        let dir = tempfile::tempdir().unwrap();
-        let never = source(&dir, Network::Never);
-        let other = tempfile::tempdir().unwrap();
-        let fallback = source(&other, Network::Fallback);
-        // Paris: outside the coverage. Then 50.1 N, 10.1 E: covered, but no place within 10 km.
-        for (latitude, longitude) in [(48.85, 2.35), (50.1, 10.1)] {
-            reverse(Some(&never), latitude, longitude)
-                .unwrap()
-                .unwrap_err();
-            assert!(reverse(Some(&fallback), latitude, longitude).is_none());
+        let source = source(&dir);
+        // Poland: covered, a place within 10 km, but no state. Paris: outside the coverage.
+        // 50.1 N, 10.1 E: covered, but no place within 10 km.
+        for (latitude, longitude) in [(51.6, 14.99), (48.85, 2.35), (50.1, 10.1)] {
+            assert!(reverse(Some(&source), latitude, longitude).is_none());
         }
         assert!(reverse(None, 51.35, 12.38).is_none());
-    }
-
-    #[test]
-    fn a_missing_file_follows_the_network_rule() {
-        let dir = tempfile::tempdir().unwrap();
-        let config = OfflineConfig::default();
-        let missing = Source::new(&Paths::below(dir.path()), &config);
-        assert_eq!(
-            reverse(Some(&missing), 51.0, 12.0).is_some(),
-            !missing.network_allowed()
-        );
+        let missing = Source::new(&Paths::below(tempfile::tempdir().unwrap().path()));
+        assert!(reverse(Some(&missing), 51.0, 12.0).is_none());
     }
 
     #[test]
     fn the_search_lists_the_largest_place_first_with_its_state() {
         let dir = tempfile::tempdir().unwrap();
-        let source = source(&dir, Network::Never);
-        let (hits, web) = search(Some(&source), " leip ");
+        let (hits, web) = search(Some(&source(&dir)), " leip ");
         let names: Vec<_> = hits.iter().map(|hit| hit.name.as_str()).collect();
         assert_eq!(names, ["Leipzig", "Leipheim"]);
-        assert!(!web);
+        assert!(web);
         assert_eq!(hits[0].region.as_deref(), Some("Sachsen"));
         assert_eq!(hits[0].country.as_deref(), Some("Germany"));
         assert_eq!(hits[0].coordinates(), "51.3400, 12.3700");
     }
 
     #[test]
-    fn the_geocoder_asks_too_unless_the_network_is_off_or_a_name_is_exact() {
-        let never = tempfile::tempdir().unwrap();
-        let fallback = tempfile::tempdir().unwrap();
-        let never = source(&never, Network::Never);
-        let fallback = source(&fallback, Network::Fallback);
-        assert_eq!(search(Some(&never), "Zzz"), (Vec::new(), false));
-        assert_eq!(search(Some(&fallback), "Zzz"), (Vec::new(), true));
-        assert!(search(Some(&fallback), "Leip").1);
-        assert!(!search(Some(&fallback), "leipzig").1);
+    fn the_geocoder_asks_too_unless_a_name_is_exact() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = source(&dir);
+        assert_eq!(search(Some(&source), "Zzz"), (Vec::new(), true));
+        assert!(search(Some(&source), "Leip").1);
+        assert!(!search(Some(&source), "leipzig").1);
         assert_eq!(search(None, "Leip"), (Vec::new(), true));
     }
 
     #[test]
     fn the_merge_drops_a_web_hit_that_a_local_hit_names() {
         let dir = tempfile::tempdir().unwrap();
-        let source = source(&dir, Network::Fallback);
+        let source = source(&dir);
         let local = search(Some(&source), "Leipzig").0;
         let hit = |name: &str, latitude: f64| Hit {
             name: name.to_owned(),

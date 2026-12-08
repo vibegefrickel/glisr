@@ -76,7 +76,7 @@ impl Answer {
 }
 
 /// Asks the offline file, then Nominatim, for the closest town or village. Nominatim answers only
-/// outside the offline data and only with `network_allowed()`. The caller asks once for a place
+/// outside the offline data. The caller asks once for a place
 /// and keeps the result in the store.
 pub(crate) async fn reverse(
     client: &reqwest::Client,
@@ -86,7 +86,7 @@ pub(crate) async fn reverse(
     offline: Option<&crate::offline::Source>,
 ) -> anyhow::Result<ClosestName> {
     if let Some(answer) = super::local::reverse(offline, latitude, longitude) {
-        return answer;
+        return Ok(answer);
     }
     let url = http::url(
         base,
@@ -122,7 +122,6 @@ mod tests {
     #[tokio::test]
     async fn the_offline_file_answers_without_a_request() {
         use crate::{
-            config::{Network, OfflineConfig},
             model::Coordinate,
             offline::{self, feature::Place},
             paths::Paths,
@@ -140,11 +139,7 @@ mod tests {
         };
         let poly = "t\n1\n 10.0 50.0\n 15.0 50.0\n 15.0 52.0\n 10.0 52.0\n 10.0 50.0\nEND\nEND\n";
         offline::write_test_file(&paths, vec![leipzig], poly);
-        let config = OfflineConfig {
-            network: Network::Fallback,
-            ..OfflineConfig::default()
-        };
-        let source = offline::Source::new(&paths, &config);
+        let source = offline::Source::new(&paths);
         let server = Server::start(vec![("/reverse", Reply::ok(WEISSENBACH))]).await;
         let client = http::http_client(Duration::from_secs(5)).unwrap();
         let closest = reverse(&client, server.base(), 51.35, 12.38, Some(&source))

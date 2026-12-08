@@ -115,6 +115,14 @@ links, the adventures and the places.
 
 glisr imports the CSV export of [lighterpack](https://lighterpack.com/). Weights are grams only.
 
+The Routes tab reads an offline copy of the OSM data for Germany and the Czech Republic:
+`~/.local/share/glisr/offline/osm.sqlite3` with the POIs, the protected areas and the places,
+and the elevation tiles of the Copernicus DEM in `~/.local/share/glisr/offline/dem/`.
+`glisr data update` builds the copy. glisr can build it again at any time, so `glisr backup`
+does not copy it. The POIs, the protected areas, the elevations of an import, the regions and
+the place search of `ob` come from the copy first. A web service answers for a part of a track
+outside the copy. Without the copy, the web services answer all, as before.
+
 ## Install
 
 You need macOS on Apple Silicon, Rust (through rustup) and just. The terminal needs a Nerd Font
@@ -132,6 +140,15 @@ The crate is not public today, so the build works only with access to it.
 
 `just install` builds a release binary and copies it to `~/.local/bin/glisr`. Set `PREFIX` to
 install into another prefix. `just uninstall` removes the binary.
+
+`glisr data update` needs osmium-tool. glisr runs without it.
+
+```sh
+brew install osmium-tool
+glisr data update
+```
+
+The update downloads about 6 GB of extracts from Geofabrik. It keeps about 1 GB after the build.
 
 ## Usage
 
@@ -159,8 +176,8 @@ install into another prefix. `just uninstall` removes the binary.
     with the same first time stamp as a stored segment, and names the skipped and the added days.
     If all segments of a file are in the track, the file adds nothing and the command says so.
     For a file without time stamps, the same file name counts as the same file.
-  - Open-Meteo gives the elevation of the points without one, and Nominatim gives the name of
-    the start. The link to the tour in an Outdooractive file goes into the links of the
+  - The offline copy gives the elevation of the points without one and the name of the start.
+    Outside the copy, Open-Meteo and Nominatim answer. The link to the tour in an Outdooractive file goes into the links of the
     adventure. glisr removes the control characters from the names.
 - `glisr route export <adventure> --planned|--tracked [--out FILE]` writes the GPX file of a
   track.
@@ -176,8 +193,8 @@ install into another prefix. `just uninstall` removes the binary.
   the question. In the Routes tab, `:split` does the same.
 - `glisr route regions` looks up the region of each adventure again at the start of its track:
   the village, else the town, else the city. It shows each change and asks `y`. Before the
-  write, it puts a backup `glisr-before-regions-<time>.sqlite3` next to the database. Between
-  two adventures, it waits 1.1 s for Nominatim.
+  write, it puts a backup `glisr-before-regions-<time>.sqlite3` next to the database. The
+  offline copy answers first. Before each request to Nominatim, it waits 1.1 s.
 - `glisr route sheet <adventure>` writes the A4 sheet of the adventure for the trip and opens it
   in the browser. Print it on both sides of one A4 page. The front holds the overview map on
   basemap.de grey with the track in black, the dates, the stats, the sun, the elevation profile
@@ -185,6 +202,10 @@ install into another prefix. `just uninstall` removes the binary.
   gaps, the water, the food, the places to stay, the protected areas and the sights. In the
   Routes tab, `:sheet` does the same for the selected adventure. The sheet uses the font
   Berkeley Mono, if it is installed.
+- `glisr data update` builds the offline copy: the OSM extracts of `offline.regions` through
+  osmium, the protected areas of the BfN and the Copernicus DEM tiles. A failed update keeps the
+  old copy.
+- `glisr data status` shows the date of each source, the size of the copy and its counts.
 - `glisr paths` shows where glisr keeps its files.
 
 The closet holds kinds of gear, for example clothing, shelter or cooking gear. A list sorts its
@@ -238,6 +259,9 @@ categories = ["supermarket", "bakery", "fuel", "late_shop", "restaurant", "cafe"
               "viewpoint", "castle", "ruins", "monument", "old_tree", "peak", "attraction",
               "train_station", "shelter", "trekking_site"]
 corridor_m = 500        # the corridor along the track, from 100 to 2000 m
+
+[offline]
+regions = ["germany", "czech-republic"]   # the Geofabrik extracts below europe/
 ```
 
 A wrong value stops glisr with an error. The error names the key and the allowed values.
