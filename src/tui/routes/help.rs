@@ -125,7 +125,11 @@ fn source_columns(year: i16, dates: &Dates) -> [Vec<Group>; 2] {
                 "Protected areas in Germany",
                 vec![(
                     "BfN",
-                    format!("{}, GeoNutzV{}", bfn::attribution(), copy(&dates.bfn)),
+                    format!(
+                        "{}, GeoNutzV, modified{}",
+                        bfn::attribution(),
+                        copy(&dates.bfn)
+                    ),
                 )],
             ),
             (
@@ -203,7 +207,8 @@ mod tests {
             "OSM-FR",
             "© Bundesamt für",
             "Naturschutz (BfN) 2025,",
-            "GeoNutzV, offline copy of",
+            "GeoNutzV, modified,",
+            "offline copy of",
             "2026-12-08",
             "contributors, ODbL,",
             "offline copy of",

@@ -10,8 +10,9 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-08
-- Commit: 102588b
-- Done: H11 is done except one task of O0. Offline first, then the web, without a setting. The
+- Commit: 102588b (O0, the BfN credit and the thinned area fill are uncommitted)
+- Done: H11 is done. O0: the BfN WFS names the GeoNutzV and allows the bulk copy, so the
+  credit says "GeoNutzV, modified". Offline first, then the web, without a setting. The
   POIs, the areas (box and map), the elevations and the place names come from the offline copy
   of Germany and the Czech Republic. The maintainer dropped O5, the offline map.
 - Done: the Routes polish: RGB colours (tracked green, planned magenta, areas red with a light
@@ -20,10 +21,10 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   closes the popup and the dialogs, no `r` pause after an offline fetch.
 - Done (maintainer): `glisr data update` with the BfN copy and the DEM (2026-12-08, 16:48).
 - Decisions of the maintainer: the water gaps keep 5 km. The map tiles stay online.
-- Open (agent): maybe a cache of the area shapes per map box: a box of zoom 8 around Leipzig
-  reads 2262 areas (12.9 MB of shape text) for each picture.
-- Open (user): O0, the BfN terms of use. Allow one capabilities request with the User-Agent
-  of glisr, or paste its `Fees` and `AccessConstraints`. The BfN answers 403 to other clients.
+- Done: the area fill skips the points within 1 px (`MIN_STEP_PX`). A box of zoom 8 around
+  Leipzig: 1404 areas, 346 042 points, the read 35 ms, the fill 38 ms instead of 156 ms.
+- Open (agent): nothing planned. A shape cache saves only the 35 ms of the read.
+- Open (user): commit.
 - Health: `just check` passes (2212 tests). No open review finding. No worker.
 
 ## The workflow of the maintainer

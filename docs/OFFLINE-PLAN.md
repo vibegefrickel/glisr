@@ -229,10 +229,13 @@ module reaches 90 % line coverage.
 
 ### O0: the spike (orchestrator, no worker, done on 2026-12-08)
 
-The results are in the section "The spike O0 on 2026-12-08". One task stays open, and it does
-not block O1:
+The results are in the section "The spike O0 on 2026-12-08". Both later tasks are done:
 
-- Read the terms of use of the BfN WFS for a bulk read of 20 requests per update.
+- Done on 2026-12-08: the capabilities of the BfN WFS name the GeoNutzV as the terms
+  (`Fees`) and "Nicht für Planungszwecke geeignet" (`AccessConstraints`). The terms set no
+  limit for a bulk read, and the WFS pages by 500 features (`CountDefault`, `ImplementsResultPaging`).
+  The GeoNutzV asks for a note of the source and of a change, so the credit of the sources page
+  says "GeoNutzV, modified". The service answers 403 to a client without a User-Agent of its own.
 - Done in O3: the licence of the Copernicus DEM GLO-90 gives the credit of decision 8.
 
 ### O1: the offline file and `glisr data update` (one worker, done on 2026-12-08)

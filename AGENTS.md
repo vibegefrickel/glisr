@@ -794,7 +794,8 @@ A milestone that adds a module adds its line here.
 - The map draws no band along the sections of the areas. `za` toggles the overlay of the
   protected areas. With an offline file (`App::offline_areas`), the map task reads the shapes in
   the box of the picture (`areas::map_shapes`: the BfN areas, and the OSM areas whose centroid
-  lies outside Germany) and the render fills them (`strokes::fill_area`), in the whole coverage
+  lies outside Germany) and the render fills them (`strokes::fill_area`, which skips the points
+  within `MIN_STEP_PX` of the last drawn point), in the whole coverage
   and without the WMS and its pause. Without an offline file, the WMS of the BfN answers, in
   Germany only. The profile gets its rows before the map (`details::map_rows`). Inside the
   Map box, the map box takes every row below the header, and the profile keeps its rows below

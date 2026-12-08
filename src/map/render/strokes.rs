@@ -11,6 +11,8 @@ use crate::{map::tiles::MapFrame, model::Coordinate};
 /// The opacity of the fill of a protected area, and of its outline.
 const AREA_FILL_ALPHA: u8 = 40;
 const AREA_EDGE_ALPHA: u8 = 170;
+/// The shortest step between two drawn points of an area outline, in pixels.
+const MIN_STEP_PX: f32 = 1.0;
 /// The width of the outline of a protected area in pixels.
 const AREA_EDGE_WIDTH: f32 = 1.5;
 
@@ -37,8 +39,14 @@ pub(super) fn fill_area(
             continue;
         };
         builder.move_to(x, y);
+        // A point within one pixel of the last drawn point changes no pixel, and the outline
+        // of a reserve has thousands of them at a low zoom.
+        let mut last = (x, y);
         for (x, y) in points {
-            builder.line_to(x, y);
+            if (x - last.0).hypot(y - last.1) >= MIN_STEP_PX {
+                builder.line_to(x, y);
+                last = (x, y);
+            }
         }
         builder.close();
     }

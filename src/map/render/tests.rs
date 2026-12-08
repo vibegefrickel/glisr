@@ -443,3 +443,46 @@ fn an_area_tints_its_inside_and_keeps_its_hole_clear() {
     assert!(near(pixel(&picture, 25, 16), GREEN), "the hole stays clear");
     assert!(near(pixel(&picture, 56, 16), GREEN), "outside stays clear");
 }
+
+#[test]
+fn a_dense_outline_fills_as_its_corners_do() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let coordinate = |(x, y): (f64, f64)| {
+        let at = frame().coordinate_at((x, y));
+        (at.longitude, at.latitude)
+    };
+    let corners = [
+        (4.0, 4.0),
+        (44.0, 4.0),
+        (44.0, 28.0),
+        (4.0, 28.0),
+        (4.0, 4.0),
+    ];
+    // The same square with a point every tenth of a pixel along its edges.
+    let dense: Vec<(f64, f64)> = corners
+        .windows(2)
+        .flat_map(|edge| {
+            (0..400).map(move |step| {
+                let share = f64::from(step) / 400.0;
+                (
+                    edge[0].0 + (edge[1].0 - edge[0].0) * share,
+                    edge[0].1 + (edge[1].1 - edge[0].1) * share,
+                )
+            })
+        })
+        .chain([corners[0]])
+        .collect();
+    let picture = |ring: Vec<(f64, f64)>| {
+        let ring = geo::LineString::from(ring.into_iter().map(coordinate).collect::<Vec<_>>());
+        let scene = Scene {
+            areas: vec![geo::MultiPolygon(vec![geo::Polygon::new(ring, Vec::new())])],
+            area_color: RED,
+            ..Scene::default()
+        };
+        render(&frame(), &tiles, &scene, PLAIN)
+    };
+    let (simple, thinned) = (picture(corners.to_vec()), picture(dense));
+    for (x, y) in [(10, 16), (4, 16), (44, 16), (24, 4), (56, 16)] {
+        assert!(near(pixel(&simple, x, y), pixel(&thinned, x, y)), "{x} {y}");
+    }
+}
