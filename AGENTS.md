@@ -401,7 +401,8 @@ A milestone that adds a module adds its line here.
   of a BfN filter is `corridor::within`, not the Douglas-Peucker of `geo`, because it measures in
   metres. A track fully inside Germany asks only the BfN, so a test of Overpass needs a point
   abroad. The session
-  drops an `AreasFetched` of a changed track (`Stamp`). The WMS overlay shows from zoom 8. A half of
+  drops an `AreasFetched` of a changed track (`Stamp`). The overlay shows from zoom 8, offline
+  and from the WMS. A half of
   the overlay that loaded stays, and only an overlay without any half pauses for 10 minutes. The
   tile client has a connect timeout of 3 s, and only a connect error sets `offline`.
 - The map scrolls row by row. It draws whole into a buffer of its own (`draw_map`), and the picture
@@ -411,6 +412,9 @@ A milestone that adds a module adds its line here.
   and a new spec. Until the new picture comes, a picture that differs only in its frame stands in
   with its crop (`MapSpec::same_scene`). A draw test reads the crop from the flush of
   `PictureCache` (`tests/zoom.rs`, `crop_of`).
+- A click on the tile map beside the POIs closes the popup (`map_mouse`). While a picker, a
+  prompt or a question is open, a click on the map outside the picker box is Esc
+  (`session::routes::Session::handle`, `ScreenLayout::picker` from `draw_picker`).
 - `MapView::steps` is signed: `-` zooms out below the fit down to zoom 0 (since 2026-12-08),
   because the fit after Enter on a POI is the box of `FOCUS_M` around it.
 - `App::map_view` belongs to the adventure in view. `follow_selection`, `0` and `Enter` on a
@@ -787,8 +791,12 @@ A milestone that adds a module adds its line here.
   adventure. The session computes the times and the days of the new kind from the stored file
   (`edit::kind_facts`), as the import does: a tracked track gets its times, its days and the
   status done, a planned track loses its times and gets the status planned.
-- The map draws no band along the sections of the areas. `za` toggles the overlay of the BfN
-  only. The profile gets its rows before the map (`details::map_rows`). Inside the
+- The map draws no band along the sections of the areas. `za` toggles the overlay of the
+  protected areas. With an offline file (`App::offline_areas`), the map task reads the shapes in
+  the box of the picture (`areas::map_shapes`: the BfN areas, and the OSM areas whose centroid
+  lies outside Germany) and the render fills them (`strokes::fill_area`), in the whole coverage
+  and without the WMS and its pause. Without an offline file, the WMS of the BfN answers, in
+  Germany only. The profile gets its rows before the map (`details::map_rows`). Inside the
   Map box, the map box takes every row below the header, and the profile keeps its rows below
   the screen. The map draws inside
   the frame of its box. A draw test finds a box with `box_rows(rows, title)`.

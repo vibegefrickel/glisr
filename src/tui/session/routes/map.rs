@@ -14,18 +14,21 @@ use jiff::Timestamp;
 use ratatui::style::Color;
 use tuilibr::{pictures::shape::copies::Bitmap, terminal::Palette};
 
+use geo::{MultiPolygon, Rect};
+
 use super::Session;
 use crate::{
-    http,
+    areas, http,
     map::{
         MapPicture, MapSpec, cache,
         fetch::{Blocked, TileFetch},
         layer::{Sources, TileLayer},
         render::{self, Look, Overlay, Scene, TrackLine},
-        tiles::Placed,
+        tiles::{MapFrame, Placed},
     },
     model::PoiGroup,
     msg::Msg,
+    offline::Source,
     tui::{
         pictures::PictureCache,
         routes::draw::{AREA_COLOR, MARKER_COLOR, poi_color, track_alpha, track_color},
@@ -115,6 +118,7 @@ impl Session {
             .collect();
         let scene = Scene {
             overlays: Vec::new(),
+            areas: Vec::new(),
             tracks,
             pins: spec.pins.clone(),
             poi_colors: PoiGroup::ALL.map(|group| palette.rgb(poi_color(group))),
@@ -126,9 +130,10 @@ impl Session {
         };
         self.app.map.loading = Some(spec.clone());
         let tiles = self.tiles.clone();
+        let offline = self.offline.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let (result, downloaded) = picture(&tiles, &spec, scene).await;
+            let (result, downloaded) = picture(&tiles, &spec, scene, offline).await;
             if let Err(error) = &result {
                 tracing::warn!(error, adventure = spec.adventure.0, "draw the map");
             }
@@ -169,12 +174,14 @@ impl Session {
 }
 
 /// The tiles of `spec` from the cache or the servers, then the picture, and the bytes that came
-/// from the servers. A picture with no tile at all is an error. A missing tile leaves a gap. A
-/// missing tile of the overlay leaves no area there and does not count as a gap.
+/// from the servers. A picture with no tile at all is an error. A missing tile leaves a gap. The
+/// protected areas come from the offline file, else from the WMS of the BfN. A missing tile of
+/// the overlay leaves no area there and does not count as a gap.
 async fn picture(
     tiles: &MapTiles,
     spec: &MapSpec,
     mut scene: Scene,
+    offline: Option<Source>,
 ) -> (Result<MapPicture, String>, u64) {
     let client = match tiles.client.get() {
         Some(client) => client.clone(),
@@ -193,7 +200,19 @@ async fn picture(
         .all(spec.layer, &spec.frame.tiles(), Timestamp::now())
         .await;
     let mut downloaded = fetched.downloaded;
-    let overlay_error = if spec.overlay && !fetched.arrived.is_empty() {
+    let local = if spec.overlay && !fetched.arrived.is_empty() {
+        let frame = spec.frame;
+        tokio::task::spawn_blocking(move || offline_areas(offline.as_ref(), &frame))
+            .await
+            .ok()
+            .flatten()
+    } else {
+        None
+    };
+    let overlay_error = if let Some(areas) = local {
+        scene.areas = areas;
+        None
+    } else if spec.overlay && !fetched.arrived.is_empty() {
         let overlays = overlays(&fetch, &spec.frame.tiles(), scene.area_color).await;
         downloaded += overlays.downloaded;
         // A half that loaded stays on the picture, and only an overlay without any half
@@ -226,6 +245,21 @@ async fn picture(
     .await
     .map_err(|error| format!("draw the map: {error}"));
     (result, downloaded)
+}
+
+/// The protected areas in the box of `frame` from the offline file. `None` without a file that
+/// opens, or after a failed read, so the WMS of the BfN answers.
+fn offline_areas(offline: Option<&Source>, frame: &MapFrame) -> Option<Vec<MultiPolygon<f64>>> {
+    let file = offline?.open()?;
+    let south_west = frame.coordinate_at((0.0, f64::from(frame.height)));
+    let north_east = frame.coordinate_at((f64::from(frame.width), 0.0));
+    let rect = Rect::new(
+        (south_west.longitude, south_west.latitude),
+        (north_east.longitude, north_east.latitude),
+    );
+    areas::map_shapes(&file, rect)
+        .inspect_err(|error| tracing::warn!("read the offline areas of the map: {error:#}"))
+        .ok()
 }
 
 /// The halves of the overlay of the BfN that loaded, the bytes that came from the server, and

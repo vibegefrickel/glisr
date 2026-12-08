@@ -123,6 +123,39 @@ async fn a_half_with_its_first_tile_in_the_cache_stays_when_its_other_tiles_fail
 }
 
 /// Waits for the end of the map task, hands it to the session and gives its pixels.
+#[tokio::test]
+async fn an_offline_file_draws_the_areas_without_the_wms() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
+    let (mut session, mut messages) = on_ridge(&dir, &server).await;
+    let wide = crate::areas::sections::Area {
+        source: AreaSource::Bfn,
+        class: AreaClass::Naturschutzgebiet,
+        name: "Wide".to_owned(),
+        id: "NSG01".to_owned(),
+        shape: geo::MultiPolygon(vec![
+            geo::Rect::new((-20.0, 30.0), (40.0, 70.0)).to_polygon(),
+        ]),
+    };
+    let offline = tempfile::tempdir().unwrap();
+    let source = crate::offline::bfn::fixture(offline.path(), vec![wide], (None, true));
+    session.use_offline(Some(source));
+    let mut pictures = PictureCache::new(Start::for_kitty(CELL), true);
+    draw_and_load(&mut session, &mut pictures);
+    let (spec, size) = map_result(&mut session, &mut messages, &mut pictures).await;
+    size.unwrap();
+    assert!(spec.overlay);
+    assert!(
+        server
+            .requests()
+            .iter()
+            .all(|request| !request.starts_with("/wms?")),
+        "{:?}",
+        server.requests()
+    );
+    assert!(!session.app.map.overlay_waits(Instant::now()));
+}
+
 async fn picture_of(
     session: &mut Session,
     messages: &mut mpsc::UnboundedReceiver<Msg>,

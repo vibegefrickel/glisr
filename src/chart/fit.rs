@@ -17,8 +17,9 @@ const PADDING: u16 = 1;
 /// tile map shows the streets around it.
 const POINT_SCALE: f64 = 256.0 * 65_536.0 / std::f64::consts::TAU;
 
-/// The upper limit of the scale: a tile pixel of zoom 17 covers 2 pixels. The tile map stops at
-/// zoom 17, so a shorter track would blur its tiles. The track stays centred.
+/// The upper limit of the scale of the fit: a tile pixel of zoom 17 covers 2 pixels, so the fit
+/// of a very short track stops near zoom 18, and `=` zooms on to `map::tiles::MAX_ZOOM`. The
+/// track stays centred.
 const MAX_SCALE: f64 = 4.0 * POINT_SCALE;
 
 /// The Web Mercator coordinates of a point in radians: x grows to the east, y to the north.

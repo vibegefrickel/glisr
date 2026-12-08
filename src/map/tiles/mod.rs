@@ -18,8 +18,9 @@ use crate::{
 /// The pixels across and down one tile.
 pub(crate) const TILE_SIZE: u32 = 256;
 
-/// The highest zoom level that the map uses. Both layers serve it.
-pub(crate) const MAX_ZOOM: u8 = 17;
+/// The highest zoom level that the map uses. OSM Standard and basemap.de serve up to 19, and
+/// CyclOSM up to 20.
+pub(crate) const MAX_ZOOM: u8 = 19;
 
 /// One tile of a layer: the zoom level, the column and the row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

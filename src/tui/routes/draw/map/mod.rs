@@ -146,7 +146,10 @@ fn draw_whole(
     ) else {
         return (None, Legend::default());
     };
-    let wanted = app.area_overlay && bfn::touches_germany((south_west, north_east));
+    // The offline file holds the areas of its whole coverage, and the WMS of the BfN only those
+    // of Germany.
+    let offline = app.offline_areas();
+    let wanted = app.area_overlay && (offline || bfn::touches_germany((south_west, north_east)));
     let pois = !pins.is_empty();
     let mut credit = None;
     if pictures.shows_pictures() {
@@ -158,7 +161,7 @@ fn draw_whole(
         let map_frame = MapFrame::fit(&fit, anchor, size)
             .map(|fitted| view_frame(app, fitted, (inner, window), (cell.width, cell.height)));
         let low = map_frame.is_some_and(|map_frame| map_frame.zoom < OVERLAY_MIN_ZOOM);
-        let overlay = wanted && !low && !app.map.overlay_waits(Instant::now());
+        let overlay = wanted && !low && (offline || !app.map.overlay_waits(Instant::now()));
         let spec = map_frame.map(|map_frame| MapSpec {
             adventure: adventure.id,
             layer: adventure.map_layer,

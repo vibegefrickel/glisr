@@ -96,7 +96,7 @@ fn a_point_takes_a_high_zoom_and_a_huge_box_the_lowest() {
 }
 
 #[test]
-fn a_short_track_stops_at_the_highest_zoom() {
+fn a_short_track_stops_at_the_scale_limit_of_the_fit() {
     let (south_west, north_east) = (at(50.0, 10.0), at(50.00005, 10.00005));
     let frame = MapFrame::fit(
         &fit(south_west, north_east, (100, 40)),
@@ -104,8 +104,9 @@ fn a_short_track_stops_at_the_highest_zoom() {
         (800, 640),
     )
     .unwrap();
-    assert_eq!(frame.zoom, MAX_ZOOM);
-    assert!(frame.scale > 1.0, "{}", frame.scale);
+    // The fit stops one level below `MAX_ZOOM`, and `=` zooms the last level.
+    assert_eq!(frame.zoom, MAX_ZOOM - 1);
+    assert!(frame.scale >= 1.0, "{}", frame.scale);
     // The fit limits the scale, so a track of a few metres does not blur the tiles.
     assert!(frame.scale <= 2.0 + 1e-6, "{}", frame.scale);
 }

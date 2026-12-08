@@ -378,6 +378,12 @@ fn inside_with(polygons: &[Polygon<f64>], coordinate: Coordinate) -> bool {
     })
 }
 
+/// The test "in Germany, more than `MARGIN` from the outline", with the outline built once.
+pub(crate) fn inside() -> impl Fn(Coordinate) -> bool {
+    let polygons = polygons();
+    move |coordinate| inside_with(&polygons, coordinate)
+}
+
 /// The parts of `lines` abroad or near the border, each with the point before and after it in
 /// Germany. A track fully in Germany, away from the border, gives no part.
 pub(crate) fn abroad(lines: &[Vec<Coordinate>]) -> Vec<Vec<Coordinate>> {

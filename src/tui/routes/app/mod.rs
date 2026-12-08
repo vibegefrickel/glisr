@@ -227,6 +227,12 @@ pub(crate) struct App {
 }
 
 impl App {
+    /// `true` when the offline file opened at the start, so the map draws its protected areas
+    /// and needs no WMS of the BfN.
+    pub(crate) const fn offline_areas(&self) -> bool {
+        self.offline_dates.osm.is_some() || self.offline_dates.bfn.is_some()
+    }
+
     /// The day of the clock in the zone of the app, for the spoken dates of `d`.
     pub(crate) fn today(&self) -> Date {
         Timestamp::now().to_zoned_datetime(self.zone.clone()).date()

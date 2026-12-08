@@ -13,7 +13,7 @@ mod tests;
 use image::{DynamicImage, ImageFormat, Rgb, RgbImage, Rgba, RgbaImage, imageops};
 use tiny_skia::{Color, FilterQuality, IntSize, Pixmap, PixmapPaint, Transform};
 
-use self::strokes::{dot, mark_ends, point, stroke_edge, stroke_line};
+use self::strokes::{dot, fill_area, mark_ends, point, stroke_edge, stroke_line};
 use super::{
     Pin,
     tiles::{Canvas, MapFrame, Placed},
@@ -95,7 +95,10 @@ pub(crate) struct Overlay {
 /// What the map draws over the tiles, from the bottom up.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Scene {
+    /// The overlay of the BfN WMS, when no offline file gives `areas`.
     pub(crate) overlays: Vec<Overlay>,
+    /// The protected areas of the offline file in the box of the picture.
+    pub(crate) areas: Vec<geo::MultiPolygon<f64>>,
     /// The tracks in their order, so the last track is on top.
     pub(crate) tracks: Vec<TrackLine>,
     /// The POIs along the track on top.
@@ -139,6 +142,9 @@ pub(crate) fn render(
     let Some(mut pixmap) = grown(frame, canvas, &base, soften(BACKGROUND, look)) else {
         return RgbImage::new(frame.width, frame.height);
     };
+    for area in &scene.areas {
+        fill_area(&mut pixmap, frame, area, scene.area_color);
+    }
     let factor = if scene.wide { WIDE } else { 1.0 };
     // All edges go first, so a track on top lets the line below show through its alpha.
     for track in scene.tracks.iter().filter(|track| track.bright) {

@@ -10,21 +10,22 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-08
-- Commit: bc08174 (the Routes polish below is uncommitted)
-- Done: H11 O0 to O4. `offline.network` is gone: offline first, then the web (the maintainer).
-- Done: the Routes polish. The tracked track is plain green, the planned track plain magenta
-  and the areas plain red (overlay 0.38). Sights POIs are light blue, and the marker is smaller.
-  Enter enters a box as `i` does. The Water gaps box always lists the first stretch.
-- Done: the map centres on the profile marker, and the profile keeps its cut. Enter or a
-  click on a POI gives the map the keys, and Esc closes only the popup. `-` zooms out below
-  the fit. `r` waits 30 s only after a fetch that asked a web service.
-- Open (agent): O5, the offline map, with its spike first. The O0 task of the BfN terms of
-  use stays open. Ask the maintainer if the water gaps need a limit below 5 km: after km 77.1
-  of Zittauschweizverbindung, the longest stretch without water is 4.7 km.
-- Open (user): commit the Routes polish. Run `just install` and `glisr data update` for the
-  shorter shapes, then try the new colours and keys in Ghostty.
-- Health: `just check` passes (2208 tests). The review of this session has no open finding.
-  No worker is live.
+- Commit: 3e21294 (zoom 19, the map click, O4b and the lighter area fill are uncommitted)
+- Done: H11 O0 to O4 and O4b. Offline first, then the web, without a setting (the
+  maintainer). The map draws the protected areas from the offline copy (`areas::map_shapes`),
+  with a light fill (alpha 40) and an outline, and the WMS of the BfN only without it.
+- Done (maintainer): `glisr data update` with the BfN copy and the DEM, on 2026-12-08 at 16:48.
+- Done: the Routes polish: RGB colours (tracked green, planned magenta, areas red), Enter
+  enters a box, the first water gap, the map follows the marker, the map takes the keys after
+  a POI, Esc closes only the popup, `-` below the fit, `=` up to zoom 19, a click on the map
+  closes the popup and the dialogs, no `r` pause after an offline fetch.
+- Decision of the maintainer: the water gaps keep their limit of 5 km.
+- Decision of the maintainer: O5, the offline map, is dropped. The map tiles stay online.
+- Open (agent): maybe a cache of the area shapes per box: a box of zoom 8 around Leipzig reads 2262 areas (12.9 MB of
+  shape text) for each picture, and 1377 OSM areas in Germany parse only to drop.
+- Open (user): commit. Allow one capabilities request to the BfN with the User-Agent of glisr,
+  or paste its `Fees` and `AccessConstraints` (O0). Restart the running glisr sessions.
+- Health: `just check` passes (2212 tests). The review has no must-fix finding. No worker.
 
 ## The workflow of the maintainer
 
@@ -956,7 +957,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `zm` | Routes | the next tile layer |
 | `za` | Routes | toggles the overlay of the protected areas |
 | `zl` | Routes | hides or shows the legend of the map colours in the bottom border of the Map box, off at the start |
-| `=` `-` | Routes, the Map box | the tile map zooms one level, from the fit to zoom 17 |
+| `=` `-` | Routes, the Map box | the tile map zooms one level, between zoom 0 and zoom 19 |
 | `0` | Routes, the Map box | the tile map fits the tracks again and leaves the POI box |
 | Ctrl+wheel | Routes, the map | zooms at the pointer |
 | left drag | Routes, the map | pans the map. The release loads the picture at the new centre |
@@ -1016,8 +1017,10 @@ The milestones H0 to H10 are done:
 - H10: one transport per adventure, after the trip in the Colditz forest (2026-12-04).
 
 H11 is open: the offline data of the Routes tab for Germany and the Czech Republic. The plan,
-its milestones O0 to O5 and its worker split are in `docs/OFFLINE-PLAN.md`. O0 to O4 are done
-(2026-12-08). O5, the offline map, is open.
+its milestones and its worker split are in `docs/OFFLINE-PLAN.md`. O0 to O4 are done
+(2026-12-08), and O4b draws the protected areas on the map from the offline copy. The
+maintainer dropped O5, the offline map. The open task of O0, the BfN terms of use, waits for
+the maintainer.
 
 ## Open questions
 

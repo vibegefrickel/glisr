@@ -248,16 +248,20 @@ impl App {
         };
     }
 
+    /// `true` when `position` is a cell of the tile map in view.
+    pub(crate) fn on_map(&self, position: Position) -> bool {
+        self.map_view
+            .drawn
+            .is_some_and(|drawn| drawn.visible.contains(position))
+    }
+
     /// The mouse on the tile map: Ctrl and the wheel zoom at the pointer, and a left drag pans.
     /// `true` when the map took the event. A press on the map starts a drag and leaves the click
     /// to the pane. A release without a move on a POI opens it, as Enter in its box does. Ctrl and the wheel keep the focus, as the plain wheel does. A drag gives the
     /// details the focus, except during the pick of a merge.
     pub(in crate::tui::routes) fn map_mouse(&mut self, event: MouseEvent) -> bool {
         let position = Position::new(event.column, event.row);
-        let on_map = self
-            .map_view
-            .drawn
-            .is_some_and(|drawn| drawn.visible.contains(position));
+        let on_map = self.on_map(position);
         let control = event.modifiers.contains(KeyModifiers::CONTROL);
         match event.kind {
             MouseEventKind::ScrollUp if on_map && control => {
@@ -283,6 +287,10 @@ impl App {
                 if let Some(osm_id) = poi.filter(|_| !self.merging()) {
                     self.click_poi(&osm_id);
                     return true;
+                }
+                // A click beside the POIs closes the popup, and the map keeps its view.
+                if !self.map_view.moved {
+                    self.close_popup();
                 }
             }
             _ => return false,

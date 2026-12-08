@@ -408,3 +408,38 @@ fn the_marker_is_a_dot_of_its_colour_in_the_ring_of_the_pois() {
     assert!(ring.iter().all(|&channel| channel < 80), "{ring:?}");
     assert!(near(pixel(&picture, 32, 24), GREEN));
 }
+
+#[test]
+fn an_area_tints_its_inside_and_keeps_its_hole_clear() {
+    let tiles = [(placed(-100, -100), png(GREEN))];
+    let ring = |[west, north, east, south]: [f64; 4]| {
+        let corner = |x, y| {
+            let at = frame().coordinate_at((x, y));
+            (at.longitude, at.latitude)
+        };
+        geo::LineString::from(vec![
+            corner(west, north),
+            corner(east, north),
+            corner(east, south),
+            corner(west, south),
+            corner(west, north),
+        ])
+    };
+    let area = geo::MultiPolygon(vec![geo::Polygon::new(
+        ring([4.0, 4.0, 44.0, 28.0]),
+        vec![ring([20.0, 12.0, 30.0, 20.0])],
+    )]);
+    let scene = Scene {
+        areas: vec![area],
+        area_color: RED,
+        ..Scene::default()
+    };
+    let picture = render(&frame(), &tiles, &scene, PLAIN);
+    let inside = pixel(&picture, 10, 16);
+    assert!(
+        inside[0] > GREEN[0] + 20 && !near(inside, GREEN),
+        "{inside:?}"
+    );
+    assert!(near(pixel(&picture, 25, 16), GREEN), "the hole stays clear");
+    assert!(near(pixel(&picture, 56, 16), GREEN), "outside stays clear");
+}

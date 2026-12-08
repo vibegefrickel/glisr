@@ -24,8 +24,11 @@ pub(crate) use picker::FilePicker;
 
 use std::{path::PathBuf, sync::Arc};
 
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+};
 use jiff::tz::TimeZone;
+use ratatui::layout::Position;
 use tokio::sync::mpsc;
 use tuilibr::text_field::{
     Edit as TextEdit, edit_for_key,
@@ -214,6 +217,24 @@ impl Session {
             && mouse_acts(mouse.kind)
         {
             self.app.keys.reset();
+        }
+        // A click on the map beside an open picker closes the picker, a prompt or a question,
+        // as Esc does.
+        if let Event::Mouse(mouse) = event
+            && mouse.kind == MouseEventKind::Down(MouseButton::Left)
+            && (self.app.picking() || self.app.in_dialog())
+        {
+            let position = Position::new(mouse.column, mouse.row);
+            let in_picker = self
+                .app
+                .mouse
+                .layout
+                .picker
+                .is_some_and(|picker| picker.contains(position));
+            if self.app.on_map(position) && !in_picker {
+                let esc = KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE);
+                return self.handle(&Event::Key(esc));
+            }
         }
         let key = match event {
             Event::Key(key) => key,

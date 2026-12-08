@@ -107,8 +107,9 @@ pub(crate) struct PickerView<'a, P> {
     pub(crate) choices: &'a [PickerChoice<P>],
 }
 
-/// Draws the picker in the middle of `area`.
-pub(crate) fn draw_picker<P>(frame: &mut Frame<'_>, view: &PickerView<'_, P>, area: Rect) {
+/// Draws the picker in the middle of `area`. The result is the box with its frame, for the
+/// clicks.
+pub(crate) fn draw_picker<P>(frame: &mut Frame<'_>, view: &PickerView<'_, P>, area: Rect) -> Rect {
     let rows = to_u16(view.choices.len().clamp(1, PICKER_ROWS));
     let size = (
         PICKER_WIDTH.min(area.width),
@@ -116,8 +117,14 @@ pub(crate) fn draw_picker<P>(frame: &mut Frame<'_>, view: &PickerView<'_, P>, ar
     );
     let area = box_area(frame.buffer_mut(), area, size);
     let inner = frame::dialog_box(frame, area, view.title, size, Some(HINT));
+    let boxed = Rect {
+        x: inner.x.saturating_sub(DIALOG_FRAME_COLUMNS / 2),
+        y: inner.y.saturating_sub(DIALOG_FRAME_ROWS / 2),
+        width: inner.width + DIALOG_FRAME_COLUMNS,
+        height: inner.height + DIALOG_FRAME_ROWS,
+    };
     if inner.width < DIALOG_FRAME_COLUMNS || inner.height < HEAD_ROWS {
-        return;
+        return boxed;
     }
     let list = Rect {
         y: inner.y + HEAD_ROWS,
@@ -140,6 +147,7 @@ pub(crate) fn draw_picker<P>(frame: &mut Frame<'_>, view: &PickerView<'_, P>, ar
         cursor: true,
     };
     frame::draw_omnibox(frame, Rect { height: 1, ..inner }, &omnibox);
+    boxed
 }
 
 /// The Private Use Areas, where the Nerd Font glyphs live. The `nf-md` set is in the

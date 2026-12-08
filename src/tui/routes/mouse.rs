@@ -22,6 +22,8 @@ pub(crate) struct ScreenLayout {
     pub(crate) entries: Vec<(usize, Rect)>,
     /// The cells of each box of the details that shows.
     pub(crate) boxes: Vec<(DetailBox, Rect)>,
+    /// The box of an open picker, with its frame.
+    pub(crate) picker: Option<Rect>,
 }
 
 impl ScreenLayout {

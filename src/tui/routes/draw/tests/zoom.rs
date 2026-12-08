@@ -387,7 +387,25 @@ fn a_click_on_a_poi_of_the_tile_map_opens_it_and_esc_closes_the_popup() {
     assert_eq!(app.inside_box(), Some(DetailBox::Map));
     assert_eq!(app.focus_of(id).unwrap().osm_id, "node/7");
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/7");
-    // Esc closes the popup, and the map keeps the keys.
+    // A click on the map beside the POIs closes the popup, and the map keeps the keys.
+    drawn_with(&mut app, &mut pictures, 100, 34);
+    let beside = app
+        .map_view
+        .drawn
+        .unwrap()
+        .visible
+        .positions()
+        .find(|&cell| app.poi_at(cell).is_none())
+        .unwrap();
+    press(&mut app, MouseEventKind::Down(MouseButton::Left), beside);
+    press(&mut app, MouseEventKind::Up(MouseButton::Left), beside);
+    assert_eq!(app.poi_focus, None);
+    assert_eq!(app.inside_box(), Some(DetailBox::Map));
+    // Esc closes the popup too.
+    let cell = on_poi(&app);
+    press(&mut app, MouseEventKind::Down(MouseButton::Left), cell);
+    press(&mut app, MouseEventKind::Up(MouseButton::Left), cell);
+    assert!(app.poi_focus.is_some());
     app.apply(Action::Back);
     assert_eq!(app.poi_focus, None);
     assert_eq!(app.inside_box(), Some(DetailBox::Map));

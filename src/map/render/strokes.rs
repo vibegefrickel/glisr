@@ -1,5 +1,5 @@
-//! The lines and the dots of the map with tiny-skia: the tracks with their edges, the marks of
-//! the start and the end, and the POIs.
+//! The lines and the dots of the map with tiny-skia: the protected areas, the tracks with their
+//! edges, the marks of the start and the end, and the POIs.
 
 use tiny_skia::{
     Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, Pixmap, Stroke, Transform,
@@ -7,6 +7,60 @@ use tiny_skia::{
 
 use super::{BRIGHT_WIDTH, DIM_WIDTH, EDGE_WIDTH, MARK_RADIUS, TrackLine, WHITE};
 use crate::{map::tiles::MapFrame, model::Coordinate};
+
+/// The opacity of the fill of a protected area, and of its outline.
+const AREA_FILL_ALPHA: u8 = 40;
+const AREA_EDGE_ALPHA: u8 = 170;
+/// The width of the outline of a protected area in pixels.
+const AREA_EDGE_WIDTH: f32 = 1.5;
+
+/// Fills the protected area `shape` in `color` and draws its outline. A hole stays clear.
+pub(super) fn fill_area(
+    pixmap: &mut Pixmap,
+    frame: &MapFrame,
+    shape: &geo::MultiPolygon<f64>,
+    color: [u8; 3],
+) {
+    let mut builder = PathBuilder::new();
+    let rings = shape
+        .iter()
+        .flat_map(|polygon| std::iter::once(polygon.exterior()).chain(polygon.interiors()));
+    for ring in rings {
+        let mut points = ring.points().map(|at| {
+            let coordinate = Coordinate {
+                latitude: at.y(),
+                longitude: at.x(),
+            };
+            point(frame, coordinate)
+        });
+        let Some((x, y)) = points.next() else {
+            continue;
+        };
+        builder.move_to(x, y);
+        for (x, y) in points {
+            builder.line_to(x, y);
+        }
+        builder.close();
+    }
+    let Some(path) = builder.finish() else {
+        return;
+    };
+    let identity = Transform::identity();
+    pixmap.fill_path(
+        &path,
+        &paint(color, AREA_FILL_ALPHA),
+        FillRule::EvenOdd,
+        identity,
+        None,
+    );
+    pixmap.stroke_path(
+        &path,
+        &paint(color, AREA_EDGE_ALPHA),
+        &line_stroke(AREA_EDGE_WIDTH),
+        identity,
+        None,
+    );
+}
 
 /// The pixel of `coordinate` in the picture, for tiny-skia.
 #[expect(

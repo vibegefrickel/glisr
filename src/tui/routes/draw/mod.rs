@@ -147,6 +147,7 @@ pub(crate) fn draw(
         details: panes.details,
         entries: Vec::new(),
         boxes: Vec::new(),
+        picker: None,
     };
     let group_rule = list::draw_list(frame, app, pictures, panes.list);
     let header_rules = details::draw_details(frame, app, pictures, clock, panes.details);
@@ -167,7 +168,7 @@ pub(crate) fn draw(
             cursor: picker.cursor,
             choices: &choices,
         };
-        draw_picker(frame, &view, panes.details);
+        app.mouse.layout.picker = Some(draw_picker(frame, &view, panes.details));
     }
     if let Some(picker) = app.place_picker() {
         let choices = App::place_choices(picker);
@@ -177,7 +178,7 @@ pub(crate) fn draw(
             cursor: picker.cursor,
             choices: &choices,
         };
-        draw_picker(frame, &view, panes.details);
+        app.mouse.layout.picker = Some(draw_picker(frame, &view, panes.details));
     }
     if overlay_shows(app) {
         // The box covers the pictures under it, and the other pictures stay.

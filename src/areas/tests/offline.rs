@@ -1,8 +1,6 @@
 //! The fetch with an offline file: the file answers inside its coverage, the web services answer
 //! the rest, and a file without a BfN copy leaves the BfN to the WFS.
 
-use geo::MultiPolygon;
-
 use super::*;
 use crate::offline::bfn::fixture;
 
@@ -166,4 +164,40 @@ fn a_partial_osm_result_replaces_the_sections_and_writes_no_mark() {
     let writes = fetched.writes(&[]);
     assert_eq!(writes.len(), 1);
     assert!(!writes[0].mark);
+}
+
+#[test]
+fn the_map_takes_the_bfn_areas_and_the_osm_areas_abroad() {
+    use geo::Contains;
+    let everything = Rect::new((9.0, 49.0), (15.0, 52.0));
+    let areas = || {
+        vec![
+            area(AreaSource::Bfn, "NSG01", THURINGIA),
+            area(AreaSource::Osm, "way/1", THURINGIA),
+            area(AreaSource::Osm, "way/2", CZECH),
+        ]
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let source = fixture(directory.path(), areas(), (None, true));
+    let file = source.open().unwrap();
+    // The OSM double of the BfN area in Thuringia stays out, the Czech OSM area stays in.
+    let shapes = map_shapes(&file, everything).unwrap();
+    assert_eq!(shapes.len(), 2);
+    assert!(
+        shapes
+            .iter()
+            .any(|shape| shape.contains(&geo::Point::new(14.28, 50.87)))
+    );
+    // Without the BfN copy, the OSM areas count in Germany too.
+    let other = tempfile::tempdir().unwrap();
+    let source = fixture(other.path(), areas(), (None, false));
+    assert_eq!(
+        map_shapes(&source.open().unwrap(), everything)
+            .unwrap()
+            .len(),
+        3
+    );
+    // A box away from every area gives none.
+    let empty = Rect::new((0.0, 0.0), (1.0, 1.0));
+    assert!(map_shapes(&file, empty).unwrap().is_empty());
 }

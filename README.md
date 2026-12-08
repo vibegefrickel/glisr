@@ -40,7 +40,9 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - The box `Protected areas` lists the parts of each track inside a protected area, from the
     Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad, with the km, the
     class and the name. The BfN says that its data is not suitable for planning. The overlay of the map shows all protected areas in red, apart from the green
-    and the magenta of the tracks. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
+    and the magenta of the tracks. With the offline copy, the map draws the areas of the copy,
+    also in the Czech Republic. Without it, the map asks the map service of the BfN, for Germany
+    only. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
     of the colours of the tracks, the POIs and the overlay, and `zl` hides it. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
     the tracks again, and inside the box `m` and `a` change the layer and the overlay. The elevation profile
     shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans

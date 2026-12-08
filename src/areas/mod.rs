@@ -14,7 +14,7 @@ pub(crate) mod sections;
 
 use std::time::Duration;
 
-use geo::Rect;
+use geo::{Centroid, MultiPolygon, Rect};
 
 use crate::{
     http,
@@ -243,6 +243,40 @@ impl Plan {
         };
         Ok(Self { bfn, osm })
     }
+}
+
+/// The shapes of the protected areas in `rect` for the tile map: the BfN areas, and the OSM areas
+/// abroad. Without the BfN copy, the OSM areas count in Germany too. The Areas box keeps the
+/// same split.
+pub(crate) fn map_shapes(
+    file: &Offline,
+    rect: Rect<f64>,
+) -> anyhow::Result<Vec<MultiPolygon<f64>>> {
+    let has_copy = file
+        .meta()?
+        .iter()
+        .any(|(key, _)| key == offline::bfn::META_KEY);
+    let in_germany = germany::inside();
+    let abroad = |shape: &MultiPolygon<f64>| {
+        shape.centroid().is_none_or(|point| {
+            !in_germany(Coordinate {
+                latitude: point.y(),
+                longitude: point.x(),
+            })
+        })
+    };
+    let mut shapes: Vec<MultiPolygon<f64>> = file
+        .areas(rect, AreaSource::Bfn)?
+        .into_iter()
+        .map(|area| area.shape)
+        .collect();
+    shapes.extend(
+        file.areas(rect, AreaSource::Osm)?
+            .into_iter()
+            .map(|area| area.shape)
+            .filter(|shape| !has_copy || abroad(shape)),
+    );
+    Ok(shapes)
 }
 
 /// The points of one box of the offline read.

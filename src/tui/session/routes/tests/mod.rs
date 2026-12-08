@@ -14,7 +14,7 @@ mod shapes;
 mod sheet;
 mod split;
 
-use crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::MouseEvent;
 
 use std::{cell::RefCell, io, time::Duration};
 
@@ -165,7 +165,7 @@ async fn a_drag_and_its_release_reach_the_app() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = session(&dir);
     session.app.mouse.layout.screen = ratatui::layout::Rect::new(0, 0, 80, 24);
-    session.app.map_view.drag = Some(ratatui::layout::Position::new(50, 5));
+    session.app.map_view.drag = Some(Position::new(50, 5));
     let mouse = |kind, column| {
         Event::Mouse(MouseEvent {
             kind,
@@ -175,12 +175,43 @@ async fn a_drag_and_its_release_reach_the_app() {
         })
     };
     session.on_event(&mouse(MouseEventKind::Drag(MouseButton::Left), 52));
-    assert_eq!(
-        session.app.map_view.drag,
-        Some(ratatui::layout::Position::new(52, 5))
-    );
+    assert_eq!(session.app.map_view.drag, Some(Position::new(52, 5)));
     session.on_event(&mouse(MouseEventKind::Up(MouseButton::Left), 52));
     assert_eq!(session.app.map_view.drag, None);
+}
+
+#[tokio::test]
+async fn a_click_on_the_map_beside_a_dialog_closes_it_as_esc_does() {
+    use crate::tui::routes::app::Drawn;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session(&dir);
+    session.app.mouse.layout.screen = ratatui::layout::Rect::new(0, 0, 80, 24);
+    session.app.map_view.drawn = Some(Drawn {
+        frame: crate::map::tiles::MapFrame::around((0.5, 0.3), 8, 1.0, (400, 240)),
+        fit_zoom: 8,
+        origin: (40, 2),
+        cells: (40, 12),
+        visible: ratatui::layout::Rect::new(40, 2, 40, 12),
+        margin: (10, 3),
+    });
+    // `R` opens the prompt of the name.
+    press(&mut session, "R");
+    assert!(session.app.in_dialog());
+    let click = |column, row| {
+        Event::Mouse(MouseEvent {
+            kind: MouseEventKind::Down(MouseButton::Left),
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        })
+    };
+    // A click inside the box of a picker keeps the dialog, and a click beside the map too.
+    session.app.mouse.layout.picker = Some(ratatui::layout::Rect::new(45, 3, 20, 6));
+    session.on_event(&click(50, 5));
+    session.on_event(&click(10, 5));
+    assert!(session.app.in_dialog());
+    session.on_event(&click(75, 12));
+    assert!(!session.app.in_dialog());
 }
 
 /// Presses each character as one key.

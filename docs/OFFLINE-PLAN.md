@@ -94,7 +94,7 @@ request too.
 | Elevation of a GPX without `ele` | the Elevation API of Open-Meteo | the Copernicus DEM tiles | the API, outside the coverage only |
 | Region of a track (`glisr route regions`, the import) | Nominatim | the places and the states of the OSM extracts | Nominatim, outside the coverage only |
 | Place search of `ob` | the geocoder of Open-Meteo | the places of the OSM extracts | the geocoder, without a local hit |
-| Map tiles of the Routes tab and the sheet | OSM, basemap.de, CyclOSM | a vector extract that glisr draws itself (phase O5) | the tile servers and the tile cache |
+| Map tiles of the Routes tab and the sheet | OSM, basemap.de, CyclOSM | none, stays online (O5 dropped) | the tile cache |
 | Weather, the forecast of an adventure | Open-Meteo | none, stays online | none |
 | Transport | Transitous | none, stays online | none |
 
@@ -286,19 +286,18 @@ Done: the README names the offline copy, osmium-tool, `glisr data update`, `glis
 and the section `[offline]`. AGENTS.md has the gotchas of O3. The layout and the list of pure
 modules in AGENTS.md came with O1 and O2.
 
-### O5: the offline map (spike first, then one worker)
+### O4b: the protected areas on the map from the offline copy (orchestrator, done on 2026-12-08)
 
-The OSMF policy forbids a prefetch of the OSM tiles, so the offline map needs its own data:
+The map draws the shapes of the offline file in the box of the picture: the BfN areas, and the
+OSM areas whose centroid lies outside Germany, the same split as the Areas box. The render fills
+them in the area colour with an outline. The overlay then covers the Czech Republic too and needs
+no WMS. Without an offline file, the WMS of the BfN answers as before, for Germany only.
 
-1. Spike: an extract of the daily vector basemap of Protomaps for the coverage
-   (`pmtiles extract`), its size and its licence.
-2. A reader of the PMTiles file and of the Mapbox Vector Tiles, and a render with `tiny-skia`
-   into the existing tile pipeline as a new layer of `zm`. The style draws the water, the
-   forests, the roads, the paths, the railways and the place names.
-3. When the tile servers do not answer, the map and the sheet of `:sheet` use the offline
-   layer.
+### O5: the offline map (dropped on 2026-12-08)
 
-O5 is the largest milestone. It starts only after O1 to O4 are merged.
+The maintainer dropped O5: a reader of PMTiles and a render of a whole map style are too large
+for one case, a tile server that does not answer for an area outside the tile cache. The
+maintainer never had a problem with the tile servers. The map tiles stay online.
 
 ## The worker split (herdr-worktrees)
 
@@ -316,7 +315,6 @@ that it needs in a shared file into its report.
 | 2 | `offline-elevation` | `src/tracks/elevation.rs`, `src/tracks/import/load.rs`, `src/offline/dem/**`, `Cargo.toml`, `Cargo.lock` | normal | O2c, with the `tiff` crate |
 | 2 | `offline-places` | `src/geo/**`, `src/offline/places.rs`, `src/tui/session/routes/places.rs`, `src/tracks/regions.rs` | normal | O2d |
 | 3 | `offline-policy` | `src/tui/sources.rs`, `src/tui/routes/draw/**`, `src/tui/routes/app/fetches.rs` | cheap | O3 |
-| 4 | `offline-map` | `src/map/**`, `src/offline/tiles/**`, `src/sheet/map.rs`, `Cargo.toml`, `Cargo.lock` | heavy | O5, after its spike |
 
 - Batch 1 runs alone, because every later worker uses its module.
 - The four workers of batch 2 run in parallel. Each adds its step of `glisr data update` as a
@@ -325,7 +323,7 @@ that it needs in a shared file into its report.
 - Only `offline-elevation` changes `Cargo.toml` in batch 2.
 - Merge order of batch 2: `offline-elevation` first (the crate), then `offline-pois`,
   `offline-areas` and `offline-places`.
-- Batch 3 starts after batch 2 is merged. Batch 4 starts after O4.
+- Batch 3 starts after batch 2 is merged.
 - The review mode of all batches is `auto` (the maintainer, 2026-12-08). Each `spawn.sh` gets
   `--review auto`.
 - The briefs go to `/tmp/glisr-brief-offline-<topic>.md`. Each brief names this plan, its
@@ -341,8 +339,6 @@ that it needs in a shared file into its report.
   the sources page show the date.
 - **The BfN bulk read:** the BfN can refuse a read of a whole layer. Decision 9 names the
   alternative.
-- **The offline map:** the render of vector tiles is new code of a large size. O5 has its own
-  spike, and the tile servers stay the fallback.
 
 ## Later
 
