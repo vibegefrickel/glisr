@@ -10,7 +10,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-08
-- Commit: 102588b (O0, the BfN credit and the thinned area fill are uncommitted)
+- Commit: 4fbd7e4
 - Done: H11 is done. O0: the BfN WFS names the GeoNutzV and allows the bulk copy, so the
   credit says "GeoNutzV, modified". Offline first, then the web, without a setting. The
   POIs, the areas (box and map), the elevations and the place names come from the offline copy
@@ -24,8 +24,8 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 - Done: the area fill skips the points within 1 px (`MIN_STEP_PX`). A box of zoom 8 around
   Leipzig: 1404 areas, 346 042 points, the read 35 ms, the fill 38 ms instead of 156 ms.
 - Open (agent): nothing planned. A shape cache saves only the 35 ms of the read.
-- Open (user): commit.
-- Health: `just check` passes (2212 tests). No open review finding. No worker.
+- Open (user): nothing. Try the thinned area fill in Ghostty.
+- Health: `just check` passes (2213 tests). No open review finding. No worker.
 
 ## The workflow of the maintainer
 
