@@ -1,14 +1,20 @@
 //! The Elevation API of Open-Meteo, for the points of a GPX file without `ele`. It needs no key.
 //! One request takes up to 100 coordinates, and the answer is `{"elevation": [38.0, ...]}` in
 //! the order of the request. The fill asks for about one point per 90 m and interpolates the
-//! points between.
+//! points between. A DEM tile of the offline directory answers first, and the API gets only the
+//! points that no tile covers, and only when the offline rule allows the web.
 
 use std::time::Duration;
 
 use anyhow::ensure;
 use serde::Deserialize;
 
-use crate::{areas::sections::metres_along, http, model::Coordinate};
+use crate::{
+    areas::sections::metres_along,
+    http,
+    model::Coordinate,
+    offline::{Source, dem::Tiles},
+};
 
 /// The base URL of the Elevation API. The tests use the test server instead.
 pub(crate) const BASE_URL: &str = "https://api.open-meteo.com";
@@ -34,18 +40,19 @@ pub(crate) const WAITS: [Duration; 3] = [
 /// The elevation of each coordinate in metres, in the order of `coordinates`, and the first
 /// error. The API gets the points of `asked`, and the points between two asked points take the
 /// line between their values over the distance. A point next to an asked point without a value
-/// gets `None`.
+/// gets `None`. With `offline`, the DEM tiles answer first. The API gets only the asked points
+/// without a DEM value, and only when `offline.network` is `fallback`.
 pub(crate) async fn elevations(
     client: &reqwest::Client,
     base: &str,
     coordinates: &[Coordinate],
     waits: &[Duration],
-    _offline: Option<&crate::offline::Source>,
+    offline: Option<&Source>,
 ) -> (Vec<Option<f64>>, Option<anyhow::Error>) {
     let along = metres_along(&[coordinates.to_vec()]).concat();
     let asked = asked(&along);
     let points: Vec<Coordinate> = asked.iter().map(|&index| coordinates[index]).collect();
-    let (found, failure) = ask_all(client, base, &points, waits).await;
+    let (found, failure) = with_dem(client, base, &points, waits, offline).await;
     let mut values = vec![None; coordinates.len()];
     for (&index, &value) in asked.iter().zip(&found) {
         values[index] = value;
@@ -60,6 +67,43 @@ pub(crate) async fn elevations(
             let share = (along[index] - along[from]) / span;
             values[index] = Some(share.mul_add(high - low, low));
         }
+    }
+    (values, failure)
+}
+
+/// The elevation of each point: the DEM value, else the API when the web is allowed.
+async fn with_dem(
+    client: &reqwest::Client,
+    base: &str,
+    points: &[Coordinate],
+    waits: &[Duration],
+    offline: Option<&Source>,
+) -> (Vec<Option<f64>>, Option<anyhow::Error>) {
+    let Some(source) = offline else {
+        return ask_all(client, base, points, waits).await;
+    };
+    let directory = source.dem_directory();
+    let owned = points.to_vec();
+    // The decode of a tile takes tens of ms, so it stays off the async workers.
+    let mut values = tokio::task::spawn_blocking(move || {
+        let mut tiles = Tiles::new(&directory);
+        owned
+            .iter()
+            .map(|&point| tiles.elevation(point))
+            .collect::<Vec<_>>()
+    })
+    .await
+    .unwrap_or_else(|_| vec![None; points.len()]);
+    if !source.network_allowed() {
+        return (values, None);
+    }
+    let missing: Vec<usize> = (0..points.len())
+        .filter(|&index| values[index].is_none())
+        .collect();
+    let asked: Vec<Coordinate> = missing.iter().map(|&index| points[index]).collect();
+    let (found, failure) = ask_all(client, base, &asked, waits).await;
+    for (&index, value) in missing.iter().zip(found) {
+        values[index] = value;
     }
     (values, failure)
 }
@@ -147,7 +191,11 @@ async fn batch_elevations(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::http::server::{Reply, Server};
+    use crate::{
+        config::{Network, OfflineConfig},
+        http::server::{Reply, Server},
+        paths::Paths,
+    };
 
     fn client() -> reqwest::Client {
         http::http_client(Duration::from_secs(5)).unwrap()
@@ -324,5 +372,91 @@ mod tests {
         assert_eq!(found, vec![None; 350]);
         // The first batch fails once, the second stays busy after its wait, and no batch follows.
         assert_eq!(server.requests().len(), 3);
+    }
+
+    /// A source with the invented tile `N50E010` (lat 50.5 to 51, lon 10 to 11) and the rule.
+    fn source(dir: &std::path::Path, network: Network) -> Source {
+        let config = OfflineConfig {
+            network,
+            ..OfflineConfig::default()
+        };
+        let source = Source::new(&Paths::below(dir), &config);
+        std::fs::create_dir_all(source.dem_directory()).unwrap();
+        std::fs::write(
+            source.dem_directory().join("N50E010.tif"),
+            crate::offline::dem::fixture::tile(),
+        )
+        .unwrap();
+        source
+    }
+
+    /// Two points on the tile and one south of it, each far from the others.
+    fn spread() -> Vec<Coordinate> {
+        [(50.9, 10.1), (50.9, 10.2), (50.4, 10.1)]
+            .map(|(latitude, longitude)| Coordinate {
+                latitude,
+                longitude,
+            })
+            .to_vec()
+    }
+
+    #[tokio::test]
+    async fn the_dem_answers_without_a_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::start(vec![]).await;
+        let source = source(dir.path(), Network::Fallback);
+        let points = &spread()[..2];
+        let (values, failure) =
+            elevations(&client(), server.base(), points, &[], Some(&source)).await;
+        assert!(failure.is_none());
+        assert!(values.iter().all(Option::is_some), "{values:?}");
+        assert!(server.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn only_the_points_outside_the_dem_ask_the_api() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::start(vec![(
+            "/v1/elevation",
+            Reply::ok(r#"{"elevation":[42.0]}"#),
+        )])
+        .await;
+        let source = source(dir.path(), Network::Fallback);
+        let (values, failure) =
+            elevations(&client(), server.base(), &spread(), &[], Some(&source)).await;
+        assert!(failure.is_none());
+        assert_eq!(values[2], Some(42.0));
+        assert!(values[..2].iter().all(Option::is_some));
+        let requests = server.requests();
+        assert_eq!(requests.len(), 1);
+        assert!(requests[0].contains("latitude=50.4"), "{requests:?}");
+        assert!(!requests[0].contains("50.9"), "{requests:?}");
+    }
+
+    #[tokio::test]
+    async fn the_rule_never_keeps_the_api_out_of_the_fill() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::start(vec![]).await;
+        let source = source(dir.path(), Network::Never);
+        let (values, failure) =
+            elevations(&client(), server.base(), &spread(), &[], Some(&source)).await;
+        assert!(failure.is_none());
+        assert_eq!(values[2], None);
+        assert!(values[..2].iter().all(Option::is_some));
+        assert!(server.requests().is_empty());
+    }
+
+    #[tokio::test]
+    async fn without_tiles_the_api_answers_for_every_point() {
+        let dir = tempfile::tempdir().unwrap();
+        let server = Server::start(vec![(
+            "/v1/elevation",
+            Reply::ok(r#"{"elevation":[1.0,2.0,3.0]}"#),
+        )])
+        .await;
+        let source = Source::new(&Paths::below(dir.path()), &OfflineConfig::default());
+        let (values, _) = elevations(&client(), server.base(), &spread(), &[], Some(&source)).await;
+        assert_eq!(values, [Some(1.0), Some(2.0), Some(3.0)]);
+        assert_eq!(server.requests().len(), 1);
     }
 }

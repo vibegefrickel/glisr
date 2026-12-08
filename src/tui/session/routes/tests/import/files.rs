@@ -88,10 +88,7 @@ async fn a_second_planned_file_replaces_the_first_after_y_with_its_outdooractive
     let stats = coast.track(TrackKind::Planned).unwrap().stats;
     assert_eq!((stats.lowest_m, stats.highest_m), (Some(700), Some(740)));
     let text = &bench.session.app.status.text;
-    assert!(
-        text.ends_with(" · Open-Meteo gave 3 missing elevations."),
-        "{text}"
-    );
+    assert!(text.ends_with(" · Filled 3 missing elevations."), "{text}");
 }
 
 #[tokio::test]

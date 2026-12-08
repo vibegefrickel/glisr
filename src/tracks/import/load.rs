@@ -61,7 +61,7 @@ async fn fill_elevations(
     if found > 0 {
         file::fill_elevations(gpx, &values);
         tracing::info!(points = found, "filled the missing elevations");
-        writeln!(output, "Open-Meteo gave {found} missing elevations.")?;
+        writeln!(output, "Filled {found} missing elevations.")?;
     }
     if let Some(error) = failure {
         tracing::warn!(error = format!("{error:#}"), "fill the missing elevations");

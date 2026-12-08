@@ -62,6 +62,11 @@ impl Source {
         }
     }
 
+    /// The directory of the DEM tiles, next to the offline file.
+    pub(crate) fn dem_directory(&self) -> PathBuf {
+        self.path.with_file_name(dem::DIRECTORY)
+    }
+
     /// Whether a web service may answer for what the offline file lacks.
     pub(crate) fn network_allowed(&self) -> bool {
         self.network == Network::Fallback

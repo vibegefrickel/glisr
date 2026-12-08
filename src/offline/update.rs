@@ -27,7 +27,6 @@ use crate::paths::Paths;
 
 /// The osmium and the Geofabrik of an update. A test gives a fake osmium and the test server.
 #[derive(Debug, Clone, Copy)]
-#[expect(dead_code, reason = "O2b and O2c use the BfN and the DEM sources")]
 pub(crate) struct Tools<'a> {
     pub(crate) osmium: Osmium,
     pub(crate) geofabrik: &'a str,
@@ -39,7 +38,6 @@ pub(crate) struct Tools<'a> {
 
 /// What a step after the OSM tables gets: the new file inside its transaction, the offline
 /// directory, the runtime and the client of the downloads, and the base URLs.
-#[expect(dead_code, reason = "O2b and O2c use the BfN and the DEM sources")]
 pub(super) struct Environment<'a> {
     pub(super) connection: &'a Connection,
     pub(super) directory: &'a Path,

@@ -14,7 +14,7 @@ async fn the_missing_elevations_come_from_open_meteo_and_go_into_the_file() {
         .await;
     let id = result.unwrap().unwrap();
     assert!(
-        output.starts_with("Open-Meteo gave 3 missing elevations.\n"),
+        output.starts_with("Filled 3 missing elevations.\n"),
         "{output}"
     );
     let adventure = &bench.adventures()[0];

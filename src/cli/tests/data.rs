@@ -51,6 +51,12 @@ fn data_bench() -> Bench {
         "Naturschutzgebiete",
         Reply::ok(protected_area("Invented Moor")),
     ));
+    // The tile of the cell N50 E010, which the polygon of the fixture touches. The other cells
+    // get the 404 of the test server: no tile.
+    routes.push((
+        "/Copernicus_DSM_COG_30_N50_00_E010_00_DEM/Copernicus_DSM_COG_30_N50_00_E010_00_DEM.tif",
+        Reply::ok(offline::dem::fixture::tile()),
+    ));
     Bench::new(routes)
 }
 
@@ -126,9 +132,13 @@ fn data_update_builds_the_offline_file_and_removes_the_downloads() {
         output.contains("bfn: 1 Nationalparke, 1 Naturschutzgebiete ("),
         "{output}"
     );
-    assert!(output.contains("dem: not yet ("), "{output}");
+    assert!(output.contains("dem: 1 tiles, 1 new, "), "{output}");
     assert!(output.contains("clean: removed 9 files ("), "{output}");
-    assert_eq!(entries(&bench.paths.offline_dir()), ["osm.sqlite3"]);
+    assert_eq!(entries(&bench.paths.offline_dir()), ["dem", "osm.sqlite3"]);
+    assert_eq!(
+        entries(&bench.paths.offline_dir().join("dem")),
+        ["N50E010.tif"]
+    );
     let (result, status) = bench.run(&["data", "status"], "");
     result.unwrap();
     let lines: Vec<&str> = status.lines().collect();
