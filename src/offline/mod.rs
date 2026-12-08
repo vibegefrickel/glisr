@@ -13,6 +13,8 @@ mod poly;
 pub(crate) mod read;
 mod schema;
 mod shape;
+#[cfg(test)]
+pub(crate) mod testing;
 pub(crate) mod update;
 
 use std::{
@@ -33,20 +35,12 @@ pub(crate) fn file(paths: &Paths) -> PathBuf {
 }
 
 /// Where the offline file is and when the web may answer instead. Tasks take a copy.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "O2a to O2d read the offline file")
-)]
 #[derive(Debug, Clone)]
 pub(crate) struct Source {
     path: PathBuf,
     network: Network,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "O2a to O2d read the offline file")
-)]
 impl Source {
     /// Keeps the path and the network rule, so a task needs no `Paths` and no `Config`.
     pub(crate) fn new(paths: &Paths, config: &OfflineConfig) -> Self {

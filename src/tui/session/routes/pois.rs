@@ -178,6 +178,14 @@ impl Session {
         true
     }
 
+    /// Shows the note of a fetch in the status row while its track is in view, and keeps it.
+    fn show_note(&mut self, key: TrackKey, shows: bool, note: Option<String>) {
+        if let (true, Some(text)) = (shows, &note) {
+            self.app.pois.show(&mut self.app.status.error, text.clone());
+        }
+        self.app.pois.noted(key, note);
+    }
+
     /// The POIs go into the store, and the adventures load again. A result for a track that
     /// changed meanwhile drops. An error, or an answer that stopped early, stores no POIs. The status row shows the error or the note only while the track is in view.
     fn keep_pois(&mut self, key: TrackKey, stamp: &Stamp, result: Result<Fetched, String>) {
@@ -203,26 +211,26 @@ impl Session {
                 return;
             }
         };
-        // A remark means that the query stopped early, mostly with no elements at all. The
-        // note shows, and the track keeps no POIs.
-        if let Some(note) = fetched.note {
+        // A note means that the fetch is not complete: Overpass stopped early, or the offline
+        // data does not cover the track. The POIs that came stay, without the mark.
+        let note = fetched.note;
+        let stored = if note.is_some() && fetched.pois.is_empty() {
             self.app.pois.ended(key, None);
-            if shows {
-                self.app.pois.show(&mut self.app.status.error, note.clone());
-            }
-            self.app.pois.noted(key, Some(note));
+            self.show_note(key, shows, note);
             return;
+        } else if note.is_some() {
+            self.store
+                .replace_partial_pois(id, kind, stamp, &fetched.pois)
+        } else {
+            self.store.replace_pois(id, kind, stamp, &fetched.pois)
         }
-        let stored = self
-            .store
-            .replace_pois(id, kind, stamp, &fetched.pois)
-            .and_then(|()| self.store.adventures());
+        .and_then(|()| self.store.adventures());
         match stored {
             Ok(adventures) => {
                 self.app.pois.ended(key, None);
                 self.app.reloaded(adventures);
                 self.app.pois.clear(&mut self.app.status.error);
-                self.app.pois.noted(key, None);
+                self.show_note(key, shows, note);
             }
             Err(error) => {
                 tracing::warn!(error = %error, "store the POIs");

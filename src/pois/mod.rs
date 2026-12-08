@@ -6,6 +6,7 @@
 pub(crate) mod along;
 pub(crate) mod categories;
 pub(crate) mod facts;
+mod local;
 pub(crate) mod query;
 
 use std::collections::HashMap;
@@ -17,6 +18,7 @@ use crate::{
     config::PoisConfig,
     http,
     model::{Coordinate, Poi, PoiCategory},
+    offline::Source,
 };
 
 /// The result of a fetch: the POIs by their metre, and a note when Overpass stopped early and
@@ -27,55 +29,132 @@ pub(crate) struct Fetched {
     pub(crate) note: Option<String>,
 }
 
-/// The POIs of the categories of `config` within its corridor of the track `lines`. A track
+/// The note when the web may not answer for a part of the track outside the offline data.
+const OUTSIDE_NOTE: &str = "Part of the track is outside the offline data.";
+
+/// The work of the blocking task: the track, the POIs of the offline file, and the queries for
+/// the parts that only Overpass can answer.
+struct Prepared {
+    lines: Vec<Vec<Coordinate>>,
+    found: Vec<Poi>,
+    queries: Vec<crate::areas::corridor::Query>,
+    note: Option<&'static str>,
+}
+
+/// The POIs of the categories of `config` within its corridor of the track `lines`. The offline
+/// file answers for the parts inside its coverage, and Overpass for the rest when the offline
+/// rule allows the web. Without an offline file, Overpass answers for the whole track. A track
 /// without a point, or a config without a category, asks nothing and finds nothing.
 pub(crate) async fn fetch(
     interpreter: &Interpreter,
     lines: Vec<Vec<Coordinate>>,
     config: &PoisConfig,
-    _offline: Option<&crate::offline::Source>,
+    offline: Option<&Source>,
 ) -> Result<Fetched, String> {
     // The simplification runs up to 40 times over each point of a long track.
     let (categories, corridor_m) = (config.categories.clone(), config.corridor_m);
-    let (lines, queries) = tokio::task::spawn_blocking(move || {
-        let queries = query::build(&lines, &categories, corridor_m);
-        (lines, queries)
+    let source = offline.cloned();
+    let Prepared {
+        lines,
+        mut found,
+        queries,
+        note,
+    } = tokio::task::spawn_blocking(move || {
+        prepare(lines, &categories, corridor_m, source.as_ref())
     })
     .await
-    .map_err(|error| format!("build the query: {error}"))?;
-    if queries.is_empty() {
-        return Ok(Fetched::default());
-    }
-    if queries.len() > overpass::MOST_QUERIES {
-        return Err(format!(
-            "The track needs {} Overpass queries for the POIs, more than {}.",
-            queries.len(),
-            overpass::MOST_QUERIES
-        ));
+    .map_err(|error| format!("build the query: {error}"))??;
+    let mut note = note.map(str::to_owned);
+    if queries.is_empty() && found.is_empty() {
+        return Ok(Fetched {
+            pois: Vec::new(),
+            note,
+        });
     }
     let client = http::http_client(overpass::TIMEOUT).map_err(|error| format!("{error:#}"))?;
-    let mut found = Vec::new();
-    // The queries go one after the other. `along::place` drops a POI that two queries find.
-    for query in &queries {
-        let answer: Answer = overpass::ask(&client, interpreter, &query.text)
-            .await
-            .map_err(|error| format!("Overpass does not answer: {error:#}"))?;
-        // A remark ends the fetch: the session keeps the stored POIs, so more queries are waste.
-        if let Some(remark) = &answer.remark {
-            return Ok(Fetched {
-                pois: Vec::new(),
-                note: Some(format!(
-                    "Overpass stopped early, so the list can miss POIs: {remark}."
-                )),
-            });
+    if let Some((text, is_error)) =
+        ask_all(&client, interpreter, &queries, config, &mut found).await
+    {
+        // The offline POIs win: a failed web part leaves them in the result with the note.
+        if found.is_empty() {
+            return if is_error {
+                Err(text)
+            } else {
+                Ok(Fetched {
+                    pois: Vec::new(),
+                    note: Some(text),
+                })
+            };
         }
-        found.extend(candidates(answer, &config.categories));
+        note = Some(text);
     }
     let corridor_m = config.corridor_m;
     let pois = tokio::task::spawn_blocking(move || along::place(&lines, found, corridor_m))
         .await
         .map_err(|error| format!("place the POIs: {error}"))?;
-    Ok(Fetched { pois, note: None })
+    Ok(Fetched { pois, note })
+}
+
+/// Asks the queries one after the other and adds the POIs to `found`. `along::place` drops a POI
+/// that two queries find. The result is the text of the problem that ended the fetch, and whether
+/// it is an error. A remark ends the fetch, because more queries are waste.
+async fn ask_all(
+    client: &reqwest::Client,
+    interpreter: &Interpreter,
+    queries: &[crate::areas::corridor::Query],
+    config: &PoisConfig,
+    found: &mut Vec<Poi>,
+) -> Option<(String, bool)> {
+    if queries.len() > overpass::MOST_QUERIES {
+        let text = format!(
+            "The track needs {} Overpass queries for the POIs, more than {}.",
+            queries.len(),
+            overpass::MOST_QUERIES
+        );
+        return Some((text, true));
+    }
+    for query in queries {
+        let answer: Answer = match overpass::ask(client, interpreter, &query.text).await {
+            Ok(answer) => answer,
+            Err(error) => return Some((format!("Overpass does not answer: {error:#}"), true)),
+        };
+        if let Some(remark) = &answer.remark {
+            let text = format!("Overpass stopped early, so the list can miss POIs: {remark}.");
+            return Some((text, false));
+        }
+        found.extend(candidates(answer, &config.categories));
+    }
+    None
+}
+
+/// The offline read and the queries of the rest of the track.
+fn prepare(
+    lines: Vec<Vec<Coordinate>>,
+    categories: &[PoiCategory],
+    corridor_m: u32,
+    source: Option<&Source>,
+) -> Result<Prepared, String> {
+    let web_allowed = source.is_none_or(Source::network_allowed);
+    let (found, web_lines) = match source.and_then(Source::open) {
+        Some(offline) => {
+            let local = local::read(&offline, &lines, categories, corridor_m)
+                .map_err(|error| format!("read the offline data: {error:#}"))?;
+            (local.found, local.outside)
+        }
+        None => (Vec::new(), lines.clone()),
+    };
+    let note = (!web_allowed && !web_lines.is_empty()).then_some(OUTSIDE_NOTE);
+    let queries = if web_allowed {
+        query::build(&web_lines, categories, corridor_m)
+    } else {
+        Vec::new()
+    };
+    Ok(Prepared {
+        lines,
+        found,
+        queries,
+        note,
+    })
 }
 
 /// An answer of Overpass with `out center`. A query that runs out of time or memory still

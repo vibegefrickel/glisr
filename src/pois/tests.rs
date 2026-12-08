@@ -202,3 +202,120 @@ async fn a_track_that_needs_too_many_queries_asks_nothing_and_is_the_error() {
     assert!(error.ends_with("more than 16."), "{error}");
     assert!(server.requests().is_empty());
 }
+
+/// A track that starts at the invented fountain and the bakery in the offline coverage and runs
+/// south out of it.
+fn leaving_track() -> Vec<Vec<Coordinate>> {
+    vec![vec![at(50.2, 10.2), at(50.21, 10.21), at(49.5, 10.21)]]
+}
+
+fn ids(fetched: &Fetched) -> Vec<&str> {
+    fetched.pois.iter().map(|poi| poi.osm_id.as_str()).collect()
+}
+
+#[tokio::test]
+async fn a_track_inside_the_offline_coverage_asks_no_web_service() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = crate::offline::testing::source(dir.path(), crate::config::Network::Fallback);
+    let server = Server::start(Vec::new()).await;
+    let interpreter = Interpreter::below(server.base());
+    let track = vec![vec![at(50.2, 10.2), at(50.21, 10.21)]];
+    let fetched = fetch(&interpreter, track, &PoisConfig::default(), Some(&source))
+        .await
+        .unwrap();
+    assert_eq!(ids(&fetched), ["node/101", "node/102"]);
+    assert_eq!(fetched.note, None);
+    assert!(server.bodies().is_empty());
+}
+
+#[tokio::test]
+async fn the_part_outside_goes_to_overpass_and_its_pois_join_the_offline_pois() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = crate::offline::testing::source(dir.path(), crate::config::Network::Fallback);
+    let abroad = json!({ "elements": [
+        { "type": "node", "id": 7, "lat": 49.8, "lon": 10.21, "tags": { "shop": "bakery" } }
+    ] });
+    let server = Server::start(vec![("/overpass", Reply::ok(abroad.to_string()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    let fetched = fetch(
+        &interpreter,
+        leaving_track(),
+        &PoisConfig::default(),
+        Some(&source),
+    )
+    .await
+    .unwrap();
+    assert_eq!(ids(&fetched), ["node/101", "node/102", "node/7"]);
+    assert_eq!(server.bodies().len(), 1);
+}
+
+#[tokio::test]
+async fn without_the_network_the_part_outside_gives_a_note_and_no_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = crate::offline::testing::source(dir.path(), crate::config::Network::Never);
+    let server = Server::start(Vec::new()).await;
+    let interpreter = Interpreter::below(server.base());
+    let fetched = fetch(
+        &interpreter,
+        leaving_track(),
+        &PoisConfig::default(),
+        Some(&source),
+    )
+    .await
+    .unwrap();
+    assert_eq!(ids(&fetched), ["node/101", "node/102"]);
+    assert_eq!(
+        fetched.note.as_deref(),
+        Some("Part of the track is outside the offline data.")
+    );
+    assert!(server.bodies().is_empty());
+}
+
+#[tokio::test]
+async fn a_missing_offline_file_asks_overpass_for_the_whole_track() {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = crate::paths::Paths::below(dir.path());
+    let source = Source::new(&paths, &crate::config::OfflineConfig::default());
+    let server = Server::start(vec![("/overpass", Reply::ok(answer()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    let fetched = fetch(&interpreter, track(), &PoisConfig::default(), Some(&source))
+        .await
+        .unwrap();
+    assert_eq!(fetched.pois.len(), 3);
+    assert_eq!(server.bodies().len(), 1);
+}
+
+#[tokio::test]
+async fn a_remark_or_an_error_for_the_part_outside_keeps_the_offline_pois_with_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = crate::offline::testing::source(dir.path(), crate::config::Network::Fallback);
+    let remark = json!({ "remark": "runtime error: Query timed out", "elements": [] });
+    let server = Server::start(vec![("/overpass", Reply::ok(remark.to_string()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    let fetched = fetch(
+        &interpreter,
+        leaving_track(),
+        &PoisConfig::default(),
+        Some(&source),
+    )
+    .await
+    .unwrap();
+    assert_eq!(ids(&fetched), ["node/101", "node/102"]);
+    assert!(fetched.note.unwrap().contains("Query timed out"));
+
+    let silent = Server::start(vec![("/overpass", Reply::status(429))]).await;
+    let interpreter = Interpreter {
+        waits: Vec::new(),
+        ..Interpreter::below(silent.base())
+    };
+    let fetched = fetch(
+        &interpreter,
+        leaving_track(),
+        &PoisConfig::default(),
+        Some(&source),
+    )
+    .await
+    .unwrap();
+    assert_eq!(ids(&fetched), ["node/101", "node/102"]);
+    assert!(fetched.note.unwrap().contains("Overpass does not answer"));
+}

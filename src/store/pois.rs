@@ -24,6 +24,29 @@ impl Store {
         stamp: &Stamp,
         pois: &[Poi],
     ) -> Result<()> {
+        self.write_pois(id, kind, stamp, pois, true)
+    }
+
+    /// Like `replace_pois`, but writes no mark in `poi_fetches`: the POIs are those of the part
+    /// of the track that the offline file covers, so `r` and the next start ask again.
+    pub(crate) fn replace_partial_pois(
+        &self,
+        id: AdventureId,
+        kind: TrackKind,
+        stamp: &Stamp,
+        pois: &[Poi],
+    ) -> Result<()> {
+        self.write_pois(id, kind, stamp, pois, false)
+    }
+
+    fn write_pois(
+        &self,
+        id: AdventureId,
+        kind: TrackKind,
+        stamp: &Stamp,
+        pois: &[Poi],
+        complete: bool,
+    ) -> Result<()> {
         self.edit(|connection| {
             let Some(track) = stamped_track(connection, id, kind, stamp)? else {
                 return Ok(());
@@ -52,10 +75,14 @@ impl Store {
                 ))?;
             }
             // The mark keeps a track with 0 POIs from a new fetch at the next start.
-            connection.execute(
-                "INSERT OR REPLACE INTO poi_fetches (track_id, fetched_at) VALUES (?1, ?2)",
-                (track, &fetched_at),
-            )?;
+            if complete {
+                connection.execute(
+                    "INSERT OR REPLACE INTO poi_fetches (track_id, fetched_at) VALUES (?1, ?2)",
+                    (track, &fetched_at),
+                )?;
+            } else {
+                connection.execute("DELETE FROM poi_fetches WHERE track_id = ?1", [track])?;
+            }
             Ok(())
         })
     }

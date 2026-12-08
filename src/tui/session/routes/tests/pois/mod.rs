@@ -330,3 +330,27 @@ async fn a_stored_fetch_clears_only_the_error_of_the_pois() {
     settle(&mut session, &mut messages).await;
     assert_eq!(session.app.status.error, None);
 }
+
+/// Offline POIs with a note (the part outside is down, or the network is off) reach the store
+/// and the view, and no mark stops the next fetch.
+#[tokio::test]
+async fn pois_with_a_note_are_stored_without_the_mark_and_show_the_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = services().await;
+    let (mut session, _messages) = fetched(&dir, &server).await;
+    let pois = shown(&session);
+    let id = session.app.selected().unwrap().id;
+    let key = (id, TrackKind::Tracked);
+    session.store.clear_pois(id, TrackKind::Tracked).unwrap();
+    let stamp = session.store.stamp(id, TrackKind::Tracked);
+    let note = "Part of the track is outside the offline data.".to_owned();
+    let result = Ok(crate::pois::Fetched {
+        pois: pois.clone(),
+        note: Some(note.clone()),
+    });
+    session.pois_fetched(id, TrackKind::Tracked, &stamp, result);
+    assert_eq!(shown(&session), pois);
+    assert!(!session.store.pois_fetched(id, TrackKind::Tracked).unwrap());
+    assert_eq!(session.app.status.error.as_deref(), Some(note.as_str()));
+    assert_eq!(session.app.pois.note_of(key), Some(note.as_str()));
+}

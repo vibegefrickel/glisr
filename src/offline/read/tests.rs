@@ -3,21 +3,14 @@
 use geo::Coord;
 
 use super::*;
-use crate::offline::{poly, update};
-
-const POLY: &str = include_str!("../fixtures/example.poly");
+use crate::offline::testing;
 
 /// An offline file with the records of the export and the coverage of the polygon, and the
 /// statements of `more`.
 fn write(dir: &tempfile::TempDir, more: &str) -> std::path::PathBuf {
     let path = dir.path().join("osm.sqlite3");
-    let connection = schema::create(&path).unwrap();
-    let export =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/offline/fixtures/export.geojsonseq");
-    let built = update::read_export(&connection, &export).unwrap();
+    let built = testing::write(&path, more);
     assert_eq!(built, "6 POIs, 2 areas, 4 places from 16 features");
-    schema::insert_coverage(&connection, "example", poly::read(POLY).unwrap()).unwrap();
-    connection.execute_batch(more).unwrap();
     path
 }
 
