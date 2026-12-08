@@ -10,22 +10,21 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-08
-- Commit: 3e21294 (zoom 19, the map click, O4b and the lighter area fill are uncommitted)
-- Done: H11 O0 to O4 and O4b. Offline first, then the web, without a setting (the
-  maintainer). The map draws the protected areas from the offline copy (`areas::map_shapes`),
-  with a light fill (alpha 40) and an outline, and the WMS of the BfN only without it.
-- Done (maintainer): `glisr data update` with the BfN copy and the DEM, on 2026-12-08 at 16:48.
-- Done: the Routes polish: RGB colours (tracked green, planned magenta, areas red), Enter
-  enters a box, the first water gap, the map follows the marker, the map takes the keys after
-  a POI, Esc closes only the popup, `-` below the fit, `=` up to zoom 19, a click on the map
+- Commit: 102588b
+- Done: H11 is done except one task of O0. Offline first, then the web, without a setting. The
+  POIs, the areas (box and map), the elevations and the place names come from the offline copy
+  of Germany and the Czech Republic. The maintainer dropped O5, the offline map.
+- Done: the Routes polish: RGB colours (tracked green, planned magenta, areas red with a light
+  fill), Enter enters a box, the first water gap, the map follows the marker, the map takes
+  the keys after a POI, Esc closes only the popup, zoom from 0 to 19, a click on the map
   closes the popup and the dialogs, no `r` pause after an offline fetch.
-- Decision of the maintainer: the water gaps keep their limit of 5 km.
-- Decision of the maintainer: O5, the offline map, is dropped. The map tiles stay online.
-- Open (agent): maybe a cache of the area shapes per box: a box of zoom 8 around Leipzig reads 2262 areas (12.9 MB of
-  shape text) for each picture, and 1377 OSM areas in Germany parse only to drop.
-- Open (user): commit. Allow one capabilities request to the BfN with the User-Agent of glisr,
-  or paste its `Fees` and `AccessConstraints` (O0). Restart the running glisr sessions.
-- Health: `just check` passes (2212 tests). The review has no must-fix finding. No worker.
+- Done (maintainer): `glisr data update` with the BfN copy and the DEM (2026-12-08, 16:48).
+- Decisions of the maintainer: the water gaps keep 5 km. The map tiles stay online.
+- Open (agent): maybe a cache of the area shapes per map box: a box of zoom 8 around Leipzig
+  reads 2262 areas (12.9 MB of shape text) for each picture.
+- Open (user): O0, the BfN terms of use. Allow one capabilities request with the User-Agent
+  of glisr, or paste its `Fees` and `AccessConstraints`. The BfN answers 403 to other clients.
+- Health: `just check` passes (2212 tests). No open review finding. No worker.
 
 ## The workflow of the maintainer
 
