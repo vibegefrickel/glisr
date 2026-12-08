@@ -13,6 +13,7 @@ mod poly;
 pub(crate) mod read;
 mod schema;
 mod shape;
+pub(crate) mod states;
 #[cfg(test)]
 pub(crate) mod testing;
 pub(crate) mod update;
@@ -102,6 +103,19 @@ pub(crate) fn status(paths: &Paths, out: &mut dyn Write) -> anyhow::Result<()> {
     let regions: Vec<&str> = offline.regions().collect();
     writeln!(out, "coverage  {}", regions.join(", "))?;
     Ok(())
+}
+
+/// Writes a small offline file for the tests of other modules: the invented `places` and the
+/// coverage of one `.poly` text.
+#[cfg(test)]
+pub(crate) fn write_test_file(paths: &Paths, places: Vec<feature::Place>, poly_text: &str) {
+    let path = file(paths);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let connection = schema::create(&path).unwrap();
+    for place in places {
+        schema::insert(&connection, feature::Record::Place(place)).unwrap();
+    }
+    schema::insert_coverage(&connection, "test", poly::read(poly_text).unwrap()).unwrap();
 }
 
 #[cfg(test)]

@@ -7,7 +7,7 @@ use std::io::{BufRead, Write};
 use anyhow::Result;
 
 use crate::{
-    geo::reverse,
+    geo::{local, reverse},
     model::AdventureId,
     store::Store,
     tracks::import::{self, Services},
@@ -35,18 +35,25 @@ pub(crate) async fn run(
         let Some(start) = adventure.plan_track().map(|track| track.stats.start) else {
             continue;
         };
-        if !first {
-            tokio::time::sleep(services.pause).await;
-        }
-        first = false;
-        let closest = reverse::reverse(
-            services.client,
-            services.reverse,
-            start.latitude,
-            start.longitude,
-            services.offline,
-        )
-        .await;
+        // The offline file needs no pause, only a web request does.
+        let closest = if let Some(answer) =
+            local::reverse(services.offline, start.latitude, start.longitude)
+        {
+            answer
+        } else {
+            if !first {
+                tokio::time::sleep(services.pause).await;
+            }
+            first = false;
+            reverse::reverse(
+                services.client,
+                services.reverse,
+                start.latitude,
+                start.longitude,
+                None,
+            )
+            .await
+        };
         match closest {
             Ok(closest) if adventure.region.as_deref() != Some(closest.name.as_str()) => {
                 changes.push(Change {

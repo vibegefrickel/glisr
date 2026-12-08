@@ -79,19 +79,27 @@ pub(super) fn open_sheet(
 /// The wait for the answer of one place search.
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Asks the place search of Open-Meteo at `site` for `query` in a task. `message` makes the
-/// `Msg` of the tab from the query and the hits.
+/// Asks the offline places and the place search of Open-Meteo at `site` for `query` in a task. `message` makes the `Msg` of the tab from the query and the hits.
 pub(super) fn spawn_place_search(
     tx: mpsc::UnboundedSender<Msg>,
     site: String,
     query: String,
     message: fn(String, Result<Vec<Hit>, String>) -> Msg,
-    _offline: Option<crate::offline::Source>,
+    offline: Option<crate::offline::Source>,
 ) {
     tokio::spawn(async move {
         let result = async {
+            let (local, ask_web) = crate::geo::local::search(offline.as_ref(), &query);
+            if !ask_web {
+                return Ok(local);
+            }
             let client = http::http_client(SEARCH_TIMEOUT)?;
-            search::search(&client, &site, &query).await
+            match search::search(&client, &site, &query).await {
+                Ok(web) => Ok(crate::geo::local::merge(local, web)),
+                Err(error) if local.is_empty() => Err(error),
+                // The local hits stand when the geocoder fails.
+                Err(_) => Ok(local),
+            }
         }
         .await
         .map_err(|error| format!("{error:#}"));

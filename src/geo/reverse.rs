@@ -75,15 +75,19 @@ impl Answer {
     }
 }
 
-/// Asks Nominatim for the closest town or village. The caller asks once for a place and keeps
-/// the result in the store.
+/// Asks the offline file, then Nominatim, for the closest town or village. Nominatim answers only
+/// outside the offline data and only with `network_allowed()`. The caller asks once for a place
+/// and keeps the result in the store.
 pub(crate) async fn reverse(
     client: &reqwest::Client,
     base: &str,
     latitude: f64,
     longitude: f64,
-    _offline: Option<&crate::offline::Source>,
+    offline: Option<&crate::offline::Source>,
 ) -> anyhow::Result<ClosestName> {
+    if let Some(answer) = super::local::reverse(offline, latitude, longitude) {
+        return answer;
+    }
     let url = http::url(
         base,
         "/reverse",
@@ -113,6 +117,47 @@ mod tests {
         let server = Server::start(vec![("/reverse", Reply::ok(body))]).await;
         let client = http::http_client(Duration::from_secs(5)).unwrap();
         reverse(&client, server.base(), 51.3396, 12.3713, None).await
+    }
+
+    #[tokio::test]
+    async fn the_offline_file_answers_without_a_request() {
+        use crate::{
+            config::{Network, OfflineConfig},
+            model::Coordinate,
+            offline::{self, feature::Place},
+            paths::Paths,
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::below(dir.path());
+        let leipzig = Place {
+            name: "Leipzig".to_owned(),
+            kind: "city".to_owned(),
+            at: Coordinate {
+                latitude: 51.34,
+                longitude: 12.37,
+            },
+            population: 600_000,
+        };
+        let poly = "t\n1\n 10.0 50.0\n 15.0 50.0\n 15.0 52.0\n 10.0 52.0\n 10.0 50.0\nEND\nEND\n";
+        offline::write_test_file(&paths, vec![leipzig], poly);
+        let config = OfflineConfig {
+            network: Network::Fallback,
+            ..OfflineConfig::default()
+        };
+        let source = offline::Source::new(&paths, &config);
+        let server = Server::start(vec![("/reverse", Reply::ok(WEISSENBACH))]).await;
+        let client = http::http_client(Duration::from_secs(5)).unwrap();
+        let closest = reverse(&client, server.base(), 51.35, 12.38, Some(&source))
+            .await
+            .unwrap();
+        assert_eq!(closest.name, "Leipzig");
+        assert_eq!(closest.region.as_deref(), Some("Sachsen"));
+        assert!(server.heads().is_empty());
+        // Far outside the coverage, the fallback asks Nominatim.
+        reverse(&client, server.base(), 40.0, 3.0, Some(&source))
+            .await
+            .unwrap();
+        assert_eq!(server.heads().len(), 1);
     }
 
     #[tokio::test]
@@ -189,7 +234,7 @@ mod tests {
 
     #[tokio::test]
     async fn an_address_without_a_town_is_an_error() {
-        let body = r#"{"address":{"county":"Kreis","state":"Bayern","country":"Germany"}}"#;
+        let body = r#"{"address":{"county":"Kreis","state":"Bavaria","country":"Germany"}}"#;
         let error = lookup(body).await.unwrap_err();
         assert!(format!("{error}").contains("no town or village"));
         lookup("{}").await.unwrap_err();

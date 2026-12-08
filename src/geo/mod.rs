@@ -5,6 +5,7 @@
 pub(crate) mod add;
 pub(crate) mod coordinates;
 pub(crate) mod list;
+pub(crate) mod local;
 pub(crate) mod reverse;
 pub(crate) mod search;
 
