@@ -106,7 +106,7 @@ config, data and state directories below one root.
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
   `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/html`, `sheet/packing`, `tui/prefix`, `tui/prompt`, `offline/filter`,
-  `offline/feature`, `offline/poly`, `offline/shape`) reaches 90
+  `offline/feature`, `offline/poly`, `offline/shape`, `pois/local`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
   changed.
 
@@ -148,7 +148,8 @@ src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the
                    tab, the way there and the way back of each, with an optional link to an
                    adventure (trips.rs), the protected areas with
                    one mark per source in `area_fetches` and the POIs of a track with the mark of
-                   a complete fetch in `poi_fetches` (areas.rs, pois.rs), the read of the adventures and their tracks (adventures.rs), the save
+                   a complete fetch in `poi_fetches`, and the partial save without a mark
+                   (`replace_partial_pois`) (areas.rs, pois.rs), the read of the adventures and their tracks (adventures.rs), the save
                    of an imported track (tracks.rs), the merge of two adventures with the check of
                    the rows that it read (merge.rs), the edits of an adventure: the name, the dates,
                    the notes, the status, the activity and the group, the Outdooractive page, the
@@ -200,7 +201,8 @@ src/offline/       the offline copy of the OSM data in `<data dir>/offline/osm.s
                    and the writer (schema.rs), the R*Tree queries (read/), the pipeline of
                    `glisr data update` with the list `FURTHER_STEPS` and its `Environment`
                    (update.rs), the step of the BfN copy (bfn.rs), the step of the DEM (dem/),
-                   `Source`: the offline file and the network setting (mod.rs), fixtures/
+                   `Source`: the offline file and the network setting (mod.rs), the test file
+                   of `source(dir, network)` (testing.rs, tests only), fixtures/
 src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
                    URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM (layer.rs,
                    pure), the tile cache with the expiry and the cap (cache/), the fetch through the
@@ -221,7 +223,9 @@ src/pois/          the POIs along a track: the OSM tags of each category (catego
                    Overpass query with `around` in each tag statement and the simplified track
                    (query/, pure), the km and the distance from the track (along.rs, pure), the
                    kept tags and the facts of the popup: the opening hours, the tags in words, the
-                   elevation of the track, the next water and the water gaps (facts/, pure), the fetch (mod.rs)
+                   elevation of the track, the next water and the water gaps (facts/, pure), the
+                   read of the offline file along a track: the parts inside the coverage, the boxes
+                   and the parts outside (local/, pure over an open file), the fetch (mod.rs)
 src/sheet/         the A4 sheet of an adventure for the print: the read of the store (`prepare`) and
                    the write of the HTML and the PNG into the cache (`write`, mod.rs), the HTML of the
                    two pages with the caps of the lists (html/, pure), the overview map on basemap.de
@@ -683,6 +687,11 @@ A milestone that adds a module adds its line here.
 - `osmium export` writes a closed way twice, as a `LineString` and as an area.
   `update::read_export` writes the first POI of an id and skips the second. The read tests
   build their file through `read_export`.
+- A POI fetch reads the offline file first (`pois::local`). The parts outside the coverage go
+  to Overpass only with `network = "fallback"`. When that part fails, or the network is off,
+  the offline POIs stay with a note, and `Store::replace_partial_pois` writes no mark in
+  `poi_fetches`, so `r` and the next start ask again. A test uses
+  `offline::testing::source(dir, network)`.
 - A new source of the offline file is one entry in `offline::update::FURTHER_STEPS`. The step
   takes `&update::Environment`: the connection of the new file inside its transaction, the
   offline directory, the runtime, the HTTP client and the `Tools` with the base URLs

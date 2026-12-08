@@ -242,8 +242,11 @@ schema, the read of the GeoJSON sequence, the R*Tree queries and `glisr data upd
 
 ### O2: the users of the offline file (four workers in parallel)
 
-- **O2a POIs:** `pois::fetch` asks the offline file first. Only the parts outside the coverage
-  go to Overpass.
+- **O2a POIs (done on 2026-12-08, `86a8612`):** `pois::fetch` asks the offline file first.
+  Only the parts outside the coverage go to Overpass. The boxes along the track are at most
+  0.1° wide, padded by the corridor. The offline POIs always win: when the part outside fails,
+  they stay with a note, and the fetch mark stays unset. A test track near Leipzig gives 310
+  POIs in 57 ms.
 - **O2b areas:** the OSM areas and the BfN areas come from the offline file. The BfN copy is a
   step of `glisr data update`.
 - **O2c elevation:** the DEM download is a step of `glisr data update`. `tracks::elevation`
