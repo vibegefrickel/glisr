@@ -247,8 +247,12 @@ schema, the read of the GeoJSON sequence, the R*Tree queries and `glisr data upd
   0.1° wide, padded by the corridor. The offline POIs always win: when the part outside fails,
   they stay with a note, and the fetch mark stays unset. A test track near Leipzig gives 310
   POIs in 57 ms.
-- **O2b areas:** the OSM areas and the BfN areas come from the offline file. The BfN copy is a
-  step of `glisr data update`.
+- **O2b areas (done on 2026-12-08, `d626e30`):** the OSM areas and the BfN areas come from the
+  offline file. The BfN copy is a step of `glisr data update`. The live copy took 25.5 s for
+  16 national parks and 9035 nature reserves, and it adds 84 MB to the offline file, because
+  the shapes keep the full `f64` text. Later: round the positions to 6 decimals in
+  `shape::text`, and filter the areas by source in the SQL of `offline::read`. The offline
+  areas always win over a failed web part, as the POIs do.
 - **O2c elevation:** the DEM download is a step of `glisr data update`. `tracks::elevation`
   reads the DEM first.
 - **O2d places:** `geo::reverse` and the place search of `ob` ask the offline file first.

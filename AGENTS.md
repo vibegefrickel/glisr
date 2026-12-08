@@ -687,6 +687,14 @@ A milestone that adds a module adds its line here.
 - `osmium export` writes a closed way twice, as a `LineString` and as an area.
   `update::read_export` writes the first POI of an id and skips the second. The read tests
   build their file through `read_export`.
+- An area fetch reads the offline file first (`areas::Local`): the BfN copy for the parts in
+  Germany, when `meta` has `source.bfn`, and the OSM areas for the parts abroad inside the
+  coverage. The parts outside the coverage ask the web only with `network = "fallback"`. When
+  that part fails, or the network is off, the offline areas stay with a note
+  (`Outcome::Partial`), and the source gets no mark in `area_fetches`. The step `bfn` of
+  `glisr data update` copies the two BfN layers, 500 features per page, with `STARTINDEX` after
+  `TYPENAMES`. The first page with fewer features is the last. `offline::bfn::fixture` builds a
+  test file.
 - A POI fetch reads the offline file first (`pois::local`). The parts outside the coverage go
   to Overpass only with `network = "fallback"`. When that part fails, or the network is off,
   the offline POIs stay with a note, and `Store::replace_partial_pois` writes no mark in
