@@ -10,18 +10,21 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-08
-- Commit: a9e6667 (O1 of the offline plan)
-- Done: the Overpass fallback over three instances, the clear of the POIs at the start of a
-  fetch, Esc on a POI keeps the map view, `i` and `e` on the notes open the prompt only. The
-  maintainer erased all stored POIs (backup: `glisr-backup-2026-12-08-094042.sqlite3`).
-- Done: H11 started. The spike O0 and the milestone O1 of `docs/OFFLINE-PLAN.md` are done.
-  `glisr data update` builds `offline/osm.sqlite3` (156 MB) for Germany and the Czech Republic.
-- Open (agent): write the four briefs of O2 (POIs, areas, elevation, places) and spawn them with
-  `--review auto`. Merge `offline-elevation` first. The two open tasks of O0 stay: the BfN terms
-  of use and the text of the DEM licence.
-- Open (user): `just install`, then `glisr data update` (about 6 GB of downloads, osmium-tool
-  from Homebrew). Delete `/tmp/glisr-o0/` and `/tmp/glisr-o1/` after the update.
-- Health: `just check` passes (2153 tests). No worker is live.
+- Commit: 416a97b
+- Done: H11 milestones O0, O1 and O2 of `docs/OFFLINE-PLAN.md`. The POIs, the protected areas
+  (BfN copy and OSM), the elevations (Copernicus DEM) and the region names and the `ob` search
+  come from `offline/osm.sqlite3` and `offline/dem/` first. The web answers only outside the
+  coverage of Germany and the Czech Republic, and only with `offline.network = "fallback"`.
+- Decision of the maintainer: the offline place and state names are local (München, Sachsen,
+  Praha).
+- Open (agent): O3, the network policy and the texts, with the notes in its section of the
+  offline plan. Then O4 (docs) and O5 (the offline map, spike first). The two open tasks of O0
+  stay: the BfN terms of use and the text of the DEM licence.
+- Open (user): `just install`, then `glisr data update`. The new steps `bfn` (about 25 s,
+  84 MB more in the file) and `dem` (83 tiles, 332 MB, about 14 s) run for the first time.
+  Then `glisr route regions` proposes the local names once. Then press `r` on each track with
+  POIs.
+- Health: `just check` passes (2210 tests). No worker is live.
 
 ## The workflow of the maintainer
 
