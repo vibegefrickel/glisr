@@ -10,22 +10,23 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-08
-- Commit: 4fbd7e4
-- Done: H11 is done. O0: the BfN WFS names the GeoNutzV and allows the bulk copy, so the
-  credit says "GeoNutzV, modified". Offline first, then the web, without a setting. The
-  POIs, the areas (box and map), the elevations and the place names come from the offline copy
-  of Germany and the Czech Republic. The maintainer dropped O5, the offline map.
-- Done: the Routes polish: RGB colours (tracked green, planned magenta, areas red with a light
-  fill), Enter enters a box, the first water gap, the map follows the marker, the map takes
-  the keys after a POI, Esc closes only the popup, zoom from 0 to 19, a click on the map
-  closes the popup and the dialogs, no `r` pause after an offline fetch.
-- Done (maintainer): `glisr data update` with the BfN copy and the DEM (2026-12-08, 16:48).
+- Commit: fda27c4
+- Done: H11 is done. Offline first, then the web, without a setting. The POIs, the areas (box
+  and map), the elevations and the place names come from the offline copy of Germany and the
+  Czech Republic. O0: the BfN allows the bulk copy (GeoNutzV, "modified"). O5 is dropped.
+- Done: the Routes polish. The map takes the bright slots of the theme: the tracked track
+  LightGreen, the planned track LightMagenta, the areas and the marker LightRed, and the POIs
+  Water LightBlue, Food LightYellow, Sights LightCyan, Stay & go White. Enter enters a box, and
+  `q` leaves it as Esc does. The map follows the marker, takes the keys after a POI and zooms
+  from 0 to 19. A click on the map closes the popup and the dialogs. The area fill skips the
+  points within 1 px.
+- Done: the Transport tab sends no search before today (Transitous answers 400). `gt` and `R`
+  on a past trip search from today.
 - Decisions of the maintainer: the water gaps keep 5 km. The map tiles stay online.
-- Done: the area fill skips the points within 1 px (`MIN_STEP_PX`). A box of zoom 8 around
-  Leipzig: 1404 areas, 346 042 points, the read 35 ms, the fill 38 ms instead of 156 ms.
-- Open (agent): nothing planned. A shape cache saves only the 35 ms of the read.
-- Open (user): nothing. Try the thinned area fill in Ghostty.
-- Health: `just check` passes (2213 tests). No open review finding. No worker.
+- Open (agent): nothing planned.
+- Open (user): commit this handoff. Look at the theme colours in Ghostty: lavender and the
+  profile can be soft.
+- Health: `just check` passes (2215 tests). No open review finding. No worker.
 
 ## The workflow of the maintainer
 
