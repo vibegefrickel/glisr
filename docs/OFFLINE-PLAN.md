@@ -253,11 +253,27 @@ schema, the read of the GeoJSON sequence, the R*Tree queries and `glisr data upd
   the shapes keep the full `f64` text. Later: round the positions to 6 decimals in
   `shape::text`, and filter the areas by source in the SQL of `offline::read`. The offline
   areas always win over a failed web part, as the POIs do.
-- **O2c elevation:** the DEM download is a step of `glisr data update`. `tracks::elevation`
-  reads the DEM first.
-- **O2d places:** `geo::reverse` and the place search of `ob` ask the offline file first.
+- **O2c elevation (done on 2026-12-08, `94cf7f4`):** the DEM download is a step of
+  `glisr data update`. `tracks::elevation` reads the DEM first. `tiff` 0.11.3 decodes the
+  predictor 3. The 83 tiles of the coverage are 332 MB and took 13.8 s. A second run takes
+  0.2 s. The DEM differs from the API by 0.3 m to 1.3 m at points in valleys and by 16.7 m at
+  one steep point in the Alps.
+- **O2d places (done on 2026-12-08, `3efa15f`, `a425afb`):** `geo::reverse` and the place
+  search of `ob` ask the offline file first. The names are local (decision of the maintainer):
+  München, Sachsen, Praha. The state outlines are off by about 1 km.
 
 ### O3: the network policy and the texts (one worker)
+
+Notes from the O2 workers for O3:
+
+- With `network = "never"` and a missing or old offline file, the status row must say
+  `The offline data is missing or old. Run glisr data update.` Today only the log says it.
+- The sources page gets two credits: "State outlines: Natural Earth (public domain)" and the
+  DEM credit of decision 8. Make sure that the DEM text matches the licence text.
+- `offline::read::areas` parses the shape of every row in a box before it filters by source.
+  A filter by source in the SQL saves that work.
+- `shape::text` keeps the full `f64` text. A round to 6 decimals makes the offline file
+  smaller (the BfN copy alone is 84 MB).
 
 `offline.network = "never"`, the sources page with the OSM date, the DEM credit and the BfN
 date, the note "outside the offline data" in the boxes of the POIs and the areas, and the

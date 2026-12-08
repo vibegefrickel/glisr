@@ -106,7 +106,8 @@ config, data and state directories below one root.
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
   `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/html`, `sheet/packing`, `tui/prefix`, `tui/prompt`, `offline/filter`,
-  `offline/feature`, `offline/poly`, `offline/shape`, `pois/local`) reaches 90
+  `offline/feature`, `offline/poly`, `offline/shape`, `pois/local`, `offline/states`, `offline/dem/grid`,
+  `geo/local`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
   changed.
 
@@ -168,7 +169,8 @@ src/http/          the reqwest client, the form POST with the backoff, and its t
                    (server.rs) with JSON fixtures
 src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
                    (reverse.rs), the coordinates parse (coordinates.rs), `glisr weather add`
-                   (add.rs), `glisr weather list` (list.rs)
+                   (add.rs), `glisr weather list` (list.rs), the reverse lookup, the place search
+                   and the merge of the hits from the offline file (local.rs, pure)
 src/meteo/         the forecast request (forecast/mod.rs) and the parse of its answer
                    (forecast/answer.rs), the WMO code table (codes.rs), the Phosphor icon and tint
                    map (pictures.rs), the fetch with the cache (update.rs), the forecast cache files
@@ -200,7 +202,11 @@ src/offline/       the offline copy of the OSM data in `<data dir>/offline/osm.s
                    read (poly.rs, pure), the shapes and the boxes (shape.rs, pure), the tables
                    and the writer (schema.rs), the R*Tree queries (read/), the pipeline of
                    `glisr data update` with the list `FURTHER_STEPS` and its `Environment`
-                   (update.rs), the step of the BfN copy (bfn.rs), the step of the DEM (dem/),
+                   (update.rs), the step of the BfN copy (bfn.rs), the DEM: the download step
+                   (dem/mod.rs), the bilinear grid (dem/grid.rs, pure), the `tiff` decode
+                   (dem/decode.rs), the cache of 4 tiles (dem/tiles.rs) and the test tile
+                   (dem/fixture.rs), the 30 states of Germany and the Czech Republic from
+                   Natural Earth (states.rs, pure),
                    `Source`: the offline file and the network setting (mod.rs), the test file
                    of `source(dir, network)` (testing.rs, tests only), fixtures/
 src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
@@ -687,6 +693,22 @@ A milestone that adds a module adds its line here.
 - `osmium export` writes a closed way twice, as a `LineString` and as an area.
   `update::read_export` writes the first POI of an id and skips the second. The read tests
   build their file through `read_export`.
+- The offline reverse lookup takes the closest place within 10 km inside the coverage and the
+  state of `offline::states` that holds the point. A point in no state, or without a place,
+  goes to Nominatim with `network = "fallback"`. The offline names are local (the maintainer,
+  2026-12-08): München, Sachsen, Praha, where Nominatim gave Munich, Saxony, Prague. Thus
+  `glisr route regions` proposes once to rename the stored English regions. It sleeps `PAUSE`
+  only before a web request.
+- `ob` lists the local hits first. The geocoder of Open-Meteo answers too, unless the network
+  is `never` or a local name equals the query (ASCII case-insensitive). A test of another
+  module builds an offline file with `offline::write_test_file`.
+- The DEM tiles sit in `<offline dir>/dem/` (`Source::dem_directory()`). The tiles are
+  PixelIsPoint: the tiepoint is the centre of pixel (0, 0). `tracks::elevation::elevations`
+  reads the DEM first and asks the API only for the asked points without a DEM value, and only
+  with `network = "fallback"`. The step `dem` keeps a present tile, counts a failed download
+  and removes each `.tif` outside the cells of the coverage by its path. A cell without land
+  has no tile, and each update asks for it again. A point at a tile edge repeats the edge pixel
+  and does not read the next tile. A test uses `offline::dem::fixture::tile()`.
 - An area fetch reads the offline file first (`areas::Local`): the BfN copy for the parts in
   Germany, when `meta` has `source.bfn`, and the OSM areas for the parts abroad inside the
   coverage. The parts outside the coverage ask the web only with `network = "fallback"`. When
