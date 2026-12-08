@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use anyhow::{Context, bail};
+use anyhow::Context;
 use serde::de::DeserializeOwned;
 
 #[cfg(test)]
@@ -78,6 +78,45 @@ pub(crate) async fn get_json<T: DeserializeOwned>(
 /// answers 502 when its request queue is full, and its answer asks for a retry with a backoff.
 const BUSY: [u16; 3] = [429, 502, 504];
 
+/// A status other than 2xx, with the text of the error.
+#[derive(Debug)]
+struct Status {
+    code: u16,
+    text: String,
+}
+
+impl std::fmt::Display for Status {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for Status {}
+
+/// The status of `error`, if a server answered with a status other than 2xx.
+fn status_of(error: &anyhow::Error) -> Option<u16> {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<Status>())
+        .map(|status| status.code)
+}
+
+/// Tells if `error` is a status of `BUSY` that the waits did not clear.
+pub(crate) fn busy(error: &anyhow::Error) -> bool {
+    status_of(error).is_some_and(|code| BUSY.contains(&code))
+}
+
+/// Tells if another server of the same service can answer: the request got no answer, or the
+/// answer was 429 or a 5xx status.
+pub(crate) fn server_failed(error: &anyhow::Error) -> bool {
+    match status_of(error) {
+        Some(code) => code == 429 || code >= 500,
+        None => error
+            .chain()
+            .any(<dyn std::error::Error>::is::<reqwest::Error>),
+    }
+}
+
 /// Gets a JSON answer as `get_json` does. After a status of `BUSY`, the request waits for the
 /// next entry of `waits` and asks again. Without a wait left, the status is the error.
 pub(crate) async fn get_json_with_backoff<T: DeserializeOwned>(
@@ -135,7 +174,11 @@ async fn json_with_backoff<T: DeserializeOwned>(
         }
         if !status.is_success() {
             let body = response.bytes().await.unwrap_or_default();
-            bail!("request to {host}: HTTP status {status}{}", reason(&body));
+            return Err(Status {
+                code: status.as_u16(),
+                text: format!("request to {host}: HTTP status {status}{}", reason(&body)),
+            }
+            .into());
         }
         let bytes = response
             .bytes()

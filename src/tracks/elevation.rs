@@ -104,21 +104,12 @@ async fn ask_all(
             Ok(found) => values.extend(found.into_iter().map(Some)),
             Err(error) => {
                 values.extend(std::iter::repeat_n(None, batch.len()));
-                busy = still_busy(&error);
+                busy = http::busy(&error);
                 failure.get_or_insert(error);
             }
         }
     }
     (values, failure)
-}
-
-/// Tells if the error is a busy status that the waits did not clear. `get_json_with_backoff`
-/// gives the status only in the text of the error.
-fn still_busy(error: &anyhow::Error) -> bool {
-    let text = format!("{error:#}");
-    ["429", "502", "504"]
-        .iter()
-        .any(|status| text.contains(&format!("HTTP status {status}")))
 }
 
 /// One request for up to `BATCH` coordinates.

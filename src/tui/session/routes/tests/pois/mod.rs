@@ -138,7 +138,7 @@ async fn a_track_with_the_mark_and_no_pois_starts_no_fetch_but_r_fetches() {
 }
 
 #[tokio::test]
-async fn r_fetches_the_areas_and_the_pois_and_a_failed_fetch_keeps_the_stored_pois() {
+async fn r_fetches_the_areas_and_the_pois_and_a_failed_fetch_leaves_none() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, mut messages) = fetched(&dir, &server).await;
@@ -163,13 +163,18 @@ async fn r_fetches_the_areas_and_the_pois_and_a_failed_fetch_keeps_the_stored_po
         "{}",
         session.app.status.text
     );
-    // Without a network, the stored POIs stay and the error shows.
-    let stored = shown(&session);
+    // The start of a fetch removes the stored POIs. Without a network, none come back, and the
+    // error shows.
+    assert_eq!(shown(&session).len(), 2);
     session.area_sites = None;
     session.poi_site = Some(Interpreter::below("http://127.0.0.1:9"));
     session.app.pois.started = None;
     fetch_again(&mut session);
     assert_eq!(session.app.status.text, "Fetching the POIs…");
+    assert!(
+        shown(&session).is_empty(),
+        "the fetch starts without the old POIs"
+    );
     settle(&mut session, &mut messages).await;
     let error = session.app.status.error.clone().unwrap();
     assert!(
@@ -178,28 +183,27 @@ async fn r_fetches_the_areas_and_the_pois_and_a_failed_fetch_keeps_the_stored_po
     );
     let key = (session.app.selected().unwrap().id, TrackKind::Tracked);
     assert!(session.app.pois.error_of(key).is_some());
-    assert_eq!(shown(&session), stored);
-    assert_eq!(stored.len(), 2);
+    assert!(shown(&session).is_empty());
+    assert!(!session.store.pois_fetched(key.0, key.1).unwrap());
 }
 
 #[tokio::test]
-async fn a_remark_without_elements_keeps_the_stored_pois_and_shows_the_note() {
+async fn a_remark_without_elements_leaves_no_pois_and_shows_the_note() {
     let dir = tempfile::tempdir().unwrap();
     let server = services().await;
     let (mut session, mut messages) = fetched(&dir, &server).await;
-    let stored = shown(&session);
-    assert_eq!(stored.len(), 2);
+    assert_eq!(shown(&session).len(), 2);
     let timed_out = json!({ "remark": "runtime error: Query timed out", "elements": [] });
     let busy = Server::start(vec![("/overpass", Reply::ok(timed_out.to_string()))]).await;
     session.poi_site = Some(Interpreter::below(busy.base()));
     session.app.pois.started = None;
     fetch_again(&mut session);
     settle(&mut session, &mut messages).await;
-    assert_eq!(shown(&session), stored);
+    assert!(shown(&session).is_empty());
     let id = session.app.selected().unwrap().id;
     let ridge = session.store.adventures().unwrap();
     let ridge = ridge.iter().find(|adventure| adventure.id == id).unwrap();
-    assert_eq!(ridge.track(TrackKind::Tracked).unwrap().pois, stored);
+    assert!(ridge.track(TrackKind::Tracked).unwrap().pois.is_empty());
     let error = session.app.status.error.clone().unwrap();
     assert!(error.contains("Query timed out"), "{error}");
     let key = (id, TrackKind::Tracked);

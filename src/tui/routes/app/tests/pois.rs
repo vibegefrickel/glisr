@@ -75,7 +75,7 @@ fn the_inner_cursor_moves_over_the_listed_pois_of_the_track_of_the_view() {
 }
 
 #[test]
-fn enter_centres_the_map_on_the_poi_and_esc_brings_the_whole_track_back() {
+fn enter_centres_the_map_on_the_poi_and_esc_keeps_the_view() {
     let mut app = on_ridge();
     app.detail_scroll = 7;
     app.poi_cursor = 1;
@@ -89,9 +89,15 @@ fn enter_centres_the_map_on_the_poi_and_esc_brings_the_whole_track_back() {
     // With the popup open, `k` moves the popup to the POI before.
     app.apply(Action::Up);
     assert_eq!(app.focus_of(AdventureId(1)).unwrap().osm_id, "node/1");
+    app.map_view.steps = 2;
     app.apply(Action::Back);
     assert_eq!(app.poi_focus, None, "the first Esc closes the popup");
     assert!(app.in_box);
+    assert!(
+        app.map_view.around.is_some(),
+        "the map keeps the POI in its centre"
+    );
+    assert_eq!(app.map_view.steps, 2, "the map keeps its zoom");
     app.apply(Action::Up);
     assert_eq!(
         app.poi_focus, None,

@@ -16,7 +16,7 @@ use crate::{
     model::{Adventure, Poi},
     pois::facts::{self, Fact},
     tui::{
-        frame::{self, display_width},
+        frame::{self, display_width, truncate_width},
         routes::{app::App, draw::pois::group_color},
     },
 };
@@ -51,13 +51,13 @@ pub(super) fn draw_popup(frame: &mut Frame<'_>, app: &App, adventure: &Adventure
         .shown_pois(adventure)
         .map_or_else(Vec::new, |(_, pois)| pois.iter().collect());
     let lines = popup_lines(poi, &facts::facts(poi, &all, series));
-    let title = format!(
-        " {} ",
-        poi.name.as_deref().unwrap_or_else(|| poi.category.short())
-    );
-    let Some((popup, pointer)) = place(area, &lines, display_width(&title)) else {
+    let name = poi.name.as_deref().unwrap_or_else(|| poi.category.short());
+    let Some((popup, pointer)) = place(area, &lines, display_width(name) + 2) else {
         return;
     };
+    // A cut name keeps one space before the right corner, as on the left.
+    let room = usize::from(popup.width.saturating_sub(EDGES));
+    let title = format!(" {} ", truncate_width(name, room));
     let color = group_color(poi.category.group());
     let ground = Style::new().bg(ground());
     let block = Block::bordered()

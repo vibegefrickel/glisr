@@ -350,7 +350,7 @@ impl App {
     /// commands go on to the keys of the tab.
     fn inside_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
         match (self.detail_box, action) {
-            (DetailBox::Pois(_), Action::Back) if self.poi_focus.is_some() => self.end_poi_focus(),
+            (DetailBox::Pois(_), Action::Back) if self.poi_focus.is_some() => self.close_popup(),
             (_, Action::Back) => self.in_box = false,
             (_, Action::Help | Action::NextLayer | Action::ToggleAreas | Action::ToggleLegend) => {
                 return ControlFlow::Continue(());

@@ -253,3 +253,19 @@ fn a_version_18_file_marks_each_track_with_pois() {
     assert!(store.pois_fetched(id, TrackKind::Planned).unwrap());
     assert!(!store.pois_fetched(empty, TrackKind::Planned).unwrap());
 }
+
+#[test]
+fn a_clear_removes_the_pois_and_the_mark_of_one_track() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let stamp = bench.store.stamp(id, TrackKind::Planned);
+    bench
+        .store
+        .replace_pois(id, TrackKind::Planned, &stamp, &[poi("node/1", 0, None)])
+        .unwrap();
+    bench.store.clear_pois(id, TrackKind::Tracked).unwrap();
+    assert_eq!(pois_of(&bench, id).len(), 1, "another kind keeps its POIs");
+    bench.store.clear_pois(id, TrackKind::Planned).unwrap();
+    assert!(pois_of(&bench, id).is_empty());
+    assert!(!bench.store.pois_fetched(id, TrackKind::Planned).unwrap());
+}

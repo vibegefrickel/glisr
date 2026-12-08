@@ -7,7 +7,7 @@ fn the_default_sites_are_the_real_services() {
     let sites = AreaSites::default();
     assert!(sites.bfn.starts_with("https://geodienste.bfn.de/"));
     assert_eq!(sites.bfn_retry, bfn::RETRY_WAIT);
-    assert!(sites.overpass.url.starts_with("https://overpass-api.de/"));
+    assert!(sites.overpass.urls[0].starts_with("https://overpass-api.de/"));
     assert_eq!(sites.overpass.waits.len(), 2);
 }
 

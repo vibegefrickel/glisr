@@ -15,8 +15,9 @@
 //! a day, and gives each client a few slots. An answer with the status 429 means that no slot is
 //! free, and 502 or 504 means that the server is at capacity. A long track splits into at most
 //! `MOST_QUERIES` queries (`corridor::split`), and `ask` lets one request of the areas or of the
-//! POIs run at a time, with a User-Agent that names glisr. After 429, 502 or 504, `ask` waits and
-//! asks again.
+//! POIs run at a time, with a User-Agent that names glisr. When an instance gives no answer, 429
+//! or a 5xx status, `ask` asks the next instance of `INTERPRETERS`. After a round with 429, 502
+//! or 504, `ask` waits and asks again.
 
 use std::{collections::HashMap, time::Duration};
 
@@ -32,8 +33,13 @@ use crate::{
     pois::query::QUERY_LIMIT,
 };
 
-/// The interpreter of the main Overpass instance.
-pub(crate) const INTERPRETER: &str = "https://overpass-api.de/api/interpreter";
+/// The interpreters of the public Overpass instances, the main instance first. When one gives
+/// no answer, 429 or a 5xx status, `ask` goes on with the next.
+pub(crate) const INTERPRETERS: [&str; 3] = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+];
 
 /// The wait for one answer. Overpass stops a query after the 60 s of `[timeout:60]`, and a busy
 /// server sent that remark after 94 s, so the wait is longer. The areas and the POIs share it.
@@ -46,18 +52,18 @@ const BACKOFF: [Duration; 2] = [Duration::from_secs(15), Duration::from_secs(45)
 /// The one request to Overpass that runs now. The fetches of the areas and of the POIs share it.
 static SLOT: Semaphore = Semaphore::const_new(1);
 
-/// An Overpass interpreter and the waits after a busy answer. A test points it at the test
-/// server.
+/// The Overpass interpreters in the order of the asks, and the waits after a busy answer. A
+/// test points it at the test server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Interpreter {
-    pub(crate) url: String,
+    pub(crate) urls: Vec<String>,
     pub(crate) waits: Vec<Duration>,
 }
 
 impl Default for Interpreter {
     fn default() -> Self {
         Self {
-            url: INTERPRETER.to_owned(),
+            urls: INTERPRETERS.map(str::to_owned).to_vec(),
             waits: BACKOFF.to_vec(),
         }
     }
@@ -68,7 +74,7 @@ impl Interpreter {
     #[cfg(test)]
     pub(crate) fn below(base: &str) -> Self {
         Self {
-            url: format!("{base}/overpass"),
+            urls: vec![format!("{base}/overpass")],
             waits: Vec::new(),
         }
     }
@@ -76,7 +82,9 @@ impl Interpreter {
 
 /// The answer of `query`. The request waits for the slot, so one request runs at a time. The
 /// query goes as the form field `data` of a POST request, which Overpass accepts, so a long
-/// line of a track does not meet the limit of a request line.
+/// line of a track does not meet the limit of a request line. Each round asks the interpreters
+/// in order until one answers. After a round with a busy answer, the next wait comes and the
+/// next round starts. The error of the last interpreter is the error of the ask.
 pub(crate) async fn ask<T: DeserializeOwned>(
     client: &reqwest::Client,
     interpreter: &Interpreter,
@@ -86,9 +94,29 @@ pub(crate) async fn ask<T: DeserializeOwned>(
         .acquire()
         .await
         .context("wait for the slot of Overpass")?;
-    let url = reqwest::Url::parse(&interpreter.url)
-        .with_context(|| format!("build the URL {}", interpreter.url))?;
-    http::post_form_with_backoff(client, url, &[("data", query)], &interpreter.waits).await
+    let mut waits = interpreter.waits.iter();
+    loop {
+        let mut busy = false;
+        let mut last = None;
+        for url in &interpreter.urls {
+            let parsed =
+                reqwest::Url::parse(url).with_context(|| format!("build the URL {url}"))?;
+            match http::post_form_with_backoff(client, parsed, &[("data", query)], &[]).await {
+                Ok(answer) => return Ok(answer),
+                Err(error) if http::server_failed(&error) => {
+                    tracing::info!(error = %error, "Overpass fails, ask the next interpreter");
+                    busy |= http::busy(&error);
+                    last = Some(error);
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let error = last.context("no Overpass interpreter")?;
+        let Some(wait) = waits.next().filter(|_| busy) else {
+            return Err(error);
+        };
+        tokio::time::sleep(*wait).await;
+    }
 }
 
 /// The attribution of the OSM areas and the POIs in the data sources of the help.

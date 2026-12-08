@@ -126,8 +126,9 @@ fn draw_whole(
         return (None, Legend::default());
     };
     let Some((south_west, north_east)) = app
-        .focus_of(adventure.id)
-        .map(|focus| around(focus.at))
+        .map_view
+        .around
+        .map(around)
         .or_else(|| bounds(adventure))
     else {
         let note = "No track yet. `glisr route import <file.gpx>` adds one.";

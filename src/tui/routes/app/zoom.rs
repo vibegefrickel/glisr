@@ -10,6 +10,7 @@ use ratatui::layout::{Position, Rect};
 
 use crate::{
     map::tiles::{MAX_ZOOM, MapFrame, zoom_at},
+    model::Coordinate,
     tracks::shape::Shape,
     tui::routes::{
         app::{App, Pane},
@@ -36,6 +37,9 @@ pub(crate) struct MapView {
     /// The frame of the fit of the tracks at the last draw of the tile map. It stays when the
     /// map leaves the view, so the profile keeps the cut of the zoom and the pan.
     pub(crate) fit: Option<MapFrame>,
+    /// The POI of Enter in the centre of the fit. It stays after Esc closes the popup, so the
+    /// map keeps its view. `0` and another adventure end it.
+    pub(crate) around: Option<Coordinate>,
 }
 
 /// The place of the tile map in the last draw.

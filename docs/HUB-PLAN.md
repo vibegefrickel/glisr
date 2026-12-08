@@ -125,7 +125,10 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
     at a time.
   - The timeout is 120 s on the client and 60 s in the query. A busy server sent the remark of a
     query that ran out of time after 94 s.
-  - After 429, 502 or 504, `ask` waits 15 s, then 45 s. Then the status is the error.
+  - `ask` asks overpass-api.de, then overpass.private.coffee, then overpass.kumi.systems
+    (`overpass::INTERPRETERS`). No answer, 429 or a 5xx passes the query to the next instance.
+    After a round with 429, 502 or 504, `ask` waits 15 s, then 45 s. Then the status of the last
+    instance is the error (2026-12-08).
   - A track splits into several queries when the simplified line is too far from the track: more
     than 250 m for the areas (`corridor::WIDEST_DEVIATION_M`), more than the corridor for the
     POIs. A POI query also splits when its corridor is larger than 150 km²: a query of 139 km²
@@ -456,9 +459,10 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
   the list. `pois.corridor_m` changes the corridor: 500 m by default (1000 m until 2026-12-06), from 100
   to 2000. A
-  failed fetch and an answer with a `remark` keep the stored POIs and show the error or the
-  note. A long track with several queries keeps no partial result: when one query fails, the
-  stored POIs stay, and `r` fetches all again (2026-11-29, the same rule as a failed area source).
+  fetch starts with the removal of the stored POIs of its track and of its mark (2026-12-08). A
+  failed fetch and an answer with a `remark` store no POIs and show the error or the note. A
+  long track with several queries keeps no partial result: when one query fails, the track has
+  no POIs, and `r` fetches all again.
 - **Opening hours** (2026-11-27). `cargo deny` rejects `chrono`, so glisr cannot use the crate
   `opening-hours`. glisr shows the tag `opening_hours` as OSM gives it, with the spaces joined,
   cut to 18 cells with `…`. glisr does not show `open` or `closed`. On 2026-11-29 the
@@ -913,8 +917,8 @@ track in red on top of the dimmed planned track.
   - `Ctrl-d`, `Ctrl-u` and the wheel scroll the column and do not move the cursor.
   - On a POI, `Enter` centres the map on the POI and opens its popup next to the centre. `j` and
     `k` move the popup to the next POI. `og` opens the POI in Google Maps, `oo` on OpenStreetMap
-    and `ow` on its website. The first Esc, `Tab` or another adventure closes the popup and shows
-    the whole track again. The second Esc leaves the box.
+    and `ow` on its website. The first Esc closes the popup, and the map keeps its view. `0` or
+    another adventure shows the whole track again. The second Esc leaves the box.
 
 ## The screen of the Transport tab
 
@@ -976,7 +980,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `og` | Routes, a POI | opens the POI in Google Maps |
 | `oo` | Routes, a POI | opens the POI on openstreetmap.org |
 | `ow` | Routes, a POI | opens the website of the POI, when OSM knows one |
-| `Enter` | Routes, a POI | centres the map on the POI and opens its popup. Esc, `0` or another adventure shows the whole track |
+| `Enter` | Routes, a POI | centres the map on the POI and opens its popup. Esc closes the popup. `0` or another adventure shows the whole track |
 | `zo` | Gear | the next order of the rows |
 | `oo` | Weather | opens the place in the browser: OSM in the places pane, Open-Meteo in the weather pane |
 | `od` | Transport | opens bahn.de with the result under the cursor or the selected way |

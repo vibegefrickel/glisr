@@ -330,7 +330,7 @@ impl App {
                 self.overlay = Some(Overlay::Filter);
             }
             Action::Quit => return Some(Command::Quit),
-            Action::Back if self.poi_focus.is_some() => self.end_poi_focus(),
+            Action::Back if self.poi_focus.is_some() => self.close_popup(),
             Action::NextLayer => return self.next_layer(),
             Action::ToggleAreas => self.toggle_areas(),
             Action::ToggleLegend => self.toggle_legend(),

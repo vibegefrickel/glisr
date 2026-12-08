@@ -336,9 +336,11 @@ A milestone that adds a module adds its line here.
   a fetch clears only the error that its own kind wrote (`Fetches::shown`).
 - No test asks Overpass for the POIs. The session tests of Routes set `Session::poi_site` to
   `None`, and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets
-  one Overpass request run at a time, for the areas and the POIs, and waits after 429, 502 or 504.
-  The session drops a `PoisFetched` of a changed track (`Stamp`). The first remark of Overpass
-  ends the POI fetch, and the `PoisFetched` with the note keeps the stored POIs.
+  one Overpass request run at a time, for the areas and the POIs. It asks the instances of
+  `INTERPRETERS` in order: no answer, 429 or a 5xx passes the query to the next. After a round
+  with 429, 502 or 504, it waits and asks again. The session drops a `PoisFetched` of a changed
+  track (`Stamp`). The start of a POI fetch removes the POIs and the mark of its track
+  (`Store::clear_pois`). The first remark of Overpass ends the POI fetch and stores no POIs.
 - A POI category gets its group from `PoiCategory::group`: Water, Food, Sights or Stay & go. The
   colour of the group comes only from `tui::routes::draw::poi_color`, an ANSI slot of the terminal
   theme, for the tile map, the braille map, the legend and the box. All protected areas take
@@ -382,10 +384,11 @@ A milestone that adds a module adds its line here.
   and a new spec. Until the new picture comes, a picture that differs only in its frame stands in
   with its crop (`MapSpec::same_scene`). A draw test reads the crop from the flush of
   `PictureCache` (`tests/zoom.rs`, `crop_of`).
-- `App::map_view` belongs to the adventure in view. `follow_selection`, `0`, `Enter` on a POI and
-  Esc reset it. The draw writes `map_view.drawn`, and it is `None` while the tile map is not
-  in view. `=` and `-` then show an error, and `0` still leaves the POI box. `=`, `-` and `0`
-  work only in the Map box.
+- `App::map_view` belongs to the adventure in view. `follow_selection`, `0` and `Enter` on a
+  POI reset it. Esc only closes the popup: `MapView::around` keeps the POI in the centre of the
+  fit. The draw writes `map_view.drawn`, and it is `None` while the tile map is not in view. `=`
+  and `-` then show an error, and `0` still leaves the POI box. `=`, `-` and `0` work only in the
+  Map box.
 - After a zoom or a pan, the profile shows the part of each track inside the box of the map
   (`MapView::track_span`). `MapView::boxed` is the one computation of the box for the tile map,
   the braille map and the profile. `view_frame` keeps the frame of the fit in `MapView::fit`, and

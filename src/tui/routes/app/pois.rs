@@ -2,8 +2,8 @@
 //! network one time per run, and `r` asks again (`Fetches`). Inside a box of POIs,
 //! Enter centres the map on the POI under the cursor and opens its popup, `j` and `k` then move
 //! the popup from POI to POI, and `og`, `oo` and `ow` open the POI in Google Maps, on OSM and on
-//! its website. `0` in the Map box, Esc in the details and another adventure close the popup and
-//! bring the map of the whole track back.
+//! its website. Esc closes the popup, and the map keeps its view. `0` in the Map box and another
+//! adventure bring the map of the whole track back.
 
 use ratatui::layout::Position;
 
@@ -81,8 +81,9 @@ impl App {
     /// The map shows the POI of `focus` in its centre, with its popup. The column scrolls to the
     /// top, so the map shows.
     fn focus_on(&mut self, focus: PoiFocus) {
-        self.poi_focus = Some(focus);
         self.reset_map_view();
+        self.map_view.around = Some(focus.at);
+        self.poi_focus = Some(focus);
         // The popup names the POI, and the message row keeps the keys of the popup.
         self.status.text.clear();
         self.detail_scroll = 0;
@@ -143,7 +144,12 @@ impl App {
             .map(|(_, poi)| (poi.category.group(), poi.osm_id.clone()))
     }
 
-    /// Esc after Enter on a POI, and `0`: the map shows the whole track again, without a zoom.
+    /// Esc after Enter on a POI: only the popup closes, and the map keeps its view.
+    pub(super) fn close_popup(&mut self) {
+        self.poi_focus = None;
+    }
+
+    /// `0`: the map shows the whole track again, without a zoom.
     pub(super) fn end_poi_focus(&mut self) {
         self.poi_focus = None;
         self.reset_map_view();

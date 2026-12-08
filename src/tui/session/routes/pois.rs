@@ -2,7 +2,8 @@
 //! `Msg::PoisFetched`. The store write happens in the loop. A track without POIs and without the
 //! mark of a complete fetch asks one time per run, when its adventure shows and its shape is
 //! there. `r` asks again for the areas and
-//! the POIs. A failed fetch keeps the stored POIs and shows its error.
+//! the POIs. The start of a fetch removes the stored POIs of the track, so a failed fetch leaves
+//! none and shows its error.
 
 use std::time::Instant;
 
@@ -129,6 +130,7 @@ impl Session {
         let lines = shape.lines.clone();
         let config = self.pois_config.clone();
         self.app.pois.start((id, kind), Instant::now());
+        self.clear_pois(id, kind);
         let tx = self.tx.clone();
         tokio::spawn(async move {
             let result = pois::fetch(&interpreter, lines, &config).await;
@@ -148,6 +150,19 @@ impl Session {
         Refetch::Started
     }
 
+    /// Removes the stored POIs of the track before a fetch, so the map shows only what the
+    /// fetch finds. A failed write keeps the old POIs and the fetch goes on.
+    fn clear_pois(&mut self, id: AdventureId, kind: TrackKind) {
+        match self
+            .store
+            .clear_pois(id, kind)
+            .and_then(|()| self.store.adventures())
+        {
+            Ok(adventures) => self.app.reloaded(adventures),
+            Err(error) => tracing::warn!(error = %error, "clear the POIs before the fetch"),
+        }
+    }
+
     /// A fetch ended. Its result goes into the app, then the selected adventure gets its own
     /// fetch, if it needs one.
     pub(super) fn pois_fetched(
@@ -163,8 +178,7 @@ impl Session {
     }
 
     /// The POIs go into the store, and the adventures load again. A result for a track that
-    /// changed meanwhile drops. An error, or an answer that stopped early, keeps the stored
-    /// POIs. The status row shows the error or the note only while the track is in view.
+    /// changed meanwhile drops. An error, or an answer that stopped early, stores no POIs. The status row shows the error or the note only while the track is in view.
     fn keep_pois(&mut self, key: TrackKey, stamp: &Stamp, result: Result<Fetched, String>) {
         let (id, kind) = key;
         let current = self
@@ -189,7 +203,7 @@ impl Session {
             }
         };
         // A remark means that the query stopped early, mostly with no elements at all. The
-        // stored POIs stay, and the note shows.
+        // note shows, and the track keeps no POIs.
         if let Some(note) = fetched.note {
             self.app.pois.ended(key, None);
             if shows {
