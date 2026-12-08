@@ -105,7 +105,8 @@ config, data and state directories below one root.
   `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
-  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/html`, `sheet/packing`, `tui/prefix`, `tui/prompt`) reaches 90
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/html`, `sheet/packing`, `tui/prefix`, `tui/prompt`, `offline/filter`,
+  `offline/feature`, `offline/poly`, `offline/shape`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
   changed.
 
@@ -118,7 +119,7 @@ src/cli/           clap: `glisr` (the TUI), `glisr import`, `glisr export`, `gli
                    `glisr weather list`, `glisr weather add`, `glisr route import`,
                    `glisr route export`, `glisr route list`, `glisr route merge`,
                    `glisr route split`, `glisr route regions`, `glisr route sheet`, `glisr backup`,
-                   `glisr paths`, and
+                   `glisr paths`, `glisr data update`, `glisr data status`, and
                    the run of each
                    command (mod.rs),
                    tests.rs
@@ -160,7 +161,8 @@ src/import/        `glisr import` (mod.rs), the CSV parse and the units (csv.rs)
 src/config/        config.toml (mod.rs): Config with a frame::Layout, `pictures`, `forecast_days`,
                    `map.cache_mib`, `map.saturation`, `map.fade`, `routes.brouter_profile` and
                    `routes.file_picker`,
-                   `pois.categories`, `pois.corridor_m`, the defaults for a missing file, tests.rs
+                   `pois.categories`, `pois.corridor_m`, `offline.regions`, `offline.network`,
+                   the defaults for a missing file, tests.rs
 src/http/          the reqwest client, the form POST with the backoff, and its test server
                    (server.rs) with JSON fixtures
 src/geo/           the place search of Open-Meteo (search.rs), the reverse lookup of Nominatim
@@ -189,6 +191,14 @@ src/transit/       the plan request of Transitous (mod.rs), the read of an itine
                    (itinerary.rs, pure), the stops near a point for `gt` and the geocode of a name (stops.rs), the URLs of
                    bahn.de and l.de (booking.rs, pure), fixtures/
 src/sky/           the sun times (sun.rs) and the moon phase (moon.rs), pure
+src/offline/       the offline copy of the OSM data in `<data dir>/offline/osm.sqlite3`: the
+                   paths and `glisr data status` (mod.rs), the download of the Geofabrik
+                   extracts with the MD5 check (download.rs), the osmium filter from the tables
+                   of glisr (filter.rs, pure), the seam of osmium-tool (osmium.rs), the read of
+                   a GeoJSON line into a POI, an area or a place (feature/, pure), the `.poly`
+                   read (poly.rs, pure), the shapes and the boxes (shape.rs, pure), the tables
+                   and the writer (schema.rs), the R*Tree queries (read/), the pipeline of
+                   `glisr data update` with the list `FURTHER_STEPS` (update.rs), fixtures/
 src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
                    URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM (layer.rs,
                    pure), the tile cache with the expiry and the cap (cache/), the fetch through the
@@ -654,6 +664,25 @@ A milestone that adds a module adds its line here.
   of a category take that colour. The list kinds keep ANSI colours. The closet and lists table
   headings take `DarkGray` with `White`. In the unfocused pane, `soften_headings` removes the dim
   of `frame::dim_pane` from these headings and gives them `colors::unfocused_heading()`.
+- Only the module `offline` opens `osm.sqlite3`. `glisr backup` does not copy it, and
+  `GLISR_HOME` moves it. Read it only through `offline::read::Offline`. The R*Tree tables are
+  `pois_index`, `areas_index` and `places_index`, with the columns `west`, `east`, `south` and
+  `north`. A point has a box of zero size. A query of the POIs reads the exact point after the
+  R*Tree, because the R*Tree keeps 32-bit floats. `places_named` uses `LIKE` with `\` as the
+  escape and ignores the case of ASCII letters only.
+- No test runs osmium or asks Geofabrik. The CLI tests set `Sites::osmium` to
+  `offline::osmium::fake`, which writes `offline/fixtures/export.geojsonseq` for `export`, and
+  `Sites::geofabrik` to the test server. Only `glisr data update` needs osmium-tool.
+- `glisr data update` writes `osm.sqlite3.new`, then renames it. A failed update keeps the old
+  file and the downloads, so the next run keeps a `.pbf` whose MD5 matches. A successful update
+  removes each download and each file between the steps by its path. The date of an extract in
+  `meta` (`source.osm.<region>`) is the modification time of its `.pbf`, and a download sets it
+  to the `Last-Modified` time of Geofabrik.
+- `osmium export` writes a closed way twice, as a `LineString` and as an area.
+  `update::read_export` writes the first POI of an id and skips the second. The read tests
+  build their file through `read_export`.
+- A new source of the offline file is one entry in `offline::update::FURTHER_STEPS`. The step
+  gets the connection of the new file inside its transaction and the offline directory.
 - Each Nerd Font glyph takes a slot of 2 cells, because `unicode-width` gives 1 for the Private
   Use Area and many terminals draw the glyph wider. No text starts in the cell after a glyph.
   When a glyph stands directly left of the picker border, the picker box moves one cell right
