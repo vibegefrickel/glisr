@@ -2,7 +2,7 @@
 //! One request takes up to 100 coordinates, and the answer is `{"elevation": [38.0, ...]}` in
 //! the order of the request. The fill asks for about one point per 90 m and interpolates the
 //! points between. A DEM tile of the offline directory answers first, and the API gets only the
-//! points that no tile covers, and only when the offline rule allows the web.
+//! points that no tile covers.
 
 use std::time::Duration;
 
@@ -71,7 +71,7 @@ pub(crate) async fn elevations(
     (values, failure)
 }
 
-/// The elevation of each point: the DEM value, else the API when the web is allowed.
+/// The elevation of each point: the DEM value, else the API.
 async fn with_dem(
     client: &reqwest::Client,
     base: &str,
@@ -295,7 +295,7 @@ mod tests {
 
     #[tokio::test]
     async fn close_points_ask_one_point_per_90_m_and_fill_the_points_between() {
-        // 500 points 11 m apart: the old fill sent 5 requests.
+        // 500 points 11 m apart.
         let close: Vec<Coordinate> = (0..500)
             .map(|index| Coordinate {
                 latitude: 50.0 + f64::from(index) / 10_000.0,

@@ -12,7 +12,8 @@ use crate::{
     transit::{Plan, Search},
 };
 
-/// The error is the text of the error chain (`{error:#}`), so a message can be cloned and shown.
+/// The error is the text of the error chain (`{error:#}`), so the loop can clone and show a
+/// message.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Msg {
     /// A fetch of all places ended: the forecasts in the order of the places and the places that
@@ -89,7 +90,7 @@ pub(crate) enum Msg {
         stamp: route::Stamp,
         result: Result<Forecast, String>,
     },
-    /// The task of `:sheet` wrote the sheet of an adventure: the path of its HTML file, or the
+    /// The task of `:sheet` wrote the sheet of an adventure: the path of its PDF file, or the
     /// error.
     SheetWritten(Result<std::path::PathBuf, String>),
 }

@@ -1,8 +1,7 @@
 //! The task of the tile map: the fetch of the tiles of the box through the cache, with the
 //! overlay of the BfN after `za`, the picture with the areas and the tracks, and then the trim of
-//! the cache to its cap. One task runs at a
-//! time. The task sends `Msg::MapRendered` before the trim, and the session puts the picture
-//! into the shared picture store.
+//! the cache to its cap. One task runs at a time. The task sends `Msg::MapRendered` before the
+//! trim, and the session puts the picture into the shared picture store.
 
 use std::{
     path::PathBuf,
@@ -54,7 +53,7 @@ pub(crate) struct MapTiles {
     pub(crate) cap: u64,
     /// How the render softens the tiles, from `map.saturation` and `map.fade`.
     pub(crate) look: Look,
-    /// The layers whose server blocked us. The pictures share it, so the wait lasts 10 minutes.
+    /// The layers whose server blocked glisr. The pictures share it, so the wait lasts 10 minutes.
     pub(crate) blocked: Blocked,
     /// The one client of all pictures, so the connections stay open across zooms and pans.
     pub(crate) client: Arc<OnceLock<reqwest::Client>>,
@@ -73,7 +72,8 @@ pub(crate) struct Trimmer {
 }
 
 impl Trimmer {
-    /// Whether a trim may start at `now`. The first one of a session may. A `true` marks it as running.
+    /// Whether a trim can start at `now`. The first trim of a session can. A `true` marks it as
+    /// running.
     pub(crate) fn begin(&mut self, now: Instant) -> bool {
         let due = !self.running
             && self
@@ -110,9 +110,9 @@ impl Session {
                 Some(TrackLine {
                     lines: shape.lines.clone(),
                     color: palette.rgb(track_color(stroke.kind)),
-                    alpha: track_alpha(stroke.kind, stroke.bright),
-                    bright: stroke.bright,
-                    marked: stroke.marked,
+                    alpha: track_alpha(stroke.kind, stroke.top),
+                    bright: stroke.top,
+                    marked: stroke.top,
                 })
             })
             .collect();
@@ -174,7 +174,7 @@ impl Session {
 }
 
 /// The tiles of `spec` from the cache or the servers, then the picture, and the bytes that came
-/// from the servers. A picture with no tile at all is an error. A missing tile leaves a gap. The
+/// from the servers. A picture without any tile is an error. A missing tile leaves a gap. The
 /// protected areas come from the offline file, else from the WMS of the BfN. A missing tile of
 /// an overlay leaves no area or route there and does not count as a gap.
 async fn picture(

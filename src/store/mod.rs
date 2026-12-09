@@ -133,7 +133,7 @@ fn expect_changed(changed: usize, what: &str) -> Result<()> {
     Ok(())
 }
 
-/// Reads one number of the row with `id`, so an unknown id is an error with a clear message.
+/// Reads one number of the row with `id`, so an unknown id is an error.
 fn lookup(connection: &Connection, sql: &str, id: i64, what: &str) -> Result<i64> {
     connection
         .query_row(sql, [id], |row| row.get(0))

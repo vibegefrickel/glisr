@@ -84,7 +84,7 @@ pub(crate) fn itinerary(departure: &str, arrival: &str) -> Itinerary {
 pub(crate) fn way(id: i64, departure: &str) -> Trip {
     let arrival = (at(departure) + jiff::SignedDuration::from_mins(108)).to_string();
     Trip {
-        neighbours: Neighbours::default(),
+        neighbours: crate::model::Neighbours::default(),
         origin: "Ashford".to_owned(),
         destination: format!("Stop {id}"),
         itinerary: itinerary(departure, &arrival),

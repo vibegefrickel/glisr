@@ -45,6 +45,9 @@ use crate::{
     tui::session::{Lend, Session},
 };
 
+/// The cells of a help box on an 80x26 terminal: the box keeps a margin of 4 columns.
+const HELP_COLUMNS: u16 = 80 - 4;
+
 /// What the tabs start with: the library of the Gear tab, the places of the Weather tab and the
 /// adventures of the Routes tab.
 pub(crate) type Data = (Library, Vec<Place>, Vec<Adventure>);

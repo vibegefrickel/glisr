@@ -319,8 +319,8 @@ impl App {
         self.detail_follow = true;
     }
 
-    /// `i` or Enter on the focused box: a box with a mode inside takes the keys, a box with a jump runs
-    /// it, and a box of the notes opens the prompt of the note, as `e` does there.
+    /// `i` or Enter on the focused box: a box with a mode inside takes the keys, a box with a
+    /// jump runs it, and a box of the notes opens the prompt of the note, as `e` does there.
     fn enter_box(&mut self) -> Option<Command> {
         let target = self.detail_box;
         match target {
@@ -347,8 +347,8 @@ impl App {
     }
 
     /// A key inside a box. Esc and `q` leave the box, and on the map they first close the popup
-    /// of a POI. A key that the box does not use does nothing. Only `?`, the view keys of `z` and the
-    /// commands go on to the keys of the tab.
+    /// of a POI. A key that the box does not use does nothing. Only `?`, the view keys of `z` and
+    /// the commands go on to the keys of the tab.
     fn inside_key(&mut self, action: Action) -> ControlFlow<Option<Command>> {
         match (self.detail_box, action) {
             // `q` leaves a box as Esc does, so it never quits from inside a box.
@@ -486,7 +486,6 @@ impl App {
                 .get(self.poi_cursor)?
                 .first()
                 .copied(),
-            // On the map, the POI of the popup.
             DetailBox::Map => {
                 let focus = self.focus_of(adventure.id)?;
                 let (_, pois) = self.shown_pois(adventure)?;

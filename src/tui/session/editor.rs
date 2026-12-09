@@ -79,7 +79,8 @@ pub(super) fn open_sheet(
 /// The wait for the answer of one place search.
 const SEARCH_TIMEOUT: Duration = Duration::from_secs(10);
 
-/// Asks the offline places and the place search of Open-Meteo at `site` for `query` in a task. `message` makes the `Msg` of the tab from the query and the hits.
+/// Asks the offline places and the place search of Open-Meteo at `site` for `query` in a task.
+/// `message` makes the `Msg` of the tab from the query and the hits.
 pub(super) fn spawn_place_search(
     tx: mpsc::UnboundedSender<Msg>,
     site: String,

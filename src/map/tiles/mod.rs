@@ -73,7 +73,6 @@ fn world_size(zoom: u8) -> f64 {
     f64::from(TILE_SIZE) * f64::from(tiles_across(zoom))
 }
 
-/// The world pixel of `coordinate` at `zoom`: x grows to the east, y to the south.
 /// The place of `coordinate` in shares of the world, as `MapFrame::centre_share` gives it.
 pub(crate) fn share_of(coordinate: Coordinate) -> (f64, f64) {
     let (x, y) = world_pixel(coordinate, 0);
@@ -81,6 +80,7 @@ pub(crate) fn share_of(coordinate: Coordinate) -> (f64, f64) {
     (x / size, y / size)
 }
 
+/// The world pixel of `coordinate` at `zoom`: x grows to the east, y to the south.
 fn world_pixel(coordinate: Coordinate, zoom: u8) -> (f64, f64) {
     let size = world_size(zoom);
     let x = (coordinate.longitude + 180.0) / 360.0 * size;

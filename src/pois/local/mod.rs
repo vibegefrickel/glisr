@@ -10,11 +10,8 @@ use crate::{
 };
 
 /// The edge in degrees at which a box of the track closes. A box over a whole diagonal track
-/// would hold most of a region, and the R*Tree reads many boxes cheaply.
+/// holds most of a region, and the R*Tree reads many boxes at a low cost.
 const EDGE_DEGREES: f64 = 0.1;
-
-/// The metres of one degree of latitude.
-const METRES_PER_DEGREE: f64 = 111_320.0;
 
 /// The POIs of the offline file near the track, not yet placed, and the parts of the track
 /// outside the coverage.
@@ -90,7 +87,7 @@ const fn grow(
 /// The box of the corners with `corridor_m` on each side. The longitude margin uses the
 /// latitude that is farthest from the equator, where a degree is shortest.
 fn pad((low, high): (Coordinate, Coordinate), corridor_m: u32) -> Rect<f64> {
-    let latitude = f64::from(corridor_m) / METRES_PER_DEGREE;
+    let latitude = f64::from(corridor_m) / corridor::METRES_PER_DEGREE;
     let widest = low.latitude.abs().max(high.latitude.abs()).to_radians();
     let longitude = latitude / widest.cos().max(0.01);
     Rect::new(

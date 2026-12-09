@@ -20,7 +20,7 @@ fn sheet_writes_the_results_or_the_selected_transport_and_an_empty_pane_is_an_er
     let error = session.app.status.error.take().unwrap();
     assert!(error.contains("The right pane is empty"), "{error}");
     session.app.results = Some(Results {
-        edges: crate::model::Neighbours::default(),
+        all: Vec::new(),
         search: list_search(),
         found: vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z"); 2],
         cursor: 0,

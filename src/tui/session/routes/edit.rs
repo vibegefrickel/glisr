@@ -1,7 +1,6 @@
 //! The edits of the Routes tab through the store, one transaction each: the edits of the dialogs,
 //! the split of `:split`, the tile layer of `zm`, the packing list of the Packing list box and
-//! the merge of `:merge`. The app
-//! then takes the new adventures before the next draw.
+//! the merge of `:merge`. The app then takes the new adventures before the next draw.
 
 use anyhow::{Context as _, Result};
 use jiff::tz::TimeZone;
@@ -171,8 +170,8 @@ impl Session {
         }
     }
 
-    /// The Packing list box: stores the packing list, then loads the adventures again. An error shows in the
-    /// message row and changes nothing.
+    /// The Packing list box: stores the packing list, then loads the adventures again. An error
+    /// shows in the message row and changes nothing.
     pub(super) fn set_list(&mut self, id: AdventureId, list: Option<ListId>) {
         let stored = match list {
             Some(template) => self.copy_list(id, template),
@@ -268,7 +267,7 @@ impl Session {
         };
         if let Err(error) = merge::merge(&self.store, &source, &target, keep, &self.zone) {
             tracing::warn!(error = %error, "merge adventures");
-            // Another glisr can have changed the rows, so the next `:merge` must read them fresh.
+            // Another glisr can change the rows, so the next `:merge` must read them again.
             self.reload_adventures();
             for id in [from, into] {
                 self.app.drop_shapes(id);
@@ -284,7 +283,7 @@ impl Session {
         // The tracks of both adventures changed, so their map draws again.
         self.app.map.reset();
         self.app.map.failed = None;
-        // The store has merged. A reload error must not say that the merge failed.
+        // The merge is in the store. A reload error must not say that the merge failed.
         match self.store.adventures() {
             Ok(adventures) => {
                 self.app.merged(adventures, from, into);

@@ -6,8 +6,7 @@ and the Czech Republic (the maintainer, 2026-12-08). Austria, Switzerland, Polan
 regions come later through the same pipeline.
 
 The goal is "offline first": glisr reads the local data first. A request to a web service goes
-out only for a part of a track outside the local data. The configuration can forbid that
-request too.
+out only for a part of a track outside the local data.
 
 ## Facts (measured on 2026-12-08)
 
@@ -218,7 +217,8 @@ The `tags` column keeps only the tags of `pois::facts::KEPT`, as the store does 
 - **Elevation:** a bilinear read of the DEM tile under each asked point. The spacing of
   `SPACING_M` and the linear values between the asked points stay.
 - **Region:** the closest place within 10 km gives the name. The state of Natural Earth that
-  holds the point gives the region (decision 11). The text follows `model::with_region`, as the Nominatim answer does today.
+  holds the point gives the region (decision 11). The text follows `model::with_region`, as the
+  Nominatim answer does today.
 - **Place search of `ob`:** a match on the start of the name, the largest population first,
   at most 10 hits.
 
@@ -233,9 +233,10 @@ The results are in the section "The spike O0 on 2026-12-08". Both later tasks ar
 
 - Done on 2026-12-08: the capabilities of the BfN WFS name the GeoNutzV as the terms
   (`Fees`) and "Nicht für Planungszwecke geeignet" (`AccessConstraints`). The terms set no
-  limit for a bulk read, and the WFS pages by 500 features (`CountDefault`, `ImplementsResultPaging`).
-  The GeoNutzV asks for a note of the source and of a change, so the credit of the sources page
-  says "GeoNutzV, modified". The service answers 403 to a client without a User-Agent of its own.
+  limit for a bulk read, and the WFS pages by 500 features (`CountDefault`,
+  `ImplementsResultPaging`). The GeoNutzV asks for a note of the source and of a change, so
+  the credit of the sources page says "GeoNutzV, modified". The service answers 403 to a client
+  without a User-Agent of its own.
 - Done in O3: the licence of the Copernicus DEM GLO-90 gives the credit of decision 8.
 
 ### O1: the offline file and `glisr data update` (one worker, done on 2026-12-08)
@@ -249,13 +250,13 @@ schema, the read of the GeoJSON sequence, the R*Tree queries and `glisr data upd
 
 - **O2a POIs (done on 2026-12-08, `86a8612`):** `pois::fetch` asks the offline file first.
   Only the parts outside the coverage go to Overpass. The boxes along the track are at most
-  0.1° wide, padded by the corridor. The offline POIs always win: when the part outside fails,
+  0.1° wide, padded by the corridor. The offline POIs always win. When the part outside fails,
   they stay with a note, and the fetch mark stays unset. A test track near Leipzig gives 310
   POIs in 57 ms.
 - **O2b areas (done on 2026-12-08, `d626e30`):** the OSM areas and the BfN areas come from the
   offline file. The BfN copy is a step of `glisr data update`. The live copy took 25.5 s for
-  16 national parks and 9035 nature reserves, and it adds 84 MB to the offline file, because
-  the shapes keep the full `f64` text. Later: round the positions to 6 decimals in
+  16 national parks and 9035 nature reserves. It adds 84 MB to the offline file, because the
+  shapes keep the full `f64` text. Later: round the positions to 6 decimals in
   `shape::text`, and filter the areas by source in the SQL of `offline::read`. The offline
   areas always win over a failed web part, as the POIs do.
 - **O2c elevation (done on 2026-12-08, `94cf7f4`):** the DEM download is a step of
@@ -269,9 +270,10 @@ schema, the read of the GeoJSON sequence, the R*Tree queries and `glisr data upd
 
 ### O3: the network policy and the texts (orchestrator, done on 2026-12-08)
 
-- The rule is "offline first, then the web". glisr has no setting that turns the web off. When
-  the offline file is missing, old or fails to read, the web services answer the whole track.
-  A failed offline read of the POIs now also goes to Overpass. Before O3, it ended the fetch.
+- The rule is "offline first, then the web". glisr has no configuration key that turns the web
+  off. When the offline file is missing, old or fails to read, the web services answer the whole
+  track. Since O3, a failed offline read of the POIs goes to Overpass too. Before O3, it ended
+  the fetch.
 - The sources page of Routes shows the day of the oldest OSM extract and of the BfN copy
   (`offline::Source::dates`, read once at the start). It also shows the DEM notice
   (`offline::dem::CREDIT`) and the credit of Natural Earth.
@@ -292,14 +294,15 @@ modules in AGENTS.md came with O1 and O2.
 ### O4b: the protected areas on the map from the offline copy (orchestrator, done on 2026-12-08)
 
 The map draws the shapes of the offline file in the box of the picture: the BfN areas, and the
-OSM areas whose centroid lies outside Germany, the same split as the Areas box. The render fills
-them in the area colour with an outline. The overlay then covers the Czech Republic too and needs
-no WMS. Without an offline file, the WMS of the BfN answers as before, for Germany only.
+OSM areas whose centroid lies outside Germany. The Areas box uses the same split. The render
+fills the shapes in the area colour with an outline. The overlay then covers the Czech Republic
+too and needs no WMS. Without an offline file, the WMS of the BfN answers, for Germany only.
 
 ### O5: the offline map (dropped on 2026-12-08)
 
-The maintainer dropped O5: a reader of PMTiles and a render of a whole map style are too large
-for one case, a tile server that does not answer for an area outside the tile cache. The
+The maintainer dropped O5. A reader of PMTiles and a render of a whole map style are too large
+for one case. That case is a tile server that does not answer for an area outside the tile
+cache. The
 maintainer never had a problem with the tile servers. The map tiles stay online.
 
 ## The worker split (herdr-worktrees)
@@ -337,7 +340,8 @@ that it needs in a shared file into its report.
 - **Disk:** the downloads of Germany and the Czech Republic take 5.9 GB during the update. The
   offline file and the DEM take less than 1 GB after it. Phase O0 measures the real size.
 - **The time of an update:** osmium needs minutes for Germany. glisr runs the update only on
-  request, never at the start of the TUI.
+  request, never at the start of the TUI and never on a schedule (the maintainer, 2026-12-09).
+  The user runs `glisr data update` by hand.
 - **Old data:** the local POIs and areas are as old as the last update. `glisr data status` and
   the sources page show the date.
 - **The BfN bulk read:** the BfN can refuse a read of a whole layer. Decision 9 names the
@@ -365,4 +369,4 @@ With both changes, a new region needs three steps:
 
 ## Open questions
 
-1. Must `glisr data update` run on a schedule, for example once a week through `launchd`?
+None.

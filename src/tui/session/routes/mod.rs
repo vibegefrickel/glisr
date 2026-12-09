@@ -1,8 +1,8 @@
 //! The session of the Routes tab: the app state, the key map and the store. After each event,
 //! the session starts a task, one at a time, that loads the shapes of the tracks of the selected
-//! adventure, one time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX file. After
-//! a draw that missed the map picture, a second task draws it (`map`). The import of `:import` runs
-//! its network steps in tasks too (`import`).
+//! adventure, one time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX
+//! file. After a draw that missed the map picture, a second task draws it (`map`). The import of
+//! `:import` runs its network steps in tasks too (`import`).
 
 mod areas;
 mod command;
@@ -93,7 +93,8 @@ pub(crate) struct Session {
     /// The adventures that a removal or a merge took away since the last change of the tab.
     /// The loop hands them to the Transport tab, so a link to a reused id cannot match.
     pub(crate) removed: Vec<AdventureId>,
-    /// `true` after the Packing list box or `t` changes a list. The loop then loads the library of the Gear tab again.
+    /// `true` after the Packing list box or `t` changes a list. The loop then loads the library
+    /// of the Gear tab again.
     pub(crate) gear_stale: bool,
     /// The directory of the sheets of `:sheet`.
     pub(super) sheets_dir: PathBuf,
@@ -162,7 +163,7 @@ impl Session {
     /// Gives the offline file to the fetches and the import. `None` takes it away.
     pub(super) fn use_offline(&mut self, source: Option<crate::offline::Source>) {
         self.import_sites.offline.clone_from(&source);
-        // shortcut: the dates stay until the next start; read them again when an update can run
+        // shortcut: the dates stay until the next start, read them again when an update can run
         // inside the TUI.
         self.app.offline_dates = source
             .as_ref()
@@ -273,8 +274,8 @@ impl Session {
             self.app.help_key(key);
             return false;
         }
-        // The picker of the Packing list box or of the places of `ob` takes every key: the letters go into its
-        // filter.
+        // The picker of the Packing list box or of the places of `ob` takes every key: the
+        // letters go into its filter.
         if self.app.picking() {
             let command = self.app.picker_key(key);
             return self.run(command);

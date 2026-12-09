@@ -2,8 +2,8 @@
 //! day, one row per itinerary, and a box with the legs of the result under the cursor. On a
 //! saved transport, it shows its places, its kind, the facts of both ways and its adventure,
 //! then one box of legs per way, with a free row between the boxes. Each box takes only the
-//! rows of its legs. The header is the header of the other tabs: the icon box of the kind of transport that takes the most time,
-//! the rows of text beside it, and the rule under it.
+//! rows of its legs. The header is the header of the other tabs: the icon box of the kind of
+//! transport that takes the most time, the rows of text beside it, and the rule under it.
 
 use ratatui::{
     Frame,

@@ -1,7 +1,7 @@
-//! The map of one section of the sheet: the tiles of OSM Standard, the protected areas of the
-//! offline copy, the whole track thin and grey, the
-//! section in a wide black line, and the POIs as dots in colours that print. The tiles come
-//! through the tile cache, as for the map of the Routes tab.
+//! The map of one section of the sheet: the tiles of the layer of the adventure, the protected
+//! areas of the offline copy, the whole track thin and grey, the section in a wide black line,
+//! and the POIs as dots in colours that print. The tiles come through the tile cache, as for the
+//! map of the Routes tab.
 
 use std::io::Cursor;
 

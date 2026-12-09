@@ -12,7 +12,7 @@ use crate::{
 };
 
 /// The advance of Menlo and of Berkeley Mono: 0.6 of the font size.
-const ADVANCE: f64 = 0.6;
+pub(crate) const ADVANCE: f64 = 0.6;
 
 /// Ridge Trail of the fixtures of the Routes tab: dated, with notes and both tracks.
 fn ridge() -> Adventure {
@@ -101,7 +101,7 @@ fn sections(count: usize) -> Vec<Section> {
         .collect()
 }
 
-/// A map centred on the POIs of `poi`, at zoom 12.
+/// A map centred on 50.9° N, 10.3° E, at zoom 12.
 fn map() -> Map {
     let centre = share_of(Coordinate {
         latitude: 50.9,
@@ -127,7 +127,7 @@ fn pages_of(content: &Content<'_>, sections: &[Section]) -> Vec<Page> {
 }
 
 /// The texts of `page` in the order of the marks.
-fn texts(page: &Page) -> Vec<&Text> {
+pub(crate) fn texts(page: &Page) -> Vec<&Text> {
     page.marks
         .iter()
         .filter_map(|mark| match mark {

@@ -125,8 +125,7 @@ const MARKER_RADIUS: f32 = 3.5;
 const WIDE: f32 = 2.5;
 
 /// The picture of `frame`: the tiles at their places, softened with `look`, the overlays, the
-/// growth by the scale of the frame, then the tracks. The tracks keep their
-/// colours.
+/// growth by the scale of the frame, then the tracks. The tracks keep their colours.
 pub(crate) fn render(
     frame: &MapFrame,
     tiles: &[(Placed, Vec<u8>)],

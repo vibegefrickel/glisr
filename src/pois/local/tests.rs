@@ -73,8 +73,8 @@ fn a_long_track_gets_boxes_that_hold_every_step_with_the_corridor() {
         })));
     }
     let first = boxes[0];
-    assert!((50.0 - first.min().y - 1000.0 / METRES_PER_DEGREE).abs() < 1e-9);
-    assert!(first.min().x < 10.0 - 1000.0 / METRES_PER_DEGREE);
+    assert!((50.0 - first.min().y - 1000.0 / corridor::METRES_PER_DEGREE).abs() < 1e-9);
+    assert!(first.min().x < 10.0 - 1000.0 / corridor::METRES_PER_DEGREE);
 }
 
 #[test]

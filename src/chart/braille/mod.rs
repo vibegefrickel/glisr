@@ -148,7 +148,7 @@ pub(crate) fn row_of(value: f64, range: Range, height: usize) -> usize {
 }
 
 /// The step of `steps` that rounds the ends: the smallest one that gives each step one row at
-/// least, if one does.
+/// least. When no step does, `None`.
 fn round_step(range: Range, height: usize, steps: &[f64]) -> Option<f64> {
     let span = range.highest - range.lowest;
     let bottom = height.checked_sub(1)?;

@@ -273,8 +273,9 @@ impl App {
 
     /// The mouse on the tile map: Ctrl and the wheel zoom at the pointer, and a left drag pans.
     /// `true` when the map took the event. A press on the map starts a drag and leaves the click
-    /// to the pane. A release without a move on a POI opens it, as Enter in its box does. Ctrl and the wheel keep the focus, as the plain wheel does. A drag gives the
-    /// details the focus, except during the pick of a merge.
+    /// to the pane. A release without a move on a POI opens it, as Enter in its box does. Ctrl
+    /// and the wheel keep the focus, as the plain wheel does. A drag gives the details the focus,
+    /// except during the pick of a merge.
     pub(in crate::tui::routes) fn map_mouse(&mut self, event: MouseEvent) -> bool {
         let position = Position::new(event.column, event.row);
         let on_map = self.on_map(position);

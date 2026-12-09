@@ -1,5 +1,5 @@
-//! The POIs on the screen: the boxes of the POI groups and their opening
-//! hours, the state of a fetch, the marks on the braille map and the map after Enter.
+//! The POIs on the screen: the boxes of the POI groups without the opening hours, the state of a
+//! fetch, the marks on the braille map and the map after Enter.
 
 use super::*;
 use crate::{

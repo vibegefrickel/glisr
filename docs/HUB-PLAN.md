@@ -17,25 +17,27 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
   group trip, shelters only on foot, and sights of a bike trip only with `wikipedia`. The store
   keeps every POI and filters at the load. A bike trip groups rows within 1000 m.
 - Done (uncommitted), decisions 20 to 23: the packing list at 7 pt in one column, whole
-  categories per page and `turn over →`; the profile as wide as the
-  map and 1.75× higher; the water gaps with the last stretch, 15 km on a bike trip and the
-  longest stretch when none reaches the minimum, in aligned columns; larger POI dots; the
-  distance from the track on every row and narrow number and km columns.
+  categories per page and `turn over →`. The profile is as wide as the map and 1.75× higher.
+  The water gaps keep the last stretch and use 15 km on a bike trip, in aligned columns. When
+  no stretch reaches the minimum, the longest stays. The POI dots are larger. Every row gives
+  the distance from the track, and the number and km columns are narrow.
 - Done (uncommitted): TopPlusOpen of the BKG as the third layer of `zm`, online with the tile
-  cache, zoom 0 to 18, and the sheet prints the layer of the adventure. Decision 24: long
-  notes go on on pages of their own.
+  cache, zoom 0 to 18. The sheet prints the layer of the adventure. Decision 24: long notes go
+  on on pages of their own.
 - Done (uncommitted): the connection before and after: three pages per search, `earlier` on
-  top, and a saved way keeps both neighbours (schema v20) for the sheet and the boxes.
+  top, and a saved way keeps the same connection before and after (schema v20). The `DT` and
+  `abroad` marks, and `[transport]` with the BahnCard and the Deutschlandticket for `od`.
+- Done (uncommitted): the match takes a recording whose first point is within 5 km of the
+  planned line, not of its start. Thus a later day of a tour finds its plan.
 - Open (agent): nothing planned. No worker is live.
-- Open (user): commit. Print a sheet with TopPlusOpen. A track fetched before `kept` held
-  `wikipedia` needs `r` for its sights on a bike trip.
-- Health: `just check` passes (2266 tests, 3 skipped), without a warning.
+- Open (user): commit. Print a sheet with TopPlusOpen. Open one `od` link in a browser.
+- Health: `just check` passes (2270 tests, 3 skipped), without a warning.
 
 ## The workflow of the maintainer
 
 1. The maintainer plans a route in brouter-web or on Outdooractive.
-2. The maintainer looks at the protected areas on the BfN map. A night in a protected area is
-   not allowed.
+2. The maintainer looks at the protected areas on the BfN map. The rules forbid a night in a
+   protected area.
 3. The maintainer looks for food, water and stations along the route, today in Google Maps.
 4. The maintainer saves the route on Outdooractive and uses it on the phone outdoors.
 5. The maintainer plans the trip to the start and back on bahn.de and l.de.
@@ -126,8 +128,8 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
     a `gml:Polygon` and a `gml:MultiCurve`, with `gml:posList` in latitude longitude.
     `DWithin` and `fes:Or` answer 400.
   - A URL of 7244 bytes works, 7904 bytes answers 400, 9444 bytes answers 414.
-  - A WMS tile with the five layers of the overlay takes 7.5 s to 15 s at zoom 5, 6.0 s at
-    zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at zoom 9 and 0.2 s at zoom 12.
+  - A WMS tile with the five layers of the overlay takes 7.5 s to 15 s at zoom 5. It takes 6.0 s
+    at zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at zoom 9 and 0.2 s at zoom 12.
   - The planned track of 3192 km of the maintainer gives 21 filters of 6577 bytes at most,
     168 requests in 56 s, 465 areas and 833 sections.
 - OSM marks protected areas with `boundary=protected_area` and `leisure=nature_reserve`. The
@@ -148,10 +150,11 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
     to the next instance. A broken instance sends an HTML error page with the status 200.
     After a round with 429, 502 or 504, `ask` waits 15 s, then 45 s. Then the status of the last
     instance is the error (2026-12-08).
-  - A track splits into several queries when the simplified line is too far from the track: more
-    than 250 m for the areas (`corridor::WIDEST_DEVIATION_M`), more than the corridor for the
-    POIs. A POI query also splits when its corridor is larger than 150 km²: a query of 139 km²
-    took 40 s, and queries of 556 km² and 893 km² ran past the 60 s. The queries go one after the other. A fetch with more than 16 queries
+  - When the simplified line is too far from the track, the track splits into several queries:
+    more than 250 m for the areas (`corridor::WIDEST_DEVIATION_M`), more than the corridor for
+    the POIs. When the corridor of a POI query is larger than 150 km², the query also splits. A
+    query of 139 km² took 40 s, and queries of 556 km² and 893 km² ran past the 60 s. The
+    queries go one after the other. A fetch with more than 16 queries
     (`overpass::MOST_QUERIES`) sends no request and shows a note.
   - The live run on 2026-11-28: each query took 30 s to 50 s. Leipzig–Bern (677 km) needs 2 area
     queries. A track of 3192 km needs more than 16 POI queries and gets the note.
@@ -202,13 +205,13 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   | trekking_site | Stay & go | `tourism=camp_site` with `backcountry=yes` or `camp_site=basic` |
 
   The groups have their own colours (2026-12-06): ANSI slots of the terminal theme, as agendr
-  gives each calendar a slot. Water light blue, Food light yellow, Sights light cyan, Stay & go white. Green and magenta
-  belong to the tracks, red to the protected areas and the marker (since 2026-12-08). The dots on the tile map have a radius of
-  4 px and a dark ring. The maintainer carries a water filter, so
-  every spring counts as water. The list has no `historic=memorial` and no wayside crosses,
-  because OSM has very many of them. The query asks for `denotation=natural_monument`, not for
-  every tree. A supermarket is Food, a fuel station with a shop is Water, and a shelter with a
-  viewpoint is a viewpoint.
+  gives each calendar a slot. Water is light blue, Food light yellow, Sights light cyan and
+  Stay & go white. Green and magenta belong to the tracks, red to the protected areas and the
+  marker (since 2026-12-08). The dots on the tile map have a radius of 4 px and a dark ring.
+  The maintainer carries a water filter, so every spring counts as water. The list has no
+  `historic=memorial` and no wayside crosses, because OSM has very many of them. The query asks
+  for `denotation=natural_monument`, not for every tree. A supermarket is Food, a fuel station
+  with a shop is Water, and a shelter with a viewpoint is a viewpoint.
 
   If an element matches more than one category, the first category of the config gets it.
 - The crate `opening-hours` gets maintenance: version 2.1.6 came out on 2026-11-14, under MIT
@@ -253,9 +256,9 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   - `https://www.bahn.de/buchung/fahrplan/suche#...` reads a prefilled search from the fragment.
   - `soid=O%3D<name>` and `zoid=O%3D<name>` find the stations by name.
   - `hd=<local date and time>` and `hza=D` search by the departure (`A` by the arrival).
-- l.de answers an automated read with HTTP 403. No current format for a prefilled trip is
-  known. A search result from 2016 shows `l.de/verkehrsbetriebe/fahrplan/5,2,<base64 of a PHP
-  array>`. That format is old and not documented, so glisr does not use it.
+- l.de answers an automated read with HTTP 403. No source gives a current format for a
+  prefilled trip. A search result from 2016 shows
+  `l.de/verkehrsbetriebe/fahrplan/5,2,<base64 of a PHP array>`. That format is old and not documented, so glisr does not use it.
 
 ## Decisions
 
@@ -322,19 +325,25 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   - If no segment is new, the import refuses the file.
   - The question and the text after the save name the skipped and the added days.
 - **Suggest a planned adventure.** The import of a tracked track without `--to` looks for a
-  planned adventure. The match needs a planned start point within 5 km, a start date within
-  3 days of the first timestamp, and 50 % of the points of the recording within 200 m of the plan
-  (2026-11-27): the merged "Tharandt v2" (18.8 km) and a tracked tour (24.2 km) shared only 26 to
-  30 %. The share of the plan does not count, because one day of a plan of several days covers
-  only a part of it. One match asks `y` to attach the track. No match or no `y`
-  creates a new adventure. Only the CLI suggests an adventure: `i` of the Routes tab imports
-  into the selected adventure.
-- **The split** (2026-11-27). `S` and `glisr route split` move a track into a new adventure in
-  one transaction. The name comes from the file name without the id `t<6+ digits>_`, the status
-  and the dates from the kind (a tracked track: done with the days of the file), the region from
-  the old adventure. The POIs, the areas and their marks move with the track, and so do the
-  links with the label of the kind. The page moves when the `<link>` of the moved file or the id
-  in its name names it.
+  planned adventure. The match needs three conditions (2026-11-27):
+  - The start date is within 3 days of the first timestamp.
+  - The first point of the recording is within 5 km of the planned line.
+  - 50 % of the points of the recording are within 200 m of the plan. The merged "Tharandt v2"
+    (18.8 km) and a tracked tour (24.2 km) shared only 26 to 30 %.
+
+  The line, not the start of the plan, counts since 2026-12-09. In a survey of the 66
+  recordings and 38 plans of the maintainer, 21 of the 35 recordings on a plan started more
+  than 5 km from its start. They were later days of a tour and starts at another station. Of the
+  pairs with starts within 5 km, 61 shared less than 10 % and 3 shared 40 to 50 %. The share of
+  the plan does not count, because one day of a plan of several days covers only a part of it.
+  One match asks `y` to attach the track. No match or no `y` creates a new adventure. Only the
+  CLI suggests an adventure: `i` of the Routes tab imports into the selected adventure.
+- **The split** (2026-11-27). `S` and `glisr route split` move a track into a new adventure in one
+  transaction. The name comes from the file name without the id `t<6+ digits>_`. The status and the
+  dates come from the kind (a tracked track: done with the days of the file). The region comes from
+  the old adventure. The POIs, the areas and their marks move with the track, and so do the links
+  with the label of the kind. When the `<link>` of the moved file or the id in its name names the
+  page, the page moves.
 - **Stats at the import.** The import calculates the stats of a track one time and stores them.
   - The stats are the distance, the ascent, the descent, the lowest point, the highest point,
     the bounding box, the start point and the end point.
@@ -355,8 +364,9 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **The merge of two adventures.** `glisr route merge <from> <into>` and `M` of the Routes tab
   join two adventures in one transaction (`Store::merge_adventures`). If both have a planned
   track, the user picks one. The trips of `from` move into the missing directions of `into`.
-  - The merge drops each segment of `from` that `into` already has, by its first time. A segment
-    without a time counts as known only when `into` has every file name of `from`.
+  - The merge drops each segment of `from` that `into` already has, by its first time. When
+    `into` has every file name of `from`, a segment without a time counts as known too. Else it
+    stays.
   - The Outdooractive page follows the planned track that the merge keeps. A split moves or keeps
     the link of the page with the page (2026-11-29).
   - A merge or a CLI import that finds changed rows stops and changes nothing. After a failed
@@ -395,17 +405,17 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 - **Map layers** (2026-11-26, basemap.de gone and TopPlusOpen added on 2026-12-09). Three tile
   layers, in the order of `zm`: OSM Standard (the default), CyclOSM and TopPlusOpen of the BKG.
-  basemap.de grey (Germany only) was a layer until the maintainer removed it, and its stored key
-  reads as OSM Standard. The adventure stores its layer. The
-  maintainer compared 12 styles and removed OpenTopoMap. The stored key `opentopomap` reads as
-  OSM Standard, and the trim of the tile cache erases its directory. Another unknown key also
-  reads as OSM Standard, with a warning.
+  basemap.de grey (Germany only) was a layer until the maintainer removed it. Its stored key
+  reads as OSM Standard. The adventure stores its layer. The maintainer compared 12 styles and
+  removed OpenTopoMap. The stored key `opentopomap` reads as OSM Standard, and the trim of the
+  tile cache erases its directory. Another unknown key also reads as OSM Standard, with a
+  warning.
 - **Marked routes** (2026-12-09). `zt`, and `t` inside the Map box, show the marked routes of
   Waymarked Trails over the tile map. The overlay is off at the start, and glisr does not store
   it. A hike and a fastpack trip show the hiking routes. A bike trip shows the cycling routes
   and the MTB routes, because the maintainer rides gravel and easy single trails. The tiles
   keep their colours at 0.8 of their alpha, over the BfN overlay and under the tracks. Each
-  kind asks for its first tile alone and stops when that tile fails. The credit row names
+  kind asks for its first tile alone. When that tile fails, the kind stops. The credit row names
   `routes © waymarkedtrails.org`, and the legend names each kind. glisr sends its User-Agent
   and, as the terms ask, the `Referer` `https://github.com/vibegefrickel/glisr`
   (`layer::WAYMARKED_REFERER`, the maintainer, 2026-12-09).
@@ -456,18 +466,19 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   class and its name, and no mark. The maintainer knows the rules of the classes.
 - **The overlay of the map** (2026-12-05, one colour since 2026-12-06). The overlay of the BfN
   shows only the Naturschutzgebiete and the Nationalparke, both in red (purple until 2026-12-08),
-  apart from the green and the magenta of the tracks. The legend names one entry, `Protected area`. The WMS has only its default style,
-  and the hatchings and the dots of the other classes hid the map.
+  apart from the green and the magenta of the tracks. The legend names one entry,
+  `Protected area`. The WMS has only its default style, and the hatchings and the dots of the
+  other classes hid the map.
 - **No band along the track** (2026-11-27). The map draws no section of an area along the
   track, in no view. `ga` shows or hides the overlay of the BfN only. The section list below the
   map and the header count stay.
 - **The elevation profile** (2026-11-27). The profile gets its rows before the map: the legend,
   10 curve rows and the x axis. The map takes the rest, two thirds of the pane at most. When the
   map has fewer than 12 rows, the profile gives rows back, down to 4 curve rows. A y axis at the
-  left gives the elevation at the top, the middle and the bottom, as round numbers: the weather
+  left gives the elevation at the top, the middle and the bottom, as round numbers. The weather
   curve and the profile share the rounding, each with its own steps. An x axis under the curve
-  gives the km at steps of 1, 2, 5, 10, 20, 50 or 100 km, with `0` at the start and the length
-  at the end. The legend gives the track with its colour, the ascent and the descent, and the
+  gives the km at steps of 1, 2, 5, 10, 20, 50 or 100 km. It shows `0` at the start and the
+  length at the end. The legend gives the track with its colour, the ascent and the descent, and the
   lowest and the highest point. When the pane is narrow, the numbers take a second line.
 - **The count of the areas.** The header counts the areas by `areas.area_id`, the OSM id or the
   BfN id.
@@ -487,12 +498,11 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **POIs in Routes.** Overpass gives the POIs in a corridor along the track, sorted by the km of
   the track. The default categories are supermarket, bakery, drinking water, water tap,
   cemetery, train station, shelter and trekking site. The config key `pois.categories` changes
-  the list. `pois.corridor_m` changes the corridor: 500 m by default (1000 m until 2026-12-06), from 100
-  to 2000. A
-  fetch starts with the removal of the stored POIs of its track and of its mark (2026-12-08). A
-  failed fetch and an answer with a `remark` store no POIs and show the error or the note. A
-  long track with several queries keeps no partial result: when one query fails, the track has
-  no POIs, and `r` fetches all again.
+  the list. `pois.corridor_m` changes the corridor: 500 m by default (1000 m until 2026-12-06),
+  from 100 to 2000. A fetch starts with the removal of the stored POIs of its track and of its
+  mark (2026-12-08). A failed fetch and an answer with a `remark` store no POIs and show the
+  error or the note. A long track with several queries keeps no partial result: when one query
+  fails, the track has no POIs, and `r` fetches all again.
 - **Opening hours** (2026-11-27). `cargo deny` rejects `chrono`, so glisr cannot use the crate
   `opening-hours`. glisr shows the tag `opening_hours` as OSM gives it, with the spaces joined,
   cut to 18 cells with `…`. glisr does not show `open` or `closed`. On 2026-11-29 the
@@ -506,8 +516,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   water points as blue ticks, the notes. Back: the transport there and back with each ride, the
   water gaps, the water, the food, the places to stay and go, the protected areas, the sights.
   Each list has a cap, and each page hides what does not fit. The font is Berkeley Mono.
-- **Fewer POIs** (2026-12-06). The stored POIs had up to 13 per km on a track. A peak now needs
-  a `wikipedia` or `wikidata` tag, because a rock region maps every rock tower. A viewpoint needs
+- **Fewer POIs** (2026-12-06). The stored POIs had up to 13 per km on a track. A peak needs a
+  `wikipedia` or `wikidata` tag, because a rock region maps every rock tower. A viewpoint needs
   a name. A field shelter, a sun shelter and a changing room are no shelter. The boxes group the
   POIs of one category within 300 m of each other into one row. The corridor is 500 m. A track of
   3193 km still needs more than 16 queries, and the limit stays.
@@ -520,9 +530,9 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **A click on a POI** (2026-12-06). A click on a POI of the tile map does what Enter on that POI
   in its box does. A drag that starts on a POI only pans. The braille map takes no click.
 - **The map takes the keys after a POI** (2026-12-08). Enter on a POI row and a click on a POI
-  give the Map box the focus, because the column scrolls to the map and the POI box leaves the
-  view. Esc on the map closes only the popup, and the map keeps the keys and its zoom. `og`,
-  `oo` and `ow` work on the map while the popup shows. `j` and `k` no longer move the popup.
+  give the Map box the focus. The reason: the column scrolls to the map, and the POI box leaves
+  the view. Esc on the map closes only the popup, and the map keeps the keys and its zoom. `og`,
+  `oo` and `ow` work on the map while the popup shows. `j` and `k` do not move the popup.
 - **The map follows the marker** (2026-12-08). Each step of the marker centres the map on it at
   its zoom. The profile keeps its cut meanwhile.
 - **No pause after an offline fetch** (2026-12-08). `r` waits 30 s only after a fetch that asked
@@ -547,29 +557,27 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 ### The edits of the Routes tab
 
-- **The boxes of the details** (2026-12-05). Below the header, the details are framed boxes with
-  a focus: the map, the elevation, a grid of two columns (Water and Food, Sights and Stay & go,
-  Protected areas and Water gaps, Transport and Forecast, Packing list and Links, Notes and
-  Post-trip notes, order of 2026-12-06).
-  Below 44 cells per
-  column, the grid has one column, Notes before Post-trip notes. `h` `j` `k` `l` move the focus,
-  `i` enters a box, and Esc leaves it. The Map, the four POI boxes, Protected areas and Links have
-  an inner mode. Transport, Forecast, Packing list and the notes act at once on `i`. On the notes, `e` opens
-  the editor too. The
-  POI boxes list every POI of their group, also a POI without a name. One box per group keeps
-  each list short. Another POI box starts its cursor at the top. The Links box shows only the URLs. The box
-  frame replaces the rule under the map. This replaces the cursor below the map and the side by
-  side layout of the notes.
-- **One track view** (2026-12-05). The view of `Tab` is gone. The tracked track is on top, else
-  the planned track, and the POIs and the areas follow it. With a tracked track, the planned
-  track is dim under the green tracked track (red until 2026-12-08), and the green has an alpha
-  of 0.75, so the magenta (blue until 2026-12-08) shows
-  through where they overlap. The profile shows both curves on one scale, without the label
-  "Elevation of the … track". `x` asks `y`, `p` or `t`. `:split` and `:import` ask `p` or `t`.
-- **The profile follows the map** (2026-12-05). After a zoom or a pan, the profile shows the
-  part of each track inside the box of the map, with the real km on the axis and the range in
-  the legend. The legend keeps the numbers of the whole track. The cut stays while the map is out
-  of view. At the fit, the profile shows the whole track.
+- **The boxes of the details** (2026-12-05). Below the header, the details are framed boxes with a
+  focus: the map, the elevation and a grid of two columns. The grid rows are Water and Food, Sights
+  and Stay & go, Protected areas and Water gaps, Transport and Forecast, Packing list and Links,
+  Notes and Post-trip notes (the order of 2026-12-06). Below 44 cells per column, the grid has one
+  column, Notes before Post-trip notes. `h` `j` `k` `l` move the focus, `i` enters a box, and Esc
+  leaves it. The Map, the four POI boxes, Protected areas and Links have an inner mode. Transport,
+  Forecast, Packing list and the notes act at once on `i`. On the notes, `e` opens the editor too.
+  The POI boxes list every POI of their group, also a POI without a name. One box per group keeps
+  each list short. The cursor of a POI box that gets the focus starts at the top. The Links box
+  shows only the URLs. The box frame replaces the rule under the map. The boxes replace the cursor
+  below the map and the side by side layout of the notes.
+- **One track view** (2026-12-05). The view of `Tab` is gone. The tracked track is on top, else the
+  planned track, and the POIs and the areas follow it. With a tracked track, the planned track is
+  dim under the green tracked track (red until 2026-12-08). The green has an alpha of 0.75, so the
+  magenta (blue until 2026-12-08) shows through where the tracks overlap. The profile shows both
+  curves on one scale, without the label "Elevation of the … track". `x` asks `y`, `p` or `t`.
+  `:split` and `:import` ask `p` or `t`.
+- **The profile follows the map** (2026-12-05). After a zoom or a pan, the profile shows the part of
+  each track inside the box of the map. The axis shows the real km, and the legend shows the range.
+  The legend keeps the numbers of the whole track. The cut stays while the map is out of view. At
+  the fit, the profile shows the whole track.
 - **The credits in the help** (2026-12-05). On the help, `?` or Tab shows a second page with the
   full credit of each data source of the tab (Weather, Routes, Transport). The details column
   of Routes ends with the short credit of the map layer and `? sources`, because the rules of
@@ -579,17 +587,20 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   verb in every tab and box: `a` adds, `x` removes, `e` edits, `J`/`K` move, `r` loads again. In
   the Routes details, a key of one box works only in that box. Inside a box, a key that the box
   does not use does nothing. Inside the Map box, `m` and `a` change the layer and the areas, and
-  `h` `j` `k` `l` pan. The prefixes have one meaning each: `g` goes (`gg`, `gp`, `gw`, `gt`, Gear
-  `gr`), `o` opens outside glisr (`oa`, `oA`, `ob`, `og`, Routes `oo` and `ow`, `od`, `ol`, Weather `oo`), and `z`
-  changes the view (`zm`, `za`, `zl`, Gear `zo`). Rare, destructive or parameterized actions are
-  commands with completion (`:merge`, `:split`, `:group`, `:rename`, `:import`, `:delete`, Gear
-  `:merge` and `:template`). A command has no focus. One table per tab feeds the key handler and
-  the hint of a pending prefix in the status bar, and the help builds its prefix rows from the
-  same table. `B` stays a key in every tab. `i` and Enter enter a box of the Routes details (Enter since
-  2026-12-08). `e`
-  never enters a box, and it only edits. Inside a box, only the `z` prefix, `gg` of the inner
-  cursors and `og` of the POIs start. The rule is item 14 of the decisions in
-  `../tuilibr/docs/plan.md`, and the other apps follow it.
+  `h` `j` `k` `l` pan. The prefixes have one meaning each:
+  - `g` goes: `gg`, `gp`, `gw`, `gt`, Gear `gr`.
+  - `o` opens outside glisr: `oa`, `oA`, `ob`, `og`, Routes `oo` and `ow`, `od`, `ol`, Weather
+    `oo`.
+  - `z` changes the view: `zm`, `za`, `zl`, Gear `zo`.
+
+  Rare, destructive or parameterized actions are commands with completion (`:merge`, `:split`,
+  `:group`, `:rename`, `:import`, `:delete`, Gear `:merge` and `:template`). A command has no
+  focus. One table per tab feeds the key handler and the hint of a pending prefix in the status
+  bar. The help builds its prefix rows from the same table. `B` stays a key in every tab. `i`
+  and Enter enter a box of the Routes details (Enter since 2026-12-08). `e` never enters a box,
+  and it only edits. Inside a box, only the `z` prefix, `gg` of the inner cursors and `og` of the
+  POIs start. The rule is item 14 of the decisions in `../tuilibr/docs/plan.md`, and the other
+  apps follow it.
 - **The region is the village** (2026-12-05). The reverse lookup of Nominatim takes the village,
   else the town, else the city, else the hamlet. A village of a town keeps its own name:
   Hopfgarten, not Frohburg. Stored regions stay. `glisr route regions` looks them up again,
@@ -597,12 +608,11 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **The import has no key** (2026-12-05). `:import` and `glisr route import` import a GPX file.
   `i` enters a box.
 - **The forecast of an adventure** (2026-12-05). The Forecast box shows the daily forecast of
-  Open-Meteo at the first point of the planned track, else of the tracked track, for the days of
-  the adventure in the next 16 days. The forecast stays in memory only. It stays fresh for 1
+  Open-Meteo at the first point of the planned track, else of the tracked track. It covers the
+  days of the adventure in the next 16 days. The forecast stays in memory only. It stays fresh for 1
   hour, and an error for 30 s. An adventure without a track shows "No track for a forecast".
   A trip in the last 70 days gets the weather that was, through `past_days` of the same request
   (2026-12-05). An older trip shows "No weather data".
-
 - **Links.** On the heading `Links` and on a link, `a` `e` `x` `J` `K` and Enter work on the
   links. On the heading, only `a` acts, so a stray `x` there cannot remove the adventure. On
   every other line and in the list, the adventure keys work. `R`, `d`, `D`, `oa` and `ob` work
@@ -616,8 +626,9 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   `2.5.-3.5., 16.5.-17.5.`. glisr sorts them, and two ranges that share a day are an error. Two
   ranges that touch join. A first day without a year stays on or before the last day, so
   `2.5.-3.5.2026` works after May 2026. The prompt of `d` shows the ranges. A tracked track gives
-  one range per segment, so a rest day without a recording gives two parts, and `d` joins them. The header, the list entry and the picker of `A` write the year
-  once when all ranges share it. The facet shows `overnighter ×2` for equal parts and `2 parts`
+  one range per segment, so a rest day without a recording gives two parts, and `d` joins them.
+  When all ranges share the year, the header, the list entry and the picker of `A` write it
+  once. The facet shows `overnighter ×2` for equal parts and `2 parts`
   for mixed parts. A done trip counts the days of the parts. The forecast, `gw` and the transport
   use the first range that ends today or later, else the last range. A tracked import and a merge
   join the ranges that overlap or touch. A gap of one free day or more gives a new part, also for
@@ -626,8 +637,8 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   of a new weekend asks the user for the adventure.
 - **Status and removal.** `D` writes at once, without a question. After a removal, the cursor
   stays on the same row.
-- **`:import`.** The path takes `~`, quotes and backslashes, as Finder pastes it. A question of `:import`
-  that another key closes opens again. The save refuses a track that a removal or a merge
+- **`:import`.** The path takes `~`, quotes and backslashes, as Finder pastes it. A question of
+  `:import` that another key closes opens again. The save refuses a track that a removal or a merge
   changed during the import.
 - **Hints.** When the row has room, the Routes hints name `p` and `g p`.
 
@@ -635,12 +646,18 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 - **Transport.** glisr searches trips with Transitous and keeps the transports that the user
   saves. glisr stores an itinerary as received.
-- **The connection before and after** (the maintainer, 2026-12-09). A search shows one
-  connection before the requested departure, or after the requested arrival, and asks MOTIS
-  for the page before and after. A saved way keeps the connection before and after it, in case
-  the traveller misses the chosen one. The sheet and the boxes of a saved way show them with
-  all legs. A way of an older save has none. `od` opens bahn.de to book a ticket. `ol` opens
-  the trip planner of l.de.
+- **The connection before and after** (the maintainer, 2026-12-09). A search shows one connection
+  before the requested departure, or after the requested arrival, and asks MOTIS for the page before
+  and after. A saved way keeps the same connection before and after it, in case the traveller misses
+  the chosen one. The same connection has the same trains between the same stations, else the same
+  kinds of rides. Another connection, as an ICE for a regional train, never stands in. The sheet and
+  the boxes of a saved way show these connections with all legs. A way of an older save has none.
+- **The Deutschlandticket and the BahnCard** (the maintainer, 2026-12-09). The maintainer has
+  a BahnCard 50. When possible, the maintainer pays nothing for a trip under 2 hours. glisr
+  marks each connection that the Deutschlandticket covers with `DT`. It marks each ride abroad
+  with `abroad`, and it filters nothing. MOTIS can filter with `transitModes`, and bahn.de with
+  `dlt=true`. The bahn.de link takes the BahnCard and the Deutschlandticket from `[transport]`
+  of the config. `od` opens bahn.de to book a ticket. `ol` opens the trip planner of l.de.
 - **Independence** (2026-11-27, H10 on 2026-12-04). A transport, an adventure, a place and a
   packing list stand alone and only link each other. A transport is one unit: the way there and
   an optional way back. Each way is one itinerary of Transitous with any number of legs. A
@@ -664,18 +681,21 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 - **The search fields.** The search has two fields. `from` is the start, and a `from` without a
   place is home, the first starred Weather place. `to` is the destination. Each field can hold a
   spoken time, as `Bern tomorrow around 11` or `Berlin, tomorrow at 9`, and
-  `tuilibr::time::Spoken` parses it. A comma after the place is no part of its name. A date in one
-  field and a time in the other make one moment. When both fields hold a date or both hold a
-  time, `from` is the way there and `to` the way back (2026-12-05): Enter searches the way there,
-  and `a` saves it and searches the way back at once. Tab changes the field. `gt`
-  fills both fields, and the user can change both. Both fields take the name of a Weather place
-  with completion (the starred places first), a name of the geocoder of Transitous (2026-12-05: the
-  stops first, a place near a stop drops, several hits open the picker of `PLAN.md`) or
-  `lat, lon`. `in 2 days` is a date.
-- **The right pane.** The results and a saved transport have the header of the other tabs: the
-  icon box, the places in bold, 3 rows of facts and the rule under them. The icon shows the
-  kind of vehicle that takes more than half of the minutes of both ways: train, bus or walk,
-  else a path. Each saved transport in the list shows the same icon.
+  `tuilibr::time::Spoken` parses it. A comma after the place is no part of its name. A date in
+  one field and a time in the other make one moment. When both fields hold a date or both hold a
+  time, `from` is the way there and `to` the way back (2026-12-05). Enter searches the way there,
+  and `a` saves it and searches the way back at once. Tab changes the field. `gt` fills both
+  fields, and the user can change both. Each field takes one of these:
+  - The name of a Weather place, with completion. The starred places come first.
+  - A name of the geocoder of Transitous (2026-12-05). The stops come first, a place near a stop
+    drops, and several hits open the picker of `PLAN.md`.
+  - `lat, lon`.
+
+  `in 2 days` is a date.
+- **The right pane.** The results and a saved transport have the header of the other tabs. The
+  header holds the icon box, the places in bold, 3 rows of facts and the rule under them. The icon
+  shows the kind of vehicle that takes more than half of the minutes of both ways: train, bus or
+  walk, else a path. Each saved transport in the list shows the same icon.
   - The header of a transport shows `<kind> · "<adventure>"` (or `no adventure`), then the
     facts of the way there, then the facts of the way back or `R searches the way back`.
   - Under the header, each way has its box of legs: "Way there" and "Way back". Each box takes
@@ -882,13 +902,18 @@ an adventure becomes a one-way transport. The trips keep their ids.
 ## The screen of the Routes tab
 
 Each entry of the list and the details header show the Phosphor icon of the activity, in the
-picture and the colour of the matching list kind (2026-11-29). The header holds the name with the
-dates and the region, the facets (`hike · overnighter · solo`) with the base weight,
-the time of the transport there and back and the weather of the trip, and one row per track
-without the areas (2026-12-05). It shows no status, because the list groups the adventures by it, and nothing at
-the right edge. It does not scroll. A low pane gets a short header with the name line, and the
-facets and the rows of the tracks move into the column. The migration to schema 14 guessed the activity once from the name (`rad` only at a
-word start) and the speed of the tracked track.
+picture and the colour of the matching list kind (2026-11-29). The header holds these rows
+(2026-12-05):
+
+- the name with the dates and the region,
+- the facets (`hike · overnighter · solo`) with the base weight, the time of the transport
+  there and back and the weather of the trip,
+- one row per track, without the areas.
+
+The header shows no status, because the list groups the adventures by it. It shows nothing at
+the right edge, and it does not scroll. A low pane gets a short header with the name line, and
+the facets and the rows of the tracks move into the column. The migration to schema 14 guessed
+the activity once from the name (`rad` only at a word start) and the speed of the tracked track.
 
 The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks: the tracked
 track in green on top of the planned track.
@@ -942,17 +967,17 @@ track in green on top of the planned track.
 - **`M`.** In the list, `M` marks the selected adventure with `» ` and shows the mode `MERGE`.
   `j` and `k` pick the target, and Enter asks in the message row. If both have a planned track,
   `y` keeps the one of the target and `o` the other one.
-- **Map.** The box below the header. The profile below the map gets its rows first. The map takes
-  the rest, two thirds of the pane at most, and 12 rows before the profile shrinks. The header, the
-  map and the sections scroll as one column, and the map scrolls row by row: the picture shows
-  its rows in view with a crop. A short pane drops the map before it drops the header. `ga`
+- **Map.** The map is the box below the header. The profile below the map gets its rows first. The
+  map takes the rest, two thirds of the pane at most, and 12 rows before the profile shrinks. The
+  header, the map and the sections scroll as one column. The map scrolls row by row: the picture
+  shows its rows in view with a crop. A short pane drops the map before it drops the header. `ga`
   toggles the overlay of the protected areas. `=`, `-` and `0` zoom and fit the tile map in the
   details pane, Ctrl+wheel zooms at the pointer, and a left drag pans it (2026-11-29).
 - **Below the map.** The elevation profile, the protected areas, the POIs, the notes, the
   post-trip notes and the links.
   - When each column gets 44 cells or more, the areas and the POIs stand side by side
-    (2026-12-04), and so do the notes and the post-trip notes. A narrower pane stacks them. The cursor on a line of two
-    columns marks only its column.
+    (2026-12-04), and so do the notes and the post-trip notes. A narrower pane stacks them. The
+    cursor on a line of two columns marks only its column.
   - The legend of the profile takes the ascent, the descent and the heights from the stats,
     because the samples of the curve can miss a peak.
   - When the right pane has the focus, `j` and `k` move the cursor in this part. The cursor
@@ -961,16 +986,17 @@ track in green on top of the planned track.
   - `Ctrl-d`, `Ctrl-u` and the wheel scroll the column and do not move the cursor.
   - On a POI, `Enter` centres the map on the POI, opens its popup next to the centre and gives
     the map the keys. `og` opens the POI in Google Maps, `oo` on OpenStreetMap and `ow` on its
-    website. Esc closes the popup, and the map keeps the keys, its zoom and its view. `0` or another adventure shows the whole track again.
+    website. Esc closes the popup, and the map keeps the keys, its zoom and its view. `0` or
+    another adventure shows the whole track again.
 
 ## The screen of the Transport tab
 
-- **Left pane.** The search on three pinned rows (from, to, then the read time) and a line under
-  them. Under the line, the saved transports, one entry of two rows each.
-- **Right pane.** The results of the search, or the selected transport with one box of legs per
-  way: the departure, the arrival, the transfers and one row per leg. The row of a leg shows the time,
-  the line, the stop of the start, the stop of the end and the platform. A walk shows its
-  minutes.
+- **Left pane.** The search takes three pinned rows (from, to, then the read time) and a line
+  under them. Under the line, the saved transports follow, one entry of two rows each.
+- **Right pane.** The pane shows the results of the search, or the selected transport with one
+  box of legs per way: the departure, the arrival, the transfers and one row per leg. The row of
+  a leg shows the time, the line, the stop of the start, the stop of the end and the platform. A
+  walk shows its minutes.
 - **Attribution.** The bar of the tab shows `transitous.org/sources`.
 
 ## Keys
@@ -1014,7 +1040,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `s` | Transport | focuses the search. Enter on the search does the same. Enter in the search runs it, Esc leaves it, `→` takes the completion |
 | `a` | Transport, a result | saves the result: a new transport, the way there of `gt`, or the way back of `R`. It asks before a replace. Enter does the same. An equal saved way refuses it |
 | `R` | Transport, a transport | searches the way back, from the end of the way there |
-| `A` | Transport, a transport | links it to an adventure through the picker, and asks when the adventure has a transport. On a linked transport, removes the link |
+| `A` | Transport, a transport | links it to an adventure through the picker. If the adventure has a transport, it asks first. On a linked transport, removes the link |
 | `x` | Routes | asks: `y` removes the adventure, `p` the planned track, `t` the tracked track. Only the keys of the tracks that exist show |
 | `x` | Transport | removes the selected transport with both ways after `y` |
 | `j` `k` | Transport, the right pane | on a transport: the box of the way there or of the way back |
@@ -1023,7 +1049,7 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `oa` | Routes | opens the Outdooractive URL. Without a URL, a prompt for it |
 | `og` | Routes, a POI | opens the POI in Google Maps |
 | `oo` | Routes, a POI | opens the POI on openstreetmap.org |
-| `ow` | Routes, a POI | opens the website of the POI, when OSM knows one |
+| `ow` | Routes, a POI | opens the website that OSM gives for the POI |
 | `Enter` | Routes, a POI | centres the map on the POI and opens its popup. Esc closes the popup. `0` or another adventure shows the whole track |
 | `zo` | Gear | the next order of the rows |
 | `oo` | Weather | opens the place in the browser: OSM in the places pane, Open-Meteo in the weather pane |
@@ -1068,7 +1094,7 @@ These items have no milestone yet.
     data of the offline copy. Make sure that their classes match the OSM tags there.
   - The step `dem` loads the tiles of the new cells.
   - TopPlusOpen of the BKG is a topographic map of Europe with detail up to z16. As an offline
-    map, z0–14 takes about 4 GiB for Germany and the Czech Republic, and about 8 GiB with
+    map, zoom 0 to 14 takes about 4 GiB for Germany and the Czech Republic, and about 8 GiB with
     Poland, Austria and Switzerland. Each further zoom level takes about 3 times more. The
     numbers come from a sample of 2026-12-09, with an error of about 30 %. The BKG gives no
     file download, so a copy needs millions of WMTS requests. Ask the BKG before a copy. The
@@ -1083,9 +1109,11 @@ These items have no milestone yet.
 ## Open questions
 
 1. **The format of bahn.de.** Nobody opened the URL of `od` in a browser. The maintainer must
-   make sure that bahn.de finds the DELFI names, for example `Leipzig Hbf`.
-2. **The values of the match and of the corridor.** The match (5 km, 3 days, 50 % within 200 m)
-   needs a test with the real tracks of the maintainer. The values of the BfN (50 m, 7000 bytes,
-   the retry after 2 s) passed one live run on 2026-11-27. The bounds of Overpass (250 m for the
-   areas, 150 km² for the POIs, 16 queries) passed the live run on 2026-11-28. The POIs of
-   Leipzig–Bern passed on 2026-11-29: 14 queries, 2496 POIs, no remark, in 15.5 minutes.
+   make sure that bahn.de finds the DELFI names, for example `Leipzig Hbf`. An agent cannot do
+   it: on 2026-12-09, bahn.de answered a headless browser with the access error 751.
+2. **The 3 days of the match.** The survey of 2026-12-09 tested the line, the 200 m and the
+   50 %, but the plan files hold no dates. The 3 days need a test at the next import of a
+   recording. The values of the BfN (50 m, 7000 bytes, the retry after 2 s) passed one live run
+   on 2026-11-27. The bounds of Overpass (250 m for the areas, 150 km² for the POIs, 16
+   queries) passed the live run on 2026-11-28. The POIs of Leipzig–Bern passed on 2026-11-29:
+   14 queries, 2496 POIs, no remark, in 15.5 minutes.

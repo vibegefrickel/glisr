@@ -73,10 +73,8 @@ const COLUMNS: [&[Section<'static>]; 2] = [
 /// The column of the keys, then of the descriptions.
 const KEY_WIDTH: u16 = 10;
 const TEXT_WIDTH: u16 = 24;
-/// The help box keeps a margin of 4 columns, so on 80 columns it has 76 cells.
-const COLUMNS_ON_80X26: u16 = 80 - 4;
 // Both columns, the gap, the padding and the border fit the box on 80 columns.
-const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= COLUMNS_ON_80X26);
+const _: () = assert!(frame::help_width(KEY_WIDTH, TEXT_WIDTH) <= crate::tui::HELP_COLUMNS);
 
 /// The keys of the help for the frame.
 const VIEW: HelpView<'static> = HelpView {

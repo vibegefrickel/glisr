@@ -427,7 +427,7 @@ fn trip_block(
 }
 
 /// The numbers of the rows on the map: a white box with a thin border right of the first POI of
-/// each row. A label that would leave the map or cover another one stays out. The rows of the
+/// each row. A label that leaves the map or covers another one stays out. The rows of the
 /// section come first, so they win a crowded place.
 fn labels(
     canvas: &mut Canvas,
@@ -479,4 +479,4 @@ fn clock(instant: Timestamp, zone: &TimeZone) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

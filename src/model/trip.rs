@@ -139,7 +139,7 @@ pub(crate) struct TripDraft {
 pub(crate) struct Trip {
     pub(crate) origin: String,
     pub(crate) destination: String,
-    /// The legs are empty when the stored JSON does not parse.
+    /// When the stored JSON does not parse, the legs are empty.
     pub(crate) itinerary: Itinerary,
     pub(crate) fetched_at: Timestamp,
     /// The connections before and after it. A neighbour whose JSON does not parse is `None`.

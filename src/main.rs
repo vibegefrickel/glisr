@@ -117,7 +117,7 @@ fn logger(
         .finish())
 }
 
-/// Opens the database of the maintainer, and creates it when it is missing.
+/// Opens the database of the maintainer, and creates a missing database.
 fn open_store(paths: &Paths) -> anyhow::Result<Store> {
     Store::open(paths.database_file())
 }

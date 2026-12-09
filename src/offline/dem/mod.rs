@@ -85,7 +85,8 @@ fn cells(shapes: &[MultiPolygon<f64>]) -> Vec<Cell> {
     cells.into_iter().collect()
 }
 
-/// The area of a cell, a hair smaller so that a shape that only touches its edge misses it.
+/// The area of a cell, `EDGE` smaller on each side, so a shape that only touches its edge misses
+/// it.
 fn square((latitude, longitude): Cell) -> Rect<f64> {
     let (south, west) = (f64::from(latitude) + EDGE, f64::from(longitude) + EDGE);
     Rect::new(

@@ -1,4 +1,5 @@
-//! `:split` and the split through the store, and the share of the recording in the question of `:merge`.
+//! `:split` and the split through the store, and the share of the recording in the question of
+//! `:merge`.
 
 use jiff::civil::date;
 

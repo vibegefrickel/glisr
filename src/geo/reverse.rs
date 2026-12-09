@@ -36,7 +36,7 @@ impl ClosestName {
 #[derive(Debug, Deserialize)]
 struct Answer {
     address: Option<Address>,
-    /// Nominatim answers with an `error` text if it finds nothing.
+    /// If Nominatim finds nothing, it answers with an `error` text.
     error: Option<String>,
 }
 
@@ -76,8 +76,7 @@ impl Answer {
 }
 
 /// Asks the offline file, then Nominatim, for the closest town or village. Nominatim answers only
-/// outside the offline data. The caller asks once for a place
-/// and keeps the result in the store.
+/// outside the offline data. The caller asks once for a place and keeps the result in the store.
 pub(crate) async fn reverse(
     client: &reqwest::Client,
     base: &str,

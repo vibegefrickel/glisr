@@ -33,6 +33,20 @@ pub(crate) struct Config {
     pub(crate) pois: PoisConfig,
     /// The offline copy of the OSM data of `glisr data update`.
     pub(crate) offline: OfflineConfig,
+    /// The tickets of the traveller for the links of the Transport tab.
+    pub(crate) transport: TransportConfig,
+}
+
+/// The table `[transport]` of `config.toml`: the tickets that the bahn.de link of `od` takes
+/// into its price.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct TransportConfig {
+    /// The BahnCard of the 2nd class: 0 (none), 25, 50 or 100.
+    pub(crate) bahncard: u8,
+    /// `true` when the traveller holds a Deutschlandticket. bahn.de then prices only the rides
+    /// that it does not cover.
+    pub(crate) deutschlandticket: bool,
 }
 
 /// The table `[map]` of `config.toml`.
@@ -157,6 +171,7 @@ impl Default for Config {
             routes: RoutesConfig::default(),
             pois: PoisConfig::default(),
             offline: OfflineConfig::default(),
+            transport: TransportConfig::default(),
         }
     }
 }
@@ -219,6 +234,12 @@ impl Config {
         if let Some(region) = self.offline.regions.iter().find(|region| !path(region)) {
             bail!(
                 "offline.regions must hold Geofabrik paths of lower-case letters, digits, `-` and `/`, but one is \"{region}\""
+            );
+        }
+        if ![0, 25, 50, 100].contains(&self.transport.bahncard) {
+            bail!(
+                "transport.bahncard must be 0, 25, 50 or 100, but it is {}",
+                self.transport.bahncard
             );
         }
         if FORECAST_DAYS.contains(&self.forecast_days) {

@@ -1,4 +1,5 @@
-//! The empty states, the bar, the help, the minimal and short layouts, and the map next to the profile.
+//! The empty states, the bar, the help, the minimal and short layouts, and the map next to the
+//! profile.
 
 use super::*;
 

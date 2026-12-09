@@ -213,8 +213,9 @@ const fn bold() -> Style {
 }
 
 /// Draws the column below the header: below the short header the facets and the rows of
-/// the tracks, then the boxes. Inside the Map box, the map fills the pane below the header. The credit of the BfN and the attribution of the map end the
-/// column after one free row, and they scroll with it. Kitty cannot clip a picture, so the map
+/// the tracks, then the boxes. Inside the Map box, the map fills the pane below the header. The
+/// credit of the BfN and the attribution of the map end the column after one free row, and they
+/// scroll with it. Kitty cannot clip a picture, so the map
 /// draws its rows in view into the frame of its box after the rest.
 fn draw_column(
     frame: &mut Frame<'_>,

@@ -22,7 +22,7 @@ pub(super) fn fixture_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/import/fixtures/example.csv")
 }
 
-/// A store in a temporary directory. The directory goes away when the value drops.
+/// A store in a temporary directory. When the value drops, the directory goes away.
 pub(super) struct Bench {
     pub(super) directory: TempDir,
     pub(super) store: Store,

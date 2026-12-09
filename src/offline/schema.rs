@@ -105,7 +105,7 @@ fn insert_poi(connection: &Connection, poi: &Poi) -> anyhow::Result<()> {
     index(connection, "pois_index", Rect::new(at, at))
 }
 
-/// An area row of `source` and its box in `areas_index`. An area without a position is skipped.
+/// An area row of `source` and its box in `areas_index`. An area without a position gives no row.
 pub(crate) fn insert_area(
     connection: &Connection,
     source: AreaSource,

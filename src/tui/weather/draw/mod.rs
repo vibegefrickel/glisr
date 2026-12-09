@@ -49,9 +49,9 @@ enum Border {
     Boxes { places: Rect, weather: Rect },
 }
 
-/// One frame. The scroll, the half-page keys and the mouse depend on the terminal size. For
-/// this reason, the draw stores the visible rows and the screen areas in the app. A cache
-/// without the Kitty protocol draws the glyphs.
+/// One frame. The scroll, the half-page keys and the mouse depend on the terminal size, so the
+/// draw stores the visible rows and the screen areas in the app. A cache without the Kitty
+/// protocol draws the glyphs.
 pub(crate) fn draw(
     frame: &mut Frame<'_>,
     app: &mut App,
@@ -139,9 +139,9 @@ fn draw_panes(
     }
 }
 
-/// In the maximal layout, the line under the starred places and the rule under the header meet the
-/// sides of their box (`├────┤`). It runs after the dim, so the
-/// joined row keeps the color of the border.
+/// In the maximal layout, the line under the starred places and the rule under the header meet
+/// the sides of their box (`├────┤`). It runs after the dim, so the joined row keeps the color
+/// of the border.
 fn join_rules(
     buffer: &mut Buffer,
     panes: &Panes,

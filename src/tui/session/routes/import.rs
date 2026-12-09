@@ -111,8 +111,8 @@ impl Session {
         });
     }
 
-    /// The file is read and joined. A track of the same kind asks first, else the second step
-    /// starts. An error, a duplicate or a gone adventure ends the import, and nothing changes.
+    /// The task read and joined the file. A track of the same kind asks first, else the second
+    /// step starts. An error, a duplicate or a gone adventure ends the import, and nothing changes.
     pub(super) fn import_loaded(&mut self, result: Result<Box<Loaded>, String>) -> bool {
         let Some(pending) = self.import.as_mut() else {
             return false;

@@ -1,5 +1,5 @@
-//! The place pane: the starred places on top with a line under them, then the other places. Only the
-//! places under the line scroll. A short pane scrolls the whole list.
+//! The place pane: the starred places on top with a line under them, then the other places.
+//! Only the places under the line scroll. A short pane scrolls the whole list.
 
 use jiff::Timestamp;
 use ratatui::{Frame, layout::Rect, text::Span};
@@ -57,8 +57,8 @@ fn pinned_rows(starred: usize) -> u16 {
         .saturating_add(1)
 }
 
-/// A pane without starred places, or without room for them, the line and one more place, shows one
-/// scrolling list.
+/// A pane without starred places, or without room for them, the line and one more place, shows
+/// one scrolling list.
 fn is_compact(height: u16, starred: usize) -> bool {
     starred == 0
         || height < SPLIT_FROM_ROWS
@@ -122,7 +122,7 @@ fn draw_place_entry(
     let forecast = app.forecast(place);
     let current = forecast.map(|forecast| &forecast.current);
     let mut icon = weather_icon(pictures, current.map(format::current_condition));
-    // Under the help box, the pictures lie under the cells, so the ground would hide the icon.
+    // Under the help box, the pictures lie under the cells, so the ground hides the icon.
     let selected = index == app.place_cursor && app.mode() != Mode::Help;
     let focused = app.pane == Pane::Places;
     // The text starts one column after the box, as in `frame::draw_entry`.

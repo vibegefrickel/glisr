@@ -45,7 +45,7 @@ impl Columns {
     }
 }
 
-/// Reads the rows of the CSV text in file order. A BOM at the start is dropped.
+/// Reads the rows of the CSV text in file order and drops a BOM at the start.
 pub(crate) fn parse(text: &str) -> Result<Vec<ImportRow>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut reader = ::csv::ReaderBuilder::new()

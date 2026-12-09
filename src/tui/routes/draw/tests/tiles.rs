@@ -67,7 +67,7 @@ fn until_the_picture_comes_the_braille_map_shows_and_the_app_asks_for_it() {
     assert_eq!(spec.layer, MapLayer::OsmStandard);
     let last = spec.strokes.last().unwrap();
     assert_eq!(last.kind, TrackKind::Tracked);
-    assert!(last.bright && last.marked);
+    assert!(last.top);
     assert_eq!(app.map.next_load(Instant::now()), Some(&spec));
     assert_eq!(pictures.placed_map(), None);
     let text = end_screen(&mut app, &mut pictures);

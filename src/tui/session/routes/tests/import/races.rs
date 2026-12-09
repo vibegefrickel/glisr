@@ -1,4 +1,5 @@
-//! `:import` while other things change: an open dialog, `gr`, a removal, a merge or a second import.
+//! `:import` while other things change: an open dialog, `gr`, a removal, a merge or a second
+//! import.
 
 use super::*;
 use crate::tui::session::command::NOTHING_SELECTED;

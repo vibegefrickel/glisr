@@ -148,8 +148,8 @@ pub(crate) fn scale(range: Range, rows: usize) -> Range {
     Range { lowest, highest }
 }
 
-/// The labels of the elevation axis on `rows` rows: the highest elevation on the top row, the
-/// lowest on the bottom row and the middle on its row, if that row is free.
+/// The labels of the elevation axis on `rows` rows: the highest elevation on the top row and the
+/// lowest on the bottom row. When the row of the middle is free, the middle gets a label there.
 fn labels(range: Range, rows: usize) -> Vec<(usize, String)> {
     let bottom = rows.saturating_sub(1);
     let middle = f64::midpoint(range.lowest, range.highest);

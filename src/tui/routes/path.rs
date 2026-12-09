@@ -1,5 +1,5 @@
-//! The path of a GPX file in the prompt of `:import`. A path that the terminal pastes from Finder has
-//! quotes around it or a backslash before each space, and `~` stands for the home directory.
+//! The path of a GPX file in the prompt of `:import`. A path that the terminal pastes from Finder
+//! has quotes around it or a backslash before each space, and `~` stands for the home directory.
 
 use std::path::{Path, PathBuf};
 

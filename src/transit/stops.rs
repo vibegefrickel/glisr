@@ -63,7 +63,7 @@ pub(crate) async fn geocode(client: &reqwest::Client, site: &str, name: &str) ->
 }
 
 /// The entries of the answer at `url` with a name. Transitous can send a stop with the name
-/// `""`, and the picker would show it as an empty row.
+/// `""`, and the picker then shows an empty row.
 async fn named(client: &reqwest::Client, url: reqwest::Url) -> Result<Vec<StopJson>> {
     let mut answer: Vec<StopJson> = http::get_json(client, url).await?;
     answer.retain(|entry| !entry.name.trim().is_empty());
@@ -104,8 +104,8 @@ fn nearest(answer: Vec<StopJson>, at: Coordinate) -> Vec<Hit> {
 }
 
 /// The hits of `answer` in its order. Two feeds can name one stop twice, for example
-/// `Bad Schandau Elbkai` and `Bad Schandau,Elbkai`: the second drops when it is `within` metres
-/// of the first.
+/// `Bad Schandau Elbkai` and `Bad Schandau,Elbkai`: when the second is `within` metres of the
+/// first, it drops.
 fn distinct(answer: Vec<StopJson>, within: f64) -> Vec<Hit> {
     let key = |name: &str| -> String {
         name.chars()

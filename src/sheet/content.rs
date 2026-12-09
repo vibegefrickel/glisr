@@ -95,7 +95,7 @@ impl<'a> Content<'a> {
             .copied()
             .filter(|poi| poi.category.group() == PoiGroup::Water)
             .collect();
-        // Without POIs, the whole track would read as one gap.
+        // Without POIs, the whole track reads as one gap.
         let gaps = if all.is_empty() {
             Vec::new()
         } else {

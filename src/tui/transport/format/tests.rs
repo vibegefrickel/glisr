@@ -220,7 +220,8 @@ fn a_choice_shows_its_times_its_lines_and_its_day_when_it_differs() {
         choice_label(&trip, civil_date(2026, 5, 19), &zone),
         "Mon 18 May 06:12–08:42  RE 9 · Bus 312"
     );
-    assert_eq!(choice_detail(&trip), "2:30 h · 1 transfer");
+    // RE 9 and Bus 312 are local and regional rides, so the Deutschlandticket covers them.
+    assert_eq!(choice_detail(&trip), "2:30 h · 1 transfer · DT");
     let walk = itinerary(
         vec![leg("WALK", None, "START", "END")],
         "2026-05-18T05:00:00Z",

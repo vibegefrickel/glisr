@@ -5,7 +5,7 @@ use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
 
 use crate::{
     model::{Itinerary, Leg, Transport, TransportKind, Trip},
-    transit::Query,
+    transit::{Query, booking},
 };
 
 /// The name that MOTIS gives the place at the start of a search, and at its end.
@@ -63,8 +63,8 @@ pub(crate) fn way_places(trip: &Trip) -> String {
     format!("{} → {}", trip.origin, trip.destination)
 }
 
-/// Row 1 of an entry: `A → B` for one way, `A ⇄ B` there and back, and `A → B · C → A` back
-/// from another place.
+/// Row 1 of an entry: `A → B` for one way, `A ⇄ B` there and back, and `A → B · C → A`
+/// back from another place.
 pub(crate) fn places(transport: &Transport) -> String {
     let there = &transport.there;
     match (transport.kind(), &transport.back) {
@@ -131,12 +131,22 @@ pub(crate) fn summary(itinerary: &Itinerary, zone: &TimeZone) -> String {
         format!("{} {}", day(arrival, zone), clock(arrival, zone))
     };
     format!(
-        "{} {} → {arrival_text} · {} · {}",
+        "{} {} → {arrival_text} · {} · {}{}",
         day(departure, zone),
         clock(departure, zone),
         duration(itinerary.duration()),
-        transfers(itinerary.transfers)
+        transfers(itinerary.transfers),
+        ticket(itinerary)
     )
+}
+
+/// ` · DT` when the Deutschlandticket covers the trip (`booking::deutschlandticket`).
+fn ticket(itinerary: &Itinerary) -> &'static str {
+    if booking::deutschlandticket(itinerary) {
+        " · DT"
+    } else {
+        ""
+    }
 }
 
 /// The line with the word of its mode, when the name is only a number: `Tram 11`, `Bus 312`. A
@@ -181,7 +191,11 @@ pub(crate) fn leg_row(leg: &Leg, origin: &str, destination: &str, zone: &TimeZon
     LegRow {
         time: clock(leg.departure, zone),
         line,
-        stops: format!("{} → {}", name(&leg.from.name), name(&leg.to.name)),
+        stops: if booking::abroad(leg) {
+            format!("{} → {} · abroad", name(&leg.from.name), name(&leg.to.name))
+        } else {
+            format!("{} → {}", name(&leg.from.name), name(&leg.to.name))
+        },
         platform: leg
             .from
             .platform
@@ -223,12 +237,14 @@ pub(crate) fn edge(itinerary: &Itinerary, query: &Query) -> Option<&'static str>
     }
 }
 
-/// The detail of a choice: `2:30 h · 1 transfer`.
+/// The detail of a choice: `2:30 h · 1 transfer`, and ` · DT` when the Deutschlandticket covers
+/// it.
 pub(crate) fn choice_detail(itinerary: &Itinerary) -> String {
     format!(
-        "{} · {}",
+        "{} · {}{}",
         duration(itinerary.duration()),
-        transfers(itinerary.transfers)
+        transfers(itinerary.transfers),
+        ticket(itinerary)
     )
 }
 

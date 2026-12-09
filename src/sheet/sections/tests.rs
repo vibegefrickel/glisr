@@ -2,7 +2,7 @@ use super::*;
 
 /// A straight track to the east along 50° N, `km` long, one point per 100 m.
 fn east(km: f64) -> Shape {
-    let degrees = km * 1000.0 / (DEGREE_M * 50_f64.to_radians().cos());
+    let degrees = km * 1000.0 / (METRES_PER_DEGREE * 50_f64.to_radians().cos());
     let steps = usize::try_from(tuilibr::cells::round_to_u32(km * 10.0)).unwrap();
     let line = (0..=steps)
         .map(|step| Coordinate {

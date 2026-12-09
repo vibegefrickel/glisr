@@ -1,10 +1,11 @@
 //! The checklist of a packing list: the head with the totals, the rows with their boxes, the
-//! marks and the weights, the three columns, the `(cont.)` heading of a long category, and the
+//! marks and the weights, the one column, the `(cont.)` heading of a long category, and the
 //! PDF on disk. The gear is invented.
 
 use super::*;
-use crate::model::{
-    CategoryId, ClosetCategoryId, Flags, Grams, Item, ItemId, ListId, ListKind, RowId,
+use crate::{
+    model::{CategoryId, ClosetCategoryId, Flags, Grams, Item, ItemId, ListId, ListKind, RowId},
+    sheet::layout::tests::{ADVANCE, texts},
 };
 
 fn item(id: i64, name: &str, description: &str, grams: u32) -> Item {
@@ -86,20 +87,6 @@ fn boxes(count: i64, rows: i64) -> (List, Library) {
         .map(|index| category(10 + index, &format!("Box {index}"), rows.clone()))
         .collect();
     (list, library)
-}
-
-/// The advance of Menlo and of Berkeley Mono.
-const ADVANCE: f64 = 0.6;
-
-/// The texts of `page` in the order of the marks.
-fn texts(page: &Page) -> Vec<&crate::sheet::layout::Text> {
-    page.marks
-        .iter()
-        .filter_map(|mark| match mark {
-            Mark::Text(text) => Some(text),
-            _ => None,
-        })
-        .collect()
 }
 
 /// The first text of `page` that is `wanted`.

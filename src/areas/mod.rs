@@ -69,7 +69,7 @@ pub(crate) enum Outcome {
     /// areas, so the stored sections of the source stay without a mark, and the note names the
     /// cause.
     Failed(String),
-    /// The offline file gave the areas, and a web service could not answer for the rest of the
+    /// The offline file gave the areas, and a web service did not answer for the rest of the
     /// track. The sections replace the stored ones, but the source gets no mark, so `r` and the
     /// next start ask again. The note names the cause.
     Partial {
@@ -341,8 +341,8 @@ impl Local {
 }
 
 /// `true` when the sampled points of `part` lie inside the coverage of `file`.
-/// shortcut: about 100 points per part, so a short gap in the coverage can pass; check every
-/// point when a gap shows up.
+/// shortcut: about 100 points per part let a short gap in the coverage pass, check every point
+/// when a gap shows up.
 fn covered(file: &Offline, part: &[Coordinate]) -> bool {
     let step = (part.len() / 100).max(1);
     part.iter()
@@ -389,7 +389,7 @@ enum Answer {
         areas: Vec<sections::Area>,
         note: Option<String>,
     },
-    /// The areas of the offline file, and the cause that a web service could not answer for the
+    /// The areas of the offline file, and the cause that a web service did not answer for the
     /// rest. The source gets no mark.
     Partial {
         areas: Vec<sections::Area>,

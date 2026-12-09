@@ -71,10 +71,12 @@ impl Session {
         tx: mpsc::UnboundedSender<Msg>,
         sheets_dir: PathBuf,
     ) -> Self {
+        let mut app = App::new(adventures, config.layout, TimeZone::system());
+        app.fares = config.transport;
         let mut session = Self {
             store,
             tx,
-            app: App::new(adventures, config.layout, TimeZone::system()),
+            app,
             navigation: None,
             open_url: web::open_in_browser,
             site: transit::SITE.to_owned(),
@@ -366,7 +368,7 @@ impl Session {
         else {
             return;
         };
-        // The dates of a trip in parts stay, because one range would replace the parts.
+        // The dates of a trip in parts stay: a write of one range replaces the parts.
         if !adventure.parts.is_empty() {
             return;
         }

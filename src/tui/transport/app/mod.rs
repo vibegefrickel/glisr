@@ -26,10 +26,11 @@ pub(crate) use self::{
     saved::ADVENTURE_PICKER_TITLE,
 };
 use crate::{
+    config::TransportConfig,
     geo::search::Hit,
     model::{
-        Adventure, AdventureId, Coordinate, Direction, Neighbours, Place, Transport, TransportId,
-        Trip, TripDraft, Way,
+        Adventure, AdventureId, Coordinate, Direction, Place, Transport, TransportId, Trip,
+        TripDraft, Way,
     },
     transit::{Found, Search},
     tui::{
@@ -128,8 +129,8 @@ pub(crate) struct Lookup {
 pub(crate) struct Results {
     pub(crate) search: Search,
     pub(crate) found: Vec<Found>,
-    /// The connections before the first and after the last of `found`, for the save.
-    pub(crate) edges: Neighbours<Found>,
+    /// Every connection of the three pages of the search, for the neighbours of a save.
+    pub(crate) all: Vec<Found>,
     pub(crate) cursor: usize,
 }
 
@@ -252,6 +253,8 @@ pub(crate) struct App {
     /// time.
     pub(crate) clock: fn() -> Timestamp,
     pub(crate) layout: ScreenLayout,
+    /// The tickets of the traveller, for the bahn.de link of `od`.
+    pub(crate) fares: TransportConfig,
 }
 
 impl App {
@@ -280,6 +283,7 @@ impl App {
             overlay: None,
             panes: Panes::new(layout, true),
             zone,
+            fares: TransportConfig::default(),
             clock: Timestamp::now,
             layout: ScreenLayout::default(),
         }

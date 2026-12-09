@@ -62,11 +62,11 @@ macro_rules! undo_v18 {
     };
 }
 
-/// Takes back steps 19 and 18: the marks of the POI fetches and the tags of the POIs go. Step 17
-/// only removes rows and needs no undo.
+/// Takes back steps 20 to 18: the neighbours of the saved ways, the marks of the POI fetches and
+/// the tags of the POIs go. Step 17 only removes rows and needs no undo.
 pub(super) const UNDO_V18: &str = undo_v18!();
 
-/// The text of `UNDO_V16`, for `concat!`. It takes back steps 19 and 18 first.
+/// The text of `UNDO_V16`, for `concat!`. It takes back steps 20 to 18 first.
 macro_rules! undo_v16 {
     () => {
         concat!(undo_v18!(), "DROP TABLE adventure_parts; ")
@@ -194,7 +194,7 @@ impl Bench {
         order.into_iter().map(|(id, _)| ItemId(id)).collect()
     }
 
-    /// Counts the rows of a table with a plain connection, to see what SQLite really holds.
+    /// Counts the rows of a table with a plain connection, to read what SQLite holds.
     pub(super) fn count(&self, table: &str) -> i64 {
         rusqlite::Connection::open(&self.path)
             .unwrap()

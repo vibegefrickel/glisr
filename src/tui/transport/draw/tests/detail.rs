@@ -173,7 +173,10 @@ fn the_right_pane_keeps_a_free_cell_at_its_border_and_a_free_row_above_the_legs(
         .iter()
         .position(|row| row.contains("06:12–08:00"))
         .unwrap();
-    assert!(rows[result].ends_with("1:48 h · direct │"), "{rows:#?}");
+    assert!(
+        rows[result].ends_with("1:48 h · direct · DT │"),
+        "{rows:#?}"
+    );
     // The rule under the header joins the box of the pane.
     assert!(rows[result - 1].ends_with("─┤"), "{rows:#?}");
     assert!(rows[result - 1].contains("├─"), "{rows:#?}");

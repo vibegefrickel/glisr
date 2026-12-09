@@ -150,7 +150,7 @@ impl App {
     }
 
     /// The error of a list category name that another category of the same list has, case
-    /// ignored. The export writes both, and the import of the export would merge them.
+    /// ignored. The export writes both names, and an import of that export merges them.
     pub(crate) fn list_category_taken(&self, edit: &Edit) -> Option<String> {
         let (list, name, renamed) = match edit {
             Edit::AddCategory(list, name) => (self.library.list(*list)?, name, None),

@@ -67,7 +67,7 @@ impl Blocked {
         }
     }
 
-    /// Notes that the server of `url`, a tile URL or `Sources::server`, blocks us now.
+    /// Notes that the server of `url`, a tile URL or `Sources::server`, blocks glisr now.
     fn block(&self, url: &str) {
         let mut since = self.since.lock().unwrap_or_else(PoisonError::into_inner);
         since.insert(server_of(url), Instant::now());
@@ -154,7 +154,7 @@ impl TileFetch {
         now: Timestamp,
     ) -> Tiles {
         let layer = layer.into();
-        // A wide box at a low zoom repeats the world: each URL is asked for once.
+        // A wide box at a low zoom repeats the world: the fetch asks each URL once.
         let mut unique: Vec<TileId> = Vec::new();
         for tile in placed {
             if !unique.contains(&tile.tile) {

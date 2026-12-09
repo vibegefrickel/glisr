@@ -7,9 +7,9 @@ use crate::model::AdventureId;
 
 impl Store {
     /// Writes each region of `(id, name, region)` in one transaction and gives the count of
-    /// written rows. The lookups take minutes, so an adventure that the TUI removed meanwhile is
-    /// skipped, not an error. The name must match too, because SQLite reuses the id of the
-    /// newest removed row for the next new adventure.
+    /// written rows. The lookups take minutes, so the write skips an adventure that the TUI
+    /// removed meanwhile and gives no error. The name must match too, because SQLite reuses the id
+    /// of the newest removed row for the next new adventure.
     pub(crate) fn set_regions(&self, regions: &[(AdventureId, &str, &str)]) -> Result<usize> {
         self.edit(|connection| {
             let updated_at = now();

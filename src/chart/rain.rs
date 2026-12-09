@@ -76,7 +76,8 @@ pub(crate) fn row_of(value: f64, full: f64, rows: usize) -> usize {
     (rows - level).min(rows.saturating_sub(1))
 }
 
-/// The smallest step of the labels that leaves an empty row between two labels, if one does.
+/// The smallest step of the labels that leaves an empty row between two labels. When no step
+/// does, `None`.
 fn label_step(full: f64, rows: usize) -> Option<f64> {
     LABEL_STEPS
         .into_iter()

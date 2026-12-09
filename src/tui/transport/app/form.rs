@@ -139,8 +139,8 @@ impl App {
         }
     }
 
-    /// The new texts of the fields that `↑` and `↓` move by `days`, from the days of the read of
-    /// both fields, so that the search keeps its meaning. A search there and back moves both
+    /// The new texts of the fields that `↑` and `↓` move by `days`, from the days of the read
+    /// of both fields, so that the search keeps its meaning. A search there and back moves both
     /// ways. Else the field with the date moves, then the field with the time, else the line.
     fn moved_days(&self, days: i64) -> Result<Vec<(Field, String)>, String> {
         let (now, today) = ((self.clock)(), self.today());
@@ -210,8 +210,8 @@ impl App {
         }
     }
 
-    /// The start of the search: home for a field without a name, else the place of its name. `Ok(None)`
-    /// asks the geocoder of Transitous.
+    /// The start of the search: home for a field without a name, else the place of its name.
+    /// `Ok(None)` asks the geocoder of Transitous.
     pub(crate) fn start(&self) -> Result<Option<KnownPlace>, String> {
         let name = self.start_name()?;
         let text = name.as_str();

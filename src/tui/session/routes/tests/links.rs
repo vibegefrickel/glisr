@@ -1,5 +1,5 @@
-//! The Packing list box and the keys `gp`, `gw` and `gt`: the store write of the packing list, and the requests for
-//! the other tabs.
+//! The Packing list box and the keys `gp`, `gw` and `gt`: the store write of the packing list,
+//! and the requests for the other tabs.
 
 use super::{key, pick_list, session};
 use crate::{

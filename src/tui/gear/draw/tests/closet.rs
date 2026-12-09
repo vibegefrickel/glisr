@@ -1,5 +1,5 @@
-//! The closet view: the header, the headings with the count and the subtotal, the item rows, the cursor, the
-//! filter and the narrow pane.
+//! The closet view: the header, the headings with the count and the subtotal, the item rows, the
+//! cursor, the filter and the narrow pane.
 
 use ratatui::style::{Color, Modifier};
 

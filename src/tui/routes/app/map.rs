@@ -52,7 +52,7 @@ pub(crate) struct MapState {
 
 impl MapState {
     /// The tracks of the adventure changed: the next picture draws again. A task that runs
-    /// keeps its place and its result is dropped, so one task runs at a time.
+    /// keeps its place, and the session drops its result, so one task runs at a time.
     pub(crate) fn reset(&mut self) {
         self.shown = None;
         self.stale = self.loading.is_some();

@@ -104,8 +104,8 @@ fn the_tile_map_names_the_pois_and_the_overlay() {
         text.contains(&format!("{GROUPS}  ■ Protected area")),
         "{text}"
     );
-    // The legend ends the screen, after the dots of the braille map.
-    assert!(colors_of(&terminal, "●").ends_with(&group_colors()));
+    // The tile map is a picture, so only the legend draws the dots of the groups.
+    assert_eq!(colors_of(&terminal, "●"), group_colors());
     assert_eq!(colors_of(&terminal, "■"), [AREA_COLOR]);
 }
 

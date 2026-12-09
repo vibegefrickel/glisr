@@ -116,7 +116,8 @@ pub(crate) fn filters(base: &str, lines: &[Vec<Coordinate>]) -> Result<Vec<Strin
 /// The areas of all layers along the track, one request per filter. A layer that fails or
 /// that reaches `COUNT` gives a text. When every layer fails, the result is the first error. A
 /// layer that fails its retry with a network error, a 5xx or 429 ends the fetch with that error:
-/// a service that hangs costs `TIMEOUT` per request, and the 2 layers would wait 8 minutes.
+/// a service that hangs costs `TIMEOUT` per request, and without the stop, the 2 layers wait
+/// 8 minutes.
 pub(crate) async fn areas(
     client: &reqwest::Client,
     (base, retry): (&str, Duration),

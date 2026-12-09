@@ -11,7 +11,7 @@ pub(super) struct Siblings {
     pub(super) parent_column: Option<&'static str>,
 }
 
-/// The closet categories have no parent, glisr orders all of them together.
+/// The closet categories have no parent. glisr orders all of them together.
 pub(super) const CLOSET_CATEGORIES: Siblings = Siblings {
     table: "closet_categories",
     parent_column: None,

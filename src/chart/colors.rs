@@ -2,10 +2,9 @@
 //! the blue ramp of the rain bars, the white of snow, the light blue of the rain scale and the
 //! dark blue of 0 °C. The gradient and the ramp come from the script of v2.wttr.in.
 //!
-//! This table is a deliberate exception to the palette rule of glisr and its sibling projects,
-//! which use only the 16 slots of the terminal palette. The maintainer decided on it, so that the
-//! curve shows the temperature in color as v2.wttr.in does. Every 256-color index of glisr lives
-//! in this file.
+//! This table is an exception of the maintainer to the palette rule of glisr and its sibling
+//! projects, which use only the 16 slots of the terminal palette. With it, the curve shows the
+//! temperature in color as v2.wttr.in does. Every 256-color index of glisr lives in this file.
 //!
 //! The maintainer made a second exception: the line of the current time in the band of today is
 //! `Color::Red` in bold, as the now line of agendr, and not `frame::accent()`. Its style lives in

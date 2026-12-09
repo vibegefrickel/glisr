@@ -378,6 +378,15 @@ fn inside_with(polygons: &[Polygon<f64>], coordinate: Coordinate) -> bool {
     })
 }
 
+/// `true` when `coordinate` lies outside Germany by more than `MARGIN`. The outline is coarse, so
+/// a station near the border, as Görlitz, does not count as abroad.
+pub(crate) fn far_abroad(coordinate: Coordinate) -> bool {
+    let point = Point::new(coordinate.longitude, coordinate.latitude);
+    !polygons().iter().any(|polygon| {
+        polygon.contains(&point) || Euclidean.distance(&point, polygon.exterior()) <= MARGIN
+    })
+}
+
 /// The test "in Germany, more than `MARGIN` from the outline", with the outline built once.
 pub(crate) fn inside() -> impl Fn(Coordinate) -> bool {
     let polygons = polygons();

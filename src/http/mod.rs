@@ -52,7 +52,7 @@ pub(crate) fn url(
 }
 
 /// Open-Meteo explains an error in the `reason` key, for example `Daily API request limit
-/// exceeded`. The result is `: <reason>`, or nothing if the body has no reason.
+/// exceeded`. The result is `: <reason>`, else empty for a body without a reason.
 fn reason(body: &[u8]) -> String {
     #[derive(serde::Deserialize)]
     struct ErrorBody {

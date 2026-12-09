@@ -100,25 +100,44 @@ fn a_and_enter_save_the_result_under_the_cursor_without_a_link() {
 }
 
 #[test]
-fn a_saves_the_connections_before_and_after_and_at_an_end_the_edge_of_the_search() {
+fn a_saves_the_same_connection_before_and_after_among_all_pages_of_the_search() {
     let mut app = with_results(None);
-    let edge =
+    let time =
         |json: &Option<String>, time: &str| json.as_ref().is_some_and(|json| json.contains(time));
-    // The middle result keeps the rows around it.
+    // An ICE at 06:40 and a bus at 07:30 are closer, but other rides: the RE 9 before and after
+    // wins.
+    let mut ice = found("2026-05-18T06:40:00Z", "2026-05-18T07:50:00Z");
+    ice.itinerary.legs[0].mode = "HIGHSPEED_RAIL".to_owned();
+    ice.itinerary.legs[0].line = Some("ICE 1601".to_owned());
+    let mut bus = found("2026-05-18T07:30:00Z", "2026-05-18T09:30:00Z");
+    bus.itinerary.legs[0].mode = "BUS".to_owned();
+    let results = app.results.as_mut().unwrap();
+    results.all.extend([ice, bus]);
     app.apply(Action::Down);
     let (draft, _) = saved_draft(app.apply(Action::Save));
-    assert!(edge(&draft.neighbours.earlier, "06:12"));
-    assert!(edge(&draft.neighbours.later, "08:12"));
-    // The first result takes the edge before the list, the last the edge after it, if any.
+    assert!(
+        time(&draft.neighbours.earlier, "06:12"),
+        "{:?}",
+        draft.neighbours
+    );
+    assert!(
+        time(&draft.neighbours.later, "08:12"),
+        "{:?}",
+        draft.neighbours
+    );
+    // The first result finds its earlier one on the page before the list.
     let results = app.results.as_mut().unwrap();
-    results.edges.earlier = Some(found("2026-05-18T05:12:00Z", "2026-05-18T07:00:00Z"));
+    results
+        .all
+        .push(found("2026-05-18T05:12:00Z", "2026-05-18T07:00:00Z"));
     results.cursor = 0;
     let (draft, _) = saved_draft(app.apply(Action::Save));
-    assert!(edge(&draft.neighbours.earlier, "05:12"));
-    assert!(edge(&draft.neighbours.later, "07:12"));
+    assert!(time(&draft.neighbours.earlier, "05:12"));
+    assert!(time(&draft.neighbours.later, "07:12"));
+    // Without the same connection after it, the last result keeps no later one.
     app.results.as_mut().unwrap().cursor = 2;
     let (draft, _) = saved_draft(app.apply(Action::Save));
-    assert!(edge(&draft.neighbours.earlier, "07:12"));
+    assert!(time(&draft.neighbours.earlier, "07:12"));
     assert_eq!(draft.neighbours.later, None);
 }
 
@@ -130,7 +149,7 @@ fn a_result_that_equals_a_saved_transport_is_not_saved_again() {
     let mut trips = app.transports.clone();
     trips.push(Transport {
         back: Some(Trip {
-            neighbours: Neighbours::default(),
+            neighbours: crate::model::Neighbours::default(),
             origin: draft.origin.clone(),
             destination: draft.destination.clone(),
             itinerary: draft.itinerary,

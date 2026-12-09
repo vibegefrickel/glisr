@@ -32,7 +32,7 @@ impl Store {
     }
 
     /// The save of a transport: the first and the last day of the adventure as one range, or no
-    /// dates with `None`. A trip in parts refuses, because one range would replace its parts.
+    /// dates with `None`. A trip in parts refuses, because one range replaces its parts.
     /// The Transport tab checks its copy in memory, and this check covers a write of another
     /// process since its last load.
     pub(crate) fn set_dates(

@@ -277,7 +277,7 @@ fn a_removed_adventure_whose_id_comes_back_links_nothing() {
     assert!(app.form.target.is_some());
     app.forget_adventure(AdventureId(3));
     app.forget_adventure(AdventureId(3));
-    // The adventures still hold id 3, as a new adventure with the reused id would.
+    // The adventures still hold id 3, as a new adventure with the reused id does.
     app.set_adventures(app.adventures.clone());
     assert_eq!(app.form.target, None);
     assert_eq!(app.results.as_ref().unwrap().search.way, None);

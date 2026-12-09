@@ -5,7 +5,7 @@ use anyhow::Context;
 use geo::{Coord, LineString, MultiPolygon, Polygon, Rect};
 use serde::{Deserialize, Serialize};
 
-use crate::model::Coordinate;
+use crate::{areas::corridor::METRES_PER_DEGREE, model::Coordinate};
 
 /// The polygons of a multipolygon, each a list of rings, each ring a list of positions
 /// `[longitude, latitude]`. The first ring of a polygon is its outline, the others are holes.
@@ -73,9 +73,6 @@ const fn coord(position: [f64; 2]) -> Coord<f64> {
         y: position[1],
     }
 }
-
-/// The metres of one degree of latitude.
-const METRES_PER_DEGREE: f64 = 111_320.0;
 
 /// The box around `at` that holds every point within `radius_m`. Near a pole, the box takes every
 /// longitude.

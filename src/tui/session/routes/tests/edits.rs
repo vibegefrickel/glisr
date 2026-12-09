@@ -1,5 +1,5 @@
-//! The keys `a`, `R`, `d`, `e`, `D`, `t`, `:group` and `x` through the store, the questions before a
-//! removal, the prompts with a bad text, and Ctrl-G in the draft of the notes.
+//! The keys `a`, `R`, `d`, `e`, `D`, `t`, `:group` and `x` through the store, the questions
+//! before a removal, the prompts with a bad text, and Ctrl-G in the draft of the notes.
 
 use std::cell::RefCell;
 

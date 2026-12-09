@@ -26,9 +26,9 @@ const DAILY: &str = "weather_code,temperature_2m_max,temperature_2m_min,precipit
                      wind_gusts_10m_max,snowfall_sum,uv_index_max,sunshine_duration";
 
 /// One request fetches all places. `past_days` adds the days before today, for the weather of a
-/// past trip, and 0 asks only the forecast. The answers come in the order of `places`. A failure of the
-/// request or of the structure of the answer is one error for all places. A place without a
-/// usable hour drops out alone and shows in `Fetched::dropped`.
+/// past trip, and 0 asks only the forecast. The answers come in the order of `places`. A failure
+/// of the request or of the structure of the answer is one error for all places. A place without
+/// a usable hour drops out alone and shows in `Fetched::dropped`.
 pub(crate) async fn fetch(
     client: &reqwest::Client,
     base: &str,

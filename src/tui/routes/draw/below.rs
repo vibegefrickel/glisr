@@ -133,8 +133,8 @@ pub(super) fn transport_lines(
 }
 
 /// One way of a transport: `⇒  Mon 18 May 06:12  Ashford → Fernhill · 1 transfer`, with `⇐`
-/// for the way back. The
-/// stops are those of the first and the last ride, or the places of the search without a ride.
+/// for the way back. The stops are those of the first and the last ride, or the places of the
+/// search without a ride.
 /// In fewer than `width` cells, the stops wrap under the departure and the changes.
 fn way_lines(word: &str, trip: &Trip, app: &App, width: usize) -> Vec<Line<'static>> {
     let itinerary = &trip.itinerary;
@@ -261,8 +261,8 @@ fn short_km(metres: u32) -> String {
 }
 
 /// The profile in `width` columns: the legend, then the curve of each track with the elevation
-/// axis at the left and the distance axis under it. The tracked track draws over the dimmed
-/// planned track. The profile fits the `below` rows, within the bounds of `profile_rows`. After a
+/// axis at the left and the distance axis under it. The tracked track draws over the planned
+/// track. The profile fits the `below` rows, within the bounds of `profile_rows`. After a
 /// zoom or a pan of the tile map, it shows the part inside the box (`zoomed_chart`).
 pub(super) fn profile_lines(
     app: &App,

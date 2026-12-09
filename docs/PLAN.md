@@ -14,7 +14,8 @@ weight totals and a bar chart per category. The data lives in one SQLite file.
 - Open (user): try Ctrl-G with the real editor in Ghostty.
 - Done (fb3e938, H9 of the hub): a glyph left of the picker border keeps its slot, because the
   box moves one cell right. The closet heading stays readable in the unfocused pane.
-- Open (user): item 58 "Sea" needs its real name. Sort `Unsorted`, merge duplicates with `M`.
+- Open (user): item 58 "Sea" needs its real name. Sort `Unsorted`. Merge the duplicates with
+  `M`.
 
 ## Facts that the plan rests on
 
@@ -23,8 +24,9 @@ exports of the maintainer in `lists/`.
 
 - A lighterpack export has these columns, in this order: `Item Name`, `Category`, `desc`,
   `qty`, `weight`, `unit`, `url`, `price`, `worn`, `consumable`. The unit is `gram`, `ounce`,
-  `pound` or `kilogram`, and glisr also reads `g`, `oz`, `lb` and `kg`. The `worn` column holds `Worn` or nothing. The `consumable` column holds `Consumable`
-  or nothing. The file has no list name and no list description.
+  `pound` or `kilogram`, and glisr also reads `g`, `oz`, `lb` and `kg`. The `worn` column holds
+  `Worn` or nothing. The `consumable` column holds `Consumable` or nothing. The file has no list
+  name and no list description.
 - One export is one list. The same item name can appear more than one time in a list, with a
   different description and in a different category. The example has `Bandana` in `Worn Items`
   and in `Small stuff`.
@@ -57,7 +59,7 @@ exports of the maintainer in `lists/`.
 
 ## Decisions
 
-The maintainer made these decisions on 2026-11-20, unless a decision gives another date. The
+The maintainer made these decisions on 2026-11-20. A decision with another date names it. The
 decision "One app" of `HUB-PLAN.md` (2026-11-21) gives glisr the tokio loop with `Msg` and the
 feature `pictures` of tuilibr.
 
@@ -70,7 +72,7 @@ feature `pictures` of tuilibr.
   `PRAGMA user_version` as the schema version and one migration function per version.
 - **Units.** Grams only. The weight is an integer of grams. Every text shows grams, also above
   1000 g: `10065 g`, never `10.1 kg`. The import converts `oz`, `lb` and `kg` to grams and rounds
-  to the nearest gram. No config key changes the unit.
+  to the nearest gram. No configuration key changes the unit.
 - **Where the flags live.** The closet item holds the name, the description, the weight and the
   closet category. The list row holds `qty` and the flags. The same item can be worn in one list
   and packed in another, as on lighterpack.
@@ -133,7 +135,7 @@ feature `pictures` of tuilibr.
   message row. It also copies the `/` filter, the `?` help, the `B` layout toggle and the mouse
   support. A pure module reaches 90 % line coverage.
 - **The sheet of a list** (2026-12-06). `:sheet` writes the open list as an A4 checklist: the
-  name, the totals, then each category with its weight and one row per item with a box to tick,
+  name, the totals, then each category with its weight and its rows. A row holds a box to tick,
   the quantity, the name, the description, the mark `worn` or `cons` and the weight. Three
   columns per page, in Berkeley Mono. A long list goes on to the back, and no list takes a third
   page. The file goes into the cache directory `sheets` and opens in the browser.
@@ -351,7 +353,7 @@ chart.
   star, the totals row, the counts and the flag counts. A totals row that does not fit leaves
   out the unit `g`. Then the categories with their rows. A heading shows the name, the row count
   and the subtotal. A row shows `qty`, the name and the description at the left, the flag column
-  and the weight × qty at the right. The cursor moves over the headings and the rows. `o`
+  and the weight × qty at the right. The cursor moves over the headings and the rows. `zo`
   changes the order of the rows inside each category for the run: the store order, the weight
   or the name.
 - **Right pane, the details of a list.** With the focus on a list in the right pane, `Tab`
@@ -383,7 +385,7 @@ chart.
 
 ## Keys
 
-The new keys follow vim.
+The keys follow vim.
 
 | Key | Where | What |
 |---|---|---|
@@ -422,7 +424,7 @@ The new keys follow vim.
 | `T` | a list in the left pane or in the lists table | marks a template or a trip list |
 | `s` | the left pane, `Lists` | stars the list |
 | `t` | a list | the next measure of the chart |
-| `o` | a list | the next order of the rows: the store order, the weight, the name |
+| `zo` | a list | the next order of the rows: the store order, the weight, the name |
 | `y` | all | the answer to a question in the message row |
 | `a` | the details | the prompt `link (label url): ` for a new link. The word with `https://` or `http://` is the URL, the other words are the label |
 | `e` | the details | the prompt of the link under the cursor |
@@ -470,8 +472,7 @@ removed or merged item empties the buffer.
 - **The closet category of a new item.** In the closet, a new item gets the closet category of
   the cursor. From the item picker of a list, it gets the closet category with the name of the
   category of the cursor. The match has no regard to case. If no such closet category exists,
-  it gets `Miscellaneous`. The form
-  can change it.
+  it gets `Miscellaneous`. The form can change it.
 - **Questions.** `frame::draw_question` in the message row.
 
 ## Import and export

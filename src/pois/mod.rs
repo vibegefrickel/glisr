@@ -40,8 +40,9 @@ struct Prepared {
 }
 
 /// The POIs of the categories of `config` within its corridor of the track `lines`. The offline
-/// file answers for the parts inside its coverage, and Overpass for the rest. Without an offline file, Overpass answers for the whole track. A track
-/// without a point, or a config without a category, asks nothing and finds nothing.
+/// file answers for the parts inside its coverage, and Overpass for the rest. Without an offline
+/// file, Overpass answers for the whole track. A track without a point, or a config without a
+/// category, asks nothing and finds nothing.
 pub(crate) async fn fetch(
     interpreter: &Interpreter,
     lines: Vec<Vec<Coordinate>>,

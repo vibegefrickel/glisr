@@ -2,7 +2,7 @@
 //! map page each. More pages follow while a map is coarser than `FINEST_SCALE`, up to
 //! `MAX_PAGES` (`docs/SHEET-PLAN.md`). The lists follow the maps on pages of their own.
 
-use crate::{model::Coordinate, tracks::shape::Shape};
+use crate::{areas::corridor::METRES_PER_DEGREE, model::Coordinate, tracks::shape::Shape};
 
 /// The most map pages of a sheet: two sheets of paper, printed on both sides.
 pub(crate) const MAX_PAGES: usize = 4;
@@ -12,9 +12,6 @@ pub(crate) const FINEST_SCALE: f64 = 50_000.0;
 
 /// The width of a map on paper in millimetres, the full width of the page.
 pub(crate) const MAP_WIDTH_MM: f64 = 190.0;
-
-/// The metres of one degree of latitude.
-const DEGREE_M: f64 = 111_200.0;
 
 /// One page: the part of the track from `from_m` to `to_m`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -88,8 +85,8 @@ pub(crate) fn bounds(points: &[Coordinate]) -> Option<(Coordinate, Coordinate)> 
 fn extent_m(south_west: Coordinate, north_east: Coordinate) -> (f64, f64) {
     let middle = f64::midpoint(south_west.latitude, north_east.latitude).to_radians();
     (
-        (north_east.longitude - south_west.longitude) * DEGREE_M * middle.cos(),
-        (north_east.latitude - south_west.latitude) * DEGREE_M,
+        (north_east.longitude - south_west.longitude) * METRES_PER_DEGREE * middle.cos(),
+        (north_east.latitude - south_west.latitude) * METRES_PER_DEGREE,
     )
 }
 
@@ -107,8 +104,8 @@ pub(crate) fn map_box(points: &[Coordinate], height_mm: f64) -> Option<(Coordina
         longitude: f64::midpoint(south_west.longitude, north_east.longitude),
     };
     let cos = middle.latitude.to_radians().cos().max(0.01);
-    let half_latitude = height_m.max(least.1) / 2.0 / DEGREE_M;
-    let half_longitude = width_m.max(least.0) / 2.0 / DEGREE_M / cos;
+    let half_latitude = height_m.max(least.1) / 2.0 / METRES_PER_DEGREE;
+    let half_longitude = width_m.max(least.0) / 2.0 / METRES_PER_DEGREE / cos;
     Some((
         Coordinate {
             latitude: middle.latitude - half_latitude,

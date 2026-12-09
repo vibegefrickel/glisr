@@ -258,7 +258,7 @@ mod tests {
         assert!(place(&[], vec![poi("node/3", at(50.9, 10.0))], 100).is_empty());
     }
 
-    /// The place of the POI against every pair of the track, as before the blocks.
+    /// The place of the POI against every pair of the track, without the blocks.
     fn every_pair(segments: &[Vec<Along>], target: Coordinate) -> Option<(u32, u32)> {
         let flat = |point: Coordinate| {
             let longitude = super::near(point.longitude, target.longitude);

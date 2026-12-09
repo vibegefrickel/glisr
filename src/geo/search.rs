@@ -77,7 +77,7 @@ impl Hit {
     }
 }
 
-/// The answer has no `results` key when nothing matches.
+/// When nothing matches, the answer has no `results` key.
 #[derive(Debug, Deserialize)]
 struct Answer {
     #[serde(default)]

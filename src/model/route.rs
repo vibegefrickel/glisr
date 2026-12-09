@@ -184,8 +184,8 @@ pub(crate) struct Adventure {
 pub(crate) type DateRange = (Date, Date);
 
 impl Adventure {
-    /// The one order of the adventure lists: the planned ones by the start date (no date last), then
-    /// the done ones, the latest first. `adventure` reads the adventure of an item.
+    /// The one order of the adventure lists: the planned ones by the start date (no date last),
+    /// then the done ones, the latest first. `adventure` reads the adventure of an item.
     pub(crate) fn sorted_groups<'a, T>(
         items: impl IntoIterator<Item = T>,
         adventure: impl Fn(&T) -> &'a Self,
@@ -329,8 +329,8 @@ impl MapLayer {
     /// Every layer, in the order of `zm`.
     pub(crate) const ALL: [Self; 3] = [Self::OsmStandard, Self::CyclOsm, Self::TopPlusOpen];
 
-    /// The keys of the layers that glisr does not show anymore. The maintainer removed the
-    /// second one, the grey map of basemap.de, on 2026-12-09. The store reads such a key as the default layer, and the
+    /// The keys of the retired layers. The maintainer retired the second one, the grey map of
+    /// basemap.de, on 2026-12-09. The store reads a retired key as the default layer, and the
     /// trim of the tile cache erases their directories.
     pub(crate) const RETIRED_KEYS: [&str; 2] = ["opentopomap", "basemapde"];
 
@@ -438,8 +438,8 @@ pub(crate) struct AdventureMerge {
 }
 
 /// The rows of one adventure that a merge plan reads: the kinds of its tracks with their file
-/// names and the hashes of their files, the notes, the dates and the status. The store refuses
-/// the merge when the rows changed after the read.
+/// names and the hashes of their files, the notes, the dates and the status. When the rows
+/// changed after the read, the store refuses the merge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MergeSeen {
     /// The kinds of the tracks in the order planned, tracked, each with its file names.
@@ -518,7 +518,6 @@ mod tests {
                 .collect();
         assert_eq!(cycle, MapLayer::ALL);
         assert_eq!(MapLayer::from_key("satellite"), None);
-        // basemap.de grey is gone: a stored adventure reads OSM Standard.
         assert_eq!(MapLayer::from_key("basemapde"), Some(MapLayer::OsmStandard));
         assert_eq!(MapLayer::default(), MapLayer::OsmStandard);
     }

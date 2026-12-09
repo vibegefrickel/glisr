@@ -112,7 +112,7 @@ pub(super) fn water_gap_lines(
         .track(kind)
         .is_some_and(|track| !track.pois.is_empty());
     // While a fetch runs, the gaps wait for its POIs. A fetch that failed or stopped early gives
-    // no gap, because its empty list would read as a track without water.
+    // no gap, because its empty list reads as a track without water.
     let fetched = app.pois.asked.contains(&key)
         && app.pois.error_of(key).is_none()
         && app.pois.note_of(key).is_none();

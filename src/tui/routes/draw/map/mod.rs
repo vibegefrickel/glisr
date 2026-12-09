@@ -6,13 +6,13 @@
 //! Until the picture comes, and in a terminal without pictures, the box shows the tracks in
 //! braille dots. Both share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
-//! The map draws the planned track in magenta. A tracked track goes on top in green, and the planned
-//! track under it is thinner. Each track keeps its colour along its whole length. After `za`, the
-//! picture gets the overlay of the BfN with the protected areas from zoom `OVERLAY_MIN_ZOOM` on.
-//! Below it, the credit row says so. The POIs
-//! of the track on top show as small dots. After Enter on a POI, the map shows the box of
-//! `FOCUS_M` around it, with the POI in the centre and its popup (`popup`). The zoom and the pan of `app::zoom` change
-//! the picture, not the braille map.
+//! The map draws the planned track in magenta. A tracked track goes on top in green, and the
+//! planned track under it is thinner. Each track keeps its colour along its whole length. After
+//! `za`, the picture gets the overlay of the BfN with the protected areas from zoom
+//! `OVERLAY_MIN_ZOOM` on. Below it, the credit row says so. The POIs of the track on top show as
+//! small dots. After Enter on a POI, the map shows the box of `FOCUS_M` around it, with the POI in
+//! the centre and its popup (`popup`). The zoom and the pan of `app::zoom` change the picture, not
+//! the braille map.
 
 mod braille;
 mod labels;
@@ -311,8 +311,8 @@ fn around(at: Coordinate) -> (Coordinate, Coordinate) {
 }
 
 /// The tracks in the order of the draw: the planned track first, so the tracked track covers
-/// it. The track on top is bright and marked, the planned track under a tracked track dim. A
-/// track without a shape has no stroke.
+/// it. The track on top is bright and marked. The planned track under a tracked track has the
+/// thinner line and `UNDER_ALPHA`. A track without a shape has no stroke.
 fn strokes(adventure: &Adventure, shapes: &Shapes) -> Vec<Stroke> {
     let top = adventure.top_track();
     [TrackKind::Planned, TrackKind::Tracked]
@@ -320,8 +320,7 @@ fn strokes(adventure: &Adventure, shapes: &Shapes) -> Vec<Stroke> {
         .filter(|&kind| shapes.get(kind).is_some())
         .map(|kind| Stroke {
             kind,
-            bright: top == Some(kind),
-            marked: top == Some(kind),
+            top: top == Some(kind),
         })
         .collect()
 }

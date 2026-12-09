@@ -15,74 +15,91 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
   The tab shows the stats, the tracks on a map and the elevation profile. With only a planned
   track, the map shows it in magenta. With a tracked track, the tracked track is green on top of
-  the thinner planned track, and the magenta shows through where the two overlap. The profile shows
-  both curves on one scale.
-  - Below the header, the details are boxes: the map, the elevation, then a grid with Along the
-    track, Protected areas, Transport, Forecast, Packing list, Links, Notes and Post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
-    between the boxes, and `h` in the left column moves the focus to the list. `i` or Enter
-    enters a box, and Esc leaves it. Inside the map, `h` `j` `k` `l` pan. On Transport, Forecast and
-    Packing list, `i` opens the tab or the picker. On the notes, `i` or `e` opens the editor.
-    Inside the boxes of the POIs and the links, `gg` goes to the first entry.
-  - The Forecast box shows the daily forecast at the start of the track for the days of the
-    adventure in the next 16 days. For a trip in the last 70 days, it shows the weather that
-    was.
-  - The map layers are OSM Standard and CyclOSM. `zm` changes the layer. Without Kitty graphics, the map is in braille.
-  - `glisr route import` or `:import` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
-    or `:rename new name` renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`, `20260518`). Commas separate the parts of a trip that you did on several weekends (`2.5.-3.5., 16.5.-17.5.`), and a tracked import after a gap adds a part, `e`
-    edits the notes, `D` toggles planned and done, `t` changes the activity (hike, bike, fastpack),
-    `:group` switches between a solo and a group trip, `:split` asks `p` or `t` and moves that track
-    into a new adventure, `:kind` makes the only track tracked or planned, and `x` or `:delete` asks `y` (the adventure), `p` or `t` (one track).
+  the thinner planned track, and the magenta shows through where the two overlap. The profile
+  shows both curves on one scale.
+  - Below the header, the details are boxes: the map, the elevation, then a grid with Water,
+    Water gaps, Food, Stay & go, Sights, Protected areas, Transport, Forecast, Packing list,
+    Links, Notes and Post-trip notes.
+    On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus between the
+    boxes, and `h` in the left column moves the focus to the list. `i` or Enter enters a box,
+    and Esc leaves it. Inside the map, `h` `j` `k` `l` pan. On Transport, Forecast and Packing
+    list, `i` opens the tab or the picker. On the notes, `i` or `e` opens the editor. Inside the
+    boxes of the POIs and the links, `gg` goes to the first entry.
+  - The Forecast box starts with the sunrise, the sunset and the daylight of the first day. Then
+    it shows the daily forecast at the start of the track for the days of the adventure in the
+    next 16 days. For a trip in the last 70 days, it shows the weather that was.
+  - The map layers are OSM Standard, CyclOSM and TopPlusOpen. `zm` changes the layer. Without
+    Kitty graphics, the map is in braille.
+  - `glisr route import` or `:import` in the tab adds the tracks. These keys of the tab edit the
+    adventures:
+    - `a` adds an adventure. `R` or `:rename new name` renames it.
+    - `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`, `20260518`).
+      Commas separate the parts of a trip on several weekends (`2.5.-3.5., 16.5.-17.5.`). A
+      tracked import after a gap adds a part.
+    - `e` edits the notes. `D` toggles planned and done.
+    - `t` changes the activity (hike, bike, fastpack). `:group` switches between a solo and a
+      group trip.
+    - `:split` asks `p` or `t` and moves that track into a new adventure. `:kind` makes the only
+      track tracked or planned.
+    - `x` or `:delete` asks `y` (the adventure), `p` or `t` (one track).
   - The Links box shows only the URLs. Inside the box, the links take the keys of the list links
-    of Gear. `oa` opens the
-    Outdooractive page, `oA` edits its URL, and `ob` opens brouter-web at the whole planned track
-    or at a place that you name. `gt` opens the transports of the adventure in Transport, or
-    fills the search of a missing direction.
-  - The box `Protected areas` lists the parts of each track inside a protected area, from the
-    Bundesamt für Naturschutz (BfN) in Germany and from OpenStreetMap abroad, with the km, the
-    class and the name. The BfN says that its data is not suitable for planning. The overlay of the map shows all protected areas in red, apart from the green
-    and the magenta of the tracks. With the offline copy, the map draws the areas of the copy,
-    also in the Czech Republic. Without it, the map asks the map service of the BfN, for Germany
-    only. `za` shows or hides the overlay. `zt` shows the marked routes of Waymarked Trails:
-    the hiking routes for a hike, the cycling and MTB routes for a bike trip. The bottom border of the Map box holds a legend
-    of the colours of the tracks, the POIs and the overlay, and `zl` hides it. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
-    the tracks again, and inside the box `m`, `a` and `t` change the layer, the areas and the routes. The elevation profile
-    shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
-    the map.
+    of Gear. `oa` opens the Outdooractive page, and `oA` edits its URL. `ob` opens brouter-web
+    at the whole planned track or at a place that you name. `gt` opens the transports of the
+    adventure in Transport, or fills the search of a missing direction.
+  - The box `Protected areas` lists the parts of each track inside a protected area, with the
+    km, the class and the name. The areas come from the Bundesamt für Naturschutz (BfN) in
+    Germany and from OpenStreetMap abroad. The BfN says that its data is not suitable for
+    planning.
+  - The overlay of the map shows all protected areas in red, apart from the green and the
+    magenta of the tracks. With the offline copy, the map draws the areas of the copy, also in
+    the Czech Republic. Without it, the map asks the map service of the BfN, for Germany only.
+    `za` shows or hides the overlay. `zt` shows the marked routes of Waymarked Trails: the
+    hiking routes for a hike, the cycling and MTB routes for a bike trip.
+  - The bottom border of the Map box holds a legend of the colours of the tracks, the POIs and
+    the overlay. It is off at the start, and `zl` shows or hides it.
+  - In the Map box, `=` and `-` zoom the tile map one level, and `0` fits the tracks again.
+    Inside the box, `m`, `a` and `t` change the layer, the areas and the routes. Ctrl and the
+    wheel over the map zoom at the pointer. A drag with the left button pans the map. The
+    elevation profile shows the part of the track in the map, with its km range in the legend.
   - Four boxes list the POIs within 500 m of the track from OpenStreetMap, one box per group:
-    Water, Food, Sights, and Stay & go with the stations and the shelters. The POIs of one category within
-    300 m of each other share a row, for example `3× Linde, Post, Krone` in a town. Each row shows
-    the km along the track and the distance from it, for example `0.9km`, `11km` and `400m`. Each category word
-    has the colour of its group from the terminal theme: Water light blue, Food light yellow, Sights light cyan,
-    Stay & go white. The map
-    dots and the `zl` legend use the same colours. `Enter` centres the map on one and opens its
-    popup with the opening hours, the details from OpenStreetMap, the elevation of the track and
-    the way to the next water. The map then takes the keys, and Esc closes the popup and keeps
-    the zoom. A click on a POI of the map opens its popup too. Inside the elevation profile, `h` and
-    `l` move a marker, and the map centres on it. The box `Water gaps` lists each stretch of 5 km or more without
-    water. The Forecast box starts with the sunrise, the sunset and the daylight of the first day. `og` opens the POI in
-    Google Maps, `oo` on OpenStreetMap and `ow` on its website. `r` fetches the areas and the POIs
-    again. An adventure with POIs from an
-    older glisr keeps them until `r` fetches them again.
+    Water, Food, Sights, and Stay & go with the stations and the shelters. The POIs of one
+    category within 300 m of each other, 1000 m on a bike trip, share a row, for example
+    `3× Linde, Post, Krone` in a town. Each row shows the km along the track and the distance from it, for example `0.9km`,
+    `11km` and `400m`.
+  - Each category word has the colour of its group from the terminal theme: Water light blue,
+    Food light yellow, Sights light cyan, Stay & go white. The map dots and the `zl` legend use
+    the same colours.
+  - `Enter` centres the map on a POI and opens its popup. The popup shows the opening hours,
+    the details from OpenStreetMap, the elevation of the track and the way to the next water.
+    The map then takes the keys. Esc closes the popup and keeps the zoom. A click on a POI of
+    the map opens its popup too. `og` opens the POI in Google Maps, `oo` on OpenStreetMap and
+    `ow` on its website.
+  - The box `Water gaps` lists each stretch of 5 km or more without water, 15 km on a bike
+    trip. The stretch to the first water and the stretch after the last water always show.
+  - Inside the elevation profile, `h` and `l` move a marker, and the map centres on it.
+  - `r` fetches the areas and the POIs again. An adventure with POIs from an older glisr keeps
+    them until `r` fetches them again.
 - **Transport** searches trips with [Transitous](https://transitous.org/sources/) and keeps the
   ones that you save. Transitous asks for light use. `:sheet` writes the right pane as an A4
   PDF: the results of the search, or both ways of the selected transport.
   - The search sits at the top of the list. It has two fields: `from` and `to`. Each field holds
-    a place and can hold a spoken time, as `Bern tomorrow around 11` or `Berlin, tomorrow at 9`.
-    When both fields hold a date or both hold a time, `from` holds the way there and `to` holds
-    the way back: Enter searches the way there, and `a` saves a result and then searches the way
-    back at once. A way back before the way there is an error. A `from` without a
-    place is home, the first starred Weather place. `s` or Enter focuses the search, Tab changes the field, `→`
-    takes the completion, and Enter searches. A place is a station, a Weather place or
-    `lat, lon`. glisr asks the geocoder of Transitous for the other names, with the stations
-    first. `in 2 days` is a date, here and in `d` of Routes.
+    a place and can hold a spoken time, for example `Bern tomorrow around 11` or
+    `Berlin, tomorrow at 9`.
+  - When both fields hold a date or both hold a time, `from` holds the way there and `to` holds
+    the way back. Enter searches the way there, and `a` saves a result and then searches the
+    way back at once. A way back before the way there is an error.
+  - A `from` without a place is home, the first starred Weather place. `s` or Enter focuses the
+    search, Tab changes the field, `→` takes the completion, and Enter searches. A place is a
+    station, a Weather place or `lat, lon`. glisr asks the geocoder of Transitous for the other
+    names, with the stations first. `in 2 days` is a date, here and in `d` of Routes.
   - `at 11` departs at 11:00, `around 11` departs from 10:30, and `by 18` arrives by 18:00. A
     bare hour after a place is part of the name, so write `Bern at 18`. A line without a time
     departs now. A date without a time departs at 7:00. A dim row under the line shows the time
     that the search uses. `↑` and `↓` move the day of the field with the time.
   - A transport is one unit: the way there and an optional way back, each with any number of
     legs. The list shows `A → B` for one way, `A ⇄ B` for there and back, and `A → B · C → A`
-    when you come back from another place, for example after a hike from one station to the
-    next. An adventure has at most one transport.
+    for a way back from another place. An example is a hike from one station to the next. An
+    adventure has at most one transport.
   - `a` or Enter saves a result as a new transport, and an equal saved way refuses the save.
     The saved transports sit under the search, the coming ones first.
   - `R` on a transport searches the way back from the end of the way there. Change the start to
@@ -98,9 +115,10 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - `o d` opens bahn.de for the selected way, `o l` opens l.de, `g r` opens the linked
     adventure in Routes and `g p` its packing list.
 
-The tabs link to each other. In Routes, `i` on the Packing list box links a copy of a template as the packing list of the
-adventure, `g p` opens that list in Gear, and `g w` opens the weather at the start point. If no
-place exists there, `g w` adds one. In Gear, `g r` on a list opens its adventure in Routes.
+The tabs link to each other. In Routes, `i` on the Packing list box links a copy of a template
+as the packing list of the adventure. `g p` opens that list in Gear, and `g w` opens the weather
+at the start point. If no place exists there, `g w` adds one. In Gear, `g r` on a list opens its
+adventure in Routes.
 
 glisr uses the shared screen frame of `tuilibr`. Open-Meteo and Nominatim need no API key and no
 login.
@@ -126,7 +144,7 @@ and the elevation tiles of the Copernicus DEM in `~/.local/share/glisr/offline/d
 `glisr data update` builds the copy. glisr can build it again at any time, so `glisr backup`
 does not copy it. The POIs, the protected areas, the elevations of an import, the regions and
 the place search of `ob` come from the copy first. A web service answers for a part of a track
-outside the copy. Without the copy, the web services answer all, as before.
+outside the copy. Without the copy, the web services answer for the whole track.
 
 ## Install
 
@@ -169,21 +187,24 @@ The update downloads about 6 GB of extracts from Geofabrik. It keeps about 1 GB 
 - `glisr weather add <name or coordinates>` adds a place, for example
   `glisr weather add Leipzig` or `glisr weather add 51.3396, 12.3713`.
 - `glisr route import <file.gpx>... --planned|--tracked [--to ADVENTURE] [--name NAME]` imports
-  GPX files as tracks, one after the other. In the Routes tab, `:import` does the same for one file.
-  - `:import` imports a GPX file into the selected adventure. `p` or `t` gives the kind. The file picker (yazi) opens in the folder of the last import, else in the home
-    folder. Pick one file. Without a picker, or after a failed picker, a prompt takes the path.
+  GPX files as tracks, one after the other. In the Routes tab, `:import` does the same for one
+  file.
+  - `:import` imports a GPX file into the selected adventure. `p` or `t` gives the kind. The
+    file picker (yazi) opens in the folder of the last import, else in the home folder. Pick one
+    file. Without a picker, or after a failed picker, a prompt takes the path.
   - Between two files, glisr waits 1.1 s, because Nominatim allows one request a second. Give all
     files to one command, not to a shell loop.
   - Without `--to`, a planned track makes a new adventure. A tracked track first looks for a
-    planned adventure with a start within 5 km and 3 days, and asks `y`.
+    planned adventure within 3 days whose line passes within 5 km of the start, and asks `y`.
   - A second tracked file for one adventure asks `y` and adds its segments, one per day.
   - A tracked file adds only the days that the adventure does not have. glisr skips a segment
-    with the same first time stamp as a stored segment, and names the skipped and the added days.
+    with the same first time stamp as a stored segment. It names the skipped and the added days.
     If all segments of a file are in the track, the file adds nothing and the command says so.
     For a file without time stamps, the same file name counts as the same file.
   - The offline copy gives the elevation of the points without one and the name of the start.
-    Outside the copy, Open-Meteo and Nominatim answer. The link to the tour in an Outdooractive file goes into the links of the
-    adventure. glisr removes the control characters from the names.
+    Outside the copy, Open-Meteo and Nominatim answer. The link to the tour in an Outdooractive
+    file goes into the links of the adventure. glisr removes the control characters from the
+    names.
 - `glisr route export <adventure> --planned|--tracked [--out FILE]` writes the GPX file of a
   track.
 - `glisr route list` prints the adventures with the activity, the distance, the climb and the
@@ -201,12 +222,13 @@ The update downloads about 6 GB of extracts from Geofabrik. It keeps about 1 GB 
   write, it puts a backup `glisr-before-regions-<time>.sqlite3` next to the database. The
   offline copy answers first. Before each request to Nominatim, it waits 1.1 s.
 - `glisr route sheet <adventure>` writes the A4 sheet of the adventure for the trip as a PDF and
-  opens it in the default PDF viewer. Print it at 100 % from Preview. The first page holds the head, the train times there and back side by side
-  and the notes. Up to 4 map pages follow, one per section of the track, on OSM Standard with
-  the numbered POIs, the protected areas and the elevation profile. The list pages follow with
-  the water, the water gaps, the food and the places to stay, in two columns and never cut. In the
-  Routes tab, `:sheet` does the same for the selected adventure. The sheets use the font
-  Berkeley Mono from the font folders of the Mac, else Menlo. glisr ships no font.
+  opens it in the default PDF viewer. Print it at 100 % from Preview. The first page holds the
+  head, the train times there and back side by side and the notes. Up to 4 map pages follow,
+  one per section of the track, on OSM Standard with the numbered POIs, the protected areas and
+  the elevation profile. The list pages follow with the water, the water gaps, the food and the
+  places to stay, in two columns and never cut. In the Routes tab, `:sheet` does the same for
+  the selected adventure. The sheets use the font Berkeley Mono from the font folders of the
+  Mac, else Menlo. glisr ships no font.
 - `glisr data update` builds the offline copy: the OSM extracts of `offline.regions` through
   osmium, the protected areas of the BfN and the Copernicus DEM tiles. A failed update keeps the
   old copy.
@@ -235,9 +257,12 @@ message row shows the names. Esc closes the line.
 | `:help` | all | Shows the commands of the tab. `?` shows the keys. |
 | `:quit` | all | Quits glisr, as `q` does. |
 
-`:delete` removes the selected place in Weather, the adventure, one track or the link under
-the cursor in Routes, the selected transport in Transport, and the row, item, category,
-link or list of the view in Gear.
+`:delete` removes the selection of each tab:
+
+- Weather: the selected place.
+- Routes: the adventure, one track or the link under the cursor.
+- Transport: the selected transport.
+- Gear: the row, the item, the category, the link or the list of the view.
 
 ## Configuration
 

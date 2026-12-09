@@ -71,8 +71,7 @@ fn named(offline: &Offline, text: &str) -> Vec<Hit> {
 }
 
 /// The local hits of a place search, and whether the geocoder must ask too. The geocoder asks
-/// unless a local name equals the text, so `Wien` finds Vienna and not
-/// only Wienhausen.
+/// unless a local name equals the text, so `Wien` finds Vienna and not only Wienhausen.
 pub(crate) fn search(offline: Option<&Source>, text: &str) -> (Vec<Hit>, bool) {
     let Some(source) = offline else {
         return (Vec::new(), true);

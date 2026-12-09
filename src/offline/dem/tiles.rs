@@ -19,7 +19,7 @@ const KEPT: usize = 4;
 #[derive(Debug)]
 pub(crate) struct Tiles {
     directory: PathBuf,
-    /// The oldest tile first. A missing or broken tile is `None`, so it is read only once.
+    /// The oldest tile first. A missing or broken tile is `None`, so `read` opens it only once.
     loaded: VecDeque<(Cell, Option<Grid>)>,
 }
 
@@ -49,7 +49,7 @@ impl Tiles {
         self.loaded[index].1.as_ref()?.elevation(at)
     }
 
-    /// Decodes the tile of `cell`. A broken file is logged and counts as missing.
+    /// Decodes the tile of `cell`. A broken file goes to the log and counts as missing.
     fn read(&self, cell: Cell) -> Option<Grid> {
         let path = self.directory.join(file_name(cell));
         let file = File::open(&path).ok()?;

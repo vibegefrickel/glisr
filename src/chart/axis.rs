@@ -338,7 +338,6 @@ mod tests {
 
     #[test]
     fn a_track_of_thousands_of_km_gets_a_step_of_hundreds() {
-        // Before, the largest step was 100 km: a tick each 3 columns, and half the labels dropped.
         let (base, labels) = distance_rows(100, (0.0, 3_193_000.0));
         assert_eq!(base.matches('┬').count(), 17, "{base}");
         for label in ["200", "1000", "2600", "3193.0 km"] {

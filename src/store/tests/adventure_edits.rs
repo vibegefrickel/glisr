@@ -1,6 +1,6 @@
 //! The edits of the Routes tab: a new adventure, the name, the dates, the notes, the status,
-//! the activity, the group, the Outdooractive page, the removals and the links of an adventure. Each edit stamps
-//! `updated_at`.
+//! the activity, the group, the Outdooractive page, the removals and the links of an adventure.
+//! Each edit stamps `updated_at`.
 
 use jiff::civil::date;
 

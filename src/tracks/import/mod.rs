@@ -162,7 +162,7 @@ pub(crate) async fn import(
     };
     let note = prepared.note.clone();
     let draft = draft(services, existing, request.kind, request.zone, prepared).await?;
-    // Another glisr can change the track during the question. Its rows must not get lost.
+    // Another glisr can change the track during the question. The save must not overwrite its rows.
     if let AdventureTarget::Existing(id) = target {
         anyhow::ensure!(
             Seen::now(store, id, request.kind)? == seen,

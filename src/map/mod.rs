@@ -17,9 +17,8 @@ use tiles::MapFrame;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Stroke {
     pub(crate) kind: TrackKind,
-    pub(crate) bright: bool,
-    /// The track on top gets the marks of its start and its end.
-    pub(crate) marked: bool,
+    /// The track on top is bright and gets the marks of its start and its end.
+    pub(crate) top: bool,
 }
 
 /// A POI on the map in the colour of its group. The POI in the centre after Enter gets a larger

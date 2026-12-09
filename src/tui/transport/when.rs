@@ -1,8 +1,8 @@
-//! The moment of the search from the spoken time of the line (`tuilibr::time::Spoken`): `around
-//! 11` departs from 10:30, `at 11` departs at 11:00, and `by 18` arrives by 18:00. A line
+//! The moment of the search from the spoken time of the line (`tuilibr::time::Spoken`):
+//! `around 11` departs from 10:30, `at 11` departs at 11:00, and `by 18` arrives by 18:00. A line
 //! without a time departs now, a date without a time departs at `LEAVE_AT`, and a time without a
 //! date is today, or tomorrow when it is more than 30 minutes before the clock. A date or a time
-//! in both fields is a search there and back: `read` gives the way back too. Pure.
+//! in both fields is a search there and back: `read` gives the way back too. The module is pure.
 
 use jiff::{
     SignedDuration, Timestamp,

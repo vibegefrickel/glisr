@@ -78,10 +78,10 @@ pub(crate) fn file_name(name: &str) -> String {
     format!("{safe}.csv")
 }
 
-/// Writes one file per list into the directory and gives back the paths. A file that exists
-/// is written over. When two lists give the same file name, the later file name gets the id
-/// of its list, and a counter if that name is taken too, because the volume of macOS ignores the
-/// case and a backup must not lose a list.
+/// Writes one file per list into the directory, over a file that exists, and gives back the
+/// paths. When two lists give the same file name, the later file name gets the id of its list,
+/// and a counter when that name is taken too. The volume of macOS ignores the case, and a backup
+/// must not lose a list.
 pub(crate) fn write_all(library: &Library, directory: &Path) -> Result<Vec<PathBuf>> {
     std::fs::create_dir_all(directory)
         .with_context(|| format!("cannot create {}", directory.display()))?;

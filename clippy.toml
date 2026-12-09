@@ -12,4 +12,14 @@ too-many-arguments-threshold = 7
 too-many-lines-threshold = 150
 cognitive-complexity-threshold = 25
 # Words that rustdoc text uses without backticks (`doc_markdown`). ".." keeps the defaults.
-doc-valid-idents = ["..", "CyclOSM", "BfN", "GeoJSON", "GeoNutzV", "TopPlusOpen"]
+doc-valid-idents = [
+  "..",
+  "CyclOSM",
+  "BfN",
+  "GeoJSON",
+  "GeoNutzV",
+  "TopPlusOpen",
+  "BahnCard",
+  "FlixTrain",
+  "FlixBus",
+]

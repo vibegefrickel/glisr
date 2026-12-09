@@ -66,7 +66,7 @@ pub(crate) const fn poi_color(group: PoiGroup) -> Color {
     }
 }
 /// The opacity of the planned track under a tracked track on the tile map: a little weaker, so
-/// the map shows through. A stronger dim made the light magenta of a theme too soft.
+/// the map shows through. A stronger dim makes the light magenta of a theme too soft.
 const UNDER_ALPHA: u8 = 0xe0;
 /// The opacity of the tracked track on the tile map: three quarters, so the magenta of the planned
 /// track shows through where both tracks overlap. The white edge under the green keeps it readable

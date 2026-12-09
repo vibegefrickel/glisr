@@ -198,7 +198,7 @@ impl Offline {
     }
 }
 
-/// A POI of a row of `pois`. A category that glisr no longer knows gives `None`.
+/// A POI of a row of `pois`. A category that glisr does not know gives `None`.
 fn poi(row: &Row<'_>) -> rusqlite::Result<Option<Poi>> {
     let Some(category) = PoiCategory::from_key(&row.get::<_, String>(2)?) else {
         return Ok(None);

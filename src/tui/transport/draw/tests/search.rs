@@ -1,4 +1,5 @@
-//! The search form and the bar: the start, the line, the read moment, a running search, the question, the pickers and the help.
+//! The search form and the bar: the start, the line, the read moment, a running search, the
+//! question, the pickers and the help.
 
 use super::*;
 

@@ -1,6 +1,6 @@
 //! The numbers of the POI rows on the tile map (`facts::numbers`), as cells over the picture.
-//! Each row gets one label right of its first POI. A label that would cover another label or
-//! leave the box stays out, so a crowded map keeps its first labels in the order of the track.
+//! Each row gets one label right of its first POI. A label that covers another label or leaves
+//! the box stays out, so a crowded map keeps its first labels in the order of the track.
 
 use std::collections::HashSet;
 

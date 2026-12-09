@@ -45,6 +45,13 @@ fn config() -> Config {
     config
 }
 
+/// No test asks Open-Meteo for the forecast of an adventure, and no test reads the offline file.
+fn quiet(session: &mut Session) {
+    session.routes.forecast_site = None;
+    session.routes.use_offline(None);
+    session.weather.offline = None;
+}
+
 /// A session on a tempdir with the test library and no places, so no fetch starts.
 fn session_on(dir: &Path, start: Start) -> (Session, mpsc::UnboundedReceiver<Msg>) {
     let paths = Paths::below(dir);
@@ -52,11 +59,7 @@ fn session_on(dir: &Path, start: Start) -> (Session, mpsc::UnboundedReceiver<Msg
     let (tx, messages) = mpsc::unbounded_channel();
     let data = (library(), Vec::new(), Vec::new());
     let mut session = Session::new(&config(), paths, store, data, start, tx);
-    // No test asks Open-Meteo for the forecast of an adventure.
-    session.routes.forecast_site = None;
-    // No test reads the offline file.
-    session.routes.use_offline(None);
-    session.weather.offline = None;
+    quiet(&mut session);
     (session, messages)
 }
 
@@ -206,11 +209,7 @@ fn session_with(
     let (tx, messages) = mpsc::unbounded_channel();
     let data = (library(), Vec::new(), adventures);
     let mut session = Session::new(&config(), paths, store, data, Start::without_kitty(), tx);
-    // No test asks Open-Meteo for the forecast of an adventure.
-    session.routes.forecast_site = None;
-    // No test reads the offline file.
-    session.routes.use_offline(None);
-    session.weather.offline = None;
+    quiet(&mut session);
     (session, messages)
 }
 

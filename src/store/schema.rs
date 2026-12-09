@@ -206,8 +206,8 @@ fn migrate_to_v5(connection: &mut Connection) -> Result<()> {
     Ok(())
 }
 
-/// Adds the places of the Weather tab. The coordinates are rounded to 4 decimals, so they are the
-/// id of a place.
+/// Adds the places of the Weather tab. The coordinates have 4 decimals, so they are the id of a
+/// place.
 fn migrate_to_v6(connection: &mut Connection) -> Result<()> {
     let transaction = connection.transaction()?;
     transaction.execute_batch(
@@ -545,7 +545,7 @@ fn migrate_to_v16(connection: &mut Connection) -> Result<()> {
     Ok(())
 }
 
-/// Removes the areas of the classes that glisr no longer fetches. Only the Nationalparke and the
+/// Removes the areas of the classes that glisr does not fetch. Only the Nationalparke and the
 /// Naturschutzgebiete of the BfN and the national parks and nature reserves of OSM stay.
 fn migrate_to_v17(connection: &mut Connection) -> Result<()> {
     let transaction = connection.transaction()?;

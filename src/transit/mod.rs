@@ -60,19 +60,19 @@ pub(crate) struct Found {
     pub(crate) json: String,
 }
 
-/// The itineraries of a search, and the connection before the first and after the last of them,
-/// so each shown itinerary has both neighbours for the save.
+/// The itineraries of a search, and all itineraries of its three pages, among which the save
+/// finds the connection before and after the picked one (`neighbours`).
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) struct Plan {
     pub(crate) found: Vec<Found>,
-    pub(crate) edges: Neighbours<Found>,
+    pub(crate) all: Vec<Found>,
 }
 
 impl From<Vec<Found>> for Plan {
     fn from(found: Vec<Found>) -> Self {
         Self {
+            all: found.clone(),
             found,
-            edges: Neighbours::default(),
         }
     }
 }
@@ -80,8 +80,7 @@ impl From<Vec<Found>> for Plan {
 impl Plan {
     /// The three pages in one: the last itinerary of the earlier page shows before the
     /// requested departure, the first of the later page after the requested arrival (the
-    /// maintainer, 2026-12-09). The next itinerary beyond each end becomes an edge. An itinerary
-    /// of another page that equals one of `main` drops out.
+    /// maintainer, 2026-12-09). An itinerary of another page that equals one of `main` drops out.
     fn joined(earlier: Vec<Found>, main: Vec<Found>, later: Vec<Found>, arrive_by: bool) -> Self {
         let other = |page: Vec<Found>| -> Vec<Found> {
             page.into_iter()
@@ -94,13 +93,65 @@ impl Plan {
         let all: Vec<Found> = earlier.into_iter().chain(main).chain(later).collect();
         Self {
             found: all.get(start..end).map_or_default(<[Found]>::to_vec),
-            edges: Neighbours {
-                earlier: start
-                    .checked_sub(1)
-                    .and_then(|index| all.get(index).cloned()),
-                later: all.get(end).cloned(),
-            },
+            all,
         }
+    }
+}
+
+/// The rules of a connection that counts as the same as another, the closest first: the same
+/// lines between the same stops, the same stops with any line (an ICE has a new number on each
+/// run), the same kinds of rides. A connection of other rides never stands in (the maintainer,
+/// 2026-12-09).
+const SAME: [fn(&Itinerary, &Itinerary) -> bool; 3] = [
+    |one, other| rides(one, true) == rides(other, true),
+    |one, other| rides(one, false) == rides(other, false),
+    |one, other| {
+        one.rides()
+            .map(|leg| &leg.mode)
+            .eq(other.rides().map(|leg| &leg.mode))
+    },
+];
+
+/// The rides of `itinerary` as their mode, their stops and, with `lines`, their line.
+fn rides(itinerary: &Itinerary, lines: bool) -> Vec<(&str, Option<&str>, &str, &str)> {
+    itinerary
+        .rides()
+        .map(|leg| {
+            let line = leg.line.as_deref().filter(|_| lines);
+            (
+                leg.mode.as_str(),
+                line,
+                leg.from.name.as_str(),
+                leg.to.name.as_str(),
+            )
+        })
+        .collect()
+}
+
+/// The connection of `all` before and after `picked` that is the same connection at another
+/// time: the closest rule of `SAME` that some connection meets, then the closest in time.
+pub(crate) fn neighbours<'a>(picked: &Itinerary, all: &'a [Found]) -> Neighbours<&'a Found> {
+    let mut earlier: Vec<&Found> = all
+        .iter()
+        .filter(|found| found.itinerary.departure < picked.departure)
+        .collect();
+    earlier.sort_by_key(|found| std::cmp::Reverse(found.itinerary.departure));
+    let mut later: Vec<&Found> = all
+        .iter()
+        .filter(|found| found.itinerary.departure > picked.departure)
+        .collect();
+    later.sort_by_key(|found| found.itinerary.departure);
+    let same = |candidates: &[&'a Found]| {
+        SAME.iter().find_map(|same| {
+            candidates
+                .iter()
+                .find(|found| same(&found.itinerary, picked))
+                .copied()
+        })
+    };
+    Neighbours {
+        earlier: same(&earlier),
+        later: same(&later),
     }
 }
 
@@ -310,7 +361,7 @@ mod tests {
     }
 
     #[test]
-    fn a_departure_shows_the_last_earlier_connection_first_and_keeps_both_edges() {
+    fn a_departure_shows_the_last_earlier_connection_first_and_keeps_all_pages() {
         let page = |list: &[&str]| list.iter().map(|name| named(name)).collect::<Vec<_>>();
         let plan = Plan::joined(
             page(&["e1", "e2"]),
@@ -319,8 +370,7 @@ mod tests {
             false,
         );
         assert_eq!(names(&plan.found), ["e2", "m1", "m2"]);
-        assert_eq!(plan.edges.earlier.unwrap().json, "e1");
-        assert_eq!(plan.edges.later.unwrap().json, "l1");
+        assert_eq!(names(&plan.all), ["e1", "e2", "m1", "m2", "l1"]);
         // An arrival shows the first later connection last.
         let plan = Plan::joined(
             page(&["e1"]),
@@ -329,12 +379,40 @@ mod tests {
             true,
         );
         assert_eq!(names(&plan.found), ["m1", "m2", "l1"]);
-        assert_eq!(plan.edges.earlier.unwrap().json, "e1");
-        assert_eq!(plan.edges.later.unwrap().json, "l2");
-        // Without further pages, the list stays and has no edges. A double drops out.
+        // Without further pages, the list stays. A double drops out.
         let plan = Plan::joined(page(&["m1"]), page(&["m1"]), Vec::new(), false);
         assert_eq!(names(&plan.found), ["m1"]);
-        assert_eq!(plan.edges, Neighbours::default());
+        assert_eq!(names(&plan.all), ["m1"]);
+    }
+
+    #[test]
+    fn the_neighbours_are_the_same_lines_else_the_same_stops_else_the_same_kinds() {
+        let at = |name: &str, minutes: i64| {
+            let mut found = named(name);
+            let shift = jiff::SignedDuration::from_mins(minutes);
+            found.itinerary.departure = found.itinerary.departure.checked_add(shift).unwrap();
+            found
+        };
+        let picked = at("picked", 0);
+        let mut renamed = at("other number", -30);
+        for leg in &mut renamed.itinerary.legs {
+            leg.line = leg.line.as_ref().map(|line| format!("{line}0"));
+        }
+        let same = at("same", -60);
+        let mut walk = at("walk only", -10);
+        walk.itinerary.legs.retain(crate::model::Leg::is_walk);
+        let all = [same, renamed.clone(), walk, picked.clone()];
+        let found = neighbours(&picked.itinerary, &all);
+        // The same lines win over a closer run with other numbers, and nothing comes later.
+        assert_eq!(found.earlier.map(|found| found.json.as_str()), Some("same"));
+        assert_eq!(found.later, None);
+        // Without the same lines, the same stops count.
+        let two = [renamed, picked.clone()];
+        let found = neighbours(&picked.itinerary, &two);
+        assert_eq!(
+            found.earlier.map(|found| found.json.as_str()),
+            Some("other number")
+        );
     }
 
     #[tokio::test]
@@ -359,6 +437,6 @@ mod tests {
         // The earlier connection comes first. The failed later page only drops its edge.
         assert_eq!(plan.found.len(), 3);
         assert!(plan.found[0].json.contains("early"));
-        assert_eq!(plan.edges, Neighbours::default());
+        assert_eq!(plan.all.len(), 3);
     }
 }

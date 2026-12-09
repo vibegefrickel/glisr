@@ -93,7 +93,8 @@ pub(crate) struct App {
     /// The first day on the screen, counted from today. The band on the screen is the band that
     /// holds it, so a new width keeps the day in view.
     pub(crate) first_day: usize,
-    /// The days of each band at the last draw: 3, or fewer in a narrow pane.
+    /// The days of each band at the last draw: `BAND_DAYS`, fewer in a narrow pane, up to 5 in a
+    /// wide pane.
     pub(crate) band_days: usize,
     /// The days from today of the selected forecast at the last draw.
     pub(crate) days_total: usize,

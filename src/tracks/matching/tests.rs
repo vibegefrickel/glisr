@@ -62,14 +62,37 @@ fn a_planned_start_near_in_place_and_time_matches() {
 }
 
 #[test]
-fn a_far_start_a_far_date_and_no_date_do_not_match() {
+fn a_far_date_and_no_date_do_not_match_and_a_far_start_goes_to_the_line() {
     let start = at(50.9, 10.3);
     let adventures = [
-        planned(1, at(51.0, 10.3), Some(date(2026, 5, 18))),
         planned(2, start, Some(date(2026, 5, 10))),
         planned(3, start, None),
     ];
     assert!(planned_match(&adventures, start, date(2026, 5, 18), |_| true).is_none());
+    // A start 11 km from the start of the plan passes to `same_way`, which reads the line.
+    let far = [planned(1, at(51.0, 10.3), Some(date(2026, 5, 18)))];
+    assert!(planned_match(&far, start, date(2026, 5, 18), |_| true).is_some());
+    assert!(planned_match(&far, start, date(2026, 5, 18), |_| false).is_none());
+}
+
+#[test]
+fn a_later_day_on_the_plan_matches_and_a_start_far_from_the_line_does_not() {
+    // The plan runs 300 points (about 21 km) to the east. Day 2 starts 14 km from its start.
+    let plan = vec![east(50.9, 300)];
+    let day_two: Vec<Coordinate> = east(50.9, 300).into_iter().skip(200).collect();
+    assert!(same_way(std::slice::from_ref(&day_two), &plan));
+    // The same way, but the recording starts 5.5 km north of the line (0.05° of latitude).
+    let mut away = vec![at(50.95, 10.5)];
+    away.extend(day_two.iter().copied().cycle().take(day_two.len() * 20));
+    assert!(share_near(&[away.clone()], &plan) > 0.9);
+    assert!(!same_way(&[away], &plan));
+    // A plan of one point counts as a segment of length 0.
+    assert!(!same_way(&[vec![at(50.9, 10.3)]], &[vec![at(50.92, 10.3)]]));
+    assert!(starts_near(
+        &[vec![at(50.9, 10.3)]],
+        &[vec![at(50.92, 10.3)]]
+    ));
+    assert!(!starts_near(&[], &plan));
 }
 
 #[test]

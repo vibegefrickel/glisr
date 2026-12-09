@@ -89,8 +89,8 @@ impl Session {
         );
     }
 
-    /// The app shows the cache of each place at once. A cache that does not parse is left out,
-    /// and the fetch writes it again.
+    /// The app shows the cache of each place at once. It skips a cache that does not parse, and
+    /// the fetch writes it again.
     pub(crate) fn new(
         config: &Config,
         paths: Paths,

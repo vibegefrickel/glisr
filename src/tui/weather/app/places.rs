@@ -138,7 +138,7 @@ impl App {
         Some(Command::Save)
     }
 
-    /// The closest name of a place that was added by coordinates. A place that has a name
+    /// The closest name of a place that the user added by coordinates. A place that has a name
     /// already (the user renamed it while the lookup ran) or that left the list keeps its state.
     pub(crate) fn name_found(
         &mut self,

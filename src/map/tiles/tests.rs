@@ -330,7 +330,7 @@ fn the_margin_at_most_doubles_the_tiles_of_each_picture() {
 #[test]
 fn an_axis_whose_tiles_double_with_one_cell_gets_no_margin() {
     // 480 × 192 pixels inside 2 × 1 tiles, 2 pixels below a tile edge: one row of margin
-    // crosses the edge and doubles the tiles. The full margin would ask for 12 tiles.
+    // crosses the edge and doubles the tiles. The full margin asks for 12 tiles.
     let cells = (60, 12);
     let boxed = box_at(cells, (256.0 * 1000.0 + 10.0, 256.0 * 1000.0 + 2.0));
     assert_eq!(boxed.tiles().len(), 2);

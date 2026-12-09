@@ -2,27 +2,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::*;
 use crate::{
-    sheet::{layout::Text, pdf},
+    sheet::{
+        layout::tests::{ADVANCE, texts},
+        pdf,
+    },
     tui::weather::app::tests::{forecast, now, place},
 };
-
-/// The advance of Menlo.
-const ADVANCE: f64 = 0.6;
 
 /// Leipzig, with the forecast of the tests from 19 November 2026.
 fn leipzig() -> Place {
     place("Leipzig", Some("Saxony"), 51.34, 12.37)
-}
-
-/// The texts of `page`.
-fn texts(page: &Page) -> Vec<&Text> {
-    page.marks
-        .iter()
-        .filter_map(|mark| match mark {
-            Mark::Text(text) => Some(text),
-            _ => None,
-        })
-        .collect()
 }
 
 /// The headings of the days with their places: the bold texts that start with a weekday.

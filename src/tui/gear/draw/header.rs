@@ -1,6 +1,6 @@
-//! The header of the right pane and the rule under it, as in the Weather tab. With room, the header has 4
-//! rows beside the picture box with the icon: the title, then up to 3 rows of facts. A small pane
-//! gets a short header of one row.
+//! The header of the right pane and the rule under it, as in the Weather tab. With room, the
+//! header has 4 rows beside the picture box with the icon: the title, then up to 3 rows of facts.
+//! A small pane gets a short header of one row.
 
 use ratatui::{
     Frame,

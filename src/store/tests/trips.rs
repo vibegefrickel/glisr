@@ -24,7 +24,7 @@ fn leg(departure: &str, arrival: &str) -> Leg {
     }
 }
 
-/// A trip of one ride, with the JSON that Transitous would send for it.
+/// A trip of one ride, with the JSON that Transitous sends for it.
 pub(super) fn draft(departure: &str, arrival: &str) -> TripDraft {
     let json = serde_json::json!({
         "startTime": departure,

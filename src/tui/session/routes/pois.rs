@@ -1,9 +1,8 @@
 //! The fetch of the POIs along a track. The task asks Overpass and places the POIs, then sends
 //! `Msg::PoisFetched`. The store write happens in the loop. A track without POIs and without the
 //! mark of a complete fetch asks one time per run, when its adventure shows and its shape is
-//! there. `r` asks again for the areas and
-//! the POIs. The start of a fetch removes the stored POIs of the track, so a failed fetch leaves
-//! none and shows its error.
+//! there. `r` asks again for the areas and the POIs. The start of a fetch removes the stored POIs
+//! of the track, so a failed fetch leaves none and shows its error.
 
 use std::time::Instant;
 
@@ -187,7 +186,8 @@ impl Session {
     }
 
     /// The POIs go into the store, and the adventures load again. A result for a track that
-    /// changed meanwhile drops. An error, or an answer that stopped early, stores no POIs. The status row shows the error or the note only while the track is in view.
+    /// changed meanwhile drops. An error, or an answer that stopped early, stores no POIs. The
+    /// status row shows the error or the note only while the track is in view.
     fn keep_pois(&mut self, key: TrackKey, stamp: &Stamp, result: Result<Fetched, String>) {
         let (id, kind) = key;
         let current = self

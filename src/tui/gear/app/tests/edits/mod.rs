@@ -1,5 +1,5 @@
 //! Edit tests: each key runs through the session into a store below a temporary directory.
-//! Each test reads the app and the store. The helpers sit here, each view has its own file.
+//! Each test reads the app and the store. The helpers sit here, and each view has its own file.
 
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers};
 

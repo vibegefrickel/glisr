@@ -45,7 +45,7 @@ impl fmt::Display for Grams {
 impl Mul<u32> for Grams {
     type Output = Self;
 
-    /// Multiplies a weight by a quantity and saturates when the product does not fit.
+    /// Multiplies a weight by a quantity. A product that does not fit saturates.
     fn mul(self, rhs: u32) -> Self {
         Self(self.0.saturating_mul(rhs))
     }

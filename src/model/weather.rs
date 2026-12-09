@@ -129,7 +129,7 @@ pub(crate) struct Forecast {
     pub(crate) utc_offset_seconds: i32,
     /// The height of the place in metres.
     pub(crate) elevation: f64,
-    /// The cache shows this time, and the list entry turns faint when it is old.
+    /// The cache shows this time. When the time is old, the list entry turns faint.
     pub(crate) fetched_at: Timestamp,
     pub(crate) current: Current,
     pub(crate) days: Vec<Day>,

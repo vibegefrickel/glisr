@@ -104,14 +104,9 @@ impl Bench {
         self.store.adventures().unwrap()
     }
 
-    /// A start date for a planned adventure. H1 has no command for it yet.
+    /// Gives a planned adventure the one day `day`.
     fn set_start_date(&self, id: AdventureId, day: &str) {
-        rusqlite::Connection::open(Paths::below(self.dir.path()).database_file())
-            .unwrap()
-            .execute(
-                "UPDATE adventures SET start_date = ?1 WHERE id = ?2",
-                (day, id.0),
-            )
-            .unwrap();
+        let day: jiff::civil::Date = day.parse().unwrap();
+        self.store.set_dates(id, Some((day, day))).unwrap();
     }
 }

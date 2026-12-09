@@ -149,7 +149,7 @@ pub(crate) fn update(
     })
 }
 
-/// Downloads each region with one line each.
+/// Downloads each region and writes one line per region.
 fn fetch(
     regions: &[String],
     (runtime, client): (&Runtime, &reqwest::Client),
@@ -229,8 +229,8 @@ fn build(
 }
 
 /// Reads the GeoJSON sequence line by line into the tables. `osmium export` writes a closed way
-/// twice, as a line and as an area, so a POI id that came before is skipped. The result counts
-/// the rows.
+/// twice, as a line and as an area, so the read skips a POI id that came before. The result
+/// counts the rows.
 pub(super) fn read_export(connection: &Connection, export: &Path) -> anyhow::Result<String> {
     let mut reader = BufReader::with_capacity(
         1 << 20,

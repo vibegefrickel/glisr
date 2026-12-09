@@ -155,7 +155,7 @@ pub(crate) fn queries(parts: &[Vec<Coordinate>]) -> Result<Vec<String>, String> 
     queries_within(parts, QUERY_LIMIT)
 }
 
-/// The queries of `queries` within `limit` bytes.
+/// The queries of `parts` within `limit` bytes.
 fn queries_within(parts: &[Vec<Coordinate>], limit: usize) -> Result<Vec<String>, String> {
     let build = |chunk: &[Vec<Coordinate>]| {
         let starts = starts(chunk);

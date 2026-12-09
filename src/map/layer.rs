@@ -14,9 +14,8 @@
 //! The overlay of the protected areas comes from the WMS 1.3.0 of the BfN, one transparent PNG
 //! per tile in EPSG:3857, so it stays in the tile cache with the same expiry. The layer names
 //! are the ones of the capabilities of 2026-11-27, and the parameters keep the order `SERVICE`,
-//! `REQUEST`, `VERSION`. The overlay asks for two
-//! layers, the Nationalparke and the Naturschutzgebiete, and the render tints both in the colour
-//! of the areas.
+//! `REQUEST`, `VERSION`. The overlay asks for two layers, the Nationalparke and the
+//! Naturschutzgebiete, and the render tints both in the colour of the areas.
 //!
 //! The overlay of the marked routes comes from Waymarked Trails, one transparent PNG per tile
 //! and kind of route. Its terms (2026-12-09) allow moderate access with a cache and no bulk
@@ -28,9 +27,9 @@ use crate::{
     model::{Activity, MapLayer},
 };
 
-/// The smallest zoom of the overlay of the BfN. One tile with the five layers of the former
-/// green overlay took 7.5 s to 15 s at zoom 5, 6.0 s at zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at
-/// zoom 9 and 0.2 s at zoom 12 (measured 2026-11-27). The map waits 10 s for a tile.
+/// The smallest zoom of the overlay of the BfN. One tile with five layers of the BfN took 7.5 s
+/// to 15 s at zoom 5, 6.0 s at zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at zoom 9 and
+/// 0.2 s at zoom 12 (measured 2026-11-27). The map waits 10 s for a tile.
 pub(crate) const OVERLAY_MIN_ZOOM: u8 = 8;
 
 /// A layer of the tile cache: a tile layer of the map, or one half of the overlay of the BfN.

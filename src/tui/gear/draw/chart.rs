@@ -1,6 +1,6 @@
 //! The chart of a list: one row per category with the name, the bar and the weight of the
 //! measure. The last row shows the total of the measure in bold, with the name of the measure in
-//! capitals just left of it. Each bar takes the colour of its category.
+//! capitals directly left of it. Each bar takes the colour of its category.
 
 use ratatui::{
     Frame,

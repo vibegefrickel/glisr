@@ -20,7 +20,7 @@ pub(crate) struct LinkDraft {
 
 impl LinkDraft {
     /// Reads `label URL` or `URL label`. The word with `http://` or `https://` is the URL, and
-    /// the other words are the label. An empty label is valid, the view then shows the host.
+    /// the other words are the label. An empty label is valid. The view then shows the host.
     pub(crate) fn parse(text: &str) -> Result<Self, &'static str> {
         let (urls, words): (Vec<&str>, Vec<&str>) =
             text.split_whitespace().partition(|word| is_web_url(word));

@@ -238,3 +238,27 @@ fn a_bad_region_of_the_offline_file_is_an_error() {
         );
     }
 }
+
+#[test]
+fn config_reads_the_tickets_of_the_traveller() {
+    assert_eq!(
+        load_config("").unwrap().transport,
+        TransportConfig::default()
+    );
+    let config = load_config("[transport]\nbahncard = 50\ndeutschlandticket = true\n")
+        .unwrap()
+        .transport;
+    assert_eq!(
+        config,
+        TransportConfig {
+            bahncard: 50,
+            deutschlandticket: true
+        }
+    );
+    let error = load_config("[transport]\nbahncard = 40\n").unwrap_err();
+    let text = format!("{error:#}");
+    assert!(
+        text.contains("transport.bahncard must be 0, 25, 50 or 100, but it is 40"),
+        "{text}"
+    );
+}

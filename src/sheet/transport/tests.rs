@@ -2,25 +2,11 @@ use super::*;
 use crate::{
     model::{Leg, Neighbours, TransitStop},
     sheet::{
-        layout::{Mark, Text},
+        layout::tests::{ADVANCE, texts},
         pdf,
     },
     tui::transport::app::tests::{found, itinerary, list_search, ridge_transport},
 };
-
-/// The advance of Menlo.
-const ADVANCE: f64 = 0.6;
-
-/// The texts of `page`.
-fn texts(page: &Page) -> Vec<&Text> {
-    page.marks
-        .iter()
-        .filter_map(|mark| match mark {
-            Mark::Text(text) => Some(text),
-            _ => None,
-        })
-        .collect()
-}
 
 /// The strings of `page`.
 fn strings(page: &Page) -> Vec<&str> {
@@ -50,14 +36,14 @@ fn the_results_show_each_connection_with_its_legs() {
             "Ashford → Example Village",
             "search of Mon 18 May · 2 results",
             // The search asks for 07:00, so the first connection is the earlier one.
-            "1 · earlier · Mon 18 May 06:12 → 08:00 · 1:48 h · direct",
+            "1 · earlier · Mon 18 May 06:12 → 08:00 · 1:48 h · direct · DT",
             "06:12–08:00",
         ]
     );
     assert!(lines.contains(&"RE 9"), "{lines:?}");
     assert!(lines.contains(&"Ashford Hbf → Fernhill"), "{lines:?}");
     assert!(
-        lines.contains(&"2 · Mon 18 May 07:12 → 09:00 · 1:48 h · direct"),
+        lines.contains(&"2 · Mon 18 May 07:12 → 09:00 · 1:48 h · direct · DT"),
         "{lines:?}"
     );
     let one = [found[0].clone()];

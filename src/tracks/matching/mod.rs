@@ -1,7 +1,7 @@
 //! The planned adventure of a tracked track, and the share of the recording on a plan, pure. The
-//! match needs a planned start point within 5 km of the first point of the recording, a start date
-//! within 3 days of its first day, and a recording that follows the plan. Each part of a trip in
-//! parts has its own start date, and a first day inside a part counts as its start date.
+//! match needs a start date within 3 days of the first day of the recording, a first point of the
+//! recording within 5 km of the planned line, and a recording that follows the plan. Each part of
+//! a trip in parts has its own start date, and a first day inside a part counts as its start date.
 
 use std::collections::HashMap;
 
@@ -14,7 +14,10 @@ use crate::{
     model::{Adventure, Coordinate, Status, TrackKind},
 };
 
-/// The farthest start point of a match, in metres.
+/// The farthest distance of the first point of the recording from the planned line, in metres.
+/// The recording of day 3 of a tour starts far from the start of the plan, and a trip can start
+/// at another station. In the survey of 2026-12-09, 21 of 35 recordings on a plan started more
+/// than 5 km from its start.
 const NEAR_START_M: f64 = 5000.0;
 
 /// The most days between the planned start date and the first day of the recording.
@@ -47,7 +50,8 @@ fn days_off(adventure: &Adventure, date: Date) -> Option<i32> {
 }
 
 /// The planned adventure with the closest date, then the closest start, whose planned line
-/// `same_way` accepts. `None` without a match.
+/// `same_way` accepts. The date filters first, so `same_way` reads only the plans of these days.
+/// `None` without a match.
 pub(super) fn planned_match(
     adventures: &[Adventure],
     start: Coordinate,
@@ -61,7 +65,7 @@ pub(super) fn planned_match(
             let planned = adventure.track(TrackKind::Planned)?;
             let days = days_off(adventure, date)?;
             let way = distance(planned.stats.start, start);
-            (days <= NEAR_DAYS && way <= NEAR_START_M).then_some((days, way, adventure))
+            (days <= NEAR_DAYS).then_some((days, way, adventure))
         })
         .collect();
     near.sort_by(|(days, way, _), (other_days, other_way, _)| {
@@ -72,9 +76,52 @@ pub(super) fn planned_match(
         .find(|adventure| same_way(adventure))
 }
 
-/// `true` when the recording follows the plan closely enough to be its trip.
+/// `true` when the recording starts near the planned line and follows the plan closely enough to
+/// be its trip.
 pub(super) fn same_way(recording: &[Vec<Coordinate>], planned: &[Vec<Coordinate>]) -> bool {
-    share_near(recording, planned) >= LEAST_SHARE
+    starts_near(recording, planned) && share_near(recording, planned) >= LEAST_SHARE
+}
+
+/// `true` when the first point of `recording` lies within `NEAR_START_M` of a segment of `lines`.
+fn starts_near(recording: &[Vec<Coordinate>], lines: &[Vec<Coordinate>]) -> bool {
+    let Some(first) = recording.iter().flatten().next() else {
+        return false;
+    };
+    let start = plane(*first, first.latitude);
+    planar_lines(lines, *first)
+        .iter()
+        .any(|line| match line.as_slice() {
+            [only] => off_segment(start, *only, *only) <= NEAR_START_M,
+            _ => line
+                .windows(2)
+                .any(|step| off_segment(start, step[0], step[1]) <= NEAR_START_M),
+        })
+}
+
+/// Each line in the plane at the latitude of `reference`, in one piece across the antimeridian
+/// and within 180° of `reference`.
+fn planar_lines(lines: &[Vec<Coordinate>], reference: Coordinate) -> Vec<Vec<Planar>> {
+    lines
+        .iter()
+        .map(|line| {
+            let line = corridor::unwrapped(line);
+            let shift = line.first().map_or(0.0, |start| {
+                corridor::near(start.longitude, reference.longitude) - start.longitude
+            });
+            line.iter()
+                .map(|point| {
+                    let longitude = point.longitude + shift;
+                    plane(
+                        Coordinate {
+                            longitude,
+                            ..*point
+                        },
+                        reference.latitude,
+                    )
+                })
+                .collect()
+        })
+        .collect()
 }
 
 /// The share in whole percent, for a question.
@@ -128,24 +175,7 @@ impl Grid {
             segments: Vec::new(),
             cells: HashMap::new(),
         };
-        for line in lines {
-            let line = corridor::unwrapped(line);
-            let shift = line.first().map_or(0.0, |start| {
-                corridor::near(start.longitude, reference.longitude) - start.longitude
-            });
-            let planar: Vec<Planar> = line
-                .iter()
-                .map(|point| {
-                    let longitude = point.longitude + shift;
-                    plane(
-                        Coordinate {
-                            longitude,
-                            ..*point
-                        },
-                        reference.latitude,
-                    )
-                })
-                .collect();
+        for planar in planar_lines(lines, reference) {
             match planar.as_slice() {
                 [] => {}
                 [only] => grid.add(*only, *only),

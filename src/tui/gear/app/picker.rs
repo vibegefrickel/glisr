@@ -179,8 +179,8 @@ impl App {
     }
 
     /// The last choice of the item picker and of the form picker: a new item or a new closet
-    /// category with the typed name. A closet category with the same name exists already, so
-    /// the form picker offers none then.
+    /// category with the typed name. When a closet category with that name exists, the form
+    /// picker offers no new one.
     fn new_choice(&self, picker: &Picker) -> Option<PickerChoice> {
         let name = picker.filter.text().trim();
         if name.is_empty() {
@@ -220,7 +220,7 @@ impl App {
     }
 
     /// What `key` does to the picker. The item form uses it for its own picker. Every letter
-    /// goes into the filter, so a name with `j` or `k` can be typed. `Ctrl-j` `Ctrl-k` and
+    /// goes into the filter, so the user can type a name with `j` or `k`. `Ctrl-j` `Ctrl-k` and
     /// `Ctrl-n` `Ctrl-p` move as `↓` `↑`, as in fzf.
     pub(super) fn picker_step(&self, mut picker: Picker, key: &KeyEvent) -> PickerStep {
         let count = self.picker_choices(&picker).len();

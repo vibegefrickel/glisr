@@ -61,7 +61,7 @@ impl PictureCache {
         }
     }
 
-    /// Whether the TUI draws pictures at all.
+    /// Whether the TUI draws pictures.
     pub(crate) const fn shows_pictures(&self) -> bool {
         self.shows_pictures
     }

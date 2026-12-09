@@ -35,8 +35,7 @@ pub(crate) fn import(
 }
 
 /// Exports one list, or all lists. clap makes sure that exactly one of `list` and `all` comes, and
-/// that `file` comes only with `list`. A single list goes to `file`, or to `out` when `file` is
-/// missing.
+/// that `file` comes only with `list`. A single list goes to `file`, else to `out`.
 pub(crate) fn export(
     store: &Store,
     list: Option<&str>,
@@ -59,7 +58,7 @@ pub(crate) fn export(
     }
 }
 
-/// Prints one line per list, so the maintainer sees the names and the weights at a glance.
+/// Prints one line per list with its name and its weights.
 pub(crate) fn list(store: &Store, out: &mut impl Write) -> Result<()> {
     for line in export::list_lines(&store.load()?) {
         writeln!(out, "{line}")?;

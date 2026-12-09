@@ -5,7 +5,7 @@ use tuilibr::time::Spoken;
 
 use crate::{
     model::{Neighbours, TransportId, TripDraft, Way},
-    transit::{Found, Plan, Search},
+    transit::{self, Found, Plan, Search},
     tui::transport::{
         app::{App, Ask, Command, Overlay, Pane, Question, Results},
         format,
@@ -35,11 +35,11 @@ impl App {
                     "Transitous found no trip: try another time or a later departure".to_owned(),
                 );
             }
-            Ok(Plan { found, edges }) => {
+            Ok(Plan { found, all }) => {
                 self.results = Some(Results {
                     search,
                     found,
-                    edges,
+                    all,
                     cursor: 0,
                 });
                 if self.overlay.is_none() {
@@ -69,8 +69,8 @@ impl App {
 
     /// `a`: saves the result under the cursor. The result of a search that `gt` filled links
     /// to its adventure, and the result of `R` becomes the way back of its transport. An
-    /// adventure with a transport and a transport with a way back ask first. A result that
-    /// equals a saved way is not saved again.
+    /// adventure with a transport and a transport with a way back ask first. `a` saves no
+    /// result that equals a saved way.
     pub(super) fn save_result(&mut self) -> Option<Command> {
         let Some(results) = self.shown_results() else {
             "a saves a result: s searches".clone_into(&mut self.status.text);
@@ -190,21 +190,17 @@ impl App {
 }
 
 impl Results {
-    /// The JSON of the connections before and after the result under the cursor: the rows
-    /// around it, and at an end of the list the edge of the search.
+    /// The JSON of the same connection before and after the result under the cursor, among all
+    /// connections of the search (`transit::neighbours`).
     fn neighbours(&self) -> Neighbours<String> {
-        let json = |found: Option<&Found>| found.map(|found| found.json.clone());
-        let earlier = match self.cursor.checked_sub(1) {
-            Some(index) => self.found.get(index),
-            None => self.edges.earlier.as_ref(),
+        let Some(picked) = self.found.get(self.cursor) else {
+            return Neighbours::default();
         };
-        let later = self
-            .found
-            .get(self.cursor + 1)
-            .or(self.edges.later.as_ref());
+        let found = transit::neighbours(&picked.itinerary, &self.all);
+        let json = |found: Option<&Found>| found.map(|found| found.json.clone());
         Neighbours {
-            earlier: json(earlier),
-            later: json(later),
+            earlier: json(found.earlier),
+            later: json(found.later),
         }
     }
 }

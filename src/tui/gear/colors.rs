@@ -67,8 +67,8 @@ pub(crate) const fn neutral_heading() -> Style {
         .add_modifier(Modifier::BOLD)
 }
 
-/// The neutral heading in the pane without the focus: light grey instead of white, so the heading
-/// stays calmer than the focused one. The pane dim would make the white text unreadable.
+/// The neutral heading in the pane without the focus: light grey, not white, so the heading
+/// stays calmer than the focused one. The dim of the pane makes white text unreadable.
 pub(crate) const fn unfocused_heading() -> Style {
     Style::new()
         .fg(Color::Gray)
