@@ -47,6 +47,8 @@ highlight = "all"
 # reason names the crate that holds the old version. If an update removes that crate, cargo deny
 # warns on an unused skip. The list keeps `just check` and the pre-commit hook free of warnings.
 skip = [
+  { crate = "base64@0.22.1", reason = "krilla 0.8, its newest release, uses base64 0.22. reqwest and tuilibr use 0.23" },
+  { crate = "imagesize@0.14.0", reason = "krilla 0.8 uses imagesize 0.14, usvg of tuilibr uses 0.15" },
   { crate = "lru@0.18.5", reason = "ratatui-core uses lru 0.18, tuilibr uses lru 0.19" },
   { crate = "miniz_oxide@0.8.9", reason = "png and exr use miniz_oxide 0.8, their newer compression dependency uses 0.9" },
   { crate = "moxcms@0.8.1", reason = "image uses moxcms 0.8, tuilibr uses 0.9 for the ICC curves" },

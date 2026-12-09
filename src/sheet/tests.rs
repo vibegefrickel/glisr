@@ -1,5 +1,5 @@
-//! The sheet on disk: the file name, the frame of the map, and a whole write with the tiles of
-//! the test server and without them. The track and the adventure are invented.
+//! The sheet on disk: the file name, the frame of the map, and a whole write of the PDF with the
+//! tiles of the test server and without them. The track and the adventure are invented.
 
 use std::{io::Cursor, time::Duration};
 
@@ -122,7 +122,10 @@ fn a_sheet_without_a_track_is_an_error() {
 }
 
 #[tokio::test]
-async fn write_puts_the_html_and_the_map_into_the_directory() {
+async fn write_puts_the_pdf_with_its_map_into_the_directory() {
+    if pdf::tests::menlo().is_none() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let (store, id) = store_with_ridge(dir.path());
     let prepared = prepare(&store, id).unwrap();
@@ -138,14 +141,18 @@ async fn write_puts_the_html_and_the_map_into_the_directory() {
     let sheets = dir.path().join("sheets");
     let utc = &TimeZone::UTC;
     let path = write(&prepared, &tiles, &sheets, utc).await.unwrap();
-    let stem = stem(&prepared.adventure);
-    assert_eq!(path, sheets.join(format!("{stem}.html")));
-    let html = std::fs::read_to_string(&path).unwrap();
-    assert!(html.contains(&format!("src=\"{stem}-1.png\"")), "{html}");
-    assert!(html.contains("<b>Ridge &amp; Valley</b>"), "{html}");
-    let png = std::fs::read(sheets.join(format!("{stem}-1.png"))).unwrap();
-    let picture = image::load_from_memory(&png).unwrap();
-    assert_eq!(picture.width(), map::WIDTH_PX);
+    assert_eq!(
+        path,
+        sheets.join(format!("{}.pdf", stem(&prepared.adventure)))
+    );
+    let pdf = std::fs::read(&path).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
+    // One map page for 3.3 km, no list page without POIs.
+    assert_eq!(pdf::tests::page_count(&pdf), 1);
+    assert!(
+        pdf.windows(14).any(|window| window == b"/Subtype/Image"),
+        "the map"
+    );
     // Without a tile, the sheet has no map.
     let empty = Server::start(Vec::new()).await;
     let offline = map::Tiles {
@@ -154,13 +161,16 @@ async fn write_puts_the_html_and_the_map_into_the_directory() {
         ..tiles
     };
     let path = write(&prepared, &offline, &sheets, utc).await.unwrap();
-    let html = std::fs::read_to_string(&path).unwrap();
-    assert!(html.contains("mm\"></div>"), "an empty frame: {html}");
-    assert!(!html.contains("<img"), "{html}");
+    let pdf = std::fs::read(&path).unwrap();
+    assert_eq!(pdf::tests::page_count(&pdf), 1);
+    assert!(!pdf.windows(14).any(|window| window == b"/Subtype/Image"));
 }
 
 #[tokio::test]
 async fn a_server_that_blocked_the_map_of_the_tui_gets_no_request_from_the_sheet() {
+    if pdf::tests::menlo().is_none() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     let (store, id) = store_with_ridge(dir.path());
     let prepared = prepare(&store, id).unwrap();

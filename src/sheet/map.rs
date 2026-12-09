@@ -24,7 +24,7 @@ use crate::{
     offline,
 };
 
-/// The pixels across a map: `sections::MAP_WIDTH_MM` at about 218 dpi.
+/// The pixels across a map: `sections::MAP_WIDTH_MM` at about 214 dpi.
 pub(super) const WIDTH_PX: u32 = 1600;
 
 /// The pixels of a map of `height_mm`.

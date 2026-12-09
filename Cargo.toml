@@ -161,6 +161,11 @@ gpx = "0.10"
 image = { version = "0.25", default-features = false, features = ["png"] }
 # The times and the dates of the store, the forecast, the trips and the sun, and the clock.
 jiff = { version = "1", features = ["serde"] }
+# The PDF of the sheet of an adventure: the A4 pages, the embedded font, the paths and the map PNG.
+krilla = "0.8"
+# The faces of a font collection and the advance of a glyph, for the font of the sheet. krilla
+# uses the same version.
+skrifa = "0.42"
 # The MD5 check of the Geofabrik extracts of `glisr data update`.
 md-5 = "0.11"
 # The widgets, the layout and the buffer of the TUI.

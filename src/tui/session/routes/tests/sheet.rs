@@ -1,5 +1,5 @@
 //! `:sheet`: the task writes the sheet of the selected adventure, and the loop opens it. A track
-//! that does not read gives no sheet. No test opens a browser.
+//! that does not read gives no sheet. No test opens a viewer.
 
 use super::*;
 use crate::http::server::Server;
@@ -16,6 +16,9 @@ async fn sheet_message(messages: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {
 
 #[tokio::test]
 async fn sheet_writes_the_sheet_of_the_selected_adventure_and_opens_it() {
+    if crate::sheet::pdf::tests::menlo().is_none() {
+        return;
+    }
     let dir = tempfile::tempdir().unwrap();
     // A server without tiles: the sheet comes without a map.
     let server = Server::start(Vec::new()).await;
@@ -23,7 +26,7 @@ async fn sheet_writes_the_sheet_of_the_selected_adventure_and_opens_it() {
     session.tiles.sources = Sources::below(server.base());
     session.sheets_dir = dir.path().join("sheets");
     session.open_sheet = |path| {
-        assert_eq!(path.extension().unwrap(), "html");
+        assert_eq!(path.extension().unwrap(), "pdf");
         Ok(())
     };
     session.tab_command(LineCommand::Sheet, "");
@@ -36,15 +39,15 @@ async fn sheet_writes_the_sheet_of_the_selected_adventure_and_opens_it() {
     assert!(session.on_message(message));
     let text = session.app.status.text.clone();
     let path = text.strip_prefix("sheet: ").unwrap();
-    let html = std::fs::read_to_string(path).unwrap();
-    assert!(html.contains("<b>Ridge</b>"), "{html}");
+    let pdf = std::fs::read(path).unwrap();
+    assert!(pdf.starts_with(b"%PDF"));
     // A failed open names the error.
-    session.open_sheet = |_| Err(io::Error::other("no browser"));
+    session.open_sheet = |_| Err(io::Error::other("no viewer"));
     session.tab_command(LineCommand::Sheet, "");
     let message = sheet_message(&mut messages).await;
     session.on_message(message);
     let error = session.app.status.error.clone().unwrap();
-    assert!(error.contains("no browser"), "{error}");
+    assert!(error.contains("no viewer"), "{error}");
 }
 
 #[tokio::test]

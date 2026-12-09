@@ -11,7 +11,7 @@ pub(crate) const MAX_PAGES: usize = 4;
 pub(crate) const FINEST_SCALE: f64 = 50_000.0;
 
 /// The width of a map on paper in millimetres, the full width of the page.
-pub(crate) const MAP_WIDTH_MM: f64 = 186.0;
+pub(crate) const MAP_WIDTH_MM: f64 = 190.0;
 
 /// The metres of one degree of latitude.
 const DEGREE_M: f64 = 111_200.0;

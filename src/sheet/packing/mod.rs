@@ -1,185 +1,298 @@
-//! The A4 sheet of a packing list as one HTML file, pure: the name, the totals, then each
-//! category with its weight and a box to tick per row, in three columns. A long list goes on to
-//! the back of the page. Each page has the fixed size of A4 and hides what does not fit, so the
-//! sheet never takes a third page.
+//! The A4 checklist of a packing list, pure: the pages for the writer of `sheet::pdf`. The first
+//! page starts with the name, the description, the totals and the weight chart of the categories
+//! in their colours of the Gear tab. Then each category follows with
+//! its weight and one row per item with a box to tick, in three columns of the same width per
+//! page. No row is cut: a long list goes on to further pages. A category that does not fit the
+//! rest of a column starts the next one, and a category longer than a column goes on in the next
+//! column with its heading and `(cont.)`.
 
-use std::ops::Range;
-
-use super::html::escape;
-use crate::model::{Category, Library, List, Totals};
+use super::{
+    content::{LINE_MM, PAGE_MM},
+    layout::{Area, BLACK, Canvas, GREY, MARGIN_MM, Mark, Page, ROW_PT},
+    sections::MAP_WIDTH_MM,
+};
+use crate::{
+    model::{Category, Library, List, Row, Totals},
+    tui::gear::colors::category_color,
+};
 
 /// The columns of one page.
 const COLUMNS: usize = 3;
 
-/// The lines of one column: Chromium draws about 82 lines of 7 pt into the 277 mm of a column.
-const COLUMN_LINES: usize = 80;
+/// The gap between two columns.
+const COLUMN_GAP_MM: f64 = 5.0;
 
 /// The lines of the head of the first page: the name, the description and the totals.
-const HEAD_LINES: usize = 12;
+const HEAD_LINES: usize = 5;
 
-/// The style of the pages, as the sheet of an adventure: A4 without a margin of the printer, the
-/// font Berkeley Mono, and three columns per page.
-const STYLE: &str = "@page { size: A4; margin: 0 }
-* { box-sizing: border-box }
-body { margin: 0; font: 7pt/1.3 'Berkeley Mono', 'SF Mono', Menlo, monospace; color: #000 }
-.page { width: 210mm; height: 297mm; padding: 10mm; overflow: hidden; break-after: page }
-.page:last-child { break-after: auto }
-h1 { font-size: 14pt; margin: 0 0 1mm }
-p { margin: 0 0 1mm }
-.columns { column-count: 3; column-gap: 5mm; column-fill: auto; height: 100% }
-.category { break-inside: avoid; margin-bottom: 2mm }
-h2 { font-size: 8.5pt; margin: 0 0 0.5mm; border-bottom: 0.3mm solid #000; display: flex; justify-content: space-between }
-table { width: 100%; border-collapse: collapse; table-layout: fixed }
-td { padding: 0.1mm 1mm 0.1mm 0; vertical-align: top; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-td.box { width: 4mm }
-td.qty { width: 6mm; text-align: right }
-td.grams { width: 13mm; text-align: right }
-td.mark { width: 7mm; color: #555 }
-.dim { color: #555 }
-";
+/// The most bars of the weight chart, so the first page keeps room for the checklist.
+const CHART_MOST: usize = 30;
 
-/// The HTML of the sheet of `list`: one page, or two when the categories do not fit on one.
-pub(crate) fn html(list: &List, library: &Library) -> String {
+/// The height of a bar in shares of a line.
+const BAR_SHARE: f64 = 0.65;
+
+/// The font size of the name of the list.
+const NAME_PT: f64 = 14.0;
+
+/// The side of the box to tick, and the width of its border and of the rule under a heading.
+const BOX_MM: f64 = 2.2;
+const BOX_BORDER_MM: f64 = 0.2;
+const RULE_MM: f64 = 0.3;
+
+/// The characters of the quantity, of the mark of a worn or consumable item and of the grams.
+/// shortcut: a row of 100 kg or more covers one character of its name, which no gear weighs.
+const QUANTITY_CHARACTERS: usize = 3;
+const MARK_CHARACTERS: usize = 4;
+const GRAMS_CHARACTERS: usize = 7;
+
+/// One line of a column.
+#[derive(Debug, Clone, Copy)]
+enum Entry<'a> {
+    /// The heading of a category, with `(cont.)` where the category goes on.
+    Heading(&'a Category, bool),
+    Item(&'a Row),
+}
+
+/// One column: each entry with its line.
+type Column<'a> = Vec<(usize, Entry<'a>)>;
+
+/// The lines of one column: the content box of a page in lines of 8 pt.
+fn column_lines() -> usize {
+    tuilibr::cells::trunc_to_usize(PAGE_MM / LINE_MM)
+}
+
+/// The lines that column `column` holds: the `first` lines of the head and the chart come off
+/// each column of the first page.
+fn capacity(column: usize, first: usize) -> usize {
+    let head = if column < COLUMNS { first } else { 0 };
+    column_lines() - head
+}
+
+/// The lines of the head and the chart on the first page: a bar per category and a free line.
+fn first_lines(list: &List) -> usize {
+    let bars = list.categories.len().min(CHART_MOST);
+    HEAD_LINES + if bars == 0 { 0 } else { bars + 1 }
+}
+
+/// The width of one column.
+fn column_mm() -> f64 {
+    (MAP_WIDTH_MM - COLUMN_GAP_MM * (COLUMNS - 1) as f64) / COLUMNS as f64
+}
+
+/// The pages of the checklist of `list` for a font with `advance`.
+pub(crate) fn pages(list: &List, library: &Library, advance: f64) -> Vec<Page> {
+    let first = first_lines(list);
+    let columns = columns(list, library, first);
+    columns
+        .chunks(COLUMNS)
+        .enumerate()
+        .map(|(page, chunk)| {
+            let mut canvas = Canvas::new(advance);
+            if page == 0 {
+                head(&mut canvas, list, library);
+                chart(&mut canvas, list, library);
+            }
+            let top = if page == 0 {
+                MARGIN_MM + first as f64 * LINE_MM
+            } else {
+                MARGIN_MM
+            };
+            for (index, column) in chunk.iter().enumerate() {
+                let left = MARGIN_MM + index as f64 * (column_mm() + COLUMN_GAP_MM);
+                for &(line, entry) in column {
+                    let y = top + (line as f64 + 0.8) * LINE_MM;
+                    draw(&mut canvas, (left, y), entry, library);
+                }
+            }
+            canvas.page()
+        })
+        .collect()
+}
+
+/// The head: the name, the description in grey and the totals in bold.
+fn head(canvas: &mut Canvas, list: &List, library: &Library) {
     let totals = Totals::of_list(list, library);
-    let mut head = vec![format!("<h1>{}</h1>", escape(&list.name))];
-    if !list.description.trim().is_empty() {
-        head.push(format!(
-            "<p class=\"dim\">{}</p>",
-            escape(list.description.trim())
-        ));
+    let name = canvas.fit(&list.name, MAP_WIDTH_MM, NAME_PT);
+    canvas.text((MARGIN_MM, MARGIN_MM + 5.0), (NAME_PT, true, BLACK), &name);
+    let mut y = MARGIN_MM + 5.0;
+    let description = list.description.trim();
+    if !description.is_empty() {
+        y += LINE_MM + 1.0;
+        let description = canvas.fit(description, MAP_WIDTH_MM, ROW_PT);
+        canvas.text((MARGIN_MM, y), (ROW_PT, false, GREY), &description);
     }
-    head.push(format!(
-        "<p><b>{} total · {} base · {} worn · {} consumable · {} items</b></p>",
+    let line = format!(
+        "{} total · {} base · {} worn · {} consumable · {} items",
         grams(totals.total.value()),
         grams(totals.base.value()),
         grams(totals.worn.value()),
         grams(totals.consumable.value()),
         totals.items
-    ));
-    let (pieces, rest) = pages(&list.categories);
-    let (front, back): (Vec<_>, Vec<_>) = pieces.iter().partition(|piece| piece.column < COLUMNS);
-    let section = |pieces: &[&Piece<'_>], head: &str, end: &str| {
-        let blocks: Vec<String> = pieces
-            .iter()
-            .map(|piece| category_block(piece, library))
-            .collect();
-        format!(
-            "<section class=\"page\">{head}<div class=\"columns\">{}{end}</div></section>\n",
-            blocks.concat()
-        )
-    };
-    let mut body = section(&front, &head.concat(), "");
-    if !back.is_empty() || rest > 0 {
-        let end = if rest > 0 {
-            format!("<p class=\"dim\">… {rest} more rows</p>")
-        } else {
-            String::new()
-        };
-        body.push_str(&section(&back, "", &end));
-    }
-    format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><title>{}</title>\
-         <style>{STYLE}</style></head><body>\n{body}</body></html>\n",
-        escape(&list.name)
-    )
+    );
+    let line = canvas.fit(&line, MAP_WIDTH_MM, ROW_PT);
+    canvas.text((MARGIN_MM, y + LINE_MM + 1.0), (ROW_PT, true, BLACK), &line);
 }
 
-/// The part of a category in one column: its rows and the column on the two pages.
-struct Piece<'a> {
-    category: &'a Category,
-    rows: Range<usize>,
-    column: usize,
-}
-
-/// The lines that column `column` holds. The head stands above the columns of the front and
-/// takes its lines from each of them. The last column keeps one line for the rows that are left.
-fn capacity(column: usize) -> usize {
-    let head = if column < COLUMNS { HEAD_LINES } else { 0 };
-    let rest = usize::from(column + 1 == 2 * COLUMNS);
-    COLUMN_LINES - head - rest
-}
-
-/// The pieces of both pages and the count of the rows that do not fit, as the browser places
-/// them: a category goes to the next column when it does not fit, and a category longer than a
-/// column starts a column and goes on in the next one.
-fn pages(categories: &[Category]) -> (Vec<Piece<'_>>, usize) {
-    let mut pieces = Vec::new();
-    let (mut column, mut used) = (0, 0);
-    for (index, category) in categories.iter().enumerate() {
-        let mut start = 0;
-        while column < 2 * COLUMNS {
-            // The heading, the rows and the space after the category.
-            let lines = category.rows.len() - start + 2;
-            let free = capacity(column) - used;
-            if lines <= free {
-                pieces.push(Piece {
-                    category,
-                    rows: start..category.rows.len(),
-                    column,
-                });
-                used += lines;
-                break;
-            }
-            if used == 0 {
-                let end = start + free - 2;
-                pieces.push(Piece {
-                    category,
-                    rows: start..end,
-                    column,
-                });
-                start = end;
-            }
-            (column, used) = (column + 1, 0);
-        }
-        if column == 2 * COLUMNS {
-            let rest = category.rows.len() - start
-                + categories[index + 1..]
-                    .iter()
-                    .map(|later| later.rows.len())
-                    .sum::<usize>();
-            return (pieces, rest);
-        }
-    }
-    (pieces, 0)
-}
-
-/// One piece of a category: its name and its weight, then one row per item with a box to tick,
-/// the quantity, the name, the marks of a worn or consumable item and the weight of the row.
-fn category_block(piece: &Piece<'_>, library: &Library) -> String {
-    let category = piece.category;
-    let weight = Totals::of_category(category, library).total.value();
-    let rows: Vec<String> = category.rows[piece.rows.clone()]
+/// The weight chart under the head: per category its name, a bar in its colour of the Gear tab,
+/// the longest bar the widest, and its weight in grams.
+fn chart(canvas: &mut Canvas, list: &List, library: &Library) {
+    let shown = &list.categories[..list.categories.len().min(CHART_MOST)];
+    let weights: Vec<u32> = shown
         .iter()
-        .filter_map(|row| {
-            let item = library.item(row.item)?;
-            let mark = match (row.flags.worn, row.flags.consumable) {
-                (true, _) => "worn",
-                (_, true) => "cons",
-                _ => "",
-            };
-            let name = if item.description.trim().is_empty() {
-                escape(&item.name)
-            } else {
-                format!(
-                    "{} <span class=\"dim\">{}</span>",
-                    escape(&item.name),
-                    escape(item.description.trim())
-                )
-            };
-            Some(format!(
-                "<tr><td class=\"box\">☐</td><td class=\"qty\">{}×</td><td>{name}</td>\
-                 <td class=\"mark\">{mark}</td><td class=\"grams\">{}</td></tr>",
-                row.qty,
-                grams(item.weight.value().saturating_mul(row.qty))
-            ))
-        })
+        .map(|category| Totals::of_category(category, library).total.value())
         .collect();
-    format!(
-        "<div class=\"category\"><h2><span>{}</span><span>{}</span></h2><table>{}</table></div>",
-        escape(&category.name),
-        grams(weight),
-        rows.concat()
-    )
+    let longest = weights.iter().copied().max().unwrap_or_default();
+    let glyph = canvas.width(1, ROW_PT);
+    let name_characters = shown
+        .iter()
+        .map(|category| category.name.chars().count())
+        .max()
+        .unwrap_or_default();
+    let name_mm = canvas
+        .width(name_characters, ROW_PT)
+        .min(MAP_WIDTH_MM / 3.0);
+    let texts: Vec<String> = weights.iter().map(|&weight| grams(weight)).collect();
+    let widest = texts.iter().map(|text| text.chars().count()).max();
+    let weight_mm = canvas.width(widest.unwrap_or_default(), ROW_PT);
+    let bar_left = MARGIN_MM + name_mm + glyph;
+    let bar_mm = MAP_WIDTH_MM - name_mm - weight_mm - 2.0 * glyph;
+    let top = MARGIN_MM + HEAD_LINES as f64 * LINE_MM;
+    for (position, ((category, &weight), text)) in
+        shown.iter().zip(&weights).zip(&texts).enumerate()
+    {
+        let line_top = top + position as f64 * LINE_MM;
+        let y = line_top + 0.8 * LINE_MM;
+        let name = canvas.fit(&category.name, name_mm, ROW_PT);
+        canvas.text((MARGIN_MM, y), (ROW_PT, false, BLACK), &name);
+        if weight > 0 && longest > 0 {
+            canvas.marks.push(Mark::Rectangle {
+                area: Area {
+                    left: bar_left,
+                    top: line_top + (1.0 - BAR_SHARE) / 2.0 * LINE_MM,
+                    width: bar_mm * f64::from(weight) / f64::from(longest),
+                    height: BAR_SHARE * LINE_MM,
+                },
+                fill: Some(rgb(category_color(position))),
+                border: 0.0,
+            });
+        }
+        let right = MARGIN_MM + MAP_WIDTH_MM;
+        canvas.right((right, y), (ROW_PT, false, BLACK), text);
+    }
+}
+
+/// The red, green and blue of a colour of the terminal, black for a colour without them.
+const fn rgb(color: ratatui::style::Color) -> [u8; 3] {
+    match color {
+        ratatui::style::Color::Rgb(red, green, blue) => [red, green, blue],
+        _ => BLACK,
+    }
+}
+
+/// The categories of `list` filled into the columns of the pages, with the rows of the items
+/// that the library holds.
+fn columns<'a>(list: &'a List, library: &Library, first: usize) -> Vec<Column<'a>> {
+    let mut columns: Vec<Column<'a>> = vec![Vec::new()];
+    let mut used = 0;
+    for category in &list.categories {
+        let rows: Vec<&Row> = category
+            .rows
+            .iter()
+            .filter(|row| library.item(row.item).is_some())
+            .collect();
+        // A free line above the heading, except at the top of a column.
+        let blank = usize::from(used > 0);
+        if used > 0 && used + blank + 1 + rows.len() > capacity(columns.len() - 1, first) {
+            columns.push(Vec::new());
+            used = 0;
+        }
+        used += usize::from(used > 0);
+        push(&mut columns, &mut used, Entry::Heading(category, false));
+        for row in rows {
+            if used + 1 > capacity(columns.len() - 1, first) {
+                columns.push(Vec::new());
+                used = 0;
+                push(&mut columns, &mut used, Entry::Heading(category, true));
+            }
+            push(&mut columns, &mut used, Entry::Item(row));
+        }
+    }
+    columns
+}
+
+/// Puts `entry` on the line `used` of the last column.
+fn push<'a>(columns: &mut [Column<'a>], used: &mut usize, entry: Entry<'a>) {
+    if let Some(column) = columns.last_mut() {
+        column.push((*used, entry));
+        *used += 1;
+    }
+}
+
+/// Draws one entry at `left` on the baseline `y`.
+fn draw(canvas: &mut Canvas, (left, y): (f64, f64), entry: Entry<'_>, library: &Library) {
+    let right = left + column_mm();
+    match entry {
+        Entry::Heading(category, cont) => {
+            let weight = grams(Totals::of_category(category, library).total.value());
+            canvas.right((right, y), (ROW_PT, true, BLACK), &weight);
+            let name = if cont {
+                format!("{} (cont.)", category.name)
+            } else {
+                category.name.clone()
+            };
+            let room = column_mm() - canvas.width(weight.chars().count() + 1, ROW_PT);
+            let name = canvas.fit(&name, room, ROW_PT);
+            canvas.text((left, y), (ROW_PT, true, BLACK), &name);
+            let rule = y + 0.2 * LINE_MM;
+            canvas.line(vec![(left, rule), (right, rule)], RULE_MM, BLACK);
+        }
+        Entry::Item(row) => item_row(canvas, (left, y, right), row, library),
+    }
+}
+
+/// One row of one line: the box to tick, the quantity, the name and the description in grey,
+/// the mark of a worn or consumable item and the grams. Only the name and the description get
+/// cut, and a row without a mark gives the room of the mark to them.
+fn item_row(canvas: &mut Canvas, (left, y, right): (f64, f64, f64), row: &Row, library: &Library) {
+    let Some(item) = library.item(row.item) else {
+        return;
+    };
+    let glyph = canvas.width(1, ROW_PT);
+    canvas.marks.push(Mark::Rectangle {
+        area: Area {
+            left,
+            top: y - BOX_MM,
+            width: BOX_MM,
+            height: BOX_MM,
+        },
+        fill: None,
+        border: BOX_BORDER_MM,
+    });
+    let quantity_right = left + BOX_MM + glyph * QUANTITY_CHARACTERS as f64;
+    let style = (ROW_PT, false, BLACK);
+    canvas.right((quantity_right, y), style, &format!("{}×", row.qty));
+    let weight = grams(item.weight.value().saturating_mul(row.qty));
+    canvas.right((right, y), style, &weight);
+    let mark_left = right - glyph * (GRAMS_CHARACTERS + 1 + MARK_CHARACTERS) as f64;
+    let mark = match (row.flags.worn, row.flags.consumable) {
+        (true, _) => "worn",
+        (_, true) => "cons",
+        _ => "",
+    };
+    canvas.text((mark_left, y), (ROW_PT, false, GREY), mark);
+    let name_left = quantity_right + glyph;
+    // A row without a mark gives its room to the name.
+    let end = if mark.is_empty() {
+        right - glyph * (GRAMS_CHARACTERS + 1) as f64
+    } else {
+        mark_left - glyph
+    };
+    let room = end - name_left;
+    let name = canvas.fit(&item.name, room, ROW_PT);
+    canvas.text((name_left, y), style, &name);
+    let used = canvas.width(name.chars().count() + 1, ROW_PT);
+    let description = canvas.fit(item.description.trim(), room - used, ROW_PT);
+    canvas.text((name_left + used, y), (ROW_PT, false, GREY), &description);
 }
 
 /// Grams with the unit.

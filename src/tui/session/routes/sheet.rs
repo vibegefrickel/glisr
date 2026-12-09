@@ -1,6 +1,6 @@
 //! `:sheet` of the Routes tab: the A4 sheet of the selected adventure. The read of the store runs
 //! in the loop. A task fetches the map, writes the files and sends `Msg::SheetWritten`, and the
-//! loop then opens the sheet in the browser.
+//! loop then opens the PDF of the sheet.
 
 use std::path::PathBuf;
 
@@ -61,7 +61,7 @@ impl Session {
         });
     }
 
-    /// The task of `:sheet` ended: the browser opens the sheet, or the status names the error.
+    /// The task of `:sheet` ended: the viewer opens the PDF, or the status names the error.
     pub(super) fn sheet_written(&mut self, result: Result<PathBuf, String>) -> bool {
         self.writing_sheet = false;
         let status = &mut self.app.status;

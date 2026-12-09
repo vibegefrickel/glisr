@@ -137,8 +137,8 @@ pub(super) enum RouteCommand {
     },
     /// Show the adventures with the stats of their tracks.
     List,
-    /// Write the A4 sheet of an adventure for the trip and open it in the browser for the print:
-    /// the map, the itinerary, the profile, the water, the food and the transport.
+    /// Write the A4 sheet of an adventure for the trip as a PDF and open it for the print: the
+    /// maps, the profiles, the transport, the notes, the water, the food and the places to stay.
     Sheet {
         /// The name or the id of the adventure.
         adventure: String,

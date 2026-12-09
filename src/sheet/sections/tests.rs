@@ -20,7 +20,7 @@ fn heights(index: usize) -> f64 {
 
 #[test]
 fn a_short_track_takes_more_pages_only_until_its_maps_reach_the_finest_scale() {
-    // 9 km on 186 mm are about 1:48,000: one page.
+    // 9 km on 190 mm are about 1:47,000: one page.
     assert_eq!(plan(&east(9.0), heights).len(), 1);
     // 12 km need two pages of 6 km.
     let sections = plan(&east(12.0), heights);
@@ -56,7 +56,7 @@ fn a_short_section_gets_the_map_box_of_the_finest_scale() {
     };
     let (south_west, north_east) = map_box(&[point], 100.0).unwrap();
     let (width, height) = extent_m(south_west, north_east);
-    assert!((width - 9300.0).abs() < 1.0, "{width}");
+    assert!((width - 9500.0).abs() < 1.0, "{width}");
     assert!((height - 5000.0).abs() < 1.0, "{height}");
     assert!(map_box(&[], 100.0).is_none());
     assert!((scale(&[south_west, north_east], 100.0) - FINEST_SCALE).abs() < 1.0);

@@ -5,7 +5,7 @@
 
 pub(crate) mod clock;
 mod command;
-mod gear;
+pub(crate) mod gear;
 pub(crate) mod links;
 pub(crate) use tuilibr::frame;
 mod picker;
