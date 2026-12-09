@@ -14,7 +14,12 @@ use super::{
     content::{CREDIT_MM, Content, HEAD_MM, LINE_MM, NOTE_COLUMN, PAGE_MM, Row},
     sections::{MAP_WIDTH_MM, Section},
 };
-use crate::{map::tiles::MapFrame, model::Trip, tracks, tui::routes::format};
+use crate::{
+    map::tiles::MapFrame,
+    model::Trip,
+    tracks,
+    tui::{routes::format, transport::format as transport_format},
+};
 
 /// The paper and its margin in millimetres.
 pub(crate) const PAPER_MM: (f64, f64) = (210.0, 297.0);
@@ -403,18 +408,13 @@ fn trip_block(
     let time = canvas.width(6, ROW_PT);
     for leg in &trip.itinerary.legs {
         y += LINE_MM;
-        let line = leg.line.clone().unwrap_or_else(|| leg.mode.to_lowercase());
+        // The rule of the Transport tab: the places of the trip for `START` and `END`, the
+        // minutes of a walk and the mark of a ride abroad.
+        let row = transport_format::leg_row(leg, &trip.origin, &trip.destination, zone);
+        let line = row.line;
         let room = width - 2.0 * time - canvas.width(line.chars().count() + 1, ROW_PT);
-        let places = canvas.fit(
-            &format!("{} → {}", leg.from.name, leg.to.name),
-            room,
-            ROW_PT,
-        );
-        canvas.text(
-            (left, y),
-            (ROW_PT, false, BLACK),
-            &clock(leg.departure, zone),
-        );
+        let places = canvas.fit(&row.stops, room, ROW_PT);
+        canvas.text((left, y), (ROW_PT, false, BLACK), &row.time);
         canvas.text((left + time, y), (ROW_PT, false, BLACK), &places);
         let after = left + time + canvas.width(places.chars().count() + 1, ROW_PT);
         canvas.text((after, y), (ROW_PT, false, GREY), &line);

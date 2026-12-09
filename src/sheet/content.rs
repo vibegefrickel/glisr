@@ -44,15 +44,7 @@ impl Row<'_> {
     }
 }
 
-/// One stretch without water: from and to in metres, whether it runs to the first water, and
-/// whether it runs from the last water to the end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Gap {
-    pub(crate) from_m: u32,
-    pub(crate) to_m: u32,
-    pub(crate) first: bool,
-    pub(crate) last: bool,
-}
+pub(crate) use crate::pois::facts::Gap;
 
 /// What the pages show, read once: the adventure, its rows, its water gaps and its transport.
 pub(crate) struct Content<'a> {
@@ -83,7 +75,7 @@ impl<'a> Content<'a> {
             .map(|pois| Row {
                 number: pois
                     .first()
-                    .and_then(|poi| numbers.get(poi.osm_id.as_str()))
+                    .and_then(|poi| numbers.get(&poi.key()))
                     .copied()
                     .unwrap_or_default(),
                 pois,
@@ -100,14 +92,6 @@ impl<'a> Content<'a> {
             Vec::new()
         } else {
             facts::water_gaps(&water, length, facts::gap_min_m(adventure.activity))
-                .into_iter()
-                .map(|(from_m, to_m)| Gap {
-                    from_m,
-                    to_m,
-                    first: from_m == 0 && to_m < length,
-                    last: to_m == length && from_m > 0,
-                })
-                .collect()
         };
         Self {
             adventure,

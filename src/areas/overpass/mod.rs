@@ -34,7 +34,7 @@ use crate::{
 };
 
 /// The interpreters of the public Overpass instances, the main instance first. When one gives
-/// no answer, 429 or a 5xx status, `ask` goes on with the next.
+/// no answer or any status but 400, `ask` goes on with the next.
 pub(crate) const INTERPRETERS: [&str; 3] = [
     "https://overpass-api.de/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",
@@ -103,12 +103,15 @@ pub(crate) async fn ask<T: DeserializeOwned>(
                 reqwest::Url::parse(url).with_context(|| format!("build the URL {url}"))?;
             match http::post_form_with_backoff(client, parsed, &[("data", query)], &[]).await {
                 Ok(answer) => return Ok(answer),
-                Err(error) if http::server_failed(&error) => {
+                // Overpass answers 400 to a bad query, and every interpreter would refuse it.
+                // Another status, as a 403 of the access rules of a mirror, is no fault of the
+                // query.
+                Err(error) if http::refused(&error) => return Err(error),
+                Err(error) => {
                     tracing::info!(error = %error, "Overpass fails, ask the next interpreter");
                     busy |= http::busy(&error);
                     last = Some(error);
                 }
-                Err(error) => return Err(error),
             }
         }
         let error = last.context("no Overpass interpreter")?;

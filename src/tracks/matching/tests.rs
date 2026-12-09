@@ -262,6 +262,19 @@ fn a_day_inside_a_long_trip_of_one_range_matches() {
 }
 
 #[test]
+fn a_day_after_a_long_trip_counts_from_its_last_day() {
+    let start = at(50.9, 10.3);
+    let adventures = [Adventure {
+        end_date: Some(date(2026, 5, 10)),
+        ..planned(1, start, Some(date(2026, 5, 1)))
+    }];
+    // A tour one day late records the last day on 11 May.
+    assert!(planned_match(&adventures, start, date(2026, 5, 11), |_| true).is_some());
+    assert!(planned_match(&adventures, start, date(2026, 5, 13), |_| true).is_some());
+    assert!(planned_match(&adventures, start, date(2026, 5, 14), |_| true).is_none());
+}
+
+#[test]
 fn a_trip_across_the_antimeridian_matches_its_plan_and_no_other_line() {
     // The plan crosses 180° on 50.9° north, and the recording follows it about 50 m north.
     let plan = vec![vec![at(50.9, 179.9), at(50.9, -179.9)]];

@@ -105,3 +105,17 @@ fn the_fit_has_no_span_and_a_zoom_halves_the_box() {
     view.fit = None;
     assert_eq!(view.track_span(lines), None);
 }
+
+/// `zm` while the map is out of view: the fit of the last draw stays, so the zoom of the view
+/// still drops to the highest level of the new layer.
+#[test]
+fn a_layer_with_fewer_levels_caps_the_zoom_also_out_of_view() {
+    let mut view = MapView {
+        fit: Some(frame()),
+        steps: 8,
+        ..MapView::default()
+    };
+    assert!(view.drawn.is_none());
+    view.cap(18);
+    assert_eq!(view.steps, 6);
+}

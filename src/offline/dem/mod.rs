@@ -103,6 +103,12 @@ pub(super) fn download(context: &Environment<'_>) -> anyhow::Result<String> {
     let directory = context.directory.join(DIRECTORY);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("create {}", directory.display()))?;
+    // A crash during a tile write leaves its temp file. A file of the last hour can belong to a
+    // second update that still runs.
+    let hour = std::time::Duration::from_hours(1);
+    if let Err(error) = tuilibr::files::remove_stale_temps(&directory, hour) {
+        tracing::debug!(%error, "the old temp files of the tiles stay");
+    }
     let cells = cells(&coverage(context.connection)?);
     let (mut present, mut new, mut failed, mut bytes) = (0_usize, 0_usize, 0_usize, 0_u64);
     for &cell in &cells {
@@ -139,14 +145,16 @@ pub(super) fn download(context: &Environment<'_>) -> anyhow::Result<String> {
     ))
 }
 
-/// Removes each `.tif` of `directory` that is no tile of `cells`, by its exact path. It gives
-/// their count.
+/// Removes each `.tif` of `directory` that is no tile of `cells`, and each `.tif.part`, by its
+/// exact path. It gives their count.
 fn remove_outside(directory: &Path, cells: &[Cell]) -> anyhow::Result<usize> {
     let kept: Vec<String> = cells.iter().map(|&cell| file_name(cell)).collect();
     let mut removed = 0;
     for entry in std::fs::read_dir(directory)? {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        if Path::new(&name).extension() == Some("tif".as_ref()) && !kept.contains(&name) {
+        // A crash of an older release left a `<tile>.tif.part`. No release writes it now.
+        let tile = Path::new(&name).extension() == Some("tif".as_ref());
+        if tile && !kept.contains(&name) || name.ends_with(".tif.part") {
             let path = directory.join(&name);
             std::fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
             removed += 1;
@@ -177,7 +185,7 @@ fn is_tiff_file(path: &Path) -> bool {
         .is_ok_and(|()| is_tiff(&magic))
 }
 
-/// Downloads one tile through `<path>.part`. It gives the size, or `None` for a cell without a
+/// Downloads one tile through a temp file. It gives the size, or `None` for a cell without a
 /// tile.
 async fn fetch(client: &reqwest::Client, url: &str, path: &Path) -> anyhow::Result<Option<u64>> {
     let response = client
@@ -199,17 +207,11 @@ async fn fetch(client: &reqwest::Client, url: &str, path: &Path) -> anyhow::Resu
         .with_context(|| format!("download {url}"))?;
     // A captive portal answers 200 with an HTML page, which must not become a tile.
     anyhow::ensure!(is_tiff(&body), "download {url}: the answer is no TIFF file");
-    let part = path.with_extension("tif.part");
-    let written = std::fs::write(&part, &body)
-        .with_context(|| format!("write {}", part.display()))
-        .and_then(|()| {
-            std::fs::rename(&part, path).with_context(|| format!("rename {}", part.display()))
-        });
-    if written.is_err() {
-        // The write error goes to the caller. A failed removal adds nothing to it.
-        let _removed = std::fs::remove_file(&part);
-    }
-    written.map(|()| Some(body.len() as u64))
+    // The tile reaches the disk before the rename, because the next update keeps every file
+    // with the TIFF magic, also one that a crash cut short.
+    tuilibr::files::write_atomic(path, &body, None)
+        .with_context(|| format!("write {}", path.display()))?;
+    Ok(Some(body.len() as u64))
 }
 
 #[cfg(test)]

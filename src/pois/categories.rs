@@ -1,6 +1,7 @@
 //! The OSM tags of each POI category, pure. The query asks for the tags of the categories of the
 //! config, grouped by key. The answer can hold an element with more than one wanted tag: the
-//! first category of the config with a matching rule takes it.
+//! first category of `PoiCategory::ALL` with a matching rule takes it, and a category that the
+//! config does not list then drops the element.
 
 use std::collections::HashMap;
 

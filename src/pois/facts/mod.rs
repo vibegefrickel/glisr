@@ -192,7 +192,8 @@ pub(crate) fn shows(activity: Activity, group: bool, poi: &Poi) -> bool {
 }
 
 /// The rows of a box of POIs: each POI of `pois` joins the row of its category whose last POI
-/// lies at most `row_m` before it along the track, else it starts a row. The rows keep the order
+/// lies at most `row_m` before it along the track, else it starts a row. A row is a chain, so it
+/// can cover more than `row_m`. The rows keep the order
 /// of their first POI. `pois` come in the order of the track, so the newest row of a category is
 /// its only candidate, and one pass does it.
 pub(crate) fn rows<'a>(pois: &[&'a Poi], row_m: u32) -> Vec<Vec<&'a Poi>> {
@@ -216,13 +217,13 @@ pub(crate) fn rows<'a>(pois: &[&'a Poi], row_m: u32) -> Vec<Vec<&'a Poi>> {
     rows
 }
 
-/// The number of the row of each POI of `pois`, by its OSM id: the rows of every group in the
-/// order of the track, from 1. The sheet, the boxes and the maps show the same number.
-pub(crate) fn numbers<'a>(pois: &[&'a Poi], row_m: u32) -> HashMap<&'a str, usize> {
+/// The number of the row of each POI of `pois`, by its key (`Poi::key`): the rows of every group
+/// in the order of the track, from 1. The sheet, the boxes and the maps show the same number.
+pub(crate) fn numbers<'a>(pois: &[&'a Poi], row_m: u32) -> HashMap<(&'a str, u32), usize> {
     rows(pois, row_m)
         .iter()
         .enumerate()
-        .flat_map(|(index, row)| row.iter().map(move |poi| (poi.osm_id.as_str(), index + 1)))
+        .flat_map(|(index, row)| row.iter().map(move |poi| (poi.key(), index + 1)))
         .collect()
 }
 
@@ -235,13 +236,24 @@ pub(crate) const fn gap_min_m(activity: Activity) -> u32 {
     }
 }
 
+/// One stretch without water in metres along the track. `first` runs from the start to the
+/// first water, and `last` runs from the last water to the end. The box of the Routes tab and
+/// the sheet name both ends with these marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Gap {
+    pub(crate) from_m: u32,
+    pub(crate) to_m: u32,
+    pub(crate) first: bool,
+    pub(crate) last: bool,
+}
+
 /// The stretches without a water point along a track of `length_m`, in the order of the track:
 /// from the start, from each POI of the group Water and to the end. The first stretch always
 /// stays, because it gives the water to carry from the start. The last stretch stays too, because
-/// it gives the water to carry to the end, for example to the train home. The others need
-/// `min_m`. When none of them has `min_m`, the longest of them stays, so the list shows the
-/// longest stretch between two water points.
-pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32, min_m: u32) -> Vec<(u32, u32)> {
+/// it gives the water to carry to the end, for example to the train home. Water at the start or
+/// at the end leaves no such stretch. The others need `min_m`. When none of them has `min_m`, the
+/// longest of them stays, so the list shows the longest stretch between two water points.
+pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32, min_m: u32) -> Vec<Gap> {
     let mut stops: Vec<u32> = pois
         .iter()
         .filter(|poi| poi.category.group() == PoiGroup::Water)
@@ -253,9 +265,10 @@ pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32, min_m: u32) -> Vec<(u32, 
         .windows(2)
         .filter_map(|pair| Some((*pair.first()?, *pair.last()?)))
         .collect();
-    let between = stretches
-        .get(1..stretches.len().saturating_sub(1))
-        .unwrap_or_default();
+    let last_index = stretches.len().saturating_sub(1);
+    // Without water, the one stretch is the whole track and no end of it is a water point.
+    let watered = last_index > 0;
+    let between = stretches.get(1..last_index).unwrap_or_default();
     let longest = between
         .iter()
         .filter(|(from, to)| to > from)
@@ -266,12 +279,15 @@ pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32, min_m: u32) -> Vec<(u32, 
         .iter()
         .enumerate()
         .filter(|&(index, &(from, to))| {
-            index == 0
-                || to - from >= min_m
-                || (to == length_m && to > from)
-                || longest == Some((from, to))
+            let end = index == 0 || index == last_index;
+            (end && to > from) || to - from >= min_m || longest == Some((from, to))
         })
-        .map(|(_, &gap)| gap)
+        .map(|(index, &(from_m, to_m))| Gap {
+            from_m,
+            to_m,
+            first: watered && index == 0,
+            last: watered && index == last_index,
+        })
         .collect()
 }
 

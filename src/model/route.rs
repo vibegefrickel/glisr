@@ -443,6 +443,9 @@ pub(crate) struct AdventureMerge {
 /// changed after the read, the store refuses the merge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct MergeSeen {
+    /// The name, because SQLite gives the id of a removed adventure to the next new one. `None`
+    /// skips the check, as a bare id does in `Shown`.
+    pub(crate) name: Option<String>,
     /// The kinds of the tracks in the order planned, tracked, each with its file names.
     pub(crate) tracks: Vec<(TrackKind, Vec<String>)>,
     /// The hash of the stored GPX file of each kind, in the same order. A new import of a known
@@ -461,6 +464,7 @@ impl MergeSeen {
     /// the caller adds `file_hashes` from the store.
     pub(crate) fn of(adventure: &Adventure) -> Self {
         Self {
+            name: Some(adventure.name.clone()),
             tracks: TrackKind::ALL
                 .into_iter()
                 .filter_map(|kind| Some((kind, adventure.track(kind)?.file_names.clone())))

@@ -1,6 +1,6 @@
 //! The sections, the doubles and the summary on invented tracks and squares.
 
-use geo::{LineString, Polygon, polygon};
+use geo::{LineString, polygon};
 
 use super::*;
 use crate::tracks::stats::distance;
@@ -144,6 +144,33 @@ fn a_hole_splits_the_section_and_a_short_gap_joins() {
         &[area(AreaClass::Naturschutzgebiet, "C", with_narrow)],
     );
     assert_eq!(found.len(), 1, "{found:?}");
+}
+
+/// An area of two polygons: the track between them lies inside the box of the area but in no
+/// polygon, so each polygon gives its own section.
+#[test]
+fn an_area_of_two_polygons_gives_a_section_in_each() {
+    let east_square = polygon![
+        (x: 10.2, y: 50.0),
+        (x: 10.3, y: 50.0),
+        (x: 10.3, y: 50.1),
+        (x: 10.2, y: 50.1),
+    ];
+    let mut park = area(AreaClass::Nationalpark, "Invented Park", square());
+    park.shape.0.push(east_square);
+    let line = east(9.955, 41);
+    let found = sections(std::slice::from_ref(&line), &[park]);
+    let spans: Vec<(u32, u32)> = found
+        .iter()
+        .map(|section| (section.from_m, section.to_m))
+        .collect();
+    let edge = |index: usize| {
+        metres(f64::midpoint(
+            to_point(&line, index),
+            to_point(&line, index + 1),
+        ))
+    };
+    assert_eq!(spans, [(edge(4), edge(14)), (edge(24), edge(34))]);
 }
 
 #[test]

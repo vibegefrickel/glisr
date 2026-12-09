@@ -1,10 +1,10 @@
 //! The order of the rows inside each category of a list. `zo` cycles it. The order changes only
 //! the view and lasts for the run. The store keeps its positions.
 
-use std::cmp::Reverse;
+use std::{cmp::Reverse, collections::HashMap};
 
 use crate::{
-    model::{Library, Row},
+    model::{Item, ItemId, Row},
     tui::gear::app::{App, ContentLine, Pane, Selection},
 };
 
@@ -40,17 +40,17 @@ impl RowOrder {
     }
 
     /// Sorts `rows` of one category. The sort is stable, so equal rows keep the stored order.
-    pub(crate) fn sort(self, rows: &mut [&Row], library: &Library) {
+    pub(crate) fn sort(self, rows: &mut [&Row], items: &HashMap<ItemId, &Item>) {
         let name = |row: &Row| {
-            library
-                .item(row.item)
+            items
+                .get(&row.item)
                 .map_or_else(String::new, |item| item.name.to_lowercase())
         };
         match self {
             Self::Stored => {}
             Self::Weight => rows.sort_by_cached_key(|row| {
-                let weight = library
-                    .item(row.item)
+                let weight = items
+                    .get(&row.item)
                     .map_or(0, |item| (item.weight * row.qty).value());
                 (Reverse(weight), name(row))
             }),

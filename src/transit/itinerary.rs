@@ -25,6 +25,9 @@ struct LegJson {
     to: PlaceJson,
     start_time: Timestamp,
     end_time: Timestamp,
+    /// The time of the timetable. `start_time` holds the delay of a ride with live data.
+    scheduled_start_time: Option<Timestamp>,
+    scheduled_end_time: Option<Timestamp>,
     display_name: Option<String>,
     route_short_name: Option<String>,
 }
@@ -53,12 +56,18 @@ pub(crate) fn from_text(text: &str) -> Result<Itinerary> {
     Ok(convert(json))
 }
 
+/// The times of the timetable, without a delay: bahn.de lists a train by its time in the
+/// timetable, and a second search of the same connection with another delay is still the same
+/// connection.
 fn convert(json: ItineraryJson) -> Itinerary {
+    let legs: Vec<Leg> = json.legs.into_iter().map(leg).collect();
     Itinerary {
-        departure: json.start_time,
-        arrival: json.end_time,
+        departure: legs
+            .first()
+            .map_or(json.start_time, |first| first.departure),
+        arrival: legs.last().map_or(json.end_time, |last| last.arrival),
         transfers: json.transfers,
-        legs: json.legs.into_iter().map(leg).collect(),
+        legs,
     }
 }
 
@@ -76,8 +85,8 @@ fn leg(json: LegJson) -> Leg {
         line,
         from: stop(json.from),
         to: stop(json.to),
-        departure: json.start_time,
-        arrival: json.end_time,
+        departure: json.scheduled_start_time.unwrap_or(json.start_time),
+        arrival: json.scheduled_end_time.unwrap_or(json.end_time),
     }
 }
 
@@ -190,6 +199,24 @@ mod tests {
         assert_eq!(read.legs[2].to.point, None);
         assert_eq!(read.legs[2].to.platform, None);
         assert_eq!(read.legs[0].from.name, "START");
+    }
+
+    /// A delayed train: the itinerary and the leg show the time of the timetable, so the link
+    /// to bahn.de finds the train, and a second search with another delay finds the same trip.
+    #[test]
+    fn a_delay_keeps_the_times_of_the_timetable() {
+        let mut delayed = itinerary();
+        let ride = &mut delayed["legs"][1];
+        ride["scheduledStartTime"] = json!("2026-05-18T04:55:00Z");
+        ride["scheduledEndTime"] = json!("2026-05-18T06:00:00Z");
+        ride["startTime"] = json!("2026-05-18T05:02:00Z");
+        ride["endTime"] = json!("2026-05-18T06:07:00Z");
+        let read = from_value(delayed).unwrap();
+        assert_eq!(read, from_value(itinerary()).unwrap());
+        assert_eq!(
+            read.legs[1].departure,
+            "2026-05-18T04:55:00Z".parse().unwrap()
+        );
     }
 
     #[test]

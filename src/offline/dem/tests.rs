@@ -169,7 +169,7 @@ fn the_step_downloads_the_missing_tiles_and_keeps_the_present_ones() {
     assert_eq!(requests, [N50E010, N50E011, N50E012]);
     let path = dir.path().join("dem/N50E010.tif");
     assert_eq!(std::fs::read(&path).unwrap(), tile());
-    assert!(!dir.path().join("dem/N50E010.tif.part").exists());
+    assert_eq!(entries(&dir.path().join("dem")), ["N50E010.tif"]);
     let (line, requests) = run_step(dir.path(), &coverage, routes());
     assert!(line.starts_with("1 tiles, 0 new, "), "{line}");
     assert_eq!(requests, [N50E011, N50E012]);
@@ -256,6 +256,33 @@ fn the_step_removes_the_tiles_outside_the_coverage_by_name() {
     );
     assert!(requests.is_empty());
     assert_eq!(entries(&tiles), ["N50E010.tif", "notes.txt"]);
+}
+
+/// A crash during a tile write leaves a temp file. The next step removes it after an hour, and
+/// a younger one can belong to a second update that still runs. The `.tif.part` of an older
+/// release goes at once.
+#[test]
+fn the_step_removes_the_old_temp_files_of_the_tiles() {
+    let dir = tempfile::tempdir().unwrap();
+    let tiles = dir.path().join("dem");
+    std::fs::create_dir_all(&tiles).unwrap();
+    write_tile(&tiles, (50, 10));
+    let write = |name: &str, age: std::time::Duration| {
+        let path = tiles.join(name);
+        std::fs::write(&path, b"II*\0cut").unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(std::time::SystemTime::now() - age)
+            .unwrap();
+    };
+    write(
+        ".N50E010.tif.1234.0.tmp",
+        std::time::Duration::from_hours(2),
+    );
+    write(".N50E010.tif.1234.1.tmp", std::time::Duration::ZERO);
+    write("N50E011.tif.part", std::time::Duration::ZERO);
+    let coverage = rectangle(10.2, 50.2, 10.8, 50.8);
+    run_step(dir.path(), &coverage, vec![]);
+    assert_eq!(entries(&tiles), [".N50E010.tif.1234.1.tmp", "N50E010.tif"]);
 }
 
 fn entries(directory: &Path) -> Vec<String> {

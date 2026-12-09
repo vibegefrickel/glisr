@@ -1,8 +1,9 @@
 //! The moment of the search from the spoken time of the line (`tuilibr::time::Spoken`):
-//! `around 11` departs from 10:30, `at 11` departs at 11:00, and `by 18` arrives by 18:00. A line
-//! without a time departs now, a date without a time departs at `LEAVE_AT`, and a time without a
-//! date is today, or tomorrow when it is more than 30 minutes before the clock. A date or a time
-//! in both fields is a search there and back: `read` gives the way back too. The module is pure.
+//! `around 11` departs from 10:30, but not before the midnight of its day, `at 11` departs at
+//! 11:00, and `by 18` arrives by 18:00. A line without a time departs now, a date without a time
+//! departs at `LEAVE_AT`, and a time without a date is today, or tomorrow when it is more than 30
+//! minutes before the clock. A date or a time in both fields is a search there and back: `read`
+//! gives the way back too. The module is pure.
 
 use jiff::{
     SignedDuration, Timestamp,
@@ -105,10 +106,12 @@ fn moment(spoken: &Spoken, now: Timestamp, zone: &TimeZone) -> Result<Moment, St
             arrive_by: false,
         });
     };
-    let stated = at(day(spoken, now, zone)?, time, zone)?;
+    let date = day(spoken, now, zone)?;
+    let stated = at(date, time, zone)?;
     Ok(match spoken.anchor {
+        // `around 0:15` starts at the midnight of its own day, not on the day before.
         Anchor::Around => Moment {
-            time: stated - MARGIN,
+            time: (stated - MARGIN).max(at(date, Time::midnight(), zone)?),
             arrive_by: false,
         },
         Anchor::At => Moment {
@@ -321,6 +324,10 @@ mod tests {
         assert_eq!(moment_of("Bern tomorrow at 11"), at);
         let by = ("2026-11-30T11:00:00Z".to_owned(), true);
         assert_eq!(moment_of("Bern tomorrow by 11"), by);
+        // Just after midnight, `around 0:15` stays on today and departs from its midnight.
+        let night: Timestamp = "2026-11-30T00:05:00Z".parse().unwrap();
+        let (_, moment) = read_line("Bern around 0:15", night, &TimeZone::UTC).unwrap();
+        assert_eq!(moment.time.to_string(), "2026-11-30T00:00:00Z");
     }
 
     #[test]

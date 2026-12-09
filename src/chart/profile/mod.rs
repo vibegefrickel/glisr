@@ -13,7 +13,7 @@ use super::{
 
 /// The steps of the elevation labels in metres, the smallest first. The steps above 100 m
 /// keep the labels round on a high range in few rows.
-const ELEVATION_STEPS: [f64; 9] = [
+pub(crate) const ELEVATION_STEPS: [f64; 9] = [
     10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0,
 ];
 

@@ -228,10 +228,9 @@ async fn the_error_row_names_the_time_of_the_cache() {
     let time = crate::tui::weather::format::clock(cached.fetched_at, &jiff::tz::TimeZone::system());
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("Open-Meteo did not answer: "), "{error}");
-    assert!(
-        error.ends_with(&format!(". The forecast is from {time}.")),
-        "{error}"
-    );
+    // The cache of the fixture is from another day, so the text names its day before the time.
+    assert!(error.contains(". The forecast is from "), "{error}");
+    assert!(error.ends_with(&format!(" {time}.")), "{error}");
 }
 
 #[tokio::test]

@@ -232,6 +232,26 @@ fn a_complete_fetch_with_no_pois_marks_its_track_and_a_new_import_drops_the_mark
     assert!(!bench.store.pois_fetched(id, TrackKind::Planned).unwrap());
 }
 
+/// A partial fetch keeps its POIs but drops the mark of an older complete fetch, so `r` and the
+/// next start ask again.
+#[test]
+fn a_partial_fetch_keeps_its_pois_and_drops_the_mark() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let stamp = bench.store.stamp(id, TrackKind::Planned);
+    bench
+        .store
+        .replace_pois(id, TrackKind::Planned, &stamp, &[])
+        .unwrap();
+    assert!(bench.store.pois_fetched(id, TrackKind::Planned).unwrap());
+    bench
+        .store
+        .replace_partial_pois(id, TrackKind::Planned, &stamp, &[poi("node/1", 0, None)])
+        .unwrap();
+    assert!(!bench.store.pois_fetched(id, TrackKind::Planned).unwrap());
+    assert_eq!(pois_of(&bench, id).len(), 1);
+}
+
 #[test]
 fn a_version_18_file_marks_each_track_with_pois() {
     let bench = Bench::new();

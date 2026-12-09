@@ -54,6 +54,9 @@ async fn copy_layer(
 ) -> anyhow::Result<usize> {
     let mut seen = HashSet::new();
     let (mut written, mut start) = (0, 0);
+    // shortcut: the pages come without `SORTBY`, because the gateway of the BfN answers 400 to
+    // it (2026-12-09). The WFS orders by OBJECTID, so the pages stay stable. When a copy misses
+    // areas, compare the count with the layer in the WMS and sort by OBJECTID.
     for _ in 0..MOST_PAGES {
         let (areas, features) =
             bfn::page(context.client, context.tools.bfn, layer, (start, page)).await?;

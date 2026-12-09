@@ -1,6 +1,7 @@
 //! The world pixels, the zoom of the frame, the canvas and the tiles that cover it.
 
 use super::*;
+use crate::chart::fit::MAX_LATITUDE;
 
 fn at(latitude: f64, longitude: f64) -> Coordinate {
     Coordinate {

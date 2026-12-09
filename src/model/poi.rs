@@ -187,6 +187,14 @@ pub(crate) struct Poi {
     pub(crate) tags: BTreeMap<String, String>,
 }
 
+impl Poi {
+    /// The POI on one pass of the track: a trail that passes a POI twice holds it twice, once at
+    /// the metre of each pass (`pois::along::place`).
+    pub(crate) fn key(&self) -> (&str, u32) {
+        (&self.osm_id, self.at_m)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -61,7 +61,8 @@ impl Session {
                     .values()
                     .map(|forecast| forecast.fetched_at)
                     .min();
-                let text = format::fetch_error(&error, oldest, &TimeZone::system());
+                let zone = TimeZone::system();
+                let text = format::fetch_error(&error, oldest, (Timestamp::now(), &zone));
                 self.fetch_error = Some(text.clone());
                 self.app.status.error = Some(text);
             }

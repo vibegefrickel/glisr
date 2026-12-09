@@ -56,6 +56,35 @@ fn the_first_page_holds_the_head_both_ways_and_the_notes_above_a_lower_map() {
     );
 }
 
+/// MOTIS names the first stop `START`. The sheet prints the place of the trip, and a walk shows
+/// its minutes, as the Transport tab does.
+#[test]
+fn a_walk_from_the_start_shows_the_place_of_the_trip_and_its_minutes() {
+    let adventure = planned_with(Vec::new());
+    let mut there = trip("Ashford", "Fernhill");
+    let at = |text: &str| text.parse::<Timestamp>().unwrap();
+    there.itinerary.legs.insert(
+        0,
+        Leg {
+            mode: "WALK".to_owned(),
+            line: None,
+            from: stop("START"),
+            to: stop("Ashford Hbf"),
+            departure: at("2026-05-18T06:02:00Z"),
+            arrival: at("2026-05-18T06:10:00Z"),
+        },
+    );
+    let content = Content::of(&adventure, (Some(&there), None));
+    let first = &pages_of(&content, &sections(1))[0];
+    assert!(
+        texts(first)
+            .iter()
+            .all(|text| !text.string.contains("START"))
+    );
+    text(first, "Ashford → Ashford Hbf");
+    text(first, "walk 8 min");
+}
+
 #[test]
 fn a_first_page_without_transport_and_notes_has_the_taller_map() {
     let mut adventure = planned_with(Vec::new());
@@ -213,6 +242,49 @@ fn the_profile_has_round_scales_a_grid_and_the_water_as_ticks() {
     // The ticks stand in a band under the curve.
     let lowest = curve.0.iter().map(|point| point.1).fold(0.0, f64::max);
     assert!(ticks.iter().all(|(points, _)| points[0].1 > lowest));
+}
+
+/// The first 20 km have no elevation: the curve starts at km 20 of the scale, and the top
+/// label stands below its line, clear of the caption of the map.
+#[test]
+fn the_curve_starts_at_its_first_elevation_and_the_top_label_stays_below_its_line() {
+    let adventure = planned_with(Vec::new());
+    let content = Content::of(&adventure, (None, None));
+    let sections = sections(1);
+    let series = [(20_000.0, 300.0), (40_000.0, 800.0), (60_000.0, 350.0)];
+    let pages = pages(&Sheet {
+        content: &content,
+        series: &series,
+        sections: &sections,
+        maps: &[None],
+        zone: &TimeZone::UTC,
+        advance: ADVANCE,
+    });
+    let page = &pages[0];
+    let curve = page
+        .marks
+        .iter()
+        .find_map(|mark| match mark {
+            Mark::Line { points, color, .. } if *color == BLACK => Some(points),
+            _ => None,
+        })
+        .unwrap();
+    let third = MARGIN_MM + MAP_WIDTH_MM / 3.0;
+    assert!((curve[0].0 - third).abs() < 1e-6, "{:?}", curve[0]);
+    assert!((curve[curve.len() - 1].0 - (MARGIN_MM + MAP_WIDTH_MM)).abs() < 1e-6);
+    let grid_top = page
+        .marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Mark::Line { points, color, .. } if *color == [0xcc; 3] => Some(points[0].1),
+            _ => None,
+        })
+        .fold(f64::MAX, f64::min);
+    assert!(text(page, "800").y > grid_top);
+    assert!(
+        text(page, "800").y < text(page, "600").y,
+        "the labels keep their order"
+    );
 }
 
 #[test]

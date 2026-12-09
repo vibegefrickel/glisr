@@ -158,40 +158,60 @@ fn the_water_gaps_run_from_the_start_through_each_water_point_to_the_end() {
     // 0–7 km, 10–24 km and 24–30 km. The 3 km from the spring to the tap are no gap, and the
     // bakery is no water.
     assert_eq!(
-        water_gaps(&pois, 30_000, 5_000),
+        spans(&water_gaps(&pois, 30_000, 5_000)),
         [(0, 7_000), (10_000, 24_000), (24_000, 30_000)]
     );
-    assert_eq!(water_gaps(&[], 30_000, 5_000), [(0, 30_000)]);
-    assert_eq!(water_gaps(&[], 4_000, 5_000), [(0, 4_000)]);
+    assert_eq!(spans(&water_gaps(&[], 30_000, 5_000)), [(0, 30_000)]);
+    assert_eq!(spans(&water_gaps(&[], 4_000, 5_000)), [(0, 4_000)]);
     // The first stretch stays below 5 km: it is the water to carry from the start.
     let near = poi(PoiCategory::Spring, 1_500, &[]);
     assert_eq!(
-        water_gaps(&[&near, &tap], 30_000, 5_000),
+        spans(&water_gaps(&[&near, &tap], 30_000, 5_000)),
         [(0, 1_500), (1_500, 10_000), (10_000, 30_000)]
     );
     // The last stretch stays below the minimum too: it is the water to carry to the end. A bike
     // trip lists a gap of 15 km or more between them: 10–28 km.
     let end = poi(PoiCategory::Fuel, 28_000, &[]);
     assert_eq!(
-        water_gaps(&[&spring, &tap, &end], 30_000, gap_min_m(Activity::Bike)),
+        spans(&water_gaps(
+            &[&spring, &tap, &end],
+            30_000,
+            gap_min_m(Activity::Bike)
+        )),
         [(0, 7_000), (10_000, 28_000), (28_000, 30_000)]
     );
     // Without a gap of the minimum between the first and the last stretch, the longest one stays:
     // 10–24 km on a bike trip, and 7–10 km and 24–28 km do not.
     assert_eq!(
-        water_gaps(
+        spans(&water_gaps(
             &[&spring, &tap, &fuel, &end],
             30_000,
             gap_min_m(Activity::Bike)
-        ),
+        )),
         [(0, 7_000), (10_000, 24_000), (28_000, 30_000)]
     );
-    // A water point at the end leaves no stretch after it.
+    // A water point at the end leaves no stretch after it, so no stretch is the last water.
     let last = poi(PoiCategory::WaterTap, 30_000, &[]);
-    assert_eq!(
-        water_gaps(&[&tap, &last], 30_000, 5_000),
-        [(0, 10_000), (10_000, 30_000)]
-    );
+    let gaps = water_gaps(&[&tap, &last], 30_000, 5_000);
+    assert_eq!(spans(&gaps), [(0, 10_000), (10_000, 30_000)]);
+    assert_eq!(marks(&gaps), [(true, false), (false, false)]);
+    // A water point at the start leaves no stretch before it, so no stretch is the first water.
+    let start = poi(PoiCategory::WaterTap, 0, &[]);
+    let gaps = water_gaps(&[&start, &tap], 30_000, 5_000);
+    assert_eq!(spans(&gaps), [(0, 10_000), (10_000, 30_000)]);
+    assert_eq!(marks(&gaps), [(false, false), (false, true)]);
+    // Without water, the whole track is one stretch without a mark.
+    assert_eq!(marks(&water_gaps(&[], 30_000, 5_000)), [(false, false)]);
+}
+
+/// The metres of each stretch.
+fn spans(gaps: &[Gap]) -> Vec<(u32, u32)> {
+    gaps.iter().map(|gap| (gap.from_m, gap.to_m)).collect()
+}
+
+/// The marks `first` and `last` of each stretch.
+fn marks(gaps: &[Gap]) -> Vec<(bool, bool)> {
+    gaps.iter().map(|gap| (gap.first, gap.last)).collect()
 }
 
 #[test]
@@ -272,9 +292,21 @@ fn each_row_has_one_number_along_the_track_over_all_groups() {
     let second_tap = poi(PoiCategory::WaterTap, 1_100, &[]);
     let spring = poi(PoiCategory::Spring, 9_000, &[]);
     let numbers = numbers(&[&first_tap, &bakery, &second_tap, &spring], 300);
-    assert_eq!(numbers["node/1000"], 1);
-    assert_eq!(numbers["node/1100"], 1, "the second tap shares the row");
-    assert_eq!(numbers["node/1050"], 2);
-    assert_eq!(numbers["node/9000"], 3);
+    assert_eq!(numbers[&("node/1000", 1_000)], 1);
+    assert_eq!(
+        numbers[&("node/1100", 1_100)],
+        1,
+        "the second tap shares the row"
+    );
+    assert_eq!(numbers[&("node/1050", 1_050)], 2);
+    assert_eq!(numbers[&("node/9000", 9_000)], 3);
     assert!(super::numbers(&[], 300).is_empty());
+    // A trail that passes the spring twice gives each pass its own row and number.
+    let again = Poi {
+        at_m: 17_000,
+        ..spring.clone()
+    };
+    let numbers = super::numbers(&[&first_tap, &spring, &again], 300);
+    assert_eq!(numbers[&("node/9000", 9_000)], 2);
+    assert_eq!(numbers[&("node/9000", 17_000)], 3);
 }

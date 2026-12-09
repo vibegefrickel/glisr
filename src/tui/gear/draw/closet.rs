@@ -32,13 +32,13 @@ pub(super) fn draw_closet(frame: &mut Frame<'_>, app: &mut App, area: Rect) {
 
 /// One line per heading and per item of the view.
 fn closet_lines(app: &App, width: usize) -> Vec<Line<'static>> {
-    let library = &app.library;
+    let index = app.library.item_index();
     let content = app.content_lines();
     let uses = app.item_uses();
     let items: Vec<&Item> = content
         .iter()
         .filter_map(|line| match line {
-            ContentLine::Item(id) => library.item(*id),
+            ContentLine::Item(id) => index.get(id).copied(),
             _ => None,
         })
         .collect();
@@ -48,8 +48,8 @@ fn closet_lines(app: &App, width: usize) -> Vec<Line<'static>> {
         .filter_map(|line| match line {
             ContentLine::ClosetCategory(id) => Some(heading(app, *id, width)),
             ContentLine::Blank => Some(Line::default()),
-            ContentLine::Item(id) => library
-                .item(*id)
+            ContentLine::Item(id) => index
+                .get(id)
                 .map(|item| columns.item_line(item, uses.get(id).copied().unwrap_or(0))),
             _ => None,
         })

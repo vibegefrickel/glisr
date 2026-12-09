@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::{Context, bail};
-use geo::{Contains, Distance, Haversine, MultiPolygon, Point, Rect};
+use geo::{BoundingRect, Contains, Distance, Haversine, Intersects, MultiPolygon, Point, Rect};
 use rusqlite::{Connection, OpenFlags, Row, params};
 
 use super::{feature::Place, schema, shape};
@@ -20,7 +20,9 @@ use crate::{
 #[derive(Debug)]
 pub(crate) struct Offline {
     connection: Connection,
-    coverage: Vec<(String, MultiPolygon<f64>)>,
+    /// Each region with its shape and the box of the shape. The box test is cheap and rejects
+    /// most points before the test against about 1300 vertices.
+    coverage: Vec<(String, MultiPolygon<f64>, Option<Rect<f64>>)>,
 }
 
 /// The rows of the three tables of `glisr data status`.
@@ -60,7 +62,9 @@ impl Offline {
             .query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?)))?
             .map(|row| {
                 let (region, text) = row?;
-                Ok((region, shape::multi_polygon(&shape::read(&text)?)))
+                let shape = shape::multi_polygon(&shape::read(&text)?);
+                let bounds = shape.bounding_rect();
+                Ok((region, shape, bounds))
             })
             .collect::<anyhow::Result<_>>()?;
         Ok(Some(Self {
@@ -199,12 +203,14 @@ impl Offline {
     /// Whether `at` lies inside the coverage of a region.
     pub(crate) fn covers(&self, at: Coordinate) -> bool {
         let at = point(at);
-        self.coverage.iter().any(|(_, shape)| shape.contains(&at))
+        self.coverage.iter().any(|(_, shape, bounds)| {
+            bounds.is_some_and(|bounds| bounds.intersects(&at)) && shape.contains(&at)
+        })
     }
 
     /// The regions of the coverage, in the order of the update.
     pub(crate) fn regions(&self) -> impl Iterator<Item = &str> {
-        self.coverage.iter().map(|(region, _)| region.as_str())
+        self.coverage.iter().map(|(region, ..)| region.as_str())
     }
 
     /// The rows of `meta`, ordered by the key.

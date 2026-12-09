@@ -157,6 +157,20 @@ impl Session {
         }
     }
 
+    /// The user renamed the adventure `id` in glisr. A pending import into `id` takes the new
+    /// name, so its save passes the name check, and a row that another process gave the id
+    /// still fails it.
+    pub(super) fn adventure_renamed(&mut self, id: AdventureId, name: &str) {
+        if let Some(adventure) = self
+            .import
+            .as_mut()
+            .filter(|pending| pending.id == id)
+            .and_then(|pending| pending.adventure.as_mut())
+        {
+            name.clone_into(&mut adventure.name);
+        }
+    }
+
     /// Opens the question of the import while its track waits for the answer and no dialog
     /// takes the keys. A question that another key closed, for example `gr` of the Gear tab,
     /// opens again.

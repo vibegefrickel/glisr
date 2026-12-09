@@ -155,6 +155,17 @@ fn gt_without_a_transport_fills_the_search_from_home_to_the_start_of_the_track()
     assert_eq!(search.query.time, at("2026-06-14T07:00:00Z"));
 }
 
+/// On the first day of the trip at 10:00, 07:00 is past: the search departs now.
+#[test]
+fn gt_on_the_first_day_of_the_trip_departs_now() {
+    let mut app = app();
+    app.clock = || at("2026-06-14T10:00:00Z");
+    gt(&mut app, AdventureId(3));
+    assert_eq!(app.form.line.text(), "Example Village");
+    let search = search_of(app.search_key(&key(KeyCode::Enter)));
+    assert_eq!(search.query.time, at("2026-06-14T10:00:00Z"));
+}
+
 #[test]
 fn gt_on_a_past_trip_searches_from_today_and_a_day_before_today_sends_no_search() {
     let mut app = app();
@@ -284,6 +295,22 @@ fn a_removed_adventure_whose_id_comes_back_links_nothing() {
     assert_eq!(app.unlinked, [AdventureId(3)]);
 }
 
+/// Another process removes the adventure, and a new one gets its id. Only the name shows it.
+#[test]
+fn a_new_name_under_the_linked_id_drops_the_link() {
+    let mut app = linked_to_valley();
+    let mut adventures = app.adventures.clone();
+    for adventure in &mut adventures {
+        if adventure.id == AdventureId(3) {
+            adventure.name = "Other".to_owned();
+        }
+    }
+    app.set_adventures(adventures);
+    assert_eq!(app.form.target, None);
+    assert_eq!(app.results.as_ref().unwrap().search.way, None);
+    assert_eq!(app.unlinked, [AdventureId(3)]);
+}
+
 #[test]
 fn gt_puts_the_track_start_on_a_stop_and_keeps_the_link() {
     let mut app = app();
@@ -377,4 +404,16 @@ fn a_track_name_with_a_date_does_not_read_back_and_an_error_says_so() {
     app.status.error = None;
     gt(&mut app, AdventureId(1));
     assert_eq!(app.status.error, None);
+}
+
+#[test]
+fn gt_on_an_adventure_without_a_track_names_the_import() {
+    let mut app = app();
+    let id = app.adventures[0].id;
+    app.adventures[0].tracks.clear();
+    assert_eq!(app.fill_way_there(id), None);
+    assert_eq!(
+        app.status.error.as_deref(),
+        Some("the adventure has no track: import one with :import in the Routes tab")
+    );
 }

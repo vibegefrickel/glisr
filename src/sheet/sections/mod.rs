@@ -34,9 +34,8 @@ pub(crate) fn plan(shape: &Shape, heights: impl Fn(usize) -> f64) -> Vec<Section
     (1..=MAX_PAGES)
         .map(|count| split(length, count))
         .find(|sections| {
-            let last = sections.len().saturating_sub(1);
             sections.iter().enumerate().all(|(index, &section)| {
-                scale(&points(shape, section, index == last), heights(index)) <= FINEST_SCALE
+                scale(&points(shape, section), heights(index)) <= FINEST_SCALE
             })
         })
         .unwrap_or_else(|| split(length, MAX_PAGES))
@@ -53,16 +52,63 @@ fn split(length: f64, count: usize) -> Vec<Section> {
         .collect()
 }
 
-/// The points of `shape` on `section`.
-pub(crate) fn points(shape: &Shape, section: Section, last: bool) -> Vec<Coordinate> {
-    shape
-        .lines
-        .iter()
-        .flatten()
-        .zip(&shape.metres)
-        .filter(|&(_, &at)| section.holds(at, last))
-        .map(|(&point, _)| point)
-        .collect()
+/// The points of `shape` on `section`, with the ends of the section.
+pub(crate) fn points(shape: &Shape, section: Section) -> Vec<Coordinate> {
+    part(shape, section).into_iter().flatten().collect()
+}
+
+/// The lines of `shape` cut to `section`: each line from its point at the start of the section
+/// to its point at the end, linear between two track points. A sparse route with a point every
+/// 60 km thus still gives the whole line of each section, and the map shows it. The metres of a
+/// line only grow, so each line gives one run.
+pub(crate) fn part(shape: &Shape, section: Section) -> Vec<Vec<Coordinate>> {
+    let mut metres = shape.metres.iter().copied();
+    let mut parts = Vec::new();
+    for line in &shape.lines {
+        let along: Vec<(Coordinate, f64)> = line.iter().copied().zip(metres.by_ref()).collect();
+        let mut run: Vec<Coordinate> = Vec::new();
+        if let [(point, at)] = along.as_slice()
+            && (section.from_m..=section.to_m).contains(at)
+        {
+            run.push(*point);
+        }
+        for pair in along.windows(2) {
+            let &[(from, from_m), (to, to_m)] = pair else {
+                continue;
+            };
+            let (start, end) = (from_m.max(section.from_m), to_m.min(section.to_m));
+            if start > end {
+                continue;
+            }
+            for at in [start, end] {
+                let point = between((from, from_m), (to, to_m), at);
+                if run.last() != Some(&point) {
+                    run.push(point);
+                }
+            }
+        }
+        if !run.is_empty() {
+            parts.push(run);
+        }
+    }
+    parts
+}
+
+/// The point at `at` metres on the step from `from` to `to`, linear in the degrees.
+fn between(
+    (from, from_m): (Coordinate, f64),
+    (to, to_m): (Coordinate, f64),
+    at: f64,
+) -> Coordinate {
+    let share = if to_m > from_m {
+        (at - from_m) / (to_m - from_m)
+    } else {
+        0.0
+    };
+    Coordinate {
+        latitude: share.mul_add(to.latitude - from.latitude, from.latitude),
+        longitude: share.mul_add(to.longitude - from.longitude, from.longitude),
+    }
 }
 
 /// The scale number of a map of `MAP_WIDTH_MM` × `height_mm` that shows `points`: 50 000 for

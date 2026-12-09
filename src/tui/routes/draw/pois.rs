@@ -45,9 +45,7 @@ pub(super) fn poi_lines(
             NOT_FETCHED.to_owned()
         });
     }
-    let focused = app
-        .focus_of(adventure.id)
-        .map(|focus| focus.osm_id.as_str());
+    let focused = app.focus_of(adventure.id);
     let all: Vec<&Poi> = app
         .shown_pois(adventure)
         .map_or_else(Vec::new, |(_, pois)| pois.iter().collect());
@@ -56,10 +54,12 @@ pub(super) fn poi_lines(
         .poi_rows(adventure, group)
         .iter()
         .map(|row| {
-            let shown = row.iter().any(|poi| focused == Some(poi.osm_id.as_str()));
+            let shown = row
+                .iter()
+                .any(|poi| focused.is_some_and(|focus| focus.is(poi)));
             let number = row
                 .first()
-                .and_then(|poi| numbers.get(poi.osm_id.as_str()))
+                .and_then(|poi| numbers.get(&poi.key()))
                 .copied()
                 .unwrap_or_default();
             poi_line(row, number, shown, width)
@@ -129,34 +129,41 @@ pub(super) fn water_gap_lines(
         }
         Vec::new()
     };
-    let short = |&(from, to): &(u32, u32)| to - from < min_m;
+    let short = |gap: &facts::Gap| gap.to_m - gap.from_m < min_m;
     if asked && gaps.iter().all(short) && state.is_empty() {
         let text = format!("No stretch of {} km or more without water.", min_m / 1000);
         state.push(text);
     }
-    let longest = gaps.iter().map(|(from, to)| to - from).max();
+    let longest = gaps.iter().map(|gap| gap.to_m - gap.from_m).max();
     let mut lines: Vec<Line<'static>> = gaps
         .iter()
-        .map(|&(from, to)| {
-            let text = format!(
-                "km {:.1}–{:.1}  {:.1} km",
-                f64::from(from) / 1000.0,
-                f64::from(to) / 1000.0,
-                f64::from(to - from) / 1000.0
-            );
-            let style = if Some(to - from) == longest {
-                frame::heading()
-            } else {
-                Style::new()
-            };
-            let mut spans = vec![Span::styled(text, style)];
-            if from == 0 && to < length {
-                spans.push(Span::styled("  first water", frame::note()));
-            } else if to == length && from > 0 {
-                spans.push(Span::styled("  last water", frame::note()));
-            }
-            Line::from(spans)
-        })
+        .map(
+            |&facts::Gap {
+                 from_m: from,
+                 to_m: to,
+                 first,
+                 last,
+             }| {
+                let text = format!(
+                    "km {:.1}–{:.1}  {:.1} km",
+                    f64::from(from) / 1000.0,
+                    f64::from(to) / 1000.0,
+                    f64::from(to - from) / 1000.0
+                );
+                let style = if Some(to - from) == longest {
+                    frame::heading()
+                } else {
+                    Style::new()
+                };
+                let mut spans = vec![Span::styled(text, style)];
+                if first {
+                    spans.push(Span::styled("  first water", frame::note()));
+                } else if last {
+                    spans.push(Span::styled("  last water", frame::note()));
+                }
+                Line::from(spans)
+            },
+        )
         .collect();
     lines.extend(
         state

@@ -34,8 +34,9 @@ pub(super) const NEAR_LINE_M: f64 = 200.0;
 /// plan of several days covers only a part of it.
 const LEAST_SHARE: f64 = 0.5;
 
-/// The fewest days between `date` and a start date of `adventure`. A day inside a range is 0
-/// days off, so a recording of day 6 of a 10-day trip matches it. `None` without a date.
+/// The fewest days between `date` and a range of `adventure`. A day inside a range is 0 days
+/// off, so a recording of day 6 of a 10-day trip matches it. A day after a range counts from its
+/// last day, so a tour one day late still matches. `None` without a date.
 fn days_off(adventure: &Adventure, date: Date) -> Option<i32> {
     adventure
         .ranges()
@@ -44,7 +45,8 @@ fn days_off(adventure: &Adventure, date: Date) -> Option<i32> {
             if (first..=last).contains(&date) {
                 return Some(0);
             }
-            Some(first.until(date).ok()?.get_days().abs())
+            let nearest = if date > last { last } else { first };
+            Some(nearest.until(date).ok()?.get_days().abs())
         })
         .min()
 }

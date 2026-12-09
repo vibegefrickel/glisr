@@ -157,6 +157,40 @@ fn inside_the_profile_h_and_l_move_the_marker_one_km_within_the_track() {
     assert_eq!(app.marker(), None);
 }
 
+/// A box of the map that holds less than one km of the track: the marker starts inside the
+/// part in view, not at the next full km after it.
+#[test]
+fn the_marker_starts_inside_a_short_part_in_view() {
+    use crate::map::tiles::share_of;
+    let mut app = on_ridge();
+    let id = app.selected().unwrap().id;
+    app.shapes.insert(
+        id,
+        Shapes {
+            planned: Some(shape(10, 50.0)),
+            tracked: Some(shape(9, 60.0)),
+            ..Shapes::default()
+        },
+    );
+    // A box of about 600 × 360 m around the fifth point of the track, near km 5.3.
+    let fifth = Coordinate {
+        latitude: 50.04,
+        longitude: 10.04,
+    };
+    app.map_view.fit = Some(MapFrame::around(share_of(fifth), 14, 1.0, (400, 240)));
+    app.map_view.steps = 2;
+    let track = app.marker_shape().unwrap().clone();
+    let (from, to) = app.map_view.track_span(&track).unwrap();
+    assert!(to - from < 1000.0, "{from}..{to}");
+    app.focus(DetailBox::Elevation);
+    app.apply(Action::EnterBox);
+    let marker = f64::from(app.marker().unwrap());
+    assert!(
+        marker >= from.floor() && marker <= to.ceil(),
+        "{marker} in {from}..{to}"
+    );
+}
+
 #[test]
 fn the_map_centres_on_the_marker_and_the_profile_keeps_its_cut() {
     use crate::map::tiles::share_of;
@@ -481,6 +515,18 @@ fn the_link_keys_work_only_in_the_links_box() {
     app.apply(Action::Remove);
     assert_eq!(app.inside_box(), Some(DetailBox::Links));
     assert!(app.in_dialog(), "x asks for the link");
+    // Without a link, `x` stays out of the box, as `:delete` does, and `a` still enters.
+    app.overlay = None;
+    let index = app.order[app.cursor];
+    app.adventures[index].links.clear();
+    app.focus(DetailBox::Links);
+    app.in_box = false;
+    assert_eq!(app.apply(Action::Remove), None);
+    assert_eq!(app.inside_box(), None);
+    assert_eq!(app.delete_command(), None);
+    assert_eq!(app.inside_box(), None);
+    app.apply(Action::Add);
+    assert_eq!(app.inside_box(), Some(DetailBox::Links));
     // In the list, `a` adds an adventure.
     app.overlay = None;
     app.focus_adventures();

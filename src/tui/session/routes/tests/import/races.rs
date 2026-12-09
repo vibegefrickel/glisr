@@ -195,6 +195,41 @@ async fn a_removal_and_a_new_adventure_with_the_same_id_during_the_read_end_the_
 }
 
 #[tokio::test]
+async fn a_rename_in_glisr_during_the_draft_keeps_the_import() {
+    let mut bench = Bench::plain().await;
+    bench.start('p', &fixture("planned.gpx"));
+    bench.settle_the_read().await;
+    let rename = crate::tui::routes::app::Edit::Rename(AdventureId(1), "Cliffs".to_owned());
+    bench.session.edit(&rename);
+    bench.settle().await;
+    assert_eq!(bench.session.app.status.error, None);
+    let adventure = bench.coast();
+    assert_eq!(adventure.name, "Cliffs");
+    assert!(adventure.track(TrackKind::Planned).is_some());
+}
+
+/// Another process removes the adventure during the draft and adds a new one, which gets its
+/// id. The tab change loads the list again, but the save still checks the name that the join
+/// read, so the track does not go into the new adventure.
+#[tokio::test]
+async fn a_new_adventure_of_another_process_with_the_id_gets_no_track() {
+    let mut bench = Bench::plain().await;
+    bench.start('p', &fixture("planned.gpx"));
+    bench.settle_the_read().await;
+    let store = &bench.session.store;
+    store.remove_adventure(AdventureId(1)).unwrap();
+    assert_eq!(store.add_adventure("Valley").unwrap(), AdventureId(1));
+    bench.session.reload_adventures();
+    bench.settle().await;
+    let error = bench.error();
+    assert!(error.contains("changed outside glisr"), "{error}");
+    let adventure = bench.coast();
+    assert_eq!(adventure.name, "Valley");
+    assert!(adventure.tracks.is_empty());
+    assert_eq!(bench.session.app.importing, None);
+}
+
+#[tokio::test]
 async fn a_removal_during_the_question_ends_the_import_at_once() {
     let mut bench = Bench::plain().await;
     bench.import('t', "tracked_day1.gpx").await;

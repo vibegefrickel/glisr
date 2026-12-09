@@ -147,6 +147,32 @@ async fn a_failed_interpreter_passes_the_query_to_the_next() {
     assert_eq!(server.requests().len(), 4);
 }
 
+/// A mirror with access rules of its own answers 403. The query is not at fault, so the next
+/// interpreter still gets it.
+#[tokio::test]
+async fn a_refusal_of_a_mirror_passes_the_query_to_the_next() {
+    let server = Server::start(vec![
+        ("/busy", Reply::status(504)),
+        ("/forbidden", Reply::status(403)),
+        ("/overpass", Reply::ok(answer())),
+    ])
+    .await;
+    let base = server.base();
+    let interpreter = Interpreter {
+        urls: vec![
+            format!("{base}/busy"),
+            format!("{base}/forbidden"),
+            format!("{base}/overpass"),
+        ],
+        waits: vec![Duration::from_millis(1)],
+    };
+    let fetched = fetch(&interpreter, track(), &PoisConfig::default(), None)
+        .await
+        .unwrap();
+    assert_eq!(fetched.pois.len(), 3);
+    assert_eq!(server.requests().len(), 3);
+}
+
 #[tokio::test]
 async fn no_category_or_no_point_asks_nothing() {
     let server = Server::start(vec![("/overpass", Reply::ok(answer()))]).await;

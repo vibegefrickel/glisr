@@ -73,6 +73,47 @@ fn route_import_asks_the_services_and_saves_each_file_with_its_kind() {
 }
 
 #[test]
+fn route_regions_asks_the_start_of_each_track_and_keeps_current_regions() {
+    let bench = route_bench();
+    let ridge = fixture("tracks/fixtures/planned.gpx");
+    let flat = fixture("tracks/fixtures/no_elevation.gpx");
+    let (result, _) = bench.run(&["route", "import", &ridge, &flat, "--planned"], "");
+    result.unwrap();
+    let before = bench.server.requests().len();
+    let (result, output) = bench.run(&["route", "regions"], "");
+    result.unwrap();
+    assert_eq!(output, "All regions are current.\n");
+    let asked = &bench.server.requests()[before..];
+    assert_eq!(asked.len(), 2, "{asked:?}");
+    assert!(asked.iter().all(|request| request.starts_with("/reverse")));
+}
+
+#[test]
+fn route_sheet_writes_the_pdf_and_names_its_file() {
+    if sheet::pdf::tests::menlo().is_none() {
+        return;
+    }
+    let bench = route_bench();
+    let ridge = fixture("tracks/fixtures/planned.gpx");
+    let (result, _) = bench.run(&["route", "import", &ridge, "--planned"], "");
+    result.unwrap();
+    // The trim after the sheet always erases the tiles of a retired layer.
+    let retired = bench.paths.tiles_dir().join("opentopomap/12/2170");
+    std::fs::create_dir_all(&retired).unwrap();
+    std::fs::write(retired.join("1386.png"), b"old").unwrap();
+    let (result, output) = bench.run(&["route", "sheet", "Example Ridge Trail"], "");
+    result.unwrap();
+    assert!(!bench.paths.tiles_dir().join("opentopomap").exists());
+    let path = Path::new(output.trim());
+    assert_eq!(path.parent(), Some(bench.paths.sheets_dir().as_path()));
+    assert_eq!(
+        path.file_name().unwrap().to_string_lossy(),
+        "1-example-ridge-trail.pdf"
+    );
+    assert!(std::fs::read(path).unwrap().starts_with(b"%PDF"));
+}
+
+#[test]
 fn route_merge_reads_its_answer_from_the_input() {
     let bench = route_bench();
     let ridge = fixture("tracks/fixtures/planned.gpx");

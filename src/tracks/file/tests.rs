@@ -164,6 +164,24 @@ fn the_spans_give_the_first_and_the_last_time_of_each_line() {
     assert_eq!(spans(&parsed(NO_ELEVATION)), [(None, None)]);
 }
 
+/// A device writes the first points before it has a fix, without a time. The span and the sort
+/// then take the first timed point, so a second import finds the day, and day 1 stays first.
+#[test]
+fn a_first_point_without_a_time_gives_the_time_of_the_next_point() {
+    let mut untimed = parsed(DAY_ONE);
+    untimed.tracks[0].segments[0].points[0].time = None;
+    let (start, end) = spans(&untimed)[0];
+    let second = untimed.tracks[0].segments[0].points[1]
+        .time
+        .and_then(timestamp);
+    assert_eq!(start, second);
+    assert_eq!(end, spans(&parsed(DAY_ONE))[0].1);
+    let joined = append(parsed(DAY_TWO), untimed);
+    let segments = segments(&joined);
+    assert_eq!(segments[0][0].coordinate.latitude, 50.9005);
+    assert_eq!(segments[1][0].coordinate.latitude, 50.915);
+}
+
 #[test]
 fn retain_lines_keeps_the_segments_and_routes_that_the_test_accepts() {
     let first: Timestamp = "2026-05-18T07:00:00Z".parse().unwrap();

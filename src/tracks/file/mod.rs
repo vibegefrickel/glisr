@@ -175,10 +175,15 @@ pub(crate) fn spans(gpx: &Gpx) -> Vec<Span> {
     lines(gpx).map(span).collect()
 }
 
-/// The time of the first and of the last point of a line.
+/// The time of the first and of the last timed point of a line. A device writes the first
+/// points before it has a fix, often without a time, and the import, the sort and the stats
+/// must all name the same start of the segment.
 fn span(points: &[Waypoint]) -> Span {
-    let time = |point: Option<&Waypoint>| point?.time.and_then(timestamp);
-    (time(points.first()), time(points.last()))
+    let time = |point: &Waypoint| point.time.and_then(timestamp);
+    (
+        points.iter().find_map(time),
+        points.iter().rev().find_map(time),
+    )
 }
 
 /// Keeps the lines whose span `keep` accepts. The import drops the segments that the stored
@@ -219,11 +224,7 @@ pub(crate) fn append(mut stored: Gpx, added: Gpx) -> Gpx {
         .filter(|segment| !segment.points.is_empty())
         .collect();
     segments.sort_by_cached_key(|segment| {
-        let time = segment
-            .points
-            .first()
-            .and_then(|waypoint| waypoint.time)
-            .and_then(timestamp);
+        let (time, _) = span(&segment.points);
         (time.is_none(), time)
     });
     first.segments = segments;

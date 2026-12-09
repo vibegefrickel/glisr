@@ -183,10 +183,11 @@ impl MapView {
     /// Lowers the zoom to `most_zoom`, the highest zoom of a new layer, so its picture gets
     /// tiles.
     pub(crate) fn cap(&mut self, most_zoom: u8) {
-        let Some(drawn) = self.drawn else {
+        // The fit stays while the map is out of view, so a layer change there caps the zoom too.
+        let Some(fit_zoom) = self.fit.map(|fit| fit.zoom) else {
             return;
         };
-        let most = i8::try_from(most_zoom.saturating_sub(drawn.fit_zoom)).unwrap_or(i8::MAX);
+        let most = i8::try_from(most_zoom.saturating_sub(fit_zoom)).unwrap_or(i8::MAX);
         self.steps = self.steps.min(most);
     }
 

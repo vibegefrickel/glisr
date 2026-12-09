@@ -67,6 +67,7 @@ fn focus(adventure: AdventureId) -> PoiFocus {
     PoiFocus {
         adventure,
         osm_id: "node/1".to_owned(),
+        at_m: 0,
         at: Coordinate {
             latitude: 50.6,
             longitude: 10.7,

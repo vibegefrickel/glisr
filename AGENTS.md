@@ -377,8 +377,8 @@ A milestone that adds a module adds its line here.
 - No test asks Overpass for the POIs. The session tests of Routes set `Session::poi_site` to `None`,
   and a POI test sets `Interpreter::below(server.base())`. `areas::overpass::ask` lets one Overpass
   request run at a time, for the areas and the POIs. It asks the instances of `INTERPRETERS` in
-  order. No answer, 429, a 5xx or a body that is no JSON passes the query to the next instance.
-  After a round with 429, 502 or 504, it waits and asks again. The session drops a `PoisFetched` of
+  order. Only the status 400 refuses the query. Each other failure passes the query to the next
+  instance, also a 403 of a mirror. After a round with 429, 502 or 504, it waits and asks again. The session drops a `PoisFetched` of
   a changed track (`Stamp`). The start of a POI fetch removes the POIs and the mark of its track
   (`Store::clear_pois`). The first remark of Overpass ends the POI fetch and stores no POIs. A
   complete POI fetch marks its track in `poi_fetches`, also with 0 POIs. `follow_pois` reads the
@@ -400,11 +400,15 @@ A milestone that adds a module adds its line here.
   `wikipedia` or `wikidata`, and a viewpoint needs a name (`Rule::needs`). A shelter is no bus stop,
   field, sun or changing shelter (`Rule::not`).
 - A box of POIs lists rows (`App::poi_rows`, `facts::rows`). The POIs of one category within
-  `facts::row_m` along the track share a row, `4× Linde, Post, …`. `facts::row_m` is 1000 m on a
-  bike trip, else 300 m. The inner cursor moves over the rows, and Enter takes the first POI of a
-  row. A click on the map focuses the clicked POI with the cursor on its row. The cursor row of a
-  details box patches each span with the selection, because the colour of a span wins over the style
-  of its line.
+  `facts::row_m` of the last POI of a row share that row, as a chain, `4× Linde, Post, …`. `facts::row_m` is
+  1000 m on a bike trip, else 300 m. The inner cursor moves over the rows, and Enter takes the
+  first POI of a row. A click on the map opens the popup of the clicked POI and gives the Map box
+  the keys. The cursor row of a details box patches each span with the selection, because the
+  colour of a span wins over the style of its line.
+- A trail that passes a POI twice, as an out-and-back trail passes a spring, holds the POI twice:
+  `pois::along::place` gives one copy per pass, with the km of that pass. Two passes lie more than
+  twice the corridor apart along the track. A POI on its pass goes by `Poi::key`, the OSM id and
+  the metre: the focus, the popup, the inner cursor and the numbers of `facts::numbers`.
 - No test asks the BfN or Overpass. The session tests of Routes set `Session::area_sites` to `None`,
   and a test of the areas sets `AreaSites::below(server.base())`. The WMS overlay uses
   `Sources::below` with `<base>/wms`. The BfN wants the parameter order `SERVICE`, `REQUEST`,
@@ -473,6 +477,9 @@ A milestone that adds a module adds its line here.
   the Deutschlandticket in `dltv` (`booking::traveller`). The discount ids come from
   `bahn.de/web/api/angebote/stammdaten`. The link writes the departure in Europe/Berlin time,
   whatever zone the Mac uses, because bahn.de reads `hd` as German time.
+- The legs and the trips show the times of the timetable: `scheduledStartTime` and
+  `scheduledEndTime` of MOTIS, else `startTime` and `endTime`, which hold the delay
+  (`transit::itinerary`). The bahn.de link and the check of a saved trip need the timetable.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it. A test of the
   search sets `Session::site` to the test server and `App::zone` to UTC. The test server also serves
   the geocoder `/api/v1/geocode`. `gt` asks `/api/v1/reverse-geocode` of `Session::site` for the
@@ -567,17 +574,19 @@ A milestone that adds a module adds its line here.
   lists each stretch of `pois::facts::gap_min_m` (15 km on a bike trip, else 5 km) or more without a
   POI of the group Water. The stretches go from the start through each water point to the end of the
   track on top (`facts::water_gaps`). The longest is in bold. The first and the last stretch always
-  stay, also below the minimum: they give the water to carry from the start and to the end. When no
-  stretch between them reaches the minimum, the longest of them stays. The box marks the ends
-  `first water` and `last water`, and the sheet `to the first water` and `after the last water`. The
+  stay, also below the minimum: they give the water to carry from the start and to the end. Water
+  at the start or at the end leaves no such stretch. When no stretch between them reaches the
+  minimum, the longest of them stays. `facts::Gap` carries the marks `first` and `last`: the box
+  shows `first water` and `last water`, and the sheet `to the first water` and `after the last
+  water`. The
   box shares the fetch state of the POI boxes (`draw::pois::fetch_state`) and waits while a fetch
   runs. A failed or noted POI fetch gives no water gap.
 - The Forecast box starts with the sunrise, the sunset and the daylight of the first day at the
   start of the track (`forecast::sun_text`, `sky::sun_times`). The line needs no forecast, so it
   shows for every adventure with dates and a track. The forecast request asks for no sunrise and no
   sunset.
-- The sheet is for the time before the trip: the planned track, else the tracked track, no post-trip
-  notes and no links (`docs/SHEET-PLAN.md`). The map pages come first. `sheet::sections::plan`
+- The sheet is for the time before the trip: the track on top (`Adventure::top_track`), which holds
+  the POIs and the areas, no post-trip notes and no links (`docs/SHEET-PLAN.md`). The map pages come first. `sheet::sections::plan`
   splits the track into sections of the same length, one page each, as few as give maps of 1:50,000
   or finer, at most `MAX_PAGES` (4). A map page holds the map of its section and its profile with
   both scales. The map shows the layer of the adventure, the rest of the track grey, the areas of
@@ -639,7 +648,7 @@ A milestone that adds a module adds its line here.
   scroll. The column draws into a buffer of its own, and the map then draws its rows in view into
   the frame of its box.
 - The inner cursors of the POIs and the links keep their line after a reload through `inner_place`
-  and `restore_inner`. A POI goes by its OSM id, a link by its id. Each POI group has a box,
+  and `restore_inner`. A POI goes by `Poi::key`, a link by its id. Each POI group has a box,
   `DetailBox::Pois(PoiGroup)`. A box lists and counts every loaded POI of its group on the track on
   top (`App::listed_pois`). `Store::adventures` loads only the POIs that the activity and the group
   of the trip show (`pois::facts::shows`). These are every water source, named shops, sights and

@@ -61,7 +61,7 @@ impl App {
         };
         let linked = self.packing_list(adventure).is_some();
         if !linked && !self.lists.iter().any(|list| list.template) {
-            "No templates yet. T in the lists of the Gear tab marks one."
+            "No templates yet. :template in the lists of the Gear tab marks one."
                 .clone_into(&mut self.status.text);
             return;
         }

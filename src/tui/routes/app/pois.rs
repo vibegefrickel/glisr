@@ -18,7 +18,16 @@ use crate::{
 pub(crate) struct PoiFocus {
     pub(crate) adventure: AdventureId,
     pub(crate) osm_id: String,
+    /// The metre of the pass, because a trail can pass the POI twice.
+    pub(crate) at_m: u32,
     pub(crate) at: Coordinate,
+}
+
+impl PoiFocus {
+    /// `true` when `poi` is the POI of the focus on its pass.
+    pub(crate) fn is(&self, poi: &Poi) -> bool {
+        poi.key() == (self.osm_id.as_str(), self.at_m)
+    }
 }
 
 /// The search URL of Google Maps for a point: `query` takes the latitude and the longitude with
@@ -80,6 +89,7 @@ impl App {
         let focus = PoiFocus {
             adventure: adventure.id,
             osm_id: poi.osm_id.clone(),
+            at_m: poi.at_m,
             at: poi.at,
         };
         self.focus_on(focus);
@@ -114,6 +124,7 @@ impl App {
         let focus = PoiFocus {
             adventure: adventure.id,
             osm_id: poi.osm_id.clone(),
+            at_m: poi.at_m,
             at: poi.at,
         };
         self.focus_on(focus);

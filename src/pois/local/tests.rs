@@ -94,3 +94,17 @@ fn an_empty_part_gives_no_box_and_a_single_point_gives_one() {
     assert!(boxes(&[Vec::new()], 500).is_empty());
     assert_eq!(boxes(&[vec![at(50.0, 10.0)]], 500).len(), 1);
 }
+
+/// The corridor box grows by the corridor on each side. Near a pole a degree of longitude is
+/// short, so the box takes every longitude, as `shape::around` does.
+#[test]
+fn the_corridor_box_grows_by_the_corridor_and_takes_every_longitude_near_a_pole() {
+    let rect = pad((at(50.0, 10.0), at(50.1, 10.2)), 1000);
+    let degree = corridor::METRES_PER_DEGREE;
+    assert!((rect.min().y - (50.0 - 1000.0 / degree)).abs() < 1e-9);
+    let longitude = 1000.0 / (degree * 50.1_f64.to_radians().cos());
+    assert!((rect.max().x - (10.2 + longitude)).abs() < 1e-9);
+    let polar = pad((at(89.9, 10.0), at(89.9, 10.0)), 300);
+    assert!(rect.max().x < polar.max().x);
+    assert!((polar.max().x - 190.0).abs() < 1e-9);
+}

@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use super::Bench;
 use crate::model::Library;
 use crate::store::Store;
-use crate::store::schema::SCHEMA_VERSION;
+use crate::store::schema::{self, SCHEMA_VERSION};
 
 #[test]
 fn an_empty_file_migrates_to_the_current_version() {
@@ -19,6 +19,26 @@ fn an_empty_file_migrates_to_the_current_version() {
     for table in ["closet_categories", "items", "lists", "categories", "rows"] {
         assert_eq!(bench.count(table), 0, "{table}");
     }
+}
+
+/// Two glisr processes read the old version at the same time, and one migrates first. The
+/// other then skips each step that the file has already, and runs only a newer one.
+#[test]
+fn a_step_that_another_process_did_runs_no_more() {
+    let bench = Bench::new();
+    let mut connection = Connection::open(&bench.path).unwrap();
+    let ran = |_: &rusqlite::Transaction<'_>| anyhow::bail!("the step ran again");
+    schema::apply(&mut connection, SCHEMA_VERSION, ran).unwrap();
+    let next = |transaction: &rusqlite::Transaction<'_>| {
+        transaction.execute_batch("CREATE TABLE next_step (id INTEGER PRIMARY KEY)")?;
+        Ok(())
+    };
+    schema::apply(&mut connection, SCHEMA_VERSION + 1, next).unwrap();
+    let version: u32 = connection
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, SCHEMA_VERSION + 1);
+    assert_eq!(bench.count("next_step"), 0);
 }
 
 #[test]
@@ -81,7 +101,7 @@ fn a_file_that_is_not_a_database_is_an_error() {
 fn the_integrity_check_passes_on_a_fresh_file() {
     let bench = Bench::new();
     let connection = bench.store.connect().unwrap();
-    crate::store::schema::integrity_check(&connection).unwrap();
+    schema::integrity_check(&connection).unwrap();
 }
 
 #[test]

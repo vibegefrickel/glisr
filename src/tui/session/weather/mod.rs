@@ -23,7 +23,7 @@ use crate::{
     paths::Paths,
     store::Store,
     tui::{
-        command::{Command as LineCommand, CommandLine},
+        command::Command as LineCommand,
         session::{
             command::{CommandTab, NOTHING_SELECTED, yes},
             mouse_acts,
@@ -197,30 +197,7 @@ impl Session {
 }
 
 impl CommandTab for Session {
-    fn command_line(&mut self) -> Option<&mut CommandLine> {
-        match &mut self.app.overlay {
-            Some(Overlay::Command(line)) => Some(line),
-            _ => None,
-        }
-    }
-
-    fn open_command_line(&mut self) -> bool {
-        if self.app.overlay.is_some() {
-            return false;
-        }
-        self.app.keys.reset();
-        self.app.status.clear();
-        self.app.overlay = Some(Overlay::Command(CommandLine::new(Tab::Weather)));
-        true
-    }
-
-    fn close_command_line(&mut self) {
-        self.app.overlay = None;
-    }
-
-    fn show_commands(&mut self) {
-        self.app.overlay = Some(Overlay::Commands);
-    }
+    crate::tui::session::command::shared_methods!(Tab::Weather);
 
     fn delete(&mut self, ask: bool) {
         self.app.status.clear();
@@ -247,9 +224,5 @@ impl CommandTab for Session {
         if command == LineCommand::Sheet {
             self.write_sheet();
         }
-    }
-
-    fn command_error(&mut self, text: String) {
-        self.app.status.error = Some(text);
     }
 }

@@ -143,7 +143,8 @@ impl DetailBox {
 /// reload. A POI goes by its OSM id, a link by its id, because their indexes change.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct InnerPlace {
-    poi: Option<String>,
+    /// The OSM id and the metre of the POI, because a trail can pass a POI twice.
+    poi: Option<(String, u32)>,
     link: Option<LinkId>,
 }
 
@@ -219,7 +220,7 @@ impl App {
                 .focused_rows(adventure)
                 .get(self.poi_cursor)
                 .and_then(|row| row.first())
-                .map(|poi| poi.osm_id.clone()),
+                .map(|poi| (poi.osm_id.clone(), poi.at_m)),
             link: adventure.links.get(self.link_cursor).map(|link| link.id),
         }
     }
@@ -234,9 +235,9 @@ impl App {
         let poi_cursor = place
             .poi
             .as_ref()
-            .and_then(|osm_id| {
+            .and_then(|(osm_id, at_m)| {
                 rows.iter()
-                    .position(|row| row.iter().any(|poi| &poi.osm_id == osm_id))
+                    .position(|row| row.iter().any(|poi| poi.key() == (osm_id, *at_m)))
             })
             .unwrap_or_else(|| self.poi_cursor.min(rows.len().saturating_sub(1)));
         let links = &adventure.links;
@@ -268,8 +269,9 @@ impl App {
                 return ControlFlow::Break(self.enter_box());
             }
             // The link keys enter the Links box, so the cursor shows the link that they change.
+            // Without a link, only `a` enters, as `:delete` stays out of an empty box.
             Action::Add | Action::Remove | Action::MoveDown | Action::MoveUp
-                if target == DetailBox::Links =>
+                if target == DetailBox::Links && (action == Action::Add || self.has_links()) =>
             {
                 self.in_box = true;
                 return self.inside_key(action);
@@ -431,16 +433,23 @@ impl App {
         }
     }
 
+    /// `true` when the selected adventure has a link.
+    fn has_links(&self) -> bool {
+        self.selected()
+            .is_some_and(|adventure| !adventure.links.is_empty())
+    }
+
     /// `:delete`: on the Links box, the link under the cursor, and the box takes the keys. An
-    /// empty Links box stays closed. Else `x` of the list: the adventure or the track on top.
+    /// empty Links box stays closed, as for `x`. Else `x` of the list: the adventure or the track
+    /// on top.
     pub(crate) fn delete_command(&mut self) -> Option<Command> {
         if self.focused_box() != Some(DetailBox::Links) {
             return self.edit_key(Action::Remove);
         }
-        let adventure = self
-            .selected()
-            .filter(|adventure| !adventure.links.is_empty())?
-            .id;
+        if !self.has_links() {
+            return None;
+        }
+        let adventure = self.selected()?.id;
         self.in_box = true;
         self.link_key(adventure, Action::Remove)
     }
@@ -489,7 +498,7 @@ impl App {
             DetailBox::Map => {
                 let focus = self.focus_of(adventure.id)?;
                 let (_, pois) = self.shown_pois(adventure)?;
-                pois.iter().find(|poi| poi.osm_id == focus.osm_id)
+                pois.iter().find(|poi| focus.is(poi))
             }
             _ => None,
         }

@@ -42,6 +42,7 @@ impl Session {
             offline: self.offline.clone(),
         };
         let store = self.store.clone();
+        let cache = self.tiles.clone();
         let (dir, zone, tx) = (self.sheets_dir.clone(), self.zone.clone(), self.tx.clone());
         "Writing the sheet …".clone_into(&mut self.app.status.text);
         self.writing_sheet = true;
@@ -57,6 +58,9 @@ impl Session {
             if tx.send(Msg::SheetWritten(result)).is_err() {
                 tracing::debug!("the loop ended before the sheet was written");
             }
+            // The sheet asks for the tiles one level above the fit, up to 4 maps, so the cache
+            // can pass its cap.
+            super::map::trim(cache).await;
         });
     }
 

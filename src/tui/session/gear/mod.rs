@@ -21,7 +21,7 @@ use crate::{
     sheet,
     store::Store,
     tui::{
-        command::{self as line, CommandLine},
+        command as line,
         gear::{
             app::{App, Command, Edit, Overlay, Target},
             keys::Action,
@@ -241,30 +241,7 @@ impl Session {
 }
 
 impl CommandTab for Session {
-    fn command_line(&mut self) -> Option<&mut CommandLine> {
-        match &mut self.app.overlay {
-            Some(Overlay::Command(line)) => Some(line),
-            _ => None,
-        }
-    }
-
-    fn open_command_line(&mut self) -> bool {
-        if self.app.overlay.is_some() {
-            return false;
-        }
-        self.app.keys.reset();
-        self.app.status.clear();
-        self.app.overlay = Some(Overlay::Command(CommandLine::new(Tab::Gear)));
-        true
-    }
-
-    fn close_command_line(&mut self) {
-        self.app.overlay = None;
-    }
-
-    fn show_commands(&mut self) {
-        self.app.overlay = Some(Overlay::Commands);
-    }
+    crate::tui::session::command::shared_methods!(Tab::Gear);
 
     /// `x` of the view: a row and an empty category go at once, the others ask first.
     fn delete(&mut self, ask: bool) {
@@ -286,9 +263,5 @@ impl CommandTab for Session {
             _ => return,
         };
         self.command_action(action, nothing);
-    }
-
-    fn command_error(&mut self, text: String) {
-        self.app.status.error = Some(text);
     }
 }

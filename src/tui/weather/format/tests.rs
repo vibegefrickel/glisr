@@ -159,13 +159,21 @@ fn a_forecast_is_old_after_three_hours() {
 #[test]
 fn a_fetch_error_names_the_time_of_the_forecast() {
     let then: Timestamp = "2026-11-19T14:02:00Z".parse().unwrap();
+    let utc = &TimeZone::UTC;
+    let evening: Timestamp = "2026-11-19T20:00:00Z".parse().unwrap();
     assert_eq!(
-        fetch_error("timeout", Some(then), &TimeZone::UTC),
+        fetch_error("timeout", Some(then), (evening, utc)),
         "Open-Meteo did not answer: timeout. The forecast is from 14:02."
     );
     assert_eq!(
-        fetch_error("timeout.", None, &TimeZone::UTC),
+        fetch_error("timeout.", None, (evening, utc)),
         "Open-Meteo did not answer: timeout."
+    );
+    // A forecast of another day names its day, so 14:02 does not read as today.
+    let next_morning: Timestamp = "2026-11-20T09:00:00Z".parse().unwrap();
+    assert_eq!(
+        fetch_error("timeout", Some(then), (next_morning, utc)),
+        "Open-Meteo did not answer: timeout. The forecast is from Thu 19 Nov 14:02."
     );
 }
 

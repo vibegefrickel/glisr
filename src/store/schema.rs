@@ -2,7 +2,7 @@
 //! per version builds the schema step by step.
 
 use anyhow::Result;
-use rusqlite::{Connection, Transaction};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use super::lists::is_template_name;
 
@@ -12,7 +12,10 @@ pub(super) const SCHEMA_VERSION: u32 = 20;
 
 /// The migration steps in order: the step at index `n` brings the schema to version `n + 1`.
 /// Each step runs in its own transaction with the new version.
-const STEPS: [fn(&Transaction<'_>) -> Result<()>; SCHEMA_VERSION as usize] = [
+/// One step of the migration.
+pub(super) type Step = fn(&Transaction<'_>) -> Result<()>;
+
+const STEPS: [Step; SCHEMA_VERSION as usize] = [
     migrate_to_v1,
     migrate_to_v2,
     migrate_to_v3,
@@ -58,11 +61,22 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     connection.execute_batch("PRAGMA journal_mode=WAL;")?;
     let steps = (1..=SCHEMA_VERSION).zip(STEPS);
     for (step_version, step) in steps.filter(|&(step_version, _)| step_version > current) {
-        let transaction = connection.transaction()?;
-        step(&transaction)?;
-        transaction.pragma_update(None, "user_version", step_version)?;
-        transaction.commit()?;
+        apply(connection, step_version, step)?;
     }
+    Ok(())
+}
+
+/// One step of the migration in its own transaction. A second glisr can migrate the same file
+/// at the same time, so the write lock comes first, and the version read inside it skips a step
+/// that the other one did.
+pub(super) fn apply(connection: &mut Connection, step_version: u32, step: Step) -> Result<()> {
+    let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if version(&transaction)? >= step_version {
+        return Ok(());
+    }
+    step(&transaction)?;
+    transaction.pragma_update(None, "user_version", step_version)?;
+    transaction.commit()?;
     Ok(())
 }
 

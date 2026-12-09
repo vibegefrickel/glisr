@@ -132,7 +132,11 @@ fn p_without_a_template_gives_a_message() {
     }
     pick_list(&mut app);
     assert_eq!(app.overlay, None);
-    assert!(app.status.text.contains("No templates yet"));
+    assert!(
+        app.status
+            .text
+            .contains("No templates yet. :template in the lists")
+    );
     // A linked adventure gets the picker, so the link can go.
     app.adventures[2].list_id = Some(ListId(1));
     pick_list(&mut app);

@@ -5,7 +5,7 @@
 #[cfg(test)]
 mod tests;
 
-use geo::{BoundingRect, Intersects, MultiPolygon, Point, Rect};
+use geo::{BoundingRect, Intersects, MultiPolygon, Point, Polygon, Rect};
 
 use crate::{
     model::{AreaClass, AreaSection, AreaSource, Coordinate},
@@ -77,9 +77,16 @@ pub(crate) fn sections(lines: &[Vec<Coordinate>], areas: &[Area]) -> Vec<AreaSec
         let Some(bounds) = area.shape.bounding_rect() else {
             continue;
         };
+        // A nature park can have thousands of vertices in several polygons, so a point meets
+        // the box of each polygon before the polygon itself.
+        let parts: Vec<BoxedPolygon<'_>> = area
+            .shape
+            .iter()
+            .filter_map(|polygon| Some((polygon.bounding_rect()?, polygon)))
+            .collect();
         let mut runs = Vec::new();
         for segment in &segments {
-            runs.extend(inside_runs(segment, area, bounds));
+            runs.extend(inside_runs(segment, (bounds, &parts)));
         }
         found.extend(
             join(runs)
@@ -100,11 +107,24 @@ pub(crate) fn sections(lines: &[Vec<Coordinate>], areas: &[Area]) -> Vec<AreaSec
     found
 }
 
-/// The parts of one segment inside `area`, in metres.
-fn inside_runs(segment: &[Along], area: &Area, bounds: Rect<f64>) -> Vec<(f64, f64)> {
+/// One polygon of an area with its box.
+type BoxedPolygon<'a> = (Rect<f64>, &'a Polygon<f64>);
+
+/// The parts of one segment inside an area, in metres: `bounds` is the box of the area, and
+/// `parts` are its polygons, each with its box.
+fn inside_runs(
+    segment: &[Along],
+    (bounds, parts): (Rect<f64>, &[BoxedPolygon<'_>]),
+) -> Vec<(f64, f64)> {
     let inside: Vec<bool> = segment
         .iter()
-        .map(|point| bounds.intersects(&point.geo()) && area.shape.intersects(&point.geo()))
+        .map(|point| {
+            let point = point.geo();
+            bounds.intersects(&point)
+                && parts
+                    .iter()
+                    .any(|(rect, polygon)| rect.intersects(&point) && polygon.intersects(&point))
+        })
         .collect();
     let mut runs = Vec::new();
     let mut start = None;

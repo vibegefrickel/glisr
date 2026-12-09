@@ -84,7 +84,7 @@ fn centred_poi<'a>(app: &App, adventure: &'a Adventure) -> Option<&'a Poi> {
         return None;
     }
     let (_, pois) = app.shown_pois(adventure)?;
-    pois.iter().find(|poi| poi.osm_id == focus.osm_id)
+    pois.iter().find(|poi| focus.is(poi))
 }
 
 /// The lines of the popup: the category in the colour of its group with the km and the distance

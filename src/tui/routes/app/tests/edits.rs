@@ -182,7 +182,8 @@ fn the_same_filter_from_the_editor_keeps_the_cursor() {
 #[test]
 fn an_edit_that_the_filter_hides_clears_the_filter_and_keeps_the_cursor_on_it() {
     let mut app = app();
-    app.set_filter("ridge");
+    // A space at the end of the filter does not count, as in the pickers.
+    app.set_filter("ridge ");
     let id = app.selected().unwrap().id;
     let mut adventures = adventures();
     for adventure in &mut adventures {

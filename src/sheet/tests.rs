@@ -12,7 +12,7 @@ use crate::{
         server::{Reply, Server},
     },
     map::{fetch::Blocked, layer::Sources, render::Look, tiles::MAX_ZOOM},
-    model::{AdventureTarget, Stats, TrackDraft, TrackSource},
+    model::{AdventureTarget, Coordinate, Stats, TrackDraft, TrackKind, TrackSource},
 };
 
 /// The planned track of the fixtures, about 3.3 km to the north-east.
@@ -37,7 +37,14 @@ fn at(latitude: f64, longitude: f64) -> Coordinate {
 /// A store below `dir` with the adventure "Ridge & Valley" and its planned track.
 fn store_with_ridge(dir: &Path) -> (Store, AdventureId) {
     let store = Store::open(dir.join("glisr.sqlite3")).unwrap();
-    let draft = TrackDraft {
+    let target = AdventureTarget::New("Ridge & Valley".to_owned());
+    let id = store.save_track(&target, &ridge_draft()).unwrap();
+    (store, id)
+}
+
+/// The planned track of "Ridge & Valley".
+fn ridge_draft() -> TrackDraft {
+    TrackDraft {
         kind: TrackKind::Planned,
         source: TrackSource::Brouter,
         file_names: vec!["planned.gpx".to_owned()],
@@ -58,10 +65,7 @@ fn store_with_ridge(dir: &Path) -> (Store, AdventureId) {
         days: Vec::new(),
         region: Some("Example Village".to_owned()),
         link: None,
-    };
-    let target = AdventureTarget::New("Ridge & Valley".to_owned());
-    let id = store.save_track(&target, &draft).unwrap();
-    (store, id)
+    }
 }
 
 #[test]
@@ -157,6 +161,29 @@ fn the_map_of_a_track_across_the_antimeridian_stays_narrow() {
         let (x, _) = frame.pixel(*point);
         assert!((0.0..f64::from(frame.width)).contains(&x), "{x}");
     }
+}
+
+/// The POIs and their km belong to the track on top, so the maps and the profile take the
+/// tracked track when the adventure has both.
+#[test]
+fn the_sheet_takes_the_track_on_top() {
+    let dir = tempfile::tempdir().unwrap();
+    let (store, id) = store_with_ridge(dir.path());
+    let planned = prepare(&store, id).unwrap().shape;
+    let tracked = include_bytes!("../tracks/fixtures/tracked_day1.gpx");
+    let draft = TrackDraft {
+        kind: TrackKind::Tracked,
+        file_names: vec!["tracked_day1.gpx".to_owned()],
+        gpx: tracked.to_vec(),
+        ..ridge_draft()
+    };
+    store
+        .save_track(&AdventureTarget::Existing(id), &draft)
+        .unwrap();
+    let shape = prepare(&store, id).unwrap().shape;
+    assert_ne!(shape.lines, planned.lines);
+    let expected = Shape::of(&file::segments(&file::read(tracked).unwrap()));
+    assert_eq!(shape.lines, expected.lines);
 }
 
 #[test]

@@ -357,8 +357,9 @@ async fn overlays(fetch: &TileFetch, tiles: &[Placed], halves: &[Half]) -> Overl
     overlays
 }
 
-/// Erases the tiles with the oldest access time until the cache fits its cap.
-async fn trim(tiles: MapTiles) {
+/// Erases the tiles with the oldest access time until the cache fits its cap. The map task and
+/// the sheet call it after their downloads.
+pub(super) async fn trim(tiles: MapTiles) {
     let begun = tiles
         .trimmer
         .lock()

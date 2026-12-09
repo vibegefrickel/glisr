@@ -132,6 +132,30 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
         .collect()
 }
 
+/// Writes the body chunk by chunk into `file` and makes sure that its MD5 is `expected`.
+async fn write_checked(
+    response: &mut reqwest::Response,
+    file: &mut File,
+    (url, part): (&str, &Path),
+    expected: &str,
+) -> anyhow::Result<()> {
+    let mut hasher = Md5::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .with_context(|| format!("download {url}"))?
+    {
+        hasher.update(&chunk);
+        file.write_all(&chunk)
+            .with_context(|| format!("write {}", part.display()))?;
+    }
+    let sum = hex(&hasher.finalize());
+    if sum != expected {
+        bail!("the MD5 of {url} is {sum}, but Geofabrik gives {expected}");
+    }
+    Ok(())
+}
+
 /// Writes the body of `url` to `<pbf>.part` chunk by chunk, checks its MD5 and renames it to
 /// `pbf`. The file gets the `Last-Modified` time of the answer.
 async fn stream(
@@ -150,21 +174,14 @@ async fn stream(
         .map(|seconds| SystemTime::UNIX_EPOCH + Duration::from_secs(seconds));
     let part = pbf.with_extension("pbf.part");
     let mut file = File::create(&part).with_context(|| format!("create {}", part.display()))?;
-    let mut hasher = Md5::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .with_context(|| format!("download {url}"))?
-    {
-        hasher.update(&chunk);
-        file.write_all(&chunk)
-            .with_context(|| format!("write {}", part.display()))?;
-    }
-    let sum = hex(&hasher.finalize());
-    if sum != expected {
+    // A cut download or a wrong sum removes the part, so no file of some GB stays behind, also
+    // after its region left the config.
+    if let Err(error) = write_checked(&mut response, &mut file, (url, &part), expected).await {
         drop(file);
-        std::fs::remove_file(&part)?;
-        bail!("the MD5 of {url} is {sum}, but Geofabrik gives {expected}");
+        if let Err(removal) = std::fs::remove_file(&part) {
+            tracing::warn!(error = %removal, path = %part.display(), "remove a cut download");
+        }
+        return Err(error);
     }
     if let Some(modified) = modified {
         file.set_modified(modified)?;
@@ -268,6 +285,20 @@ mod tests {
             std::fs::read_to_string(dir.path().join("example-latest.osm.pbf")).unwrap(),
             "an old extract"
         );
+    }
+
+    #[tokio::test]
+    async fn a_cut_download_leaves_no_part_file() {
+        let mut routes = routes(&sum());
+        routes[2].1 = Reply::ok(BODY).cut_after(5);
+        let server = Server::start(routes).await;
+        let dir = tempfile::tempdir().unwrap();
+        let base = format!("{}/europe", server.base());
+        fetch(&client().unwrap(), &base, "example", dir.path())
+            .await
+            .unwrap_err();
+        assert!(!dir.path().join("example-latest.osm.pbf.part").exists());
+        assert!(!dir.path().join("example-latest.osm.pbf").exists());
     }
 
     #[tokio::test]

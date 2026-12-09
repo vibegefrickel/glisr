@@ -40,6 +40,45 @@ pub(crate) trait CommandTab {
     fn command_error(&mut self, text: String);
 }
 
+/// The methods of `CommandTab` that every tab shares, for a session whose `app` holds the line
+/// in `overlay` as `Overlay::Command`, the help as `Overlay::Commands`, and `keys` and `status`.
+/// `Overlay` is the enum of the tab at the call site. `$tab` names the commands of the line.
+macro_rules! shared_methods {
+    ($tab:expr) => {
+        fn command_line(&mut self) -> Option<&mut $crate::tui::command::CommandLine> {
+            match &mut self.app.overlay {
+                Some(Overlay::Command(line)) => Some(line),
+                _ => None,
+            }
+        }
+
+        fn open_command_line(&mut self) -> bool {
+            if self.app.overlay.is_some() {
+                return false;
+            }
+            self.app.keys.reset();
+            self.app.status.clear();
+            self.app.overlay = Some(Overlay::Command($crate::tui::command::CommandLine::new(
+                $tab,
+            )));
+            true
+        }
+
+        fn close_command_line(&mut self) {
+            self.app.overlay = None;
+        }
+
+        fn show_commands(&mut self) {
+            self.app.overlay = Some(Overlay::Commands);
+        }
+
+        fn command_error(&mut self, text: String) {
+            self.app.status.error = Some(text);
+        }
+    };
+}
+pub(crate) use shared_methods;
+
 /// The answer `y` to the question of a remove key, for `:delete!`.
 pub(crate) fn yes() -> KeyEvent {
     KeyEvent::from(KeyCode::Char('y'))

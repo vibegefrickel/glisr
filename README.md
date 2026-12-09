@@ -177,7 +177,9 @@ The update downloads about 6 GB of extracts from Geofabrik. It keeps about 1 GB 
 
 - `glisr` starts the TUI. `?` shows the keys, and `:` opens the command line ("Commands" below).
 - `glisr import <file.csv> [--name NAME]` imports a lighterpack export as a new list. Close the
-  TUI before the import. The TUI loads the database only once, at the start.
+  TUI before the import. The TUI loads the database only once, at the start. Without `--name`,
+  the list name is the file name, and each run of `_` becomes one space. Thus `Hike_2026.csv`
+  from `glisr export --all` comes back as `Hike 2026`. Give `--name` to keep the `_`.
 - `glisr export <list> [--out FILE]` writes a list as a lighterpack CSV.
 - `glisr export --all <dir>` writes every list into a directory.
 - `glisr backup [<file>]` copies the whole database with `VACUUM INTO`. Without a file, it writes

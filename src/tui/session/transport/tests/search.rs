@@ -123,6 +123,14 @@ async fn a_failed_search_and_a_failed_write_show_in_the_message_row() {
             .unwrap()
             .contains("does not exist")
     );
+    // An adventure that the tab no longer shows gets no write by its bare id.
+    session.app.set_adventures(Vec::new());
+    session.app.status.error = None;
+    session.run(Some(Command::Link(TransportId(7), id)));
+    assert_eq!(
+        session.app.status.error.as_deref(),
+        Some("the adventure is gone")
+    );
 }
 
 #[tokio::test]

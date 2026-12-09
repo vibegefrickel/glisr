@@ -70,3 +70,17 @@ async fn a_track_that_does_not_read_gives_no_sheet() {
     assert!(error.starts_with("No sheet: "), "{error}");
     assert!(!session.writing_sheet);
 }
+
+#[tokio::test]
+async fn sheet_without_a_selected_adventure_is_an_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _ridge, _messages) = listening_on_ridge(&dir);
+    // The filter hides every adventure, so nothing is selected.
+    session.app.set_filter("no such adventure");
+    session.tab_command(LineCommand::Sheet, "");
+    assert_eq!(
+        session.app.status.error.as_deref(),
+        Some("No adventure is selected.")
+    );
+    assert!(!session.writing_sheet);
+}

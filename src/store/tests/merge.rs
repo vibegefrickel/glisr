@@ -13,6 +13,7 @@ use crate::model::{
 /// The rows of a new adventure without tracks.
 fn empty() -> MergeSeen {
     MergeSeen {
+        name: None,
         tracks: Vec::new(),
         file_hashes: Vec::new(),
         notes: String::new(),
@@ -245,6 +246,24 @@ fn a_track_or_a_note_that_changed_after_the_read_stops_the_merge() {
     }
     bench.store.merge_adventures(&plan).unwrap();
     assert_eq!(bench.store.adventures().unwrap().len(), 1);
+}
+
+/// SQLite gives the id of the removed newest adventure to the next new one. Without tracks,
+/// notes and dates, only the name tells the two apart.
+#[test]
+fn a_new_adventure_with_the_id_of_the_read_one_stops_the_merge() {
+    let bench = Bench::new();
+    let into = bench.store.add_adventure("Ridge").unwrap();
+    let from = bench.store.add_adventure("Coast").unwrap();
+    let plan = read(&bench, from, into);
+    bench.store.remove_adventure(from).unwrap();
+    assert_eq!(bench.store.add_adventure("Valley").unwrap(), from);
+    let error = bench.store.merge_adventures(&plan).unwrap_err();
+    assert!(
+        error.to_string().contains("changed after the read"),
+        "{error}"
+    );
+    assert_eq!(bench.store.adventures().unwrap().len(), 2);
 }
 
 #[test]

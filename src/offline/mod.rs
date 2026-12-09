@@ -12,7 +12,7 @@ pub(crate) mod osmium;
 mod poly;
 pub(crate) mod read;
 mod schema;
-mod shape;
+pub(crate) mod shape;
 pub(crate) mod states;
 #[cfg(test)]
 pub(crate) mod testing;

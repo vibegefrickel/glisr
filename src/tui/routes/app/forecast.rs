@@ -107,9 +107,14 @@ impl App {
     /// The zone of the place at the start of the track of `adventure`, from its forecast, else
     /// the zone of the Mac. The sun times of a trip abroad need the zone of the place.
     pub(crate) fn sun_zone(&self, adventure: AdventureId) -> TimeZone {
+        // A forecast of another start, before a new track, has the zone of another place.
+        let stamp = self
+            .adventure_by_id(adventure)
+            .and_then(|found| Stamp::of(found, self.today()));
         self.forecasts
             .entries
             .get(&adventure)
+            .filter(|entry| Some(entry.stamp) == stamp)
             .and_then(|entry| entry.result.as_ref().ok())
             .map_or_else(|| self.zone.clone(), format::zone)
     }

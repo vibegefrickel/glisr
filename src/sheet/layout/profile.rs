@@ -19,6 +19,9 @@ const CURVE_MM: f64 = 42.5;
 const BAND_MM: (f64, f64) = (CURVE_MM + 1.0, CURVE_MM + 3.5);
 const KM_BASELINE_MM: f64 = CURVE_MM + 6.3;
 
+/// The baseline of the top elevation label below its line: the cap height of 5.5 pt and a gap.
+const TOP_LABEL_MM: f64 = 2.0;
+
 /// The line widths of the curve, the grid and a tick.
 const CURVE_LINE_MM: f64 = 0.35;
 const GRID_LINE_MM: f64 = 0.15;
@@ -28,8 +31,7 @@ const TICK_LINE_MM: f64 = 0.4;
 const GRID: [u8; 3] = [0xcc, 0xcc, 0xcc];
 const WATER: [u8; 3] = [0x0a, 0x6b, 0xb3];
 
-/// The elevation steps of the scale in metres, and the km steps.
-const ELEVATION_STEPS: [f64; 7] = [10.0, 20.0, 50.0, 100.0, 200.0, 500.0, 1000.0];
+/// The km steps of the scale. The elevation steps are those of the profile of the Routes tab.
 const KM_STEPS: [f64; 7] = [0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0];
 
 /// Draws the profile of `section` from `top`. A section without two elevations says so.
@@ -50,7 +52,7 @@ pub(super) fn draw(
         .fold((f64::MAX, f64::MIN), |(low, high), &(_, value)| {
             (low.min(value), high.max(value))
         });
-    let step = nice(high - low, &ELEVATION_STEPS, 4.0);
+    let step = nice(high - low, &profile::ELEVATION_STEPS, 4.0);
     let (bottom, ceiling) = ((low / step).floor() * step, (high / step).ceil() * step);
     let span = (ceiling - bottom).max(1.0);
     let left = MARGIN_MM;
@@ -66,12 +68,14 @@ pub(super) fn draw(
             GRID,
         );
         let label = format!("{level:.0}");
-        // Inside the map width, because a printer cannot print near the edge of the paper.
-        canvas.text(
-            (left + 0.5, y(level) - 0.6),
-            (SMALL_PT, false, BLACK),
-            &label,
-        );
+        // Inside the map width, because a printer cannot print near the edge of the paper. The
+        // top label goes below its line, so it does not touch the caption of the map above.
+        let baseline = if level + 0.5 >= ceiling {
+            y(level) + TOP_LABEL_MM
+        } else {
+            y(level) - 0.6
+        };
+        canvas.text((left + 0.5, baseline), (SMALL_PT, false, BLACK), &label);
         level += step;
     }
     let km_step = nice(length / 1000.0, &KM_STEPS, 8.0) * 1000.0;
@@ -85,11 +89,14 @@ pub(super) fn draw(
         );
         mark += km_step;
     }
-    let step_x = width / (values.len() - 1).max(1) as f64;
+    // The curve covers the metres of its elevations, not the whole section: a part without an
+    // elevation at the start of the section leaves the curve there empty, as the km scale says.
+    let (start_x, end_x) = (x(part[0].0), x(part[part.len() - 1].0));
+    let step_x = (end_x - start_x) / (values.len() - 1).max(1) as f64;
     let points = values
         .iter()
         .enumerate()
-        .map(|(index, &value)| (left + index as f64 * step_x, y(value)))
+        .map(|(index, &value)| (start_x + index as f64 * step_x, y(value)))
         .collect();
     canvas.line(points, CURVE_LINE_MM, BLACK);
     for row in &sheet.content.rows {

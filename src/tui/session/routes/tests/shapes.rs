@@ -24,6 +24,16 @@ async fn a_track_that_does_not_load_keeps_its_error_and_loads_no_more() {
     session.on_event(&key(KeyCode::Char('k')));
     assert!(session.app.loading.is_empty(), "no second load");
     messages.try_recv().unwrap_err();
+    // `r` reads the track again, so a fixed store or a passing error gets its shape.
+    session.open_adventure(broken);
+    assert_eq!(session.app.selected().unwrap().id, broken);
+    assert!(session.app.loading.is_empty(), "no load on the way back");
+    session.fetch_along(broken, TrackKind::Planned);
+    assert!(session.app.loading.contains(&broken));
+    assert_eq!(
+        session.app.status.text,
+        "The track loads again. r again later."
+    );
 }
 
 #[tokio::test]

@@ -12,7 +12,6 @@ use super::{
     adventures::{ensure_adventure, read_parts, read_track_files},
     now,
     tracks::{append_link, insert_track, update_adventure},
-    trips::detach_all,
 };
 use crate::model::{AdventureId, AdventureMerge, MergeSeen, Status, TrackKind};
 
@@ -96,6 +95,7 @@ fn ensure_unchanged(connection: &Connection, id: AdventureId, seen: &MergeSeen) 
     let date = |text: Option<String>| text.and_then(|text| text.parse().ok());
     let unchanged = Status::from_key(&status).is_some_and(|status| {
         let stored = MergeSeen {
+            name: seen.name.is_some().then(|| name.clone()),
             tracks,
             file_hashes,
             notes,
@@ -149,13 +149,13 @@ fn move_track(
 }
 
 /// The transport of `from` moves to `into` when `into` has none. Else the transport of `into`
-/// stays, and the transport of `from` stays without a link.
+/// stays, and the delete of `from` unlinks the transport of `from` (`ON DELETE SET NULL`).
 fn move_transport(connection: &Connection, from: AdventureId, into: AdventureId) -> Result<()> {
     connection.execute(
         "UPDATE OR IGNORE transports SET adventure_id = ?2 WHERE adventure_id = ?1",
         (from.0, into.0),
     )?;
-    detach_all(connection, from)
+    Ok(())
 }
 
 /// The links of `from` follow the links of `into` in their order, one time per URL.

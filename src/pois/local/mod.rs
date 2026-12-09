@@ -6,7 +6,7 @@ use geo::{Coord, Rect};
 use crate::{
     areas::corridor,
     model::{Coordinate, Poi, PoiCategory},
-    offline::read::Offline,
+    offline::{read::Offline, shape},
 };
 
 /// The edge in degrees at which a box of the track closes. A box over a whole diagonal track
@@ -106,12 +106,16 @@ const fn grow(
     )
 }
 
-/// The box of the corners with `corridor_m` on each side. The longitude margin uses the
-/// latitude that is farthest from the equator, where a degree is shortest.
+/// The box of the corners with `corridor_m` on each side. The margins are those of
+/// `shape::around` at the latitude that is farthest from the equator, where a degree is
+/// shortest, so near a pole the box takes every longitude.
 fn pad((low, high): (Coordinate, Coordinate), corridor_m: u32) -> Rect<f64> {
-    let latitude = f64::from(corridor_m) / corridor::METRES_PER_DEGREE;
-    let widest = low.latitude.abs().max(high.latitude.abs()).to_radians();
-    let longitude = latitude / widest.cos().max(0.01);
+    let farthest = Coordinate {
+        latitude: low.latitude.abs().max(high.latitude.abs()),
+        longitude: 0.0,
+    };
+    let margin = shape::around(farthest, f64::from(corridor_m));
+    let (latitude, longitude) = (margin.max().y - farthest.latitude, margin.max().x);
     Rect::new(
         Coord {
             x: low.longitude - longitude,

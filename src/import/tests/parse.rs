@@ -92,6 +92,18 @@ fn a_bad_qty_or_a_broken_record_names_the_line() {
     assert!(format!("{error:#}").contains("line 2"), "{error:#}");
     parse(&format!("{HEADER}Tarp,Shelter,,1,217,gram\nA,B\n")).unwrap_err();
     parse("").unwrap_err();
+    // The description of the first row takes two lines, so the bad row is on line 4.
+    let text = format!(
+        "{HEADER}Tarp,Shelter,\"two\nlines\",1,217,gram,,0,,\nPad,Sleep,,two,350,gram,,0,,\n"
+    );
+    let error = parse(&text).unwrap_err();
+    assert!(format!("{error:#}").contains("line 4"), "{error:#}");
+    // Excel ends each line with CRLF.
+    let error = parse(&text.replace('\n', "\r\n")).unwrap_err();
+    assert!(format!("{error:#}").contains("line 4"), "{error:#}");
+    let error = parse(&format!("{HEADER}Tarp,Shelter,,two,217,gram,,0,,\n").replace('\n', "\r\n"))
+        .unwrap_err();
+    assert!(format!("{error:#}").contains("line 2"), "{error:#}");
 }
 
 #[test]

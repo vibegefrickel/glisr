@@ -290,9 +290,17 @@ impl App {
     }
 
     /// Takes the adventures of the Routes tab. The search, the results and the running search
-    /// of an adventure that went away link nothing.
+    /// of an adventure that went away or changed its name link nothing. Another process can
+    /// remove the adventure, and SQLite then gives its id to the next new one. A rename in
+    /// glisr also drops the link, which saves the transport without a link and never to the
+    /// wrong adventure.
     pub(crate) fn set_adventures(&mut self, adventures: Vec<Adventure>) {
-        self.adventures = adventures;
+        let old = std::mem::replace(&mut self.adventures, adventures);
+        let name = |list: &[Adventure], id: AdventureId| {
+            list.iter()
+                .find(|adventure| adventure.id == id)
+                .map(|adventure| adventure.name.clone())
+        };
         let linked = [
             self.form.target.as_ref().map(|target| target.way),
             self.results.as_ref().and_then(|results| results.search.way),
@@ -300,7 +308,7 @@ impl App {
         ];
         for way in linked.into_iter().flatten() {
             if let Way::There(id) = way
-                && self.adventure(id).is_none()
+                && (self.adventure(id).is_none() || name(&self.adventures, id) != name(&old, id))
             {
                 self.forget_adventure(id);
             }

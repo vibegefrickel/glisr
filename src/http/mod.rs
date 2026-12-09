@@ -18,9 +18,13 @@ pub(crate) const USER_AGENT: &str = concat!(
     ")"
 );
 
-/// A clone shares the connections of the client. The connect gets the whole `timeout`.
+/// The longest wait for a connection. A server that drops the packets otherwise holds the
+/// request for the whole timeout, 120 s for Overpass, while the next mirror waits.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// A clone shares the connections of the client. The connect gets `CONNECT_TIMEOUT` at most.
 pub(crate) fn http_client(timeout: Duration) -> anyhow::Result<reqwest::Client> {
-    http_client_with_connect(timeout, timeout)
+    http_client_with_connect(timeout, timeout.min(CONNECT_TIMEOUT))
 }
 
 /// The client of `http_client` that also stops a connection that does not open within
@@ -101,21 +105,14 @@ fn status_of(error: &anyhow::Error) -> Option<u16> {
         .map(|status| status.code)
 }
 
+/// Tells if the server refused the request itself with the status 400 (Bad Request).
+pub(crate) fn refused(error: &anyhow::Error) -> bool {
+    status_of(error) == Some(400)
+}
+
 /// Tells if `error` is a status of `BUSY` that the waits did not clear.
 pub(crate) fn busy(error: &anyhow::Error) -> bool {
     status_of(error).is_some_and(|code| BUSY.contains(&code))
-}
-
-/// Tells if another server of the same service can answer: the request got no answer, the
-/// answer was 429 or a 5xx status, or its body was no JSON. A broken Overpass instance sends
-/// an HTML error page with the status 200.
-pub(crate) fn server_failed(error: &anyhow::Error) -> bool {
-    match status_of(error) {
-        Some(code) => code == 429 || code >= 500,
-        None => error
-            .chain()
-            .any(|cause| cause.is::<reqwest::Error>() || cause.is::<serde_json::Error>()),
-    }
 }
 
 /// Gets a JSON answer as `get_json` does. After a status of `BUSY`, the request waits for the

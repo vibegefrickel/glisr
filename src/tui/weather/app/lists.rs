@@ -9,14 +9,11 @@ impl App {
     /// Sorts the places again: the starred places first, then the others, each group in the order
     /// of the file. The filter ignores case and matches the title and the country.
     pub(super) fn refresh_order(&mut self) {
-        let filter = self.filter.text().to_lowercase();
+        let filter = crate::tui::picker::needle(&self.filter);
         let matches = |place: &Place| {
-            filter.is_empty()
-                || place.title().to_lowercase().contains(&filter)
-                || place
-                    .country
-                    .as_ref()
-                    .is_some_and(|country| country.to_lowercase().contains(&filter))
+            let title = place.title();
+            let texts = std::iter::once(title.as_str()).chain(place.country.as_deref());
+            crate::tui::picker::matches_any(&filter, texts)
         };
         let (starred, others): (Vec<usize>, Vec<usize>) = (0..self.places.len())
             .filter(|&index| matches(&self.places[index]))

@@ -84,7 +84,7 @@ fn g_r_without_an_adventure_or_on_the_closet_gives_a_message() {
             .app()
             .status
             .text
-            .contains("No adventure uses this list"),
+            .contains("No adventure uses this list. Enter in the Packing list box"),
         "{}",
         fixture.app().status.text
     );

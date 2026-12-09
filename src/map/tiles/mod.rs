@@ -11,7 +11,7 @@ mod tests;
 use tuilibr::cells::round_to_u32;
 
 use crate::{
-    chart::fit::{Fit, MAX_LATITUDE},
+    chart::fit::{Fit, mercator},
     model::Coordinate,
 };
 
@@ -80,16 +80,13 @@ pub(crate) fn share_of(coordinate: Coordinate) -> (f64, f64) {
     (x / size, y / size)
 }
 
-/// The world pixel of `coordinate` at `zoom`: x grows to the east, y to the south.
+/// The world pixel of `coordinate` at `zoom`: x grows to the east, y to the south. The
+/// projection is the one of the braille fit (`fit::mercator`).
 fn world_pixel(coordinate: Coordinate, zoom: u8) -> (f64, f64) {
     let size = world_size(zoom);
-    let x = (coordinate.longitude + 180.0) / 360.0 * size;
-    let latitude = coordinate
-        .latitude
-        .clamp(-MAX_LATITUDE, MAX_LATITUDE)
-        .to_radians();
-    let y = (1.0 - latitude.tan().asinh() / std::f64::consts::PI) / 2.0 * size;
-    (x, y)
+    let (x, y) = mercator(coordinate);
+    let turn = std::f64::consts::TAU;
+    ((x / turn + 0.5) * size, (0.5 - y / turn) * size)
 }
 
 impl MapFrame {

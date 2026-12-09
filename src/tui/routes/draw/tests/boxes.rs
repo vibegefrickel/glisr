@@ -205,6 +205,12 @@ fn the_forecast_box_shows_the_state_of_the_forecast() {
     let text = screen(&drawn(&mut app, 220, 120));
     assert!(text.contains("Fri 20 Nov  Slight rain showers"), "{text}");
     assert!(!text.contains("No forecast"), "{text}");
+    // The sun times take the zone of the forecast, but not of a forecast for other days or for
+    // another start: until the new fetch comes, they take the zone of the app.
+    app.zone = TimeZone::UTC;
+    assert_eq!(app.sun_zone(id), TimeZone::get("Europe/Berlin").unwrap());
+    app.adventures[index].end_date = day.tomorrow().ok();
+    assert_eq!(app.sun_zone(id), TimeZone::UTC);
 }
 
 #[test]

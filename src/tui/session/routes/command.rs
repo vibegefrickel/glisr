@@ -4,7 +4,7 @@
 //! question shows.
 
 use crate::tui::{
-    command::{Command, CommandLine},
+    command::Command,
     routes::{
         app::{App, Command as AppCommand, Overlay},
         keys::Action,
@@ -35,34 +35,11 @@ impl Session {
 }
 
 impl CommandTab for Session {
-    fn command_line(&mut self) -> Option<&mut CommandLine> {
-        match &mut self.app.overlay {
-            Some(Overlay::Command(line)) => Some(line),
-            _ => None,
-        }
-    }
-
-    fn open_command_line(&mut self) -> bool {
-        if self.app.overlay.is_some() {
-            return false;
-        }
-        self.app.keys.reset();
-        self.app.status.clear();
-        self.app.overlay = Some(Overlay::Command(CommandLine::new(Tab::Routes)));
-        true
-    }
-
-    fn close_command_line(&mut self) {
-        self.app.overlay = None;
-    }
+    crate::tui::session::command::shared_methods!(Tab::Routes);
 
     /// A waiting import question opens, as at the end of `on_event`.
     fn after_command(&mut self) {
         self.offer_question();
-    }
-
-    fn show_commands(&mut self) {
-        self.app.overlay = Some(Overlay::Commands);
     }
 
     /// On the Links box, the link under the cursor. Else the question of `x`: the adventure or
@@ -106,9 +83,5 @@ impl CommandTab for Session {
             _ => return,
         };
         self.run_action(action);
-    }
-
-    fn command_error(&mut self, text: String) {
-        self.app.status.error = Some(text);
     }
 }

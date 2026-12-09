@@ -21,14 +21,10 @@ pub(crate) enum Line {
 impl App {
     /// Sorts the adventures into the two groups and applies the filter.
     pub(crate) fn refresh_order(&mut self) {
-        let filter = self.filter.text().to_lowercase();
+        let filter = crate::tui::picker::needle(&self.filter);
         let matches = |adventure: &Adventure| {
-            filter.is_empty()
-                || adventure.name.to_lowercase().contains(&filter)
-                || adventure
-                    .region
-                    .as_ref()
-                    .is_some_and(|region| region.to_lowercase().contains(&filter))
+            let texts = std::iter::once(adventure.name.as_str()).chain(adventure.region.as_deref());
+            crate::tui::picker::matches_any(&filter, texts)
         };
         let (planned, done) = Adventure::sorted_groups(
             (0..self.adventures.len()).filter(|&index| matches(&self.adventures[index])),

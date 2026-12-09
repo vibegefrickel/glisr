@@ -95,8 +95,21 @@ pub(crate) const fn picker_scroll(cursor: usize, rows: usize) -> usize {
 
 /// `true` when `filter`, trimmed and in lower case, is part of `text` in lower case.
 pub(crate) fn filter_matches(filter: &TextField, text: &str) -> bool {
-    text.to_lowercase()
-        .contains(&filter.text().trim().to_lowercase())
+    matches_any(&needle(filter), [text])
+}
+
+/// The text of a filter, trimmed and in lower case: the one rule of every picker and every `/`
+/// filter of the lists. Build it once per list, not once per line.
+pub(crate) fn needle(filter: &TextField) -> String {
+    filter.text().trim().to_lowercase()
+}
+
+/// `true` when `needle` (`needle`) is empty or is part of one of `texts` in lower case.
+pub(crate) fn matches_any<'a>(needle: &str, texts: impl IntoIterator<Item = &'a str>) -> bool {
+    needle.is_empty()
+        || texts
+            .into_iter()
+            .any(|text| text.to_lowercase().contains(needle))
 }
 
 /// The open picker as the draw needs it.
@@ -284,6 +297,18 @@ mod tests {
         let key = press(KeyCode::F(2), KeyModifiers::NONE);
         picker_key(&mut filter, &mut cursor, 3, &key);
         assert_eq!(cursor, 1);
+    }
+
+    /// Each list and each picker share one rule: a space at the end of the filter and the case
+    /// do not count, and an empty filter matches all.
+    #[test]
+    fn the_filter_ignores_the_case_and_the_spaces_at_its_ends() {
+        let needle = needle(&TextField::from(" Tent "));
+        assert_eq!(needle, "tent");
+        assert!(matches_any(&needle, ["Duplex tent"]));
+        assert!(matches_any(&needle, ["Stove", "Tent pegs"]));
+        assert!(!matches_any(&needle, ["Stove"]));
+        assert!(matches_any("", ["Stove"]));
     }
 
     #[test]

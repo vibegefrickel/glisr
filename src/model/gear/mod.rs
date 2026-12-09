@@ -3,6 +3,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::HashMap;
 use std::fmt;
 use std::iter::Sum;
 use std::ops::Mul;
@@ -322,6 +323,12 @@ impl Library {
     /// Finds an item by id, because a row holds only the id.
     pub(crate) fn item(&self, id: ItemId) -> Option<&Item> {
         self.items.iter().find(|item| item.id == id)
+    }
+
+    /// The items by their ids, for a draw or a sort that looks up an item per line: `item`
+    /// searches the list, so a closet of 500 items costs 500 steps per line.
+    pub(crate) fn item_index(&self) -> HashMap<ItemId, &Item> {
+        self.items.iter().map(|item| (item.id, item)).collect()
     }
 
     /// Finds a list by id, for the screen that opens a list.

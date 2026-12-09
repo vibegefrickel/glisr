@@ -13,6 +13,7 @@ use crate::{
             format,
         },
         links::adventures_of,
+        picker,
     },
 };
 
@@ -107,35 +108,40 @@ impl App {
         uses
     }
 
-    /// `true` when the filter of the right pane is empty or matches the name or the description
-    /// of `item`. The match ignores the case.
-    pub(crate) fn item_matches(&self, item: &Item) -> bool {
-        text_matches(&self.content_filter_text(), &item.name, &item.description)
-    }
-
     /// `true` when the filter of the right pane matches the name or the description of `list`.
     pub(crate) fn list_matches(&self, list: &List) -> bool {
-        text_matches(&self.content_filter_text(), &list.name, &list.description)
+        picker::matches_any(
+            &self.content_filter_text(),
+            [list.name.as_str(), list.description.as_str()],
+        )
     }
 
     /// The filter of the right pane in lower case, for the match without case.
     fn content_filter_text(&self) -> String {
-        self.content_filter.text().to_lowercase()
+        picker::needle(&self.content_filter)
     }
 
     /// The closet categories with their items. A heading without a match of the filter goes
     /// away, but an empty category stays while the filter is empty.
     fn closet_lines(&self) -> Vec<ContentLine> {
         let filtering = !self.content_filter.is_empty();
+        let filter = self.content_filter_text();
+        // One pass over the items, so a closet of many items and categories stays linear.
+        let mut by_category: HashMap<ClosetCategoryId, Vec<ContentLine>> = HashMap::new();
+        for item in self
+            .library
+            .items
+            .iter()
+            .filter(|item| item_matches(&filter, item))
+        {
+            by_category
+                .entry(item.closet_category)
+                .or_default()
+                .push(ContentLine::Item(item.id));
+        }
         let mut lines = Vec::new();
         for category in &self.library.closet_categories {
-            let items: Vec<ContentLine> = self
-                .library
-                .items
-                .iter()
-                .filter(|item| item.closet_category == category.id && self.item_matches(item))
-                .map(|item| ContentLine::Item(item.id))
-                .collect();
+            let items = by_category.remove(&category.id).unwrap_or_default();
             if filtering && items.is_empty() {
                 continue;
             }
@@ -168,21 +174,23 @@ impl App {
     /// item. The details show the note.
     fn row_lines(&self, list: &List) -> Vec<ContentLine> {
         let filtering = !self.content_filter.is_empty();
+        let filter = self.content_filter_text();
+        let items = self.library.item_index();
         let mut lines = Vec::new();
         for category in &list.categories {
             let mut rows: Vec<&Row> = category
                 .rows
                 .iter()
                 .filter(|row| {
-                    self.library
-                        .item(row.item)
-                        .is_some_and(|item| self.item_matches(item))
+                    items
+                        .get(&row.item)
+                        .is_some_and(|item| item_matches(&filter, item))
                 })
                 .collect();
             if filtering && rows.is_empty() {
                 continue;
             }
-            self.order.sort(&mut rows, &self.library);
+            self.order.sort(&mut rows, &items);
             push_heading(&mut lines, ContentLine::Category(category.id));
             lines.extend(rows.iter().map(|row| ContentLine::Row(category.id, row.id)));
         }
@@ -216,9 +224,8 @@ fn push_heading(lines: &mut Vec<ContentLine>, heading: ContentLine) {
     lines.push(heading);
 }
 
-/// `true` when `filter` is empty or is part of `name` or `description` in lower case.
-fn text_matches(filter: &str, name: &str, description: &str) -> bool {
-    filter.is_empty()
-        || name.to_lowercase().contains(filter)
-        || description.to_lowercase().contains(filter)
+/// `true` when `filter` (`picker::needle`) is empty or is part of the name or the description
+/// of `item`.
+fn item_matches(filter: &str, item: &Item) -> bool {
+    picker::matches_any(filter, [item.name.as_str(), item.description.as_str()])
 }

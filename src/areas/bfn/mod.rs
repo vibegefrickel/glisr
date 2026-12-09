@@ -178,18 +178,7 @@ async fn layer_areas(
     let mut full = false;
     for filter in filters {
         let url = url(base, layer, filter).map_err(Failure::Final)?;
-        let collection = match get(client, url.clone()).await {
-            Err(Failure::Retry(error)) => {
-                tracing::warn!(
-                    error = format!("{error:#}"),
-                    layer,
-                    "a request to the BfN failed, one retry follows"
-                );
-                tokio::time::sleep(retry).await;
-                get(client, url).await
-            }
-            first => first,
-        }?;
+        let collection = get_retried(client, url, retry, layer).await?;
         full |= collection.features.total >= COUNT;
         areas.extend(
             parse(collection, class)
@@ -212,6 +201,27 @@ impl Failure {
         match self {
             Self::Retry(error) | Self::Final(error) => error,
         }
+    }
+}
+
+/// The GeoJSON answer of `url`, with one retry after `wait` when a retry can help.
+async fn get_retried(
+    client: &reqwest::Client,
+    url: reqwest::Url,
+    wait: Duration,
+    layer: &str,
+) -> Result<Collection, Failure> {
+    match get(client, url.clone()).await {
+        Err(Failure::Retry(error)) => {
+            tracing::warn!(
+                error = format!("{error:#}"),
+                layer,
+                "a request to the BfN failed, one retry follows"
+            );
+            tokio::time::sleep(wait).await;
+            get(client, url).await
+        }
+        first => first,
     }
 }
 
@@ -257,19 +267,9 @@ pub(crate) async fn page(
     (start, count): (usize, usize),
 ) -> Result<(Vec<Area>, usize)> {
     let url = page_url(base, layer, (start, count))?;
-    let collection = match get(client, url.clone()).await {
-        Err(Failure::Retry(error)) => {
-            tracing::warn!(
-                error = format!("{error:#}"),
-                layer,
-                "retry a page of the BfN"
-            );
-            tokio::time::sleep(RETRY_WAIT).await;
-            get(client, url).await
-        }
-        first => first,
-    }
-    .map_err(Failure::into_error)?;
+    let collection = get_retried(client, url, RETRY_WAIT, layer)
+        .await
+        .map_err(Failure::into_error)?;
     let features = collection.features.total;
     Ok((parse(collection, class), features))
 }

@@ -48,6 +48,9 @@ impl Columns {
 /// Reads the rows of the CSV text in file order and drops a BOM at the start.
 pub(crate) fn parse(text: &str) -> Result<Vec<ImportRow>> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    // The reader ends a CRLF record at the `\r` and counts its `\n` in the next record, so the
+    // line of each record would be one too low.
+    let text = text.replace("\r\n", "\n");
     let mut reader = ::csv::ReaderBuilder::new()
         .trim(::csv::Trim::All)
         .from_reader(text.as_bytes());
@@ -55,8 +58,10 @@ pub(crate) fn parse(text: &str) -> Result<Vec<ImportRow>> {
     let columns = Columns::of(&headers)?;
     let mut rows = Vec::new();
     for (index, record) in reader.records().enumerate() {
-        let line = index + 2;
-        let record = record.with_context(|| format!("read line {line} of the CSV"))?;
+        let record = record.with_context(|| format!("read record {} of the CSV", index + 1))?;
+        // A quoted field with a line break makes the record longer than one line, so the
+        // position of the reader gives the line, not the count of the records.
+        let line = record.position().map_or(0, ::csv::Position::line);
         rows.push(read_row(&columns, &record).with_context(|| format!("line {line} of the CSV"))?);
     }
     Ok(rows)

@@ -280,15 +280,13 @@ fn zoomed_box(app: &App) -> Option<(Coordinate, Coordinate)> {
 
 /// The POIs of the track on top on the map.
 fn pins(app: &App, adventure: &Adventure) -> Vec<Pin> {
-    let focused = app
-        .focus_of(adventure.id)
-        .map(|focus| focus.osm_id.as_str());
+    let focused = app.focus_of(adventure.id);
     app.shown_pois(adventure)
         .map_or(&[][..], |(_, pois)| pois)
         .iter()
         .map(|poi| Pin {
             at: poi.at,
-            focused: focused == Some(poi.osm_id.as_str()),
+            focused: focused.is_some_and(|focus| focus.is(poi)),
             group: poi.category.group(),
         })
         .collect()

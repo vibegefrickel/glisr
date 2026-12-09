@@ -144,8 +144,9 @@ impl App {
     pub(crate) fn fill_way_there(&mut self, id: AdventureId) -> Option<Command> {
         let adventure = self.adventure(id)?;
         let Some(point) = adventure.plan_track().map(|track| track.stats.start) else {
-            self.status.error =
-                Some("the adventure has no track: import one with i in the Routes tab".to_owned());
+            self.status.error = Some(
+                "the adventure has no track: import one with :import in the Routes tab".to_owned(),
+            );
             return None;
         };
         let track = adventure
@@ -153,13 +154,18 @@ impl App {
             .clone()
             .filter(|region| !region.trim().is_empty())
             .unwrap_or_else(|| adventure.name.clone());
-        // A past trip searches from today, because Transitous has no connections for the past.
+        // A later trip departs at `LEAVE_AT` on its first day. A trip that starts today departs
+        // now, because 07:00 can be past. A past trip and a trip without dates search from
+        // today at `LEAVE_AT`, because Transitous has no connections for the past.
+        let today = self.today();
+        let (date, time) = match adventure.range_on(today).map(|(start, _)| start) {
+            Some(start) if start > today => (Some(start), Some(LEAVE_AT)),
+            Some(start) if start == today => (None, None),
+            _ => (None, Some(LEAVE_AT)),
+        };
         let spoken = Spoken {
-            date: adventure
-                .range_on(self.today())
-                .map(|(start, _)| start)
-                .filter(|&start| start >= self.today()),
-            time: Some(LEAVE_AT),
+            date,
+            time,
             anchor: Anchor::At,
             rest: track.clone(),
         };

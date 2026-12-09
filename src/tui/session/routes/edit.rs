@@ -114,6 +114,11 @@ impl Session {
         {
             self.gear_stale = true;
         }
+        if written.is_ok()
+            && let Edit::Rename(id, name) = edit
+        {
+            self.adventure_renamed(*id, name);
+        }
         // The removal is in the store, also when the reload below fails.
         if written.is_ok()
             && let Edit::RemoveAdventure(id) = edit

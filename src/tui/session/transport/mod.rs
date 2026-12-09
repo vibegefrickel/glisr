@@ -10,6 +10,7 @@ use std::{
     time::Duration,
 };
 
+use anyhow::Context;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use jiff::tz::TimeZone;
 use tokio::sync::mpsc;
@@ -24,7 +25,7 @@ use crate::{
     store::{Shown, Store},
     transit::{self, Search},
     tui::{
-        command::{Command as LineCommand, CommandLine},
+        command::Command as LineCommand,
         links::{Navigate, PackingList},
         session::{
             command::{CommandTab, NOTHING_SELECTED, yes},
@@ -254,7 +255,10 @@ impl Session {
                     .adventure(adventure)
                     .map_or("", |adventure| adventure.name.as_str());
                 let text = format!("linked the transport to \"{name}\"");
-                self.write(self.store.link_transport(id, self.shown(adventure)), &text);
+                let linked = self
+                    .shown(adventure)
+                    .and_then(|shown| self.store.link_transport(id, shown));
+                self.write(linked, &text);
             }
             Some(Command::Unlink(id)) => self.unlink(id),
             Some(Command::Open(url)) => editor::open_url(
@@ -348,8 +352,8 @@ impl Session {
         let saved = match way {
             Some(Way::Back(id)) => self.store.save_way_back(id, draft).map(|()| id),
             Some(Way::There(adventure)) => self
-                .store
-                .save_transport(draft, Some(self.shown(adventure))),
+                .shown(adventure)
+                .and_then(|shown| self.store.save_transport(draft, Some(shown))),
             None => self.store.save_transport(draft, None),
         };
         match saved {
@@ -416,15 +420,14 @@ impl Session {
     }
 
     /// The adventure with the name that the tab shows, so the store refuses a row that another
-    /// process gave its id.
-    fn shown(&self, id: AdventureId) -> Shown {
-        Shown {
+    /// process gave its id. An adventure that the tab no longer shows is an error, never a
+    /// write by a bare id.
+    fn shown(&self, id: AdventureId) -> anyhow::Result<Shown> {
+        let adventure = self.app.adventure(id).context("the adventure is gone")?;
+        Ok(Shown {
             id,
-            name: self
-                .app
-                .adventure(id)
-                .map(|adventure| adventure.name.clone()),
-        }
+            name: Some(adventure.name.clone()),
+        })
     }
 
     /// `A` on a linked transport: the link goes, and the transport stays.
@@ -462,34 +465,11 @@ impl Session {
 }
 
 impl CommandTab for Session {
-    fn command_line(&mut self) -> Option<&mut CommandLine> {
-        match &mut self.app.overlay {
-            Some(Overlay::Command(line)) => Some(line),
-            _ => None,
-        }
-    }
-
-    fn open_command_line(&mut self) -> bool {
-        if self.app.overlay.is_some() {
-            return false;
-        }
-        self.app.keys.reset();
-        self.app.status.clear();
-        self.app.overlay = Some(Overlay::Command(CommandLine::new(Tab::Transport)));
-        true
-    }
-
-    fn close_command_line(&mut self) {
-        self.app.overlay = None;
-    }
+    crate::tui::session::command::shared_methods!(Tab::Transport);
 
     /// The waiting hits of a place open after the command, as after a question.
     fn after_command(&mut self) {
         self.app.open_ready();
-    }
-
-    fn show_commands(&mut self) {
-        self.app.overlay = Some(Overlay::Commands);
     }
 
     /// `x`: the selected transport.
@@ -512,9 +492,5 @@ impl CommandTab for Session {
         if command == LineCommand::Sheet {
             self.write_sheet();
         }
-    }
-
-    fn command_error(&mut self, text: String) {
-        self.app.status.error = Some(text);
     }
 }

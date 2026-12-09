@@ -11,9 +11,8 @@ impl App {
     /// others, each group in the order of the store. The filter ignores case and matches the
     /// list names. It never hides the fixed entries.
     pub(super) fn refresh_entries(&mut self) {
-        let filter = self.entry_filter.text().to_lowercase();
-        let matches =
-            |list: &&List| filter.is_empty() || list.name.to_lowercase().contains(&filter);
+        let filter = crate::tui::picker::needle(&self.entry_filter);
+        let matches = |list: &&List| crate::tui::picker::matches_any(&filter, [list.name.as_str()]);
         let (starred, others): (Vec<&List>, Vec<&List>) = self
             .library
             .lists

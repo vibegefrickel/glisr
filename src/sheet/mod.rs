@@ -20,7 +20,7 @@ use jiff::tz::TimeZone;
 use self::content::Content;
 use crate::{
     map::layer,
-    model::{Adventure, AdventureId, Coordinate, Forecast, Library, List, Place, TrackKind, Trip},
+    model::{Adventure, AdventureId, Forecast, Library, List, Place, Trip},
     store::Store,
     tracks::{file, shape::Shape},
 };
@@ -35,16 +35,17 @@ pub(crate) struct Prepared {
     pub(crate) back: Option<Trip>,
 }
 
-/// Reads the adventure `id` for its sheet: the planned track, else the tracked track.
+/// Reads the adventure `id` for its sheet: the track on top, the tracked track when the
+/// adventure has both. The POIs, the areas and their km belong to that track (`Content`), so
+/// the maps and the profile take it too.
 pub(crate) fn prepare(store: &Store, id: AdventureId) -> Result<Prepared> {
     let adventure = store
         .adventures()?
         .into_iter()
         .find(|adventure| adventure.id == id)
         .context("the adventure is gone")?;
-    let kind = [TrackKind::Planned, TrackKind::Tracked]
-        .into_iter()
-        .find(|&kind| adventure.track(kind).is_some())
+    let kind = adventure
+        .top_track()
         .with_context(|| format!("\"{}\" has no track for a sheet", adventure.name))?;
     let bytes = store
         .track_file(id, kind)?
@@ -84,9 +85,8 @@ pub(crate) async fn write(
     };
     let sections = sections::plan(&prepared.shape, height);
     let (mut maps, mut pictures) = (Vec::new(), Vec::new());
-    let count = sections.len();
     for (index, &section) in sections.iter().enumerate() {
-        let part = part(&prepared.shape, section, index + 1 == count);
+        let part = sections::part(&prepared.shape, section);
         let lines = (prepared.shape.lines.as_slice(), part.as_slice());
         let layer = (adventure.map_layer, height(index));
         match map::picture(tiles, lines, content.pins(), layer).await {
@@ -119,26 +119,6 @@ pub(crate) async fn write(
         write_sheet(&dir, &prefix, &stem, &bytes)
     })
     .await?
-}
-
-/// The lines of `shape` on `section`, each run of points on the section as one line.
-fn part(shape: &Shape, section: sections::Section, last: bool) -> Vec<Vec<Coordinate>> {
-    let mut metres = shape.metres.iter();
-    let mut parts = Vec::new();
-    for line in &shape.lines {
-        let mut run = Vec::new();
-        for (&point, &at) in line.iter().zip(metres.by_ref()) {
-            if section.holds(at, last) {
-                run.push(point);
-            } else if !run.is_empty() {
-                parts.push(std::mem::take(&mut run));
-            }
-        }
-        if !run.is_empty() {
-            parts.push(run);
-        }
-    }
-    parts
 }
 
 /// Opens `path` with the macOS command `open`, so the default viewer shows the sheet for the

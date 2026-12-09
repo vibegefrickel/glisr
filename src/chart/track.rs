@@ -69,8 +69,18 @@ impl Viewport {
         cells
     }
 
-    /// The dots from `from` to `to`, both ends included.
+    /// The dots from `from` to `to`, both ends included. A step with both ends on one outer
+    /// side of the grid sets no dot, so a long track zoomed to a small box costs no dot per
+    /// metre outside.
     fn join(&self, cells: &mut Cells, from: (i64, i64), to: (i64, i64)) {
+        let (columns, rows) = (self.dot_columns(), self.dot_rows());
+        let outside = (from.0 < 0 && to.0 < 0)
+            || (from.1 < 0 && to.1 < 0)
+            || (from.0 >= columns && to.0 >= columns)
+            || (from.1 >= rows && to.1 >= rows);
+        if outside {
+            return;
+        }
         let steps = (to.0 - from.0).abs().max((to.1 - from.1).abs());
         for step in 0..=steps {
             let part = if steps == 0 {
@@ -83,6 +93,15 @@ impl Viewport {
             };
             self.set(cells, (along(from.0, to.0), along(from.1, to.1)));
         }
+    }
+
+    /// The dots across and down the grid.
+    fn dot_columns(&self) -> i64 {
+        i64::try_from(self.width * 2).unwrap_or(i64::MAX)
+    }
+
+    fn dot_rows(&self) -> i64 {
+        i64::try_from(self.height * 4).unwrap_or(i64::MAX)
     }
 
     /// Sets one dot. A dot outside the grid stays out.
@@ -176,6 +195,23 @@ mod tests {
         let viewport = Viewport::fit(at(50.0, 10.0), at(50.0, 11.0), (4, 1), CELL).unwrap();
         let cells = viewport.cells(&[vec![at(50.0, 20.0)], vec![at(80.0, 10.5)]]);
         assert!(cells.iter().flatten().all(|&bits| bits == 0));
+    }
+
+    /// A step far outside on one side sets no dot, and a step that crosses the grid still draws
+    /// its dots inside.
+    #[test]
+    fn a_step_outside_draws_nothing_and_a_step_across_draws_its_part() {
+        let viewport = Viewport::fit(at(50.0, 10.0), at(50.0, 11.0), (4, 2), CELL).unwrap();
+        let far = vec![at(50.0, 20.0), at(50.0, 30.0)];
+        assert!(
+            viewport
+                .cells(&[far])
+                .iter()
+                .flatten()
+                .all(|&bits| bits == 0)
+        );
+        let across = vec![at(50.0, 0.0), at(50.0, 20.0)];
+        assert_eq!(text(&viewport.cells(&[across])), ["⠀⠀⠀⠀", "⠉⠉⠉⠉"]);
     }
 
     #[test]

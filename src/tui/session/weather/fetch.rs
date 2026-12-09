@@ -4,7 +4,10 @@
 use tokio::task::JoinHandle;
 
 use crate::{
-    meteo::update::fetch_and_cache, model::Place, msg::Msg, tui::session::weather::Session,
+    meteo::update::fetch_and_cache,
+    model::Place,
+    msg::Msg,
+    tui::session::{task, weather::Session},
 };
 
 impl Session {
@@ -36,9 +39,10 @@ impl Session {
         let paths = self.paths.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let result = fetch_and_cache(&site, &places, days, &paths)
-                .await
-                .map_err(|error| format!("{error:#}"));
+            // A panic of the fetch still sends both messages, so `fetching` ends.
+            let result =
+                task::caught(async move { fetch_and_cache(&site, &places, days, &paths).await })
+                    .await;
             if tx.send(Msg::ForecastsFetched(result)).is_err() {
                 tracing::debug!("the loop ended before the fetch");
             }

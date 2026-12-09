@@ -36,7 +36,7 @@ impl App {
         };
         match adventures_of(&self.adventures, list).as_slice() {
             [] => {
-                "No adventure uses this list. p in the Routes tab links one."
+                "No adventure uses this list. Enter in the Packing list box of the Routes tab links one."
                     .clone_into(&mut self.status.text);
                 None
             }

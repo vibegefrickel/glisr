@@ -37,6 +37,49 @@ fn a_long_track_stops_at_the_page_limit() {
     assert_eq!(plan(&Shape::new(Vec::new(), Vec::new()), heights).len(), 1);
 }
 
+/// A route of 3 points 60 km apart: each section gets the line between its two ends, so the
+/// plan does not take one page per point at a scale of 0.
+#[test]
+fn a_sparse_route_gives_the_line_of_each_section_and_its_scale() {
+    let sparse = Shape::new(
+        vec![east(120.0).lines[0].iter().step_by(600).copied().collect()],
+        Vec::new(),
+    );
+    assert_eq!(sparse.lines[0].len(), 3);
+    assert_eq!(plan(&sparse, heights).len(), MAX_PAGES);
+    let third = sparse.metres[2] / 3.0;
+    let middle = Section {
+        from_m: third,
+        to_m: 2.0 * third,
+    };
+    let lines = part(&sparse, middle);
+    let [line] = lines.as_slice() else {
+        panic!("{lines:?}")
+    };
+    // From the start of the section through the middle point to its end.
+    assert_eq!(line.len(), 3);
+    assert_eq!(line[1], sparse.lines[0][1]);
+    let at_start = crate::tracks::shape::point_at(&sparse, third).unwrap();
+    assert!((line[0].longitude - at_start.longitude).abs() < 1e-9);
+    assert!(scale(&points(&sparse, middle), heights(1)) > 100_000.0);
+}
+
+/// Each line gives its own part, and a lone point counts when it lies on the section.
+#[test]
+fn each_line_gives_its_part() {
+    let one = east(2.0);
+    let two = Shape::new(
+        vec![one.lines[0].clone(), vec![one.lines[0][0]]],
+        Vec::new(),
+    );
+    let whole = Section {
+        from_m: 0.0,
+        to_m: *two.metres.last().unwrap(),
+    };
+    let lengths: Vec<usize> = part(&two, whole).iter().map(Vec::len).collect();
+    assert_eq!(lengths, [21, 1]);
+}
+
 #[test]
 fn the_last_section_keeps_its_end() {
     let section = Section {

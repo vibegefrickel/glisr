@@ -25,12 +25,15 @@ impl App {
     pub(super) fn start_marker(&mut self) {
         self.in_box = true;
         self.detail_follow = true;
-        let from = self
+        let length = f64::from(self.top_length());
+        let (from, to) = self
             .marker_shape()
             .and_then(|shape| self.map_view.track_span(shape))
-            .map_or(0.0, |(from, _)| from);
+            .unwrap_or((0.0, length));
         let step = f64::from(MARKER_STEP_M);
-        self.profile_marker = cells::round_to_u32((from / step).ceil() * step);
+        // The next full km, unless the part in view or the track ends before it.
+        let start = ((from / step).ceil() * step).min(to).min(length);
+        self.profile_marker = cells::round_to_u32(start);
         self.map_view.held = Some(self.map_view.zoomed_frame().map_or(Cut::Whole, Cut::Inside));
         self.follow_marker();
     }

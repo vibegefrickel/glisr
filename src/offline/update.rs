@@ -224,6 +224,11 @@ fn build(
         .close()
         .map_err(|(_, error)| error)
         .context("close the new offline file")?;
+    // The build writes without syncs, so the data must reach the disk before the rename does.
+    // On macOS, `sync_all` is `F_FULLFSYNC`.
+    File::open(&new)
+        .and_then(|written| written.sync_all())
+        .with_context(|| format!("sync {}", new.display()))?;
     let file = super::file_in(&work.directory);
     std::fs::rename(&new, &file).with_context(|| format!("rename {}", new.display()))
 }

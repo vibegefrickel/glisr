@@ -46,12 +46,17 @@ pub(crate) fn of_segments(segments: &[Vec<Point>], timed: bool) -> Option<Stats>
     let times = timed
         .then(|| times(segments))
         .flatten()
-        .map(|(total, moving)| (Some(whole(total)), Some(whole(moving))));
+        .map(|(total, moving)| {
+            (
+                Some(cells::round_to_u32(total)),
+                Some(cells::round_to_u32(moving)),
+            )
+        });
     let (total_s, moving_s) = times.unwrap_or_default();
     Some(Stats {
-        distance_m: whole(segments.iter().map(|segment| length(segment)).sum()),
-        ascent_m: whole(ascent),
-        descent_m: whole(descent),
+        distance_m: cells::round_to_u32(segments.iter().map(|segment| length(segment)).sum()),
+        ascent_m: cells::round_to_u32(ascent),
+        descent_m: cells::round_to_u32(descent),
         lowest_m: elevations().reduce(f64::min).map(height),
         highest_m: elevations().reduce(f64::max).map(height),
         total_s,
@@ -182,12 +187,6 @@ fn elapsed(from: &Point, to: &Point) -> f64 {
         (Some(from), Some(to)) => to.duration_since(from).as_secs_f64(),
         _ => 0.0,
     }
-}
-
-/// A distance or a climb in whole metres, or a time in whole seconds. A negative value is 0.
-fn whole(value: f64) -> u32 {
-    let whole = cells::trunc_to_i64(value.round()).clamp(0, i64::from(u32::MAX));
-    u32::try_from(whole).unwrap_or(u32::MAX)
 }
 
 /// An elevation in whole metres. The Dead Sea and Mount Everest both fit.

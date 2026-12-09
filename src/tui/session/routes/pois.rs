@@ -66,6 +66,20 @@ fn refetch_text(areas: Refetch, pois: Refetch) -> String {
 impl Session {
     /// `r`: fetches the areas and the POIs of the track again.
     pub(super) fn fetch_along(&mut self, id: AdventureId, kind: TrackKind) {
+        // A failed read of the shape stays in the cache, so a held key does not read a broken
+        // file again and again. Only `r` reads it again.
+        if self
+            .app
+            .shapes
+            .get(&id)
+            .is_some_and(|shapes| shapes.error(kind).is_some())
+        {
+            self.app.drop_shapes(id);
+            self.app.status.error = None;
+            self.follow_selection();
+            "The track loads again. r again later.".clone_into(&mut self.app.status.text);
+            return;
+        }
         let areas = self.fetch_areas(id, kind);
         let pois = self.fetch_pois(id, kind);
         self.app.status.text = refetch_text(areas, pois);

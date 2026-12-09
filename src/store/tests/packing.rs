@@ -105,6 +105,25 @@ fn a_failed_copy_leaves_no_list() {
         .copy_list_to_adventure(crate::model::ListId(99), "Copy", adventure)
         .unwrap_err();
     assert!(error.to_string().contains("list 99"), "{error}");
+    // An activity that this release does not know gives no kind for the copy.
+    let connection = Connection::open(&bench.path).unwrap();
+    connection
+        .execute_batch("PRAGMA ignore_check_constraints = ON;")
+        .unwrap();
+    connection
+        .execute(
+            "UPDATE adventures SET activity = 'ski' WHERE id = ?1",
+            [adventure.0],
+        )
+        .unwrap();
+    let error = bench
+        .store
+        .copy_list_to_adventure(template, "Copy", adventure)
+        .unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        format!("the adventure {} has the activity ski", adventure.0)
+    );
     assert_eq!(bench.library().lists.len(), 1);
     assert_eq!(bench.count("categories"), 1);
     assert_eq!(bench.count("rows"), 2);

@@ -20,7 +20,8 @@ const BLOCK: usize = 256;
 const SLACK: f64 = 1e-3;
 
 /// The POIs of `found` within `corridor_m` of the track `lines`, with their place, by their
-/// metre. A second POI with the same OSM id drops.
+/// metre. A second POI with the same OSM id drops. A POI that the track passes twice, as a spring
+/// on an out-and-back trail, comes once for each pass, with the km of that pass.
 pub(crate) fn place(lines: &[Vec<Coordinate>], found: Vec<Poi>, corridor_m: u32) -> Vec<Poi> {
     let segments = along(lines);
     let blocks = blocks(&segments);
@@ -28,13 +29,14 @@ pub(crate) fn place(lines: &[Vec<Coordinate>], found: Vec<Poi>, corridor_m: u32)
     let mut placed: Vec<Poi> = found
         .into_iter()
         .filter(|poi| seen.insert(poi.osm_id.clone()))
-        .filter_map(|mut poi| {
-            let (at_m, off_m) = closest(&blocks, poi.at)?;
-            (off_m <= corridor_m).then(|| {
-                poi.at_m = at_m;
-                poi.off_m = off_m;
-                poi
-            })
+        .flat_map(|poi| {
+            passes(&blocks, poi.at, corridor_m)
+                .into_iter()
+                .map(move |(at_m, off_m)| Poi {
+                    at_m,
+                    off_m,
+                    ..poi.clone()
+                })
         })
         .collect();
     placed.sort_by(|first, second| {
@@ -113,10 +115,12 @@ impl<'a> Block<'a> {
     }
 }
 
-/// The metre of the closest point of the track to `target` and the distance to it, both whole
-/// metres. `None` for a track without a point. The blocks go nearest box first, and of two equal
-/// distances the first pair of the track wins.
-fn closest(blocks: &[Block<'_>], target: Coordinate) -> Option<(u32, u32)> {
+/// The place of `target` on each pass of the track within `corridor_m`, by the metre: the metre
+/// of the closest point of the pass and the distance to it, both whole metres. A pass is a run of
+/// pairs within the corridor. Two passes lie more than twice the corridor apart along the track,
+/// so a switchback near the POI stays one pass. The blocks far from `target` give no pair, and of
+/// two equal distances in a pass the first pair of the track wins.
+fn passes(blocks: &[Block<'_>], target: Coordinate, corridor_m: u32) -> Vec<(u32, u32)> {
     // Each point moves to within 180° of the POI, so a track across the antimeridian keeps its
     // short segments.
     let flat = |point: Coordinate| {
@@ -124,39 +128,43 @@ fn closest(blocks: &[Block<'_>], target: Coordinate) -> Option<(u32, u32)> {
         plane(Coordinate { longitude, ..point }, target.latitude)
     };
     let here = flat(target);
-    let mut order: Vec<(f64, usize)> = blocks
+    let corridor = f64::from(corridor_m);
+    let mut pairs: Vec<(f64, f64)> = Vec::new();
+    for block in blocks
         .iter()
-        .map(|block| block.least(target))
-        .zip(0..)
-        .collect();
-    order.sort_by(|first, second| first.0.total_cmp(&second.0));
-    let mut best: Option<(f64, (usize, usize), f64)> = None;
-    for (least, index) in order {
-        if best.is_some_and(|(off, ..)| least - SLACK > off) {
-            break;
-        }
-        let mut consider = |off: f64, pair: usize, at: f64| {
-            if best.is_none_or(|(best_off, key, _)| (off, (index, pair)) < (best_off, key)) {
-                best = Some((off, (index, pair), at));
-            }
-        };
-        let points = blocks[index].points;
-        if let [lone] = points {
+        .filter(|block| block.least(target) - SLACK <= corridor)
+    {
+        if let [lone] = block.points {
             let at = flat(lone.point);
-            consider(off_segment(here, at, at), 0, lone.metres);
+            pairs.push((lone.metres, off_segment(here, at, at)));
         }
-        for (pair, window) in points.windows(2).enumerate() {
+        for window in block.points.windows(2) {
             let [from, to] = window else { continue };
             let (start, end) = (flat(from.point), flat(to.point));
             let share = share_on_segment(here, start, end);
-            consider(
-                off_segment(here, start, end),
-                pair,
-                share.mul_add(to.metres - from.metres, from.metres),
-            );
+            let at = share.mul_add(to.metres - from.metres, from.metres);
+            pairs.push((at, off_segment(here, start, end)));
         }
     }
-    best.map(|(off, _, at)| (metres(at), metres(off)))
+    pairs.retain(|&(_, off)| metres(off) <= corridor_m);
+    pairs.sort_by(|first, second| first.0.total_cmp(&second.0));
+    let mut passes: Vec<(f64, f64)> = Vec::new();
+    let mut previous = f64::NEG_INFINITY;
+    for (at, off) in pairs {
+        match passes.last_mut() {
+            Some(best) if at - previous <= 2.0 * corridor => {
+                if off < best.1 {
+                    *best = (at, off);
+                }
+            }
+            _ => passes.push((at, off)),
+        }
+        previous = at;
+    }
+    passes
+        .into_iter()
+        .map(|(at, off)| (metres(at), metres(off)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -316,12 +324,41 @@ mod tests {
             } else {
                 at(50.7 + next() * 0.4, 9.9 + next())
             };
+            // Without a corridor, the whole track is one pass, and its place is the closest pair.
             assert_eq!(
-                closest(&blocks, target),
-                every_pair(&segments, target),
+                passes(&blocks, target, u32::MAX),
+                Vec::from_iter(every_pair(&segments, target)),
                 "{target:?}"
             );
         }
+    }
+
+    /// An out-and-back trail passes the spring twice, and the spring gets the km of each pass.
+    /// A switchback that leaves the corridor for a few metres stays one pass.
+    #[test]
+    fn a_poi_that_the_track_passes_twice_comes_once_for_each_pass() {
+        let out = east(10.0, 11);
+        let back: Vec<Coordinate> = out.iter().rev().copied().collect();
+        let lines = vec![[out.clone(), back[1..].to_vec()].concat()];
+        let spring = poi("node/1", at(50.9001, 10.02));
+        let placed = place(&lines, vec![spring], 300);
+        let kms: Vec<u32> = placed.iter().map(|poi| poi.at_m).collect();
+        let length = distance(out[0], out[10]);
+        let first = distance(out[0], out[2]);
+        assert_eq!(kms.len(), 2, "{kms:?}");
+        near(kms[0], metres(first), 2);
+        near(kms[1], metres(2.0 * length - first), 2);
+        assert!(placed.iter().all(|poi| poi.off_m.abs_diff(11) <= 1));
+        // A spur of 100 m beside the spring and back is one pass.
+        let spur = vec![vec![
+            at(50.9, 10.0),
+            at(50.9, 10.02),
+            at(50.9009, 10.02),
+            at(50.9, 10.02),
+            at(50.9, 10.04),
+        ]];
+        let placed = place(&spur, vec![poi("node/2", at(50.9001, 10.02))], 300);
+        assert_eq!(placed.len(), 1);
     }
 
     #[test]

@@ -19,7 +19,7 @@ use crate::{
     areas,
     config::Config,
     geo, http, import,
-    map::{fetch::Blocked, layer::Sources},
+    map::{cache, fetch::Blocked, layer::Sources},
     offline, open_store, runtime, sheet, tracks,
 };
 
@@ -38,7 +38,8 @@ pub(super) enum Command {
     /// Import a lighterpack CSV file as a new list.
     Import {
         file: PathBuf,
-        /// The name of the list. The default is the file name without its extension.
+        /// The name of the list. The default is the file name without its extension, with each
+        /// run of `_` as one space, as lighterpack names its files. Give `--name` to keep a `_`.
         #[arg(long)]
         name: Option<String>,
     },
@@ -416,17 +417,22 @@ fn run_sheet(
 ) -> anyhow::Result<()> {
     let id = tracks::find_adventure(&store.adventures()?, adventure)?.id;
     let prepared = sheet::prepare(store, id)?;
+    let map = Config::load(paths)?.map;
     let tiles = sheet::map::Tiles {
         client: http::http_client(Duration::from_secs(30))?,
         sources: sites.tiles.clone().unwrap_or_default(),
         dir: paths.tiles_dir(),
-        look: Config::load(paths)?.map.look(),
+        look: map.look(),
         blocked: Blocked::default(),
         offline: offline_source(paths, sites),
     };
     let dir = paths.sheets_dir();
     let write = sheet::write(&prepared, &tiles, &dir, zone);
     let path = runtime()?.block_on(write)?;
+    // The maps of the sheet download tiles, and no map task of the TUI trims after them.
+    if let Err(error) = cache::trim(&tiles.dir, map.cache_bytes()) {
+        tracing::warn!(%error, "trim the tile cache after the sheet");
+    }
     writeln!(out, "{}", path.display())?;
     (sites.open)(&path).map_err(|error| anyhow::anyhow!("open {}: {error}", path.display()))
 }

@@ -124,8 +124,8 @@ impl App {
 
     /// The choices that match the filter of `picker`, without regard to case.
     pub(crate) fn picker_choices(&self, picker: &Picker) -> Vec<PickerChoice> {
-        let filter = picker.filter.text().trim().to_lowercase();
-        let matches = |text: &str| text.to_lowercase().contains(&filter);
+        let filter = picker::needle(&picker.filter);
+        let matches = |text: &str| picker::matches_any(&filter, [text]);
         let mut choices: Vec<PickerChoice> = match picker.kind {
             PickerKind::AddRow { .. } | PickerKind::MergeItem(_) => self
                 .library

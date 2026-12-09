@@ -190,14 +190,29 @@ pub(crate) fn is_old(fetched_at: Timestamp, now: Timestamp) -> bool {
     now.duration_since(fetched_at) > OLD_AFTER
 }
 
-/// The text of a failed fetch. The time is the forecast that the user sees, in `zone`. Without a
-/// forecast, the text has no time.
-pub(crate) fn fetch_error(error: &str, fetched_at: Option<Timestamp>, zone: &TimeZone) -> String {
+/// The text of a failed fetch. The time is the forecast that the user sees, in `zone`, with its
+/// day when that is not the day of `now`. Without a forecast, the text has no time.
+pub(crate) fn fetch_error(
+    error: &str,
+    fetched_at: Option<Timestamp>,
+    (now, zone): (Timestamp, &TimeZone),
+) -> String {
     let error = error.trim_end_matches('.');
     let Some(fetched_at) = fetched_at else {
         return format!("Open-Meteo did not answer: {error}.");
     };
-    let time = clock(fetched_at, zone);
+    let day = |at: Timestamp| at.to_zoned_datetime(zone.clone()).date();
+    let time = if day(fetched_at) == day(now) {
+        clock(fetched_at, zone)
+    } else {
+        format!(
+            "{} {}",
+            fetched_at
+                .to_zoned_datetime(zone.clone())
+                .strftime("%a %-d %b"),
+            clock(fetched_at, zone)
+        )
+    };
     format!("Open-Meteo did not answer: {error}. The forecast is from {time}.")
 }
 

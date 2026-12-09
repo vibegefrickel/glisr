@@ -14,7 +14,6 @@ use super::{
     links::touch,
     now,
     tracks::{append_link, outdooractive_label},
-    trips::detach_all,
 };
 use crate::model::{
     Activity, AdventureId, DateRange, ListId, MapLayer, NoteKind, Status, TrackKind,
@@ -145,7 +144,7 @@ impl Store {
     pub(crate) fn remove_adventure(&self, adventure: impl Into<Shown>) -> Result<()> {
         self.edit(|connection| {
             let id = ensure_shown(connection, adventure.into())?;
-            detach_all(connection, id)?;
+            // `ON DELETE SET NULL` unlinks its transport.
             let changed = connection.execute("DELETE FROM adventures WHERE id = ?1", [id.0])?;
             expect_changed(changed, &format!("the adventure {}", id.0))
         })
