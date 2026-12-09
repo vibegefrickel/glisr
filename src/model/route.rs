@@ -327,8 +327,8 @@ impl MapLayer {
     /// Every layer, in the order of `zm`.
     pub(crate) const ALL: [Self; 2] = [Self::OsmStandard, Self::CyclOsm];
 
-    /// The keys of the layers that glisr does not show anymore: OpenTopoMap, and the grey map of
-    /// basemap.de (the maintainer, 2026-12-09). The store reads such a key as the default layer, and the
+    /// The keys of the layers that glisr does not show anymore. The maintainer removed the
+    /// second one, the grey map of basemap.de, on 2026-12-09. The store reads such a key as the default layer, and the
     /// trim of the tile cache erases their directories.
     pub(crate) const RETIRED_KEYS: [&str; 2] = ["opentopomap", "basemapde"];
 
