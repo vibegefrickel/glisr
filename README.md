@@ -9,8 +9,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   bikepacking, with the weight totals and a bar chart per category. A list without a year in
   its name is a template, and `:template` changes the mark. `zo` gives the next order of the
   rows, and `:merge` merges an item into another. Space checks off a row while you pack, and
-  `U` unpacks the list. `:sheet` writes the open list as an A4 checklist with a box per row and
-  opens it in the browser for the print.
+  `U` unpacks the list. `:sheet` writes the open list as an A4 PDF: the weight chart of its
+  categories, then a checklist with a box per row. It opens the PDF for the print.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
   The tab shows the stats, the tracks on a map and the elevation profile. With only a planned
   track, the map shows it in magenta. With a tracked track, the tracked track is green on top of
@@ -198,13 +198,13 @@ The update downloads about 6 GB of extracts from Geofabrik. It keeps about 1 GB 
   the village, else the town, else the city. It shows each change and asks `y`. Before the
   write, it puts a backup `glisr-before-regions-<time>.sqlite3` next to the database. The
   offline copy answers first. Before each request to Nominatim, it waits 1.1 s.
-- `glisr route sheet <adventure>` writes the A4 sheet of the adventure for the trip and opens it
-  in the browser. The first page holds the head, the train times there and back side by side
+- `glisr route sheet <adventure>` writes the A4 sheet of the adventure for the trip as a PDF and
+  opens it in the default PDF viewer. Print it at 100 % from Preview. The first page holds the head, the train times there and back side by side
   and the notes. Up to 4 map pages follow, one per section of the track, on OSM Standard with
   the numbered POIs, the protected areas and the elevation profile. The list pages follow with
   the water, the water gaps, the food and the places to stay, in two columns and never cut. In the
-  Routes tab, `:sheet` does the same for the selected adventure. The sheet uses the font
-  Berkeley Mono, if it is installed.
+  Routes tab, `:sheet` does the same for the selected adventure. The sheets use the font
+  Berkeley Mono from the font folders of the Mac, else Menlo. glisr ships no font.
 - `glisr data update` builds the offline copy: the OSM extracts of `offline.regions` through
   osmium, the protected areas of the BfN and the Copernicus DEM tiles. A failed update keeps the
   old copy.

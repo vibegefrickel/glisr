@@ -105,7 +105,7 @@ config, data and state directories below one root.
   `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
-  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/html`, `sheet/sections`, `sheet/packing`, `tui/prefix`, `tui/prompt`, `offline/filter`,
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/content`, `sheet/layout`, `sheet/sections`, `sheet/packing`, `tui/prefix`, `tui/prompt`, `offline/filter`,
   `offline/feature`, `offline/poly`, `offline/shape`, `pois/local`, `offline/states`, `offline/dem/grid`,
   `geo/local`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
@@ -232,13 +232,16 @@ src/pois/          the POIs along a track: the OSM tags of each category (catego
                    elevation of the track, the next water and the water gaps (facts/, pure), the
                    read of the offline file along a track: the parts inside the coverage, the boxes
                    and the parts outside (local/, pure over an open file), the fetch (mod.rs)
-src/sheet/         the A4 sheet of an adventure for the print: the read of the store (`prepare`) and
-                   the write of the HTML and of one PNG per section into the cache (`write`,
-                   mod.rs), the split of the track into the sections of the map pages
-                   (sections/, pure), the HTML of the map pages and of the list pages
-                   (html/mod.rs, pure) and the profile with its scales (html/profile.rs), the map
-                   of a section with the areas of the offline copy (map.rs), the checklist of a
-                   packing list for `:sheet` of the Gear tab (packing/, pure)
+src/sheet/         the A4 sheet of an adventure as a PDF: the read of the store (`prepare`) and
+                   the write of the PDF into the cache (`write`, mod.rs), the rows, the water
+                   gaps, the transport and the heights of the maps (content.rs, pure), the split
+                   of the track into the sections of the map pages (sections/, pure), the pages
+                   in millimetres: the map pages with the labels, the head, the transport and the
+                   notes (layout/mod.rs), the profile (layout/profile.rs) and the list pages
+                   (layout/lists.rs), pure, the font search and the krilla writer (pdf.rs), the
+                   map of a section with the areas of the offline copy (map.rs), the checklist of
+                   a packing list with the weight chart for `:sheet` of the Gear tab (packing/,
+                   pure)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the braille
                    curve and the rounding of a range that the profile shares (braille/), the rain
                    bars (rain.rs), the hour axis and the distance axis of the profile (axis.rs) and
@@ -523,9 +526,12 @@ A milestone that adds a module adds its line here.
   leave the date out, so the search goes from today (`fill_way_there`, `search_back`).
 - `↑` and `↓` in the Transport search move the days that the merged read gives. A search there
   and back moves both ways. `transit::stops` drops a hit without a name.
-- The packing sheet fills 3 columns of 80 lines per page, and the head takes 12 lines of each
-  front column. A category longer than a column goes on in the next column. The rows that do not
-  fit on two pages show as `… N more rows`. `pois::along::closest` scans blocks of 256 points,
+- The packing sheet is a PDF. Its first page holds the head and the weight chart: one bar per
+  category in its Gear colour (`tui::gear::colors::category_color`, the reason why `tui::gear` is
+  `pub(crate)`), at most 30 bars. Three columns of 60 mm at 8 pt follow, 78 lines per column,
+  and the head and the chart lines come off the columns of the first page. No row is cut. A
+  category that does not fit the rest of a column starts the next one, and a category longer
+  than a column goes on with its heading and `(cont.)`. `pois::along::closest` scans blocks of 256 points,
   the nearest box first. The sheet map takes `tracks::stats::bounds`.
 - An append and a merge move the routes of both GPX files into the sorted segments
   (`file::append`). `Store::adventures` reads in one read transaction, as `Store::load` does. A
@@ -556,14 +562,23 @@ A milestone that adds a module adds its line here.
   the track: Water, Water gaps, Food and resupply, Stay and go, one line per row, filled into
   two columns of 8 pt by `list_pages` (`COLUMN_LINES`, `COLUMNS`), never cut. The number, the km
   and the distance never shrink, only a long name ends in `…`. A list that goes on on a new page repeats its heading.
-  Sights and areas print no list. Each page is 186 × 265 mm inside the `@page` margin of 12 mm,
-  for the print from Safari. The heights in `html::STYLE` belong to the constants of `html`. The font is
-  Berkeley Mono, by name only, with fallbacks. The map is one zoom level above the fit
+  Sights and areas print no list. Each page is A4, 210 × 297 mm, with a margin of 10 mm: a
+  content box of 190 × 277 mm (`layout::MARGIN_MM`, `content::PAGE_MM`). `sheet::layout` is
+  pure: it gives the texts, the lines, the boxes and the map pictures of each page in
+  millimetres, and the baseline of a text is its `y`. `sheet::pdf` hands the layout to krilla.
+  The font is Berkeley Mono from `~/Library/Fonts` or `/Library/Fonts`, else Menlo from
+  `/System/Library/Fonts/Menlo.ttc`, and skrifa finds the faces by their weight. The font is
+  monospaced, so the width of a text is its character count times the advance of `0`
+  (`Fonts::advance`). The list pages fill two columns of 92 mm with 78 lines each. The km of a
+  row has 6 characters, for a track of 1000 km or more. A test that needs the font reads Menlo
+  through `sheet::pdf::tests::menlo()` and passes untested without it. krilla writes
+  `/Type/Page` without a space, and `sheet::pdf::tests::page_count` counts these dictionaries.
+  The map is one zoom level above the fit
   (`sheet::map::frame`), so the tiles shrink and print sharp, and the render draws the track
   `render::WIDE` times as wide (`Scene::wide`). The water gaps show only for a track with POIs. `glisr route sheet` and `:sheet` share `prepare` and `write`. No test opens a
   browser: the CLI tests set `Sites::open`, the session tests `Session::open_sheet`, and both
-  point the tiles at the test server. `:sheet` of the Gear tab writes the checklist of the open
-  list in the loop (`sheet::write_packing`), because it needs no network. The session tests of
+  point the tiles at the test server. `:sheet` of the Gear tab writes the PDF of the open list in
+  the loop (`sheet::write_packing`), because it needs no network. The session tests of
   Gear set `Session::open_sheet`.
 - Enter on a POI row and a click on a POI of the tile map (`App::click_poi`) open the popup and
   give the Map box the keys (since 2026-12-08). Inside the map, the map takes every row, so the

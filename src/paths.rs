@@ -81,7 +81,8 @@ impl Paths {
         self.cache_dir.join("tiles")
     }
 
-    /// The A4 sheets of the adventures, `<id>-<name>.html` with the map `<id>-<name>.png`.
+    /// The A4 sheets as PDF: `<id>-<name>.pdf` of an adventure, `list-<id>-<name>.pdf` of a
+    /// packing list.
     pub(crate) fn sheets_dir(&self) -> PathBuf {
         self.cache_dir.join("sheets")
     }

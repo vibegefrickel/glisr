@@ -61,7 +61,9 @@ with Chromium gave these faults:
     the water points as small ticks under the curve, not as lines through it.
 12. **The Routes tab orders its details boxes in the same way:** Water, Water gaps, Food and
     resupply, Stay and go, then Sights and Protected areas.
-13. **The checklist of a packing list (`:sheet` of the Gear tab) stays HTML for now.**
+13. **The checklist of a packing list (`:sheet` of the Gear tab) is a PDF too** (the maintainer,
+    2026-12-09), with the weight chart of its categories in their Gear colours on the first
+    page. It goes on to as many pages as its rows need.
 14. **Each grouped POI row has one number along the track,** over all groups in the order of
     the km: 1, 2, 3 and so on. The same number labels the row in the lists of the sheet, the dot
     on the map of the sheet, the row in the POI boxes of the Routes tab and the dot on its map.
@@ -79,6 +81,25 @@ section and the profile with its scales. The sheet of `Zittauschweizverbindung` 
 of 31 km each, and Chromium prints all rows: 63, 35, 38 and 53 lines of lists. Open: the black
 line of the section is 12.5 px wide (`render::WIDE` × 5 px), and the head says "no date" for an
 adventure without dates.
+
+## Done on 2026-12-09
+
+S2 to S6 are merged (`081894d`): the adventure sheet and the packing list are PDFs, written with
+`krilla`, with the margin of 10 mm of decision 3. The HTML of the sheets is gone. The PDF keeps
+the layout of the HTML sheet: decisions 4 to 12 and 14, with 4 map pages at most.
+
+## The weather and the transport sheets (the maintainer, 2026-12-09)
+
+`:sheet` exists in every tab: Routes the adventure, Gear the packing list, Weather the forecast
+of the selected place, Transport the content of the right pane.
+
+15. **Weather:** one A4 page with 12 days from today (`forecast_days`) in 3 rows of 4 days.
+    Each day: the date, the icon or the WMO text, the minimum and the maximum temperature, the
+    rain and its chance, the wind and the gusts, the sun times, and an hourly temperature curve
+    with the rain bars, as the bands of the Weather tab. All days share one temperature scale.
+16. **Transport:** the results of the search with their legs, or the way there and the way back
+    of the selected transport with their legs.
+17. Both sheets need no network and write in the loop, as the packing list does.
 
 ## Milestones
 
@@ -110,5 +131,6 @@ adventure without dates.
 
 ## Open questions
 
-1. Where do the transport there and back and the pre-trip notes go: the last page, or the
-   first page under the head?
+1. Answered on 2026-12-08: the transport and the notes go on the first page under the head.
+2. The ten category colours live in `tui::gear::colors`, so the sheet depends on the TUI. A
+   later change can move them to a shared module (the recommendation of the worker).
