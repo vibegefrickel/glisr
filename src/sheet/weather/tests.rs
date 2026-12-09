@@ -169,7 +169,8 @@ fn write_weather_puts_the_pdf_into_the_directory() {
     let forecast = forecast(16);
     let sheets = dir.path().join("sheets");
     let path = crate::sheet::write_weather(&leipzig(), Some(&forecast), now(), &sheets).unwrap();
-    assert_eq!(path, sheets.join("weather-leipzig-saxony.pdf"));
+    let name = format!("weather-{}-leipzig-saxony.pdf", leipzig().id());
+    assert_eq!(path, sheets.join(name));
     let pdf = std::fs::read(&path).unwrap();
     assert!(pdf.starts_with(b"%PDF"));
     assert_eq!(pdf::tests::page_count(&pdf), 1);

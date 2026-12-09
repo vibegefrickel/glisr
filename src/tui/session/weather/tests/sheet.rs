@@ -53,7 +53,8 @@ fn sheet_writes_the_forecast_of_the_selected_place_and_opens_it() {
     assert_eq!(session.app.status.error, None);
     let text = session.app.status.text.clone();
     let path = text.strip_prefix("sheet: ").unwrap();
-    assert!(path.ends_with("weather-leipzig-saxony.pdf"), "{path}");
+    let name = format!("weather-{}-leipzig-saxony.pdf", place.id());
+    assert!(path.ends_with(&name), "{path}");
     assert!(std::fs::read(path).unwrap().starts_with(b"%PDF"));
     // A failed open names the error.
     session.open_sheet = |_| Err(std::io::Error::other("no viewer"));

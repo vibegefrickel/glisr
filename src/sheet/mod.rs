@@ -146,17 +146,15 @@ pub(crate) fn open(path: &Path) -> std::io::Result<()> {
 
 /// Writes the PDF of the checklist of the packing list `list` into `dir` and gives its path.
 pub(crate) fn write_packing(list: &List, library: &Library, dir: &Path) -> Result<PathBuf> {
-    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     let fonts = pdf::fonts()?;
     let pages = packing::pages(list, library, fonts.advance);
     let bytes = pdf::pdf(&pages, &fonts, &[])?;
     let path = dir.join(format!("list-{}-{}.pdf", list.id.0, slug(&list.name)));
-    tuilibr::files::write_atomic(&path, &bytes, None)?;
-    Ok(path)
+    write_file(&path, &bytes)
 }
 
 /// Writes the PDF of the forecast of `place` from the day of `now` on into `dir` and gives its
-/// path.
+/// path. The name holds the id, so two places of the same name never share a file.
 pub(crate) fn write_weather(
     place: &Place,
     forecast: Option<&Forecast>,
@@ -167,7 +165,11 @@ pub(crate) fn write_weather(
     let page = weather::page(place, forecast, now, fonts.advance)?;
     let icons = weather::icons(&page);
     let bytes = pdf::pdf(&[page], &fonts, &icons)?;
-    let path = dir.join(format!("weather-{}.pdf", slug(&place.title())));
+    let path = dir.join(format!(
+        "weather-{}-{}.pdf",
+        place.id(),
+        slug(&place.title())
+    ));
     write_file(&path, &bytes)
 }
 

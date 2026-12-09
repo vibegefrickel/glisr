@@ -82,7 +82,8 @@ impl Paths {
     }
 
     /// The A4 sheets as PDF: `<id>-<name>.pdf` of an adventure, `list-<id>-<name>.pdf` of a
-    /// packing list.
+    /// packing list, `weather-<place id>-<name>.pdf` of a forecast, and `transport-<id>-<name>.pdf`
+    /// or `trips-<name>.pdf` of the Transport tab.
     pub(crate) fn sheets_dir(&self) -> PathBuf {
         self.cache_dir.join("sheets")
     }
