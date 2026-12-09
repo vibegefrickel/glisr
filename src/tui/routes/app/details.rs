@@ -178,7 +178,10 @@ impl App {
         adventure: &'a Adventure,
         group: PoiGroup,
     ) -> Vec<Vec<&'a Poi>> {
-        facts::rows(&self.listed_pois(adventure, group))
+        facts::rows(
+            &self.listed_pois(adventure, group),
+            facts::row_m(adventure.activity),
+        )
     }
 
     /// The rows of the focused box of POIs, or none.

@@ -237,7 +237,7 @@ fn linked_to_valley() -> App {
     app.searching = Some(search.clone());
     app.found(
         search.clone(),
-        Ok(vec![found("2026-06-14T05:12:00Z", "2026-06-14T07:00:00Z")]),
+        Ok(vec![found("2026-06-14T05:12:00Z", "2026-06-14T07:00:00Z")].into()),
     );
     app.searching = Some(search);
     app
@@ -264,7 +264,7 @@ fn a_gone_adventure_drops_the_link_of_the_search_the_results_and_the_running_sea
     let search = app.searching.clone().unwrap();
     app.found(
         search,
-        Ok(vec![found("2026-06-14T06:12:00Z", "2026-06-14T08:00:00Z")]),
+        Ok(vec![found("2026-06-14T06:12:00Z", "2026-06-14T08:00:00Z")].into()),
     );
     assert_eq!(app.results.as_ref().unwrap().search.way, None);
     assert!(app.unlinked.is_empty());

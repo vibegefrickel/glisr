@@ -165,6 +165,7 @@ fn od_opens_bahn_de_with_the_result_or_the_selected_way_and_ol_opens_l_de() {
         Some(Command::Open(booking::BAHN_SEARCH.to_owned()))
     );
     app.results = Some(Results {
+        edges: Neighbours::default(),
         search: list_search(),
         found: vec![found("2026-05-18T09:12:00Z", "2026-05-18T11:00:00Z")],
         cursor: 0,

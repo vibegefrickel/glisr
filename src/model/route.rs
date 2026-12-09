@@ -315,17 +315,19 @@ impl Activity {
     }
 }
 
-/// The tile layer of the map: OSM Standard by default, CyclOSM for bikepacking.
+/// The tile layer of the map: OSM Standard by default, CyclOSM for bikepacking, and the
+/// topographic TopPlusOpen of the BKG for Europe.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) enum MapLayer {
     #[default]
     OsmStandard,
     CyclOsm,
+    TopPlusOpen,
 }
 
 impl MapLayer {
     /// Every layer, in the order of `zm`.
-    pub(crate) const ALL: [Self; 2] = [Self::OsmStandard, Self::CyclOsm];
+    pub(crate) const ALL: [Self; 3] = [Self::OsmStandard, Self::CyclOsm, Self::TopPlusOpen];
 
     /// The keys of the layers that glisr does not show anymore. The maintainer removed the
     /// second one, the grey map of basemap.de, on 2026-12-09. The store reads such a key as the default layer, and the
@@ -337,6 +339,7 @@ impl MapLayer {
         match self {
             Self::OsmStandard => "osm",
             Self::CyclOsm => "cyclosm",
+            Self::TopPlusOpen => "topplus",
         }
     }
 
@@ -353,6 +356,16 @@ impl MapLayer {
         match self {
             Self::OsmStandard => "OSM Standard",
             Self::CyclOsm => "CyclOSM",
+            Self::TopPlusOpen => "TopPlusOpen",
+        }
+    }
+
+    /// The highest zoom level of the server, at most `map::tiles::MAX_ZOOM`. TopPlusOpen answers
+    /// zoom 19 with the status 400 (2026-12-09).
+    pub(crate) const fn max_zoom(self) -> u8 {
+        match self {
+            Self::OsmStandard | Self::CyclOsm => 19,
+            Self::TopPlusOpen => 18,
         }
     }
 
@@ -360,7 +373,8 @@ impl MapLayer {
     pub(crate) const fn next(self) -> Self {
         match self {
             Self::OsmStandard => Self::CyclOsm,
-            Self::CyclOsm => Self::OsmStandard,
+            Self::CyclOsm => Self::TopPlusOpen,
+            Self::TopPlusOpen => Self::OsmStandard,
         }
     }
 }
@@ -494,13 +508,13 @@ mod tests {
     fn a_map_layer_reads_its_own_key_and_gm_cycles_the_layers() {
         for layer in MapLayer::ALL {
             assert_eq!(MapLayer::from_key(layer.key()), Some(layer));
-            assert_eq!(layer.next().next(), layer);
+            assert_eq!(layer.next().next().next(), layer);
             assert_ne!(layer.next(), layer);
             assert!(!layer.name().is_empty());
         }
         let cycle: Vec<MapLayer> =
             std::iter::successors(Some(MapLayer::default()), |layer| Some(layer.next()))
-                .take(2)
+                .take(3)
                 .collect();
         assert_eq!(cycle, MapLayer::ALL);
         assert_eq!(MapLayer::from_key("satellite"), None);

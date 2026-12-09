@@ -28,8 +28,8 @@ pub(crate) use self::{
 use crate::{
     geo::search::Hit,
     model::{
-        Adventure, AdventureId, Coordinate, Direction, Place, Transport, TransportId, Trip,
-        TripDraft, Way,
+        Adventure, AdventureId, Coordinate, Direction, Neighbours, Place, Transport, TransportId,
+        Trip, TripDraft, Way,
     },
     transit::{Found, Search},
     tui::{
@@ -128,6 +128,8 @@ pub(crate) struct Lookup {
 pub(crate) struct Results {
     pub(crate) search: Search,
     pub(crate) found: Vec<Found>,
+    /// The connections before the first and after the last of `found`, for the save.
+    pub(crate) edges: Neighbours<Found>,
     pub(crate) cursor: usize,
 }
 

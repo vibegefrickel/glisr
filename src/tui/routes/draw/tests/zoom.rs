@@ -13,7 +13,7 @@ use super::{
 };
 use crate::{
     map::{MapSpec, tiles::MAX_ZOOM},
-    model::{AdventureId, Coordinate},
+    model::{AdventureId, Coordinate, MapLayer},
     tui::routes::app::{MapView, PoiFocus},
 };
 
@@ -174,6 +174,15 @@ fn equals_and_minus_zoom_one_level_between_zoom_0_and_the_highest_zoom() {
         i8::try_from(MAX_ZOOM - spec.frame.zoom).unwrap()
     );
     assert_eq!(wanted(&mut app, &mut pictures).frame.zoom, MAX_ZOOM);
+    // `zm` to TopPlusOpen lowers the zoom to its highest level, and `=` stops there.
+    let mut adventures = app.adventures.clone();
+    let selected = app.selected().unwrap().id;
+    for adventure in &mut adventures {
+        adventure.map_layer = MapLayer::TopPlusOpen;
+    }
+    app.layer_stored(adventures, selected);
+    app.apply(Action::ZoomIn);
+    assert_eq!(wanted(&mut app, &mut pictures).frame.zoom, 18);
     // `-` goes below the fit down to zoom 0, so the map can show more than the track.
     for _ in 0..30 {
         app.apply(Action::ZoomOut);
@@ -182,7 +191,7 @@ fn equals_and_minus_zoom_one_level_between_zoom_0_and_the_highest_zoom() {
     assert_eq!(wanted(&mut app, &mut pictures).frame.zoom, 0);
     app.apply(Action::FitMap);
     assert_eq!(app.map_view.steps, 0);
-    assert_eq!(wanted(&mut app, &mut pictures), spec);
+    assert_eq!(wanted(&mut app, &mut pictures).frame, spec.frame);
 }
 
 #[test]

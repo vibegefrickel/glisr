@@ -225,6 +225,7 @@ fn the_transport_of_into_stays_and_the_transport_of_from_loses_its_link() {
     let ridge = bench.save("Ridge", &draft("planned.gpx", PLANNED, "ridge.gpx"));
     let day = bench.save("Day 1", &draft("tracked_day1.gpx", TRACKED, "day1.gpx"));
     let trip = |departure: &str| crate::model::TripDraft {
+        neighbours: crate::model::Neighbours::default(),
         origin: "Ashford".to_owned(),
         destination: "Fernhill".to_owned(),
         itinerary: crate::model::Itinerary {

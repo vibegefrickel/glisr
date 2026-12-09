@@ -10,23 +10,26 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-09
-- Commit: 87ec31a
-- Done: the PDF sheets (`081894d`): the adventure sheet (map pages first, then the uncut lists
-  in two columns) and the packing list with its weight chart, with krilla and Berkeley Mono or
-  Menlo. The Waymarked Trails overlay with `zt` and its Referer (`54e509e`). basemap.de is gone,
-  and the sheet always takes OSM Standard. `:sheet` of the Weather tab (12 days in 3 rows of 4)
-  and of the Transport tab (the right pane) (`2fe2741`), with the docs (`a41e50c`). `:sheet`
-  works in every tab.
-- Done (uncommitted): the weather PDF name holds the place id, and `write_packing` writes
-  through `write_file`. The Menlo note is dropped: every session test of `:sheet` skips without
-  Menlo.
+- Commit: e54ac2d
+- Done: the PDF sheets in every tab, the Waymarked Trails overlay, `cargo update` (`e54ac2d`).
+- Done (uncommitted): the POIs that a trip shows (`facts::shows`, decision 18 of
+  `SHEET-PLAN.md`): every water source, named shops, sights and stations, restaurants only on a
+  group trip, shelters only on foot, and sights of a bike trip only with `wikipedia`. The store
+  keeps every POI and filters at the load. A bike trip groups rows within 1000 m.
+- Done (uncommitted), decisions 20 to 23: the packing list at 7 pt in one column, whole
+  categories per page and `turn over →`; the profile as wide as the
+  map and 1.75× higher; the water gaps with the last stretch, 15 km on a bike trip and the
+  longest stretch when none reaches the minimum, in aligned columns; larger POI dots; the
+  distance from the track on every row and narrow number and km columns.
+- Done (uncommitted): TopPlusOpen of the BKG as the third layer of `zm`, online with the tile
+  cache, zoom 0 to 18, and the sheet prints the layer of the adventure. Decision 24: long
+  notes go on on pages of their own.
+- Done (uncommitted): the connection before and after: three pages per search, `earlier` on
+  top, and a saved way keeps both neighbours (schema v20) for the sheet and the boxes.
 - Open (agent): nothing planned. No worker is live.
-- Open (user): decide later: move the ten category colours out of
-  `tui::gear::colors` (the sheets now use `tui::gear`, `tui::weather` and `tui::transport`),
-  and 7 pt or no description on the packing list (a row has about 22 characters for the name).
-  Later in `docs/SHEET-PLAN.md`: fewer POIs on bike tours.
-- Health: `just check` passes on `main` (2257 tests, 3 skipped), without a warning. serde is
-  1.0.230 (the 1.0.229 release was yanked).
+- Open (user): commit. Print a sheet with TopPlusOpen. A track fetched before `kept` held
+  `wikipedia` needs `r` for its sights on a bike trip.
+- Health: `just check` passes (2266 tests, 3 skipped), without a warning.
 
 ## The workflow of the maintainer
 
@@ -72,6 +75,12 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   with `{y}` before `{x}`. It covers Germany only and sends transparent tiles outside. The
   licence is CC BY 4.0. The terms ask for a visible source note and a note of the change:
   `© GeoBasis-DE / BKG (<year>) CC BY 4.0, modified` (read on 2026-11-26).
+- The BKG serves TopPlusOpen at
+  `https://sgx.geodatenzentrum.de/wmts_topplus_open/tile/1.0.0/web/default/WEBMERCATOR/{z}/{y}/{x}.png`,
+  with `{y}` before `{x}`, zoom 0 to 18 (zoom 19 answers 400), `max-age=259200`. It covers
+  Europe. The licence is the Datenlizenz Deutschland Namensnennung 2.0. The source note is
+  `© BKG (<year of the last fetch>) dl-de/by-2-0` with the link to the data sources, and glisr
+  adds `modified`, because the render softens the tiles (capabilities read on 2026-12-09).
 - CyclOSM serves `https://{a|b|c}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png`.
   OpenStreetMap France runs it under the tile usage policy of the OSMF. The attribution is
   `© OpenStreetMap contributors · CyclOSM & OSM-FR`.
@@ -82,7 +91,7 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
   moderate rate. They ask for a cache, a correct referrer and no bulk download. The tiles are
   CC BY-SA 3.0 DE, and the credit names OpenStreetMap and the site.
 - The tile usage policy of the OSMF (read on 2026-11-26) applies to OSM Standard and CyclOSM.
-  glisr asks basemap.de in the same way. The rules of the policy:
+  glisr asks TopPlusOpen in the same way. The rules of the policy:
   - An app sends a User-Agent that names it and no `no-cache` header.
   - It honours `Cache-Control`, `Expires` and `ETag`. If a tile has none of them, the app keeps
     the tile 7 days at least.
@@ -384,9 +393,10 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 ### The map
 
-- **Map layers** (2026-11-26, basemap.de gone on 2026-12-09). Two tile layers, in the order of
-  `zm`: OSM Standard (the default) and CyclOSM. basemap.de grey (Germany only) was the third
-  until the maintainer removed it, and its stored key reads as OSM Standard. The adventure stores its layer. The
+- **Map layers** (2026-11-26, basemap.de gone and TopPlusOpen added on 2026-12-09). Three tile
+  layers, in the order of `zm`: OSM Standard (the default), CyclOSM and TopPlusOpen of the BKG.
+  basemap.de grey (Germany only) was a layer until the maintainer removed it, and its stored key
+  reads as OSM Standard. The adventure stores its layer. The
   maintainer compared 12 styles and removed OpenTopoMap. The stored key `opentopomap` reads as
   OSM Standard, and the trim of the tile cache erases its directory. Another unknown key also
   reads as OSM Standard, with a warning.
@@ -624,7 +634,12 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 ### The Transport tab
 
 - **Transport.** glisr searches trips with Transitous and keeps the transports that the user
-  saves. glisr stores an itinerary as received. `od` opens bahn.de to book a ticket. `ol` opens
+  saves. glisr stores an itinerary as received.
+- **The connection before and after** (the maintainer, 2026-12-09). A search shows one
+  connection before the requested departure, or after the requested arrival, and asks MOTIS
+  for the page before and after. A saved way keeps the connection before and after it, in case
+  the traveller misses the chosen one. The sheet and the boxes of a saved way show them with
+  all legs. A way of an older save has none. `od` opens bahn.de to book a ticket. `ol` opens
   the trip planner of l.de.
 - **Independence** (2026-11-27, H10 on 2026-12-04). A transport, an adventure, a place and a
   packing list stand alone and only link each other. A transport is one unit: the way there and
@@ -1056,7 +1071,8 @@ These items have no milestone yet.
     map, z0–14 takes about 4 GiB for Germany and the Czech Republic, and about 8 GiB with
     Poland, Austria and Switzerland. Each further zoom level takes about 3 times more. The
     numbers come from a sample of 2026-12-09, with an error of about 30 %. The BKG gives no
-    file download, so a copy needs millions of WMTS requests. Ask the BKG before a copy.
+    file download, so a copy needs millions of WMTS requests. Ask the BKG before a copy. The
+    online layer exists since 2026-12-09.
 - **swisstopo Pixelkarte.** A map layer for trips in Switzerland. The URL is
   `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg`.
   The server sends JPEG only, about 20 KiB per tile at z12, with `max-age=3600` (2026-12-09).

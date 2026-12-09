@@ -37,14 +37,22 @@ use crate::model::{
     ListId, RowId, RowPlace,
 };
 
-/// The text of `UNDO_V19`, for `concat!`.
-macro_rules! undo_v19 {
+/// The text of `UNDO_V20`, for `concat!`.
+macro_rules! undo_v20 {
     () => {
-        "DROP TABLE poi_fetches; "
+        "ALTER TABLE trips DROP COLUMN earlier; ALTER TABLE trips DROP COLUMN later; "
     };
 }
 
-/// Takes back step 19: the marks of the POI fetches go.
+/// The text of `UNDO_V19`, for `concat!`. It takes back step 20 first.
+macro_rules! undo_v19 {
+    () => {
+        concat!(undo_v20!(), "DROP TABLE poi_fetches; ")
+    };
+}
+
+/// Takes back steps 20 and 19: the neighbours of the saved ways and the marks of the POI
+/// fetches go.
 pub(super) const UNDO_V19: &str = undo_v19!();
 
 /// The text of `UNDO_V18`, for `concat!`. It takes back step 19 first.

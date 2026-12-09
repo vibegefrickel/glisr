@@ -9,7 +9,7 @@ use crate::{
     model::{AdventureId, Fetched, Forecast, PlaceId, TrackDraft, TrackKind},
     pois,
     tracks::{import::Loaded, shape::Shapes},
-    transit::{Found, Search},
+    transit::{Plan, Search},
 };
 
 /// The error is the text of the error chain (`{error:#}`), so a message can be cloned and shown.
@@ -56,7 +56,7 @@ pub(crate) enum Msg {
     /// search runs at a time.
     TripsFound {
         search: Box<Search>,
-        result: Result<Vec<Found>, String>,
+        result: Result<Plan, String>,
     },
     /// A lookup of the Transport tab ended: the stations and places of a name from the geocoder
     /// of Transitous, or the stops near the track end for `gt` from its stop search, or the

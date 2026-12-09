@@ -102,6 +102,7 @@ async fn a_failed_search_and_a_failed_write_show_in_the_message_row() {
     );
     session.run(Some(Command::Save(
         Box::new(TripDraft {
+            neighbours: crate::model::Neighbours::default(),
             origin: "Ashford".to_owned(),
             destination: "Fernhill".to_owned(),
             itinerary: crate::tui::transport::app::tests::itinerary(
@@ -134,7 +135,7 @@ async fn the_answer_of_another_search_or_place_changes_nothing() {
     other.origin = "Elsewhere".to_owned();
     assert!(!session.on_message(Msg::TripsFound {
         search: Box::new(other),
-        result: Ok(Vec::new()),
+        result: Ok(Vec::new().into()),
     }));
     assert!(!session.on_message(Msg::TransportPlacesFound {
         query: "Elsewhere".to_owned(),
@@ -192,9 +193,10 @@ async fn a_moment_in_both_fields_searches_the_way_there_and_after_a_the_way_back
     );
     assert!(settle(&mut session, &mut messages).await);
     let requests = server.requests();
-    assert_eq!(requests.len(), 3, "{requests:?}");
+    // The geocoder, then three pages of the way there and three of the way back.
+    assert_eq!(requests.len(), 7, "{requests:?}");
     assert!(
-        requests[2].contains("time=2026-05-12T16%3A00%3A00Z"),
+        requests[4].contains("time=2026-05-12T16%3A00%3A00Z"),
         "{requests:?}"
     );
     press(&mut session, "a");
@@ -215,7 +217,8 @@ async fn a_moment_only_in_the_line_and_known_places_ask_no_geocoder() {
     assert_eq!(session.app.searching.as_ref().unwrap().back, None);
     assert!(settle(&mut session, &mut messages).await);
     let requests = server.requests();
-    assert_eq!(requests.len(), 1, "{requests:?}");
+    // No geocoder: the first page, the page before and the page after.
+    assert_eq!(requests.len(), 3, "{requests:?}");
     assert!(
         requests[0].contains("time=2026-05-12T16%3A00%3A00Z"),
         "{requests:?}"

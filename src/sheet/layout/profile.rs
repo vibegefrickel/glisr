@@ -1,6 +1,6 @@
-//! The elevation profile of one section: the curve in black, an elevation scale on the left at
-//! round steps with light grey grid lines, a km scale below, and the water rows as short blue
-//! ticks in a band under the curve.
+//! The elevation profile of one section, as wide as the map above it: the curve in black, an
+//! elevation scale at round steps with light grey grid lines and their labels inside the left
+//! edge, a km scale below, and the water rows as short blue ticks in a band under the curve.
 
 use super::{BLACK, Canvas, GREY, MARGIN_MM, Mark, SMALL_PT, Sheet};
 use crate::{
@@ -13,14 +13,11 @@ use crate::{
 /// The points of the profile line.
 const POINTS: usize = 400;
 
-/// The room left of the curve for the elevation scale.
-const GUTTER_MM: f64 = 9.0;
-
 /// The height of the curve, the band of the water ticks below it, and the baseline of the km
-/// scale, from the top of the profile.
-const CURVE_MM: f64 = 20.0;
-const BAND_MM: (f64, f64) = (21.0, 23.5);
-const KM_BASELINE_MM: f64 = 26.3;
+/// scale, from the top of the profile. `content::PROFILE_MM` holds them.
+const CURVE_MM: f64 = 42.5;
+const BAND_MM: (f64, f64) = (CURVE_MM + 1.0, CURVE_MM + 3.5);
+const KM_BASELINE_MM: f64 = CURVE_MM + 6.3;
 
 /// The line widths of the curve, the grid and a tick.
 const CURVE_LINE_MM: f64 = 0.35;
@@ -56,8 +53,8 @@ pub(super) fn draw(
     let step = nice(high - low, &ELEVATION_STEPS, 4.0);
     let (bottom, ceiling) = ((low / step).floor() * step, (high / step).ceil() * step);
     let span = (ceiling - bottom).max(1.0);
-    let left = MARGIN_MM + GUTTER_MM;
-    let width = MAP_WIDTH_MM - GUTTER_MM;
+    let left = MARGIN_MM;
+    let width = MAP_WIDTH_MM;
     let y = |value: f64| top + CURVE_MM - (value - bottom) / span * CURVE_MM;
     let length = (section.to_m - section.from_m).max(1.0);
     let x = |metres: f64| left + (metres - section.from_m) / length * width;
@@ -69,8 +66,9 @@ pub(super) fn draw(
             GRID,
         );
         let label = format!("{level:.0}");
-        canvas.right(
-            (left - 1.0, y(level) + 0.7),
+        // Inside the map width, because a printer cannot print near the edge of the paper.
+        canvas.text(
+            (left + 0.5, y(level) - 0.6),
             (SMALL_PT, false, BLACK),
             &label,
         );

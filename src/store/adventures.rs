@@ -15,14 +15,18 @@ use super::{
     now,
     pois::read_pois,
 };
-use crate::model::{
-    Activity, Adventure, AdventureId, Coordinate, DateRange, ListId, MapLayer, Stats, Status,
-    Track, TrackKind, ranges_of,
+use crate::{
+    model::{
+        Activity, Adventure, AdventureId, Coordinate, DateRange, ListId, MapLayer, Stats, Status,
+        Track, TrackKind, ranges_of,
+    },
+    pois::facts,
 };
 
 impl Store {
     /// The adventures in the order of their ids, each with its tracks. The reads share one read
-    /// transaction, so a merge of another process cannot land between them.
+    /// transaction, so a merge of another process cannot land between them. Each track holds
+    /// only the POIs that its activity and its group show (`facts::shows`).
     pub(crate) fn adventures(&self) -> Result<Vec<Adventure>> {
         let mut connection = self.connect()?;
         let connection = connection.transaction()?;
@@ -41,7 +45,13 @@ impl Store {
             let status: String = row.get(2)?;
             let layer: String = row.get(8)?;
             let activity: String = row.get(11)?;
+            let activity = Activity::from_key(&activity)
+                .with_context(|| format!("the adventure {} has the activity {activity}", id.0))?;
             let mut own = tracks.remove(&id).unwrap_or_default();
+            let group: bool = row.get(12)?;
+            for track in &mut own {
+                track.pois.retain(|poi| facts::shows(activity, group, poi));
+            }
             own.sort_by_key(|track| track.kind == TrackKind::Tracked);
             adventures.push(Adventure {
                 id,
@@ -59,10 +69,8 @@ impl Store {
                 tracks: own,
                 map_layer: layer_or_default(id, &layer),
                 list_id: row.get::<_, Option<i64>>(9)?.map(ListId),
-                activity: Activity::from_key(&activity).with_context(|| {
-                    format!("the adventure {} has the activity {activity}", id.0)
-                })?,
-                group: row.get(12)?,
+                activity,
+                group,
             });
         }
         Ok(adventures)

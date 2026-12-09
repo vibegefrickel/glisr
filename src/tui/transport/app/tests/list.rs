@@ -139,6 +139,7 @@ fn a_click_selects_the_search_a_transport_or_a_result_and_the_wheel_moves() {
     click(&mut app, left, 2, 1);
     assert!(app.on_search());
     app.results = Some(Results {
+        edges: Neighbours::default(),
         search: list_search(),
         found: vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z"); 3],
         cursor: 0,

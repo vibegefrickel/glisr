@@ -50,13 +50,15 @@ with Chromium gave these faults:
 8. **The order of the lists:** Water, Water gaps, Food and resupply, Stay and go. The sheet
    prints no Sights and no list of the protected areas.
 9. **A row has exactly one line:** the km, the kind with its count (`7× tap`), the names (cut
-   at the end of the column), and the distance from the track when it is more than 200 m. A row
-   groups the POIs of one category within `facts::ROW_M`, as the Routes tab does. No opening
+   at the end of the column), and the distance from the track on every row (the maintainer,
+   2026-12-09). The number and the km columns take the width of the widest row of the sheet. A row
+   groups the POIs of one category within `facts::row_m`, as the Routes tab does. No opening
    hours. The headings are small and bold.
 10. **The map of a section:** its box at the scale of the section, the section in black, the
     rest of the track thin and grey, the POI dots in the print colours, and the protected areas
-    of the offline copy (`areas::map_shapes`), the Czech areas too. The layer is always OSM
-    Standard (the maintainer, 2026-12-09). The credit of the layer stands under the map.
+    of the offline copy (`areas::map_shapes`), the Czech areas too. The layer is the layer
+    of the adventure (`zm`), at most its highest zoom (the maintainer, 2026-12-09: TopPlusOpen
+    prints the contours). The full credit of the layer stands under the map.
 11. **The elevation profile of a section:** a km scale, an elevation scale on the y axis, and
     the water points as small ticks under the curve, not as lines through it.
 12. **The Routes tab orders its details boxes in the same way:** Water, Water gaps, Food and
@@ -105,6 +107,35 @@ Decisions 15 to 17 are merged (`2fe2741`). One deviation from decision 15: the i
 grey ink, not the tint of the tab, because the white and the yellow tint do not show on paper.
 The rain bars have one colour and do not show the chance of rain. The sheet shows no snow.
 
+## The POI filter and the packing font (the maintainer, 2026-12-09)
+
+18. **The trip decides which POIs show** (`facts::shows`), in the Routes tab and on the sheet.
+    Every water source shows, also without a name. A shop, a bakery, a café and a train station
+    show with a name. A restaurant shows with a name on a group trip only. A sight needs a name,
+    and on a bike trip a `wikipedia` tag too. A shelter and a trekking site show on foot, also
+    without a name, and never on a bike trip. The store keeps every POI, and
+    `Store::adventures` drops the hidden ones at the load.
+19. **A bike trip groups the POIs of one category within 1000 m,** a hike and a fastpack trip
+    within 300 m (`facts::row_m`).
+20. **The packing list prints at 7 pt in one column across the page,** with lines of 3.2 mm.
+    A category never breaks across a page, unless it is longer than a page. Each page before
+    the last says `turn over →` at the bottom right, for the print on both sides. The longest
+    list of the maintainer (129 rows in 9 categories) takes both sides of one sheet. A
+    category heading and its rule sit 0.64 mm higher in their line, so the rule keeps about
+    1 mm to the first box.
+24. **The notes are never cut** (the maintainer, 2026-12-09). The lines that do not fit above
+    the first map at its least height go on pages of their own under `Notes (cont.)`, after the
+    map pages and before the list pages.
+21. **The elevation profile is as wide as the map** and 52.5 mm high, 1.75 times the old
+    height. The elevation labels stand inside its left edge, because a printer cannot print near
+    the edge of the paper.
+22. **The water gaps:** the first stretch, the last stretch (the water to carry to the end, for
+    example to the train home) and each stretch of 5 km or more between them, 15 km on a bike
+    trip. When no stretch between them reaches the minimum, the longest one stays. The start km
+    stands in the km column of the POI rows, and the end km and the length follow in aligned
+    columns.
+23. **The POI dots on the sheet map are `render::WIDE` times as large,** as the track is.
+
 ## Milestones
 
 - **S1, the order of the boxes:** decision 12 in `DetailBox::ALL` and `GRID`, with the tests
@@ -126,15 +157,10 @@ The rain bars have one colour and do not show the chance of rain. The sheet show
 - A section with very many POIs in one town can need the font step of decision 6 early.
 - Preview can scale a page to fit the paper. The maintainer prints at 100 %.
 
-## Later
-
-1. **The POIs of a bike tour come less often** (the maintainer, 2026-12-08). A bike covers
-   three to five times the distance of a hike in a day, so the lists and the maps of a bike
-   tour need fewer POIs: a larger row distance than `facts::ROW_M`, fewer categories, or a
-   wider gap between two rows of one category. The activity of the adventure decides.
-
 ## Open questions
 
 1. Answered on 2026-12-08: the transport and the notes go on the first page under the head.
-2. The ten category colours live in `tui::gear::colors`, so the sheet depends on the TUI. A
-   later change can move them to a shared module (the recommendation of the worker).
+2. Answered on 2026-12-09: the ten category colours stay in `tui::gear::colors`. tuilibr gives
+   only the ANSI slots of the terminal theme, and a PDF has no terminal to ask. The weather and
+   the transport sheets read `format` of their tabs too, so a move of the colours alone does
+   not separate the sheets from the TUI.

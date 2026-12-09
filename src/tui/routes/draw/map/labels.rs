@@ -56,7 +56,10 @@ pub(super) fn draw_labels(
     }
     .intersection(area);
     let mut taken: HashSet<(u16, u16)> = HashSet::new();
-    for (index, row) in facts::rows(&all).iter().enumerate() {
+    for (index, row) in facts::rows(&all, facts::row_m(adventure.activity))
+        .iter()
+        .enumerate()
+    {
         let Some(first) = row.first() else {
             continue;
         };

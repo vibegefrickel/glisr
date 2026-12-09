@@ -111,7 +111,7 @@ pub(crate) struct Scene {
     pub(crate) pin_ring: [u8; 3],
     /// The one colour of all protected areas of the overlay.
     pub(crate) area_color: [u8; 3],
-    /// The sheet on paper: the tracks and their marks are `WIDE` times as wide.
+    /// The sheet on paper: the tracks, their marks and the POIs are `WIDE` times as wide.
     pub(crate) wide: bool,
     /// The marker of the profile and its fill. It takes the ring of the POIs.
     pub(crate) marker: Option<Coordinate>,
@@ -121,7 +121,7 @@ pub(crate) struct Scene {
 /// The radius of the marker of the profile.
 const MARKER_RADIUS: f32 = 3.5;
 
-/// The factor of the lines and the marks of the tracks on the sheet on paper.
+/// The factor of the lines and the marks of the tracks and of the POIs on the sheet on paper.
 const WIDE: f32 = 2.5;
 
 /// The picture of `frame`: the tiles at their places, softened with `look`, the overlays, the
@@ -159,11 +159,13 @@ pub(crate) fn render(
         mark_ends(&mut pixmap, frame, track, factor);
     }
     for pin in &scene.pins {
-        let radius = if pin.focused {
-            FOCUSED_PIN_RADIUS
-        } else {
-            PIN_RADIUS
-        };
+        // On the sheet the dots grow with the tracks, else the wide line hides them.
+        let radius = factor
+            * if pin.focused {
+                FOCUSED_PIN_RADIUS
+            } else {
+                PIN_RADIUS
+            };
         let index = PoiGroup::ALL
             .iter()
             .position(|&group| group == pin.group)

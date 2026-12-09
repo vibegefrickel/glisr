@@ -136,16 +136,39 @@ fn the_water_gaps_run_from_the_start_through_each_water_point_to_the_end() {
     // 0–7 km, 10–24 km and 24–30 km. The 3 km from the spring to the tap are no gap, and the
     // bakery is no water.
     assert_eq!(
-        water_gaps(&pois, 30_000),
+        water_gaps(&pois, 30_000, 5_000),
         [(0, 7_000), (10_000, 24_000), (24_000, 30_000)]
     );
-    assert_eq!(water_gaps(&[], 30_000), [(0, 30_000)]);
-    assert_eq!(water_gaps(&[], 4_000), [(0, 4_000)]);
+    assert_eq!(water_gaps(&[], 30_000, 5_000), [(0, 30_000)]);
+    assert_eq!(water_gaps(&[], 4_000, 5_000), [(0, 4_000)]);
     // The first stretch stays below 5 km: it is the water to carry from the start.
     let near = poi(PoiCategory::Spring, 1_500, &[]);
     assert_eq!(
-        water_gaps(&[&near, &tap], 30_000),
+        water_gaps(&[&near, &tap], 30_000, 5_000),
         [(0, 1_500), (1_500, 10_000), (10_000, 30_000)]
+    );
+    // The last stretch stays below the minimum too: it is the water to carry to the end. A bike
+    // trip lists a gap of 15 km or more between them: 10–28 km.
+    let end = poi(PoiCategory::Fuel, 28_000, &[]);
+    assert_eq!(
+        water_gaps(&[&spring, &tap, &end], 30_000, gap_min_m(Activity::Bike)),
+        [(0, 7_000), (10_000, 28_000), (28_000, 30_000)]
+    );
+    // Without a gap of the minimum between the first and the last stretch, the longest one stays:
+    // 10–24 km on a bike trip, and 7–10 km and 24–28 km do not.
+    assert_eq!(
+        water_gaps(
+            &[&spring, &tap, &fuel, &end],
+            30_000,
+            gap_min_m(Activity::Bike)
+        ),
+        [(0, 7_000), (10_000, 24_000), (28_000, 30_000)]
+    );
+    // A water point at the end leaves no stretch after it.
+    let last = poi(PoiCategory::WaterTap, 30_000, &[]);
+    assert_eq!(
+        water_gaps(&[&tap, &last], 30_000, 5_000),
+        [(0, 10_000), (10_000, 30_000)]
     );
 }
 
@@ -156,7 +179,8 @@ fn the_pois_of_one_category_near_each_other_share_a_row() {
     let second = poi(PoiCategory::Restaurant, 1_250, &[]);
     let third = poi(PoiCategory::Restaurant, 1_500, &[]);
     let far = poi(PoiCategory::Restaurant, 2_000, &[]);
-    let rows = rows(&[&first, &cafe, &second, &third, &far]);
+    let all = [&first, &cafe, &second, &third, &far];
+    let rows = rows(&all, row_m(Activity::Hike));
     let ids: Vec<Vec<&str>> = rows
         .iter()
         .map(|row| row.iter().map(|poi| poi.osm_id.as_str()).collect())
@@ -170,7 +194,52 @@ fn the_pois_of_one_category_near_each_other_share_a_row() {
             vec!["node/2000"],
         ]
     );
-    assert!(super::rows(&[]).is_empty());
+    assert!(super::rows(&[], 300).is_empty());
+    // A bike trip groups within 1 km, so 2000 joins the chain.
+    assert_eq!(super::rows(&all, row_m(Activity::Bike)).len(), 2);
+}
+
+#[test]
+fn a_trip_shows_water_named_shops_and_sights_and_restaurants_only_in_a_group() {
+    let named = |category, tags: &[(&str, &str)]| Poi {
+        name: Some("Linde".to_owned()),
+        ..poi(category, 1_000, tags)
+    };
+    let wikipedia = [("wikipedia", "de:Burg Linde")];
+    let solo = |activity, poi: &Poi| shows(activity, false, poi);
+    for activity in Activity::ALL {
+        // Water shows also without a name.
+        assert!(solo(activity, &poi(PoiCategory::WaterTap, 1_000, &[])));
+        assert!(solo(activity, &poi(PoiCategory::Spring, 1_000, &[])));
+        assert!(solo(activity, &named(PoiCategory::Bakery, &[])));
+        assert!(!solo(activity, &poi(PoiCategory::Supermarket, 1_000, &[])));
+        assert!(solo(activity, &named(PoiCategory::TrainStation, &[])));
+        assert!(solo(activity, &named(PoiCategory::Castle, &wikipedia)));
+        assert!(!solo(
+            activity,
+            &poi(PoiCategory::Castle, 1_000, &wikipedia)
+        ));
+        // A restaurant shows only with a name on a group trip.
+        let restaurant = named(PoiCategory::Restaurant, &[]);
+        assert!(!solo(activity, &restaurant));
+        assert!(shows(activity, true, &restaurant));
+        assert!(!shows(
+            activity,
+            true,
+            &poi(PoiCategory::Restaurant, 1_000, &[])
+        ));
+    }
+    // A sight on a bike trip needs a Wikipedia article, on foot a name.
+    let castle = named(PoiCategory::Castle, &[]);
+    assert!(!solo(Activity::Bike, &castle));
+    assert!(solo(Activity::Hike, &castle) && solo(Activity::Fastpack, &castle));
+    // A shelter shows on foot, also without a name, and never on a bike trip.
+    let shelter = poi(PoiCategory::Shelter, 1_000, &[]);
+    assert!(solo(Activity::Hike, &shelter) && solo(Activity::Fastpack, &shelter));
+    assert!(!solo(
+        Activity::Bike,
+        &named(PoiCategory::TrekkingSite, &[])
+    ));
 }
 
 #[test]
@@ -180,10 +249,10 @@ fn each_row_has_one_number_along_the_track_over_all_groups() {
     let bakery = poi(PoiCategory::Bakery, 1_050, &[]);
     let second_tap = poi(PoiCategory::WaterTap, 1_100, &[]);
     let spring = poi(PoiCategory::Spring, 9_000, &[]);
-    let numbers = numbers(&[&first_tap, &bakery, &second_tap, &spring]);
+    let numbers = numbers(&[&first_tap, &bakery, &second_tap, &spring], 300);
     assert_eq!(numbers["node/1000"], 1);
     assert_eq!(numbers["node/1100"], 1, "the second tap shares the row");
     assert_eq!(numbers["node/1050"], 2);
     assert_eq!(numbers["node/9000"], 3);
-    assert!(super::numbers(&[]).is_empty());
+    assert!(super::numbers(&[], 300).is_empty());
 }

@@ -104,6 +104,23 @@ pub(crate) enum Way {
     Back(TransportId),
 }
 
+/// The connection before and the connection after a picked one, for the case that the picked
+/// one leaves without the traveller or drops out (the maintainer, 2026-12-09).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Neighbours<T> {
+    pub(crate) earlier: Option<T>,
+    pub(crate) later: Option<T>,
+}
+
+impl<T> Default for Neighbours<T> {
+    fn default() -> Self {
+        Self {
+            earlier: None,
+            later: None,
+        }
+    }
+}
+
 /// A picked itinerary before the store writes it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TripDraft {
@@ -113,6 +130,8 @@ pub(crate) struct TripDraft {
     pub(crate) itinerary: Itinerary,
     /// The itinerary of Transitous as the received JSON. The store keeps it as it is.
     pub(crate) json: String,
+    /// The JSON of the connections before and after it in the search.
+    pub(crate) neighbours: Neighbours<String>,
 }
 
 /// One way of a saved transport.
@@ -123,6 +142,8 @@ pub(crate) struct Trip {
     /// The legs are empty when the stored JSON does not parse.
     pub(crate) itinerary: Itinerary,
     pub(crate) fetched_at: Timestamp,
+    /// The connections before and after it. A neighbour whose JSON does not parse is `None`.
+    pub(crate) neighbours: Neighbours<Itinerary>,
 }
 
 impl Trip {
@@ -269,6 +290,7 @@ mod tests {
             legs.push(train);
         }
         Trip {
+            neighbours: Neighbours::default(),
             origin: origin.to_owned(),
             destination: destination.to_owned(),
             itinerary: Itinerary {

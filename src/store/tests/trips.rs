@@ -3,7 +3,8 @@
 
 use super::Bench;
 use crate::model::{
-    AdventureId, Itinerary, Leg, TransitStop, Transport, TransportId, TransportKind, TripDraft,
+    AdventureId, Itinerary, Leg, Neighbours, TransitStop, Transport, TransportId, TransportKind,
+    TripDraft,
 };
 use crate::store::Shown;
 
@@ -39,6 +40,7 @@ pub(super) fn draft(departure: &str, arrival: &str) -> TripDraft {
         }]
     });
     TripDraft {
+        neighbours: Neighbours::default(),
         origin: "Ashford".to_owned(),
         destination: "Fernhill".to_owned(),
         itinerary: Itinerary {
@@ -97,6 +99,30 @@ fn a_transport_saves_alone_and_loads_with_its_legs() {
     assert!(there.itinerary.legs[0].to.point.is_some());
     assert!(there.fetched_at > jiff::Timestamp::UNIX_EPOCH);
     assert_eq!(transports[1].kind(), TransportKind::OneWay);
+    assert_eq!(there.neighbours, Neighbours::default());
+}
+
+#[test]
+fn a_way_keeps_the_connections_before_and_after_it() {
+    let bench = Bench::new();
+    let mut way = draft(OUT.0, OUT.1);
+    way.neighbours = Neighbours {
+        earlier: Some(draft(BACK.0, BACK.1).json),
+        later: Some(draft(LATER.0, LATER.1).json),
+    };
+    bench.store.save_transport(&way, None).unwrap();
+    let transports = bench.store.transports().unwrap();
+    let neighbours = &transports[0].there.neighbours;
+    let departure = |itinerary: &Option<Itinerary>| itinerary.as_ref().unwrap().departure;
+    assert_eq!(departure(&neighbours.earlier), BACK.0.parse().unwrap());
+    assert_eq!(departure(&neighbours.later), LATER.0.parse().unwrap());
+    assert_eq!(neighbours.later.as_ref().unwrap().legs.len(), 1);
+    // A neighbour whose JSON does not read is gone, and the way stays.
+    let mut broken = draft(BACK.0, BACK.1);
+    broken.neighbours.earlier = Some("{".to_owned());
+    bench.store.save_transport(&broken, None).unwrap();
+    let transports = bench.store.transports().unwrap();
+    assert_eq!(transports[1].there.neighbours, Neighbours::default());
 }
 
 #[test]

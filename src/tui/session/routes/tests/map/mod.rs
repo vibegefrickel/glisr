@@ -246,7 +246,11 @@ async fn zm_stores_the_next_layer_and_keeps_the_cursor() {
         .find(|adventure| adventure.id == ridge)
         .unwrap();
     assert_eq!(stored.map_layer, MapLayer::CyclOsm);
-    for next in [MapLayer::OsmStandard, MapLayer::CyclOsm] {
+    for next in [
+        MapLayer::TopPlusOpen,
+        MapLayer::OsmStandard,
+        MapLayer::CyclOsm,
+    ] {
         session.on_event(&key(KeyCode::Char('z')));
         session.on_event(&key(KeyCode::Char('m')));
         assert_eq!(session.app.selected().unwrap().map_layer, next);

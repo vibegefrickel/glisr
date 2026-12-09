@@ -4,8 +4,8 @@
 use tuilibr::time::Spoken;
 
 use crate::{
-    model::{TransportId, TripDraft, Way},
-    transit::{Found, Search},
+    model::{Neighbours, TransportId, TripDraft, Way},
+    transit::{Found, Plan, Search},
     tui::transport::{
         app::{App, Ask, Command, Overlay, Pane, Question, Results},
         format,
@@ -16,7 +16,7 @@ impl App {
     /// The end of the search of the session. The results show at the search, and the right
     /// pane takes the focus when no overlay is open. An error or no result shows in the message
     /// row.
-    pub(crate) fn found(&mut self, mut search: Search, result: Result<Vec<Found>, String>) {
+    pub(crate) fn found(&mut self, mut search: Search, result: Result<Plan, String>) {
         self.searching = None;
         let gone = match search.way {
             Some(Way::There(id)) => self.unlinked.contains(&id),
@@ -30,15 +30,16 @@ impl App {
         self.gone_backs.clear();
         match result {
             Err(error) => self.status.error = Some(format!("the search failed: {error}")),
-            Ok(found) if found.is_empty() => {
+            Ok(plan) if plan.found.is_empty() => {
                 self.status.error = Some(
                     "Transitous found no trip: try another time or a later departure".to_owned(),
                 );
             }
-            Ok(found) => {
+            Ok(Plan { found, edges }) => {
                 self.results = Some(Results {
                     search,
                     found,
+                    edges,
                     cursor: 0,
                 });
                 if self.overlay.is_none() {
@@ -97,6 +98,7 @@ impl App {
             destination: search.destination.clone(),
             itinerary: found.itinerary.clone(),
             json: found.json.clone(),
+            neighbours: results.neighbours(),
         });
         let (way, back) = (search.way, search.back.clone());
         let replaced = match way {
@@ -184,5 +186,25 @@ impl App {
             self.status.text = format!("saved the way there{name}: Enter searches the way back");
         }
         None
+    }
+}
+
+impl Results {
+    /// The JSON of the connections before and after the result under the cursor: the rows
+    /// around it, and at an end of the list the edge of the search.
+    fn neighbours(&self) -> Neighbours<String> {
+        let json = |found: Option<&Found>| found.map(|found| found.json.clone());
+        let earlier = match self.cursor.checked_sub(1) {
+            Some(index) => self.found.get(index),
+            None => self.edges.earlier.as_ref(),
+        };
+        let later = self
+            .found
+            .get(self.cursor + 1)
+            .or(self.edges.later.as_ref());
+        Neighbours {
+            earlier: json(earlier),
+            later: json(later),
+        }
     }
 }

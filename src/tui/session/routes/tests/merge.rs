@@ -39,6 +39,7 @@ async fn merge_merges_the_selected_adventure_and_keeps_the_cursor_on_the_target(
 fn trip_draft() -> crate::model::TripDraft {
     let departure = "2026-05-18T05:00:00Z";
     crate::model::TripDraft {
+        neighbours: crate::model::Neighbours::default(),
         origin: "Ashford".to_owned(),
         destination: "Fernhill".to_owned(),
         itinerary: crate::model::Itinerary {

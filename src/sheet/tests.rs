@@ -89,7 +89,7 @@ fn a_long_name_gives_a_short_slug_without_a_dash_at_the_end() {
 #[test]
 fn the_map_goes_one_zoom_level_above_the_fit_so_the_tiles_stay_sharp() {
     let points = [at(50.9, 10.3), at(50.92, 10.34)];
-    let frame = map::frame(&points, 100.0).unwrap();
+    let frame = map::frame(&points, 100.0, MAX_ZOOM).unwrap();
     assert!(frame.scale <= 1.0, "{frame:?}");
     assert!(frame.zoom <= MAX_ZOOM);
     assert_eq!((frame.width, frame.height), map::size(100.0));
@@ -99,13 +99,13 @@ fn the_map_goes_one_zoom_level_above_the_fit_so_the_tiles_stay_sharp() {
         assert!((0.0..f64::from(frame.width)).contains(&x), "{x}");
         assert!((0.0..f64::from(frame.height)).contains(&y), "{y}");
     }
-    assert_eq!(map::frame(&[], 100.0), None);
+    assert_eq!(map::frame(&[], 100.0, MAX_ZOOM), None);
 }
 
 #[test]
 fn the_map_of_a_track_across_the_antimeridian_stays_narrow() {
     let points = [at(-16.0, 179.9), at(-16.05, -179.9)];
-    let frame = map::frame(&points, 100.0).unwrap();
+    let frame = map::frame(&points, 100.0, MAX_ZOOM).unwrap();
     assert!(frame.zoom >= 8, "{frame:?}");
     for point in &points {
         let (x, _) = frame.pixel(*point);

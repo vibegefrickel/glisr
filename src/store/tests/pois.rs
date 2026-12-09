@@ -47,7 +47,13 @@ fn a_fetch_replaces_the_pois_of_its_track_and_they_load_by_their_metre() {
     let later = poi("node/2", 5000, Some("Mo-Sa 07:00-18:00"));
     let first = Poi {
         name: None,
+        category: PoiCategory::WaterTap,
         ..poi("way/1", 1200, None)
+    };
+    // The store keeps a bakery without a name, and the load leaves it out (`facts::shows`).
+    let hidden = Poi {
+        name: None,
+        ..poi("node/3", 3000, None)
     };
     bench
         .store
@@ -55,10 +61,11 @@ fn a_fetch_replaces_the_pois_of_its_track_and_they_load_by_their_metre() {
             id,
             TrackKind::Planned,
             &bench.store.stamp(id, TrackKind::Planned),
-            &[later.clone(), first.clone()],
+            &[later.clone(), first.clone(), hidden],
         )
         .unwrap();
     assert_eq!(pois_of(&bench, id), [first, later.clone()]);
+    assert_eq!(bench.count("pois"), 3);
     bench
         .store
         .replace_pois(

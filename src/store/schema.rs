@@ -8,7 +8,7 @@ use super::lists::is_template_name;
 
 /// The schema version that this release writes. A change adds a migration step. Never change an
 /// old step.
-pub(super) const SCHEMA_VERSION: u32 = 19;
+pub(super) const SCHEMA_VERSION: u32 = 20;
 
 /// Makes sure that SQLite finds no damage in the file, so glisr never writes into a broken copy.
 pub(super) fn integrity_check(connection: &Connection) -> Result<()> {
@@ -87,6 +87,9 @@ pub(super) fn migrate(connection: &mut Connection) -> Result<()> {
     }
     if current < 19 {
         migrate_to_v19(connection)?;
+    }
+    if current < 20 {
+        migrate_to_v20(connection)?;
     }
     Ok(())
 }
@@ -580,6 +583,19 @@ fn migrate_to_v19(connection: &mut Connection) -> Result<()> {
          INSERT INTO poi_fetches (track_id, fetched_at)
              SELECT track_id, MAX(fetched_at) FROM pois GROUP BY track_id;
          PRAGMA user_version=19;",
+    )?;
+    transaction.commit()?;
+    Ok(())
+}
+
+/// Adds the connections before and after each saved way, as the JSON of Transitous. A way of an
+/// older save has none.
+fn migrate_to_v20(connection: &mut Connection) -> Result<()> {
+    let transaction = connection.transaction()?;
+    transaction.execute_batch(
+        "ALTER TABLE trips ADD COLUMN earlier TEXT;
+         ALTER TABLE trips ADD COLUMN later TEXT;
+         PRAGMA user_version=20;",
     )?;
     transaction.commit()?;
     Ok(())

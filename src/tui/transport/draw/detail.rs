@@ -14,7 +14,7 @@ use ratatui::{
 };
 
 use crate::{
-    model::{Direction, Itinerary, Transport, Way},
+    model::{Direction, Itinerary, Transport, Trip, Way},
     tui::{
         frame::{self, HEADER_ROWS, display_width, spread, truncate_width},
         picker::{PICKER_ROWS, picker_scroll},
@@ -114,8 +114,8 @@ fn draw_head(
     Some(padded(areas.below))
 }
 
-/// A saved transport: its places, its kind, the facts of both ways, its adventure, and one box
-/// of legs per way.
+/// A saved transport: its places, its kind, the facts of both ways, its adventure, and the boxes
+/// of the legs of each way: the connection before, the way and the connection after.
 fn draw_transport(
     frame: &mut Frame<'_>,
     app: &App,
@@ -141,23 +141,12 @@ fn draw_transport(
         ],
     };
     let below = draw_head(frame, app, pictures, head, area)?;
-    let view = |direction: Direction| {
-        let trip = transport.way(direction)?;
-        Some(LegsView {
-            title: match direction {
-                Direction::Outbound => "Way there",
-                Direction::Return => "Way back",
-            },
-            itinerary: &trip.itinerary,
-            origin: &trip.origin,
-            destination: &trip.destination,
-            active: app.selected_way() == Some(trip),
-        })
-    };
-    let there = view(Direction::Outbound)?;
-    let back = view(Direction::Return);
+    let views = [Direction::Outbound, Direction::Return]
+        .into_iter()
+        .filter_map(|direction| transport.way(direction).map(|trip| (direction, trip)))
+        .flat_map(|(direction, trip)| way_views(trip, direction, app.selected_way() == Some(trip)));
     let mut rest = below;
-    for legs in std::iter::once(there).chain(back) {
+    for legs in views {
         let [_, area, after] = Layout::vertical([
             Constraint::Length(GAP_ROWS),
             Constraint::Length(legs_rows(legs.itinerary)),
@@ -168,6 +157,32 @@ fn draw_transport(
         rest = after;
     }
     below.y.checked_sub(1)
+}
+
+/// The boxes of one way: the connection before it, the way, which takes the accent when it is
+/// `active`, and the connection after it.
+fn way_views(trip: &Trip, direction: Direction, active: bool) -> Vec<LegsView<'_>> {
+    let title = match direction {
+        Direction::Outbound => "Way there",
+        Direction::Return => "Way back",
+    };
+    let neighbours = &trip.neighbours;
+    [
+        (" · earlier", neighbours.earlier.as_ref(), false),
+        ("", Some(&trip.itinerary), active),
+        (" · later", neighbours.later.as_ref(), false),
+    ]
+    .into_iter()
+    .filter_map(|(word, itinerary, active)| {
+        Some(LegsView {
+            title: format!("{title}{word}"),
+            itinerary: itinerary?,
+            origin: &trip.origin,
+            destination: &trip.destination,
+            active,
+        })
+    })
+    .collect()
 }
 
 /// The rows of a box of legs: one per leg, the summary and the border.
@@ -256,7 +271,10 @@ fn draw_results(
                 &app.zone,
             ))],
             vec![Span::styled(
-                format::choice_detail(&found.itinerary),
+                format::edge(&found.itinerary, &search.query).map_or_else(
+                    || format::choice_detail(&found.itinerary),
+                    |edge| format!("{edge} · {}", format::choice_detail(&found.itinerary)),
+                ),
                 frame::secondary(selected),
             )],
             width,
@@ -274,7 +292,7 @@ fn draw_results(
             frame,
             app,
             &LegsView {
-                title: "Legs of the result",
+                title: "Legs of the result".to_owned(),
                 itinerary: &found.itinerary,
                 origin: &search.origin,
                 destination: &search.destination,
@@ -288,7 +306,7 @@ fn draw_results(
 
 /// An itinerary with the names of its two places.
 struct LegsView<'a> {
-    title: &'a str,
+    title: String,
     itinerary: &'a Itinerary,
     origin: &'a str,
     destination: &'a str,

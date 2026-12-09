@@ -23,8 +23,8 @@ pub(crate) use route::{
     TrackKind, TrackSource, joined, ranges_of,
 };
 pub(crate) use trip::{
-    Direction, Itinerary, Leg, TransitStop, Transport, TransportId, TransportKind, Trip, TripDraft,
-    Way,
+    Direction, Itinerary, Leg, Neighbours, TransitStop, Transport, TransportId, TransportKind,
+    Trip, TripDraft, Way,
 };
 pub(crate) use weather::{
     Current, Day, Dropped, Fetched, Forecast, Hour, Place, PlaceId, with_region,

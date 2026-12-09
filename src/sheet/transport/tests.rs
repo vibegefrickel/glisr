@@ -1,11 +1,11 @@
 use super::*;
 use crate::{
-    model::{Leg, TransitStop},
+    model::{Leg, Neighbours, TransitStop},
     sheet::{
         layout::{Mark, Text},
         pdf,
     },
-    tui::transport::app::tests::{found, list_search, ridge_transport},
+    tui::transport::app::tests::{found, itinerary, list_search, ridge_transport},
 };
 
 /// The advance of Menlo.
@@ -49,7 +49,8 @@ fn the_results_show_each_connection_with_its_legs() {
         [
             "Ashford → Example Village",
             "search of Mon 18 May · 2 results",
-            "1 · Mon 18 May 06:12 → 08:00 · 1:48 h · direct",
+            // The search asks for 07:00, so the first connection is the earlier one.
+            "1 · earlier · Mon 18 May 06:12 → 08:00 · 1:48 h · direct",
             "06:12–08:00",
         ]
     );
@@ -91,6 +92,34 @@ fn a_saved_transport_shows_the_way_there_and_the_way_back() {
     let lines = strings(&written[0]);
     assert_eq!(lines[1], "saved transport");
     assert!(!lines.iter().any(|text| text.starts_with("Back")));
+}
+
+#[test]
+fn a_saved_way_shows_the_connections_before_and_after_it_in_the_order_of_the_time() {
+    let mut transport = ridge_transport(false);
+    transport.there.neighbours = Neighbours {
+        earlier: Some(itinerary("2026-05-18T05:12:00Z", "2026-05-18T07:00:00Z")),
+        later: Some(itinerary("2026-05-18T07:12:00Z", "2026-05-18T09:00:00Z")),
+    };
+    let shown = Shown::Transport {
+        transport: &transport,
+        adventure: None,
+    };
+    let written = pages(Some(shown), &TimeZone::UTC, ADVANCE).unwrap();
+    let lines = strings(&written[0]);
+    let at = |start: &str| lines.iter().position(|text| text.starts_with(start));
+    let (earlier, way, later) = (
+        at("There · earlier · "),
+        at("There · Ashford"),
+        at("There · later · "),
+    );
+    assert!(
+        earlier.unwrap() < way.unwrap() && way.unwrap() < later.unwrap(),
+        "{lines:?}"
+    );
+    // Each neighbour shows its legs too.
+    assert!(lines.contains(&"05:12–07:00"), "{lines:?}");
+    assert!(lines.contains(&"07:12–09:00"), "{lines:?}");
 }
 
 #[test]

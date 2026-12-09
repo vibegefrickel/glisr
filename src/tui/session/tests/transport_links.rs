@@ -10,6 +10,7 @@ use crate::{
 /// A transport at `departure`, without legs.
 fn trip(departure: &str) -> TripDraft {
     TripDraft {
+        neighbours: crate::model::Neighbours::default(),
         origin: "Ashford".to_owned(),
         destination: "Fernhill".to_owned(),
         itinerary: Itinerary {

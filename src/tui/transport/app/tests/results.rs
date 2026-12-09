@@ -18,7 +18,8 @@ fn with_results(way: Option<Way>) -> App {
             found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z"),
             found("2026-05-18T07:12:00Z", "2026-05-18T09:00:00Z"),
             found("2026-05-18T08:12:00Z", "2026-05-18T10:00:00Z"),
-        ]),
+        ]
+        .into()),
     );
     app
 }
@@ -64,7 +65,7 @@ fn results_that_come_while_an_overlay_is_open_keep_the_cursor() {
     app.overlay = Some(Overlay::Help);
     app.found(
         list_search(),
-        Ok(vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z")]),
+        Ok(vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z")].into()),
     );
     assert_eq!(app.selected_transport().unwrap().id, TransportId(3));
     assert_eq!(app.pane, Pane::List);
@@ -79,7 +80,7 @@ fn a_failed_search_and_no_result_show_an_error() {
         app.status.error.as_deref(),
         Some("the search failed: no network")
     );
-    app.found(list_search(), Ok(Vec::new()));
+    app.found(list_search(), Ok(Vec::new().into()));
     assert!(app.status.error.as_ref().unwrap().contains("found no trip"));
     assert_eq!(app.results, None);
 }
@@ -99,6 +100,29 @@ fn a_and_enter_save_the_result_under_the_cursor_without_a_link() {
 }
 
 #[test]
+fn a_saves_the_connections_before_and_after_and_at_an_end_the_edge_of_the_search() {
+    let mut app = with_results(None);
+    let edge =
+        |json: &Option<String>, time: &str| json.as_ref().is_some_and(|json| json.contains(time));
+    // The middle result keeps the rows around it.
+    app.apply(Action::Down);
+    let (draft, _) = saved_draft(app.apply(Action::Save));
+    assert!(edge(&draft.neighbours.earlier, "06:12"));
+    assert!(edge(&draft.neighbours.later, "08:12"));
+    // The first result takes the edge before the list, the last the edge after it, if any.
+    let results = app.results.as_mut().unwrap();
+    results.edges.earlier = Some(found("2026-05-18T05:12:00Z", "2026-05-18T07:00:00Z"));
+    results.cursor = 0;
+    let (draft, _) = saved_draft(app.apply(Action::Save));
+    assert!(edge(&draft.neighbours.earlier, "05:12"));
+    assert!(edge(&draft.neighbours.later, "07:12"));
+    app.results.as_mut().unwrap().cursor = 2;
+    let (draft, _) = saved_draft(app.apply(Action::Save));
+    assert!(edge(&draft.neighbours.earlier, "07:12"));
+    assert_eq!(draft.neighbours.later, None);
+}
+
+#[test]
 fn a_result_that_equals_a_saved_transport_is_not_saved_again() {
     let mut app = with_results(None);
     let (draft, _) = saved_draft(app.apply(Action::Save));
@@ -106,6 +130,7 @@ fn a_result_that_equals_a_saved_transport_is_not_saved_again() {
     let mut trips = app.transports.clone();
     trips.push(Transport {
         back: Some(Trip {
+            neighbours: Neighbours::default(),
             origin: draft.origin.clone(),
             destination: draft.destination.clone(),
             itinerary: draft.itinerary,
@@ -231,7 +256,7 @@ fn a_saved_way_back_ends_the_target_so_the_next_search_saves_a_new_transport() {
     assert_eq!(search.way, None);
     app.found(
         search,
-        Ok(vec![found("2026-05-18T08:12:00Z", "2026-05-18T10:00:00Z")]),
+        Ok(vec![found("2026-05-18T08:12:00Z", "2026-05-18T10:00:00Z")].into()),
     );
     let (_, way) = saved_draft(app.apply(Action::Save));
     assert_eq!(way, None);
@@ -245,7 +270,7 @@ fn the_removal_of_a_transport_drops_the_way_back_of_its_search_and_its_results()
     let search = search_of(app.search_key(&key(KeyCode::Enter)));
     app.found(
         search,
-        Ok(vec![found("2026-06-01T10:12:00Z", "2026-06-01T12:00:00Z")]),
+        Ok(vec![found("2026-06-01T10:12:00Z", "2026-06-01T12:00:00Z")].into()),
     );
     assert_eq!(
         app.results.as_ref().unwrap().search.way,
@@ -267,7 +292,7 @@ fn the_removal_of_a_transport_drops_the_way_back_of_its_search_and_its_results()
     app.set_transports(transports.clone());
     app.found(
         search,
-        Ok(vec![found("2026-06-01T10:12:00Z", "2026-06-01T12:00:00Z")]),
+        Ok(vec![found("2026-06-01T10:12:00Z", "2026-06-01T12:00:00Z")].into()),
     );
     assert_eq!(app.results.as_ref().unwrap().search.way, None);
     assert!(app.gone_backs.is_empty());

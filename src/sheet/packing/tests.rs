@@ -186,7 +186,7 @@ fn the_sheet_shows_the_head_and_one_row_to_tick_per_item() {
 #[test]
 fn a_long_name_is_cut_and_the_grams_stay() {
     let (list, mut library) = weekend();
-    library.items[0].name = "Invented Tarp ".repeat(6);
+    library.items[0].name = "Invented Tarp ".repeat(12);
     let pages = pages(&list, &library, ADVANCE);
     let name = texts(&pages[0])
         .into_iter()
@@ -202,33 +202,40 @@ fn a_long_name_is_cut_and_the_grams_stay() {
 }
 
 #[test]
-fn a_category_that_does_not_fit_its_column_starts_the_next_one() {
-    let (list, library) = boxes(4, 50);
+fn a_category_that_does_not_fit_its_page_starts_the_next_one_and_the_page_says_turn_over() {
+    // The first page holds 76 lines under the head and the chart: two boxes of 31 lines and a
+    // free line, but not the third box.
+    let (list, library) = boxes(3, 30);
     let pages = pages(&list, &library, ADVANCE);
     assert_eq!(pages.len(), 2);
-    let lefts: Vec<f64> = (0..3)
-        .map(|index| heading(&pages[0], &format!("Box {index}")).x)
-        .collect();
-    // Three columns of the same width.
-    assert!((lefts[0] - MARGIN_MM).abs() < 1e-9);
-    assert!((lefts[1] - lefts[0] - (lefts[2] - lefts[1])).abs() < 1e-9);
-    assert!((lefts[1] - lefts[0] - column_mm() - COLUMN_GAP_MM).abs() < 1e-9);
-    // The second page has no head.
-    assert!((heading(&pages[1], "Box 3").x - MARGIN_MM).abs() < 1e-9);
+    for index in 0..2 {
+        assert!((heading(&pages[0], &format!("Box {index}")).x - MARGIN_MM).abs() < 1e-9);
+    }
+    // The second page has no head, and the box starts at its top.
+    let third = heading(&pages[1], "Box 2");
+    assert!((third.x - MARGIN_MM).abs() < 1e-9);
+    assert!(third.y < MARGIN_MM + LINE_MM);
     assert!(texts(&pages[1]).iter().all(|text| text.size <= ROW_PT));
+    // Only a page before the last says that the list goes on, at its bottom right.
+    let turn = text(&pages[0], TURN_OVER);
+    let right = turn.x + turn.string.chars().count() as f64 * ADVANCE * ROW_PT * 25.4 / 72.0;
+    assert!((right - (MARGIN_MM + column_mm())).abs() < 1e-9, "{right}");
+    assert!(turn.y > MARGIN_MM + PAGE_MM - LINE_MM && turn.y < MARGIN_MM + PAGE_MM);
+    assert!(texts(&pages[1]).iter().all(|text| text.string != TURN_OVER));
 }
 
 #[test]
 fn a_long_category_goes_on_with_its_heading_and_no_row_is_cut() {
     let (list, library) = boxes(1, 200);
-    let one = pages(&list, &library, ADVANCE);
-    assert_eq!(one.len(), 1);
-    let cont = texts(&one[0])
-        .into_iter()
+    let three = pages(&list, &library, ADVANCE);
+    assert_eq!(three.len(), 3);
+    let cont = three
+        .iter()
+        .flat_map(texts)
         .filter(|text| text.string == "Box 0 (cont.)")
         .count();
     assert_eq!(cont, 2);
-    assert_eq!(ticks(&one), 200);
+    assert_eq!(ticks(&three), 200);
     // A list longer than two pages goes on to further pages.
     let (list, library) = boxes(10, 70);
     let long = pages(&list, &library, ADVANCE);

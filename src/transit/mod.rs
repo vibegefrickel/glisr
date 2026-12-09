@@ -17,7 +17,7 @@ use tuilibr::time::Spoken;
 
 use crate::{
     http,
-    model::{Coordinate, Itinerary, Way},
+    model::{Coordinate, Itinerary, Neighbours, Way},
 };
 
 /// The server of Transitous. A test points the session at its test server instead.
@@ -60,37 +60,117 @@ pub(crate) struct Found {
     pub(crate) json: String,
 }
 
-/// The answer keeps each itinerary as JSON, so the store gets it as received.
-#[derive(Deserialize)]
-struct PlanJson {
-    itineraries: Vec<serde_json::Value>,
+/// The itineraries of a search, and the connection before the first and after the last of them,
+/// so each shown itinerary has both neighbours for the save.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Plan {
+    pub(crate) found: Vec<Found>,
+    pub(crate) edges: Neighbours<Found>,
 }
 
-/// Asks Transitous for the itineraries of `query`, in the order of the answer. An itinerary
-/// that does not read drops out with a warning. The plan fails only when no itinerary reads.
-pub(crate) async fn plan(
+impl From<Vec<Found>> for Plan {
+    fn from(found: Vec<Found>) -> Self {
+        Self {
+            found,
+            edges: Neighbours::default(),
+        }
+    }
+}
+
+impl Plan {
+    /// The three pages in one: the last itinerary of the earlier page shows before the
+    /// requested departure, the first of the later page after the requested arrival (the
+    /// maintainer, 2026-12-09). The next itinerary beyond each end becomes an edge. An itinerary
+    /// of another page that equals one of `main` drops out.
+    fn joined(earlier: Vec<Found>, main: Vec<Found>, later: Vec<Found>, arrive_by: bool) -> Self {
+        let other = |page: Vec<Found>| -> Vec<Found> {
+            page.into_iter()
+                .filter(|found| main.iter().all(|shown| shown.json != found.json))
+                .collect()
+        };
+        let (earlier, later) = (other(earlier), other(later));
+        let start = earlier.len() - usize::from(!arrive_by && !earlier.is_empty());
+        let end = earlier.len() + main.len() + usize::from(arrive_by && !later.is_empty());
+        let all: Vec<Found> = earlier.into_iter().chain(main).chain(later).collect();
+        Self {
+            found: all.get(start..end).map_or_default(<[Found]>::to_vec),
+            edges: Neighbours {
+                earlier: start
+                    .checked_sub(1)
+                    .and_then(|index| all.get(index).cloned()),
+                later: all.get(end).cloned(),
+            },
+        }
+    }
+}
+
+/// The answer keeps each itinerary as JSON, so the store gets it as received. The cursors ask
+/// for the page before and after.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlanJson {
+    itineraries: Vec<serde_json::Value>,
+    previous_page_cursor: Option<String>,
+    next_page_cursor: Option<String>,
+}
+
+/// Asks Transitous for the itineraries of `query`, in the order of the answer, then for the page
+/// before and the page after, so the list starts with the connection before the requested
+/// departure and each itinerary has its neighbours (`Plan::joined`). A failed further page
+/// only drops its neighbours. An itinerary that does not read drops out with a warning. The
+/// plan fails only when no itinerary of the first page reads.
+pub(crate) async fn plan(client: &reqwest::Client, site: &str, query: &Query) -> Result<Plan> {
+    let (main, cursors) = page(client, site, query, None).await?;
+    if main.is_empty() {
+        return Ok(Plan::from(main));
+    }
+    let mut pages = Vec::new();
+    for cursor in [cursors.earlier, cursors.later] {
+        let found = match cursor {
+            Some(cursor) => page(client, site, query, Some(&cursor)).await.map_or_else(
+                |error| {
+                    tracing::warn!(error = %format!("{error:#}"), "a further page of Transitous");
+                    Vec::new()
+                },
+                |(found, _)| found,
+            ),
+            None => Vec::new(),
+        };
+        pages.push(found);
+    }
+    let later = pages.pop().unwrap_or_default();
+    let earlier = pages.pop().unwrap_or_default();
+    Ok(Plan::joined(earlier, main, later, query.arrive_by))
+}
+
+/// One page of the itineraries of `query`: the first without `cursor`, else the page of the
+/// cursor. It gives the cursors of the pages before and after.
+async fn page(
     client: &reqwest::Client,
     site: &str,
     query: &Query,
-) -> Result<Vec<Found>> {
+    cursor: Option<&str>,
+) -> Result<(Vec<Found>, Neighbours<String>)> {
     let coordinate = |at: Coordinate| format!("{},{}", at.latitude, at.longitude);
     let from = coordinate(query.from);
     let to = coordinate(query.to);
     let time = query.time.to_string();
     let arrive_by = if query.arrive_by { "true" } else { "false" };
-    let url = http::url(
-        site,
-        PLAN_PATH,
-        &[
-            ("fromPlace", &from),
-            ("toPlace", &to),
-            ("time", &time),
-            ("arriveBy", arrive_by),
-            ("maxPreTransitTime", WALK_SECONDS),
-            ("maxPostTransitTime", WALK_SECONDS),
-        ],
-    )?;
+    let mut parameters = vec![
+        ("fromPlace", from.as_str()),
+        ("toPlace", &to),
+        ("time", &time),
+        ("arriveBy", arrive_by),
+        ("maxPreTransitTime", WALK_SECONDS),
+        ("maxPostTransitTime", WALK_SECONDS),
+    ];
+    parameters.extend(cursor.map(|cursor| ("pageCursor", cursor)));
+    let url = http::url(site, PLAN_PATH, &parameters)?;
     let answer: PlanJson = http::get_json(client, url).await?;
+    let cursors = Neighbours {
+        earlier: answer.previous_page_cursor,
+        later: answer.next_page_cursor,
+    };
     let mut found = Vec::new();
     let mut first_error = None;
     for value in answer.itineraries {
@@ -105,7 +185,7 @@ pub(crate) async fn plan(
     }
     match first_error {
         Some(error) if found.is_empty() => Err(error),
-        _ => Ok(found),
+        _ => Ok((found, cursors)),
     }
 }
 
@@ -140,7 +220,10 @@ mod tests {
     #[tokio::test]
     async fn the_plan_sends_the_places_the_time_and_the_walks_and_reads_the_itineraries() {
         let server = Server::start(vec![("/api/v1/plan", Reply::ok(PLAN))]).await;
-        let found = plan(&client(), server.base(), &query()).await.unwrap();
+        let found = plan(&client(), server.base(), &query())
+            .await
+            .unwrap()
+            .found;
         assert_eq!(found.len(), 2);
         assert_eq!(found[0].itinerary.transfers, 1);
         assert_eq!(found[0].itinerary.legs.len(), 4);
@@ -187,7 +270,10 @@ mod tests {
         let readable = itineraries.len();
         itineraries.insert(0, serde_json::json!({"startTime": "now"}));
         let server = Server::start(vec![("/api/v1/plan", Reply::ok(answer.to_string()))]).await;
-        let found = plan(&client(), server.base(), &query()).await.unwrap();
+        let found = plan(&client(), server.base(), &query())
+            .await
+            .unwrap()
+            .found;
         assert_eq!(found.len(), readable);
         let body = r#"{"itineraries": [{"startTime": "now"}]}"#;
         let server = Server::start(vec![("/api/v1/plan", Reply::ok(body))]).await;
@@ -203,7 +289,76 @@ mod tests {
             plan(&client(), server.base(), &query())
                 .await
                 .unwrap()
+                .found
                 .is_empty()
         );
+    }
+
+    /// An invented result whose JSON is `name`, so the tests tell the results apart.
+    fn named(name: &str) -> Found {
+        let answer: serde_json::Value = serde_json::from_str(PLAN).unwrap();
+        let itinerary = itinerary::from_value(answer["itineraries"][0].clone()).unwrap();
+        Found {
+            itinerary,
+            json: name.to_owned(),
+        }
+    }
+
+    /// The names of `found`, in order.
+    fn names(found: &[Found]) -> Vec<&str> {
+        found.iter().map(|found| found.json.as_str()).collect()
+    }
+
+    #[test]
+    fn a_departure_shows_the_last_earlier_connection_first_and_keeps_both_edges() {
+        let page = |list: &[&str]| list.iter().map(|name| named(name)).collect::<Vec<_>>();
+        let plan = Plan::joined(
+            page(&["e1", "e2"]),
+            page(&["m1", "m2"]),
+            page(&["l1"]),
+            false,
+        );
+        assert_eq!(names(&plan.found), ["e2", "m1", "m2"]);
+        assert_eq!(plan.edges.earlier.unwrap().json, "e1");
+        assert_eq!(plan.edges.later.unwrap().json, "l1");
+        // An arrival shows the first later connection last.
+        let plan = Plan::joined(
+            page(&["e1"]),
+            page(&["m1", "m2"]),
+            page(&["l1", "l2"]),
+            true,
+        );
+        assert_eq!(names(&plan.found), ["m1", "m2", "l1"]);
+        assert_eq!(plan.edges.earlier.unwrap().json, "e1");
+        assert_eq!(plan.edges.later.unwrap().json, "l2");
+        // Without further pages, the list stays and has no edges. A double drops out.
+        let plan = Plan::joined(page(&["m1"]), page(&["m1"]), Vec::new(), false);
+        assert_eq!(names(&plan.found), ["m1"]);
+        assert_eq!(plan.edges, Neighbours::default());
+    }
+
+    #[tokio::test]
+    async fn the_plan_asks_the_page_before_and_after_with_their_cursors() {
+        let page = |name: &str| {
+            let mut answer: serde_json::Value = serde_json::from_str(PLAN).unwrap();
+            answer["itineraries"][0]["legs"][0]["routeShortName"] = name.into();
+            answer["itineraries"] =
+                serde_json::Value::Array(vec![answer["itineraries"][0].clone()]);
+            answer.to_string()
+        };
+        let server = Server::start(vec![
+            ("pageCursor=EARLIER", Reply::ok(page("early"))),
+            ("pageCursor=LATER", Reply::status(500)),
+            ("/api/v1/plan", Reply::ok(PLAN)),
+        ])
+        .await;
+        let plan = plan(&client(), server.base(), &query()).await.unwrap();
+        let requests = server.requests();
+        assert_eq!(requests.len(), 3, "{requests:?}");
+        assert!(requests[1].ends_with("&pageCursor=EARLIER%7C1779080000"));
+        // The earlier connection comes first. The failed later page only drops its edge.
+        assert_eq!(plan.found.len(), 3);
+        assert!(plan.found[0].json.contains("early"));
+        assert_eq!(plan.edges, Neighbours::default());
     }
 }

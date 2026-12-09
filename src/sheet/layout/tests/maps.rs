@@ -72,9 +72,12 @@ fn a_first_page_without_transport_and_notes_has_the_taller_map() {
 }
 
 #[test]
-fn long_notes_stop_above_the_map() {
+fn long_notes_fill_the_room_above_the_map_and_go_on_on_pages_of_their_own() {
     let mut adventure = planned_with(Vec::new());
-    adventure.notes = "A line of the notes.\n".repeat(200);
+    adventure.notes = (1..=200)
+        .map(|number| format!("Line {number} of the notes."))
+        .collect::<Vec<_>>()
+        .join("\n");
     let content = Content::of(&adventure, (None, None));
     let pages = pages_of(&content, &sections(1));
     let map = picture(&pages[0]).unwrap();
@@ -82,16 +85,30 @@ fn long_notes_stop_above_the_map() {
         (map.height - 80.0).abs() < 1e-9,
         "the least height of the first map"
     );
-    let lines = texts(&pages[0])
-        .into_iter()
-        .filter(|text| text.string.starts_with("A line"))
-        .collect::<Vec<_>>();
-    assert!(!lines.is_empty());
+    let lines = |page: &Page| {
+        texts(page)
+            .into_iter()
+            .filter(|text| text.string.starts_with("Line "))
+            .map(|text| (text.string.clone(), text.y))
+            .collect::<Vec<_>>()
+    };
+    let first = lines(&pages[0]);
+    assert!(!first.is_empty());
     assert!(
-        lines.iter().all(|line| line.y < map.top),
+        first.iter().all(|(_, y)| *y < map.top),
         "{:?}",
-        lines.last()
+        first.last()
     );
+    // The rest follows the map page under its own heading, and no line is lost.
+    text(&pages[1], "Notes (cont.)");
+    let all: Vec<String> = pages.iter().flat_map(lines).map(|(line, _)| line).collect();
+    assert_eq!(all.len(), 200);
+    assert_eq!(
+        all.last().map(String::as_str),
+        Some("Line 200 of the notes.")
+    );
+    let bottom = MARGIN_MM + PAGE_MM;
+    assert!(pages.iter().flat_map(lines).all(|(_, y)| y < bottom));
 }
 
 #[test]

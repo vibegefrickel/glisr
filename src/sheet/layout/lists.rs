@@ -13,16 +13,38 @@ use crate::{
     tracks,
 };
 
-/// A row shows the distance from the track from this many metres.
-const FAR_M: u32 = 200;
-
 /// The columns of a list page: two, so each row has room for its distance from the track.
 const COLUMNS: usize = 2;
 
-/// The characters of the number and of the km of a row, each right aligned: the km holds
-/// `1234.5` of a track of 1000 km or more.
-const NUMBER_CHARACTERS: usize = 3;
-const KM_CHARACTERS: usize = 6;
+/// The characters of the number and of the km of the widest row of a sheet, so the columns of
+/// a short track stay narrow.
+#[derive(Debug, Clone, Copy)]
+struct Widths {
+    number: usize,
+    km: usize,
+}
+
+impl Widths {
+    /// The widths of the rows and the gaps of `content`.
+    fn of(content: &Content<'_>) -> Self {
+        let km = |metres: u32| tracks::km_number(metres).chars().count();
+        Self {
+            number: content
+                .rows
+                .iter()
+                .map(|row| row.number.to_string().len())
+                .max()
+                .unwrap_or(1),
+            km: content
+                .rows
+                .iter()
+                .map(|row| km(row.at_m()))
+                .chain(content.gaps.iter().map(|gap| km(gap.to_m)))
+                .max()
+                .unwrap_or(1),
+        }
+    }
+}
 
 /// One line of a list column.
 #[derive(Debug, Clone)]
@@ -47,6 +69,7 @@ fn column_mm() -> f64 {
 
 /// The list pages of `content`, none without a row.
 pub(super) fn pages(content: &Content<'_>, advance: f64) -> Vec<Page> {
+    let widths = Widths::of(content);
     columns(content)
         .chunks(COLUMNS)
         .filter(|page| page.iter().any(|column| !column.is_empty()))
@@ -56,7 +79,7 @@ pub(super) fn pages(content: &Content<'_>, advance: f64) -> Vec<Page> {
                 let left = MARGIN_MM + index as f64 * (column_mm() + COLUMN_GAP_MM);
                 for (line, entry) in column {
                     let y = MARGIN_MM + (*line as f64 + 0.8) * LINE_MM;
-                    draw(&mut canvas, (left, y), entry);
+                    draw(&mut canvas, (left, y), widths, entry);
                 }
             }
             canvas.page()
@@ -115,10 +138,11 @@ fn columns<'a>(content: &'a Content<'a>) -> Vec<Column<'a>> {
 }
 
 /// Draws one entry at `left` on the baseline `y`.
-fn draw(canvas: &mut Canvas, (left, y): (f64, f64), entry: &Entry<'_>) {
+fn draw(canvas: &mut Canvas, (left, y): (f64, f64), widths: Widths, entry: &Entry<'_>) {
     let width = column_mm();
     let glyph = canvas.width(1, ROW_PT);
-    let km_right = left + glyph * (NUMBER_CHARACTERS + 1 + KM_CHARACTERS) as f64;
+    let number_right = left + glyph * widths.number as f64;
+    let km_right = number_right + glyph * (1 + widths.km) as f64;
     match entry {
         Entry::Heading(text) => {
             let text = canvas.fit(text, width, ROW_PT);
@@ -127,34 +151,45 @@ fn draw(canvas: &mut Canvas, (left, y): (f64, f64), entry: &Entry<'_>) {
         Entry::Gap(gap) => {
             let what = if gap.first {
                 "to the first water"
+            } else if gap.last {
+                "after the last water"
             } else {
                 "without water"
             };
-            let span = format!(
-                "{}–{}",
-                tracks::km_number(gap.from_m),
-                tracks::km_number(gap.to_m)
+            // The start km stands in the km column of the POI rows, the end km and the length
+            // in columns of the same width, so the rows of the gaps line up.
+            let km = widths.km;
+            canvas.right(
+                (km_right, y),
+                (ROW_PT, false, BLACK),
+                &tracks::km_number(gap.from_m),
             );
-            let at = left + glyph * (NUMBER_CHARACTERS + 1) as f64;
-            canvas.text((at, y), (ROW_PT, false, BLACK), &span);
-            let text = format!("{} {what}", tracks::kilometres(gap.to_m - gap.from_m));
-            let after = at + canvas.width(span.chars().count() + 1, ROW_PT);
-            let text = canvas.fit(&text, left + width - after, ROW_PT);
-            canvas.text((after, y), (ROW_PT, false, BLACK), &text);
+            let to = format!("–{:>km$}", tracks::km_number(gap.to_m));
+            canvas.text((km_right, y), (ROW_PT, false, BLACK), &to);
+            let length = format!("{:>km$} km", tracks::km_number(gap.to_m - gap.from_m));
+            let length_left = km_right + glyph * (km + 2) as f64;
+            canvas.text((length_left, y), (ROW_PT, false, BLACK), &length);
+            let what_left = length_left + glyph * (km + 4) as f64;
+            let what = canvas.fit(what, left + width - what_left, ROW_PT);
+            canvas.text((what_left, y), (ROW_PT, false, GREY), &what);
         }
-        Entry::Poi(row) => poi_row(canvas, (left, y, km_right), row),
+        Entry::Poi(row) => poi_row(canvas, (left, y), (number_right, km_right), row),
     }
 }
 
 /// One row of one line: the number in bold, the km, the kind with its count in grey, the names,
-/// and the distance from the track when it is more than `FAR_M`. Only the names get cut.
-fn poi_row(canvas: &mut Canvas, (left, y, km_right): (f64, f64, f64), row: &Row<'_>) {
+/// and the distance from the track. Only the names get cut.
+fn poi_row(
+    canvas: &mut Canvas,
+    (left, y): (f64, f64),
+    (number_right, km_right): (f64, f64),
+    row: &Row<'_>,
+) {
     let Some(first) = row.pois.first() else {
         return;
     };
     let glyph = canvas.width(1, ROW_PT);
     let right = left + column_mm();
-    let number_right = left + glyph * NUMBER_CHARACTERS as f64;
     canvas.right(
         (number_right, y),
         (ROW_PT, true, BLACK),
@@ -178,13 +213,9 @@ fn poi_row(canvas: &mut Canvas, (left, y, km_right): (f64, f64, f64), row: &Row<
         .map(|poi| poi.off_m)
         .min()
         .unwrap_or_default();
-    let far = (off > FAR_M).then(|| distance(off));
-    let far_room = far
-        .as_ref()
-        .map_or(0.0, |far| canvas.width(far.chars().count() + 1, ROW_PT));
-    if let Some(far) = &far {
-        canvas.right((right, y), (ROW_PT, false, GREY), far);
-    }
+    let far = distance(off);
+    let far_room = canvas.width(far.chars().count() + 1, ROW_PT);
+    canvas.right((right, y), (ROW_PT, false, GREY), &far);
     let names: Vec<&str> = row
         .pois
         .iter()

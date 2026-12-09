@@ -18,7 +18,7 @@ use crate::{
         fetch::{Blocked, TileFetch},
         layer::Sources,
         render::{self, Look, Scene, TrackLine},
-        tiles::{MAX_ZOOM, MapFrame},
+        tiles::MapFrame,
     },
     model::{Coordinate, MapLayer},
     offline,
@@ -68,18 +68,16 @@ pub(super) struct Picture {
     pub(super) layer: MapLayer,
 }
 
-/// The map of the section `part` of the track `all`, with `pins`. The error names why no tile
-/// came.
+/// The map of the section `part` of the track `all` on `layer`, the layer of the adventure,
+/// with `pins`. The error names why no tile came.
 pub(super) async fn picture(
     tiles: &Tiles,
     (all, part): (&[Vec<Coordinate>], &[Vec<Coordinate>]),
     pins: Vec<Pin>,
-    height_mm: f64,
+    (layer, height_mm): (MapLayer, f64),
 ) -> Result<Picture, String> {
     let points: Vec<Coordinate> = part.iter().flatten().copied().collect();
-    let frame = frame(&points, height_mm).ok_or("the section has no point")?;
-    // The colours of OSM Standard read on paper, and its tiles cover every country.
-    let layer = MapLayer::OsmStandard;
+    let frame = frame(&points, height_mm, layer.max_zoom()).ok_or("the section has no point")?;
     let fetch = TileFetch::new(
         tiles.client.clone(),
         tiles.sources.clone(),
@@ -157,8 +155,9 @@ fn area_shapes(offline: Option<&offline::Source>, frame: &MapFrame) -> Vec<geo::
 }
 
 /// The frame of a map of `height_mm` around `points` (`sections::map_box`), one zoom level above
-/// the fit, so the tiles shrink and stay sharp on paper. `None` without a point.
-pub(super) fn frame(points: &[Coordinate], height_mm: f64) -> Option<MapFrame> {
+/// the fit, so the tiles shrink and stay sharp on paper, at most `most_zoom`, the highest zoom
+/// of the layer. `None` without a point.
+pub(super) fn frame(points: &[Coordinate], height_mm: f64, most_zoom: u8) -> Option<MapFrame> {
     let (south_west, north_east) = sections::map_box(points, height_mm)?;
     let size = size(height_mm);
     let (width, height) = size;
@@ -169,7 +168,7 @@ pub(super) fn frame(points: &[Coordinate], height_mm: f64) -> Option<MapFrame> {
         longitude: f64::midpoint(south_west.longitude, north_east.longitude),
     };
     let fitted = MapFrame::fit(&fit, anchor, size)?;
-    if fitted.scale <= 1.0 || fitted.zoom >= MAX_ZOOM {
+    if fitted.scale <= 1.0 || fitted.zoom >= most_zoom {
         return Some(fitted);
     }
     Some(MapFrame::around(

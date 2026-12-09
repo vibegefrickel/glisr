@@ -104,6 +104,7 @@ fn the_minimal_layout_a_hidden_list_and_an_empty_list() {
     assert!(!text.contains("No saved transport"), "{text}");
     let mut results = bare_app();
     results.results = Some(Results {
+        edges: crate::model::Neighbours::default(),
         search: list_search(),
         found: vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z")],
         cursor: 0,

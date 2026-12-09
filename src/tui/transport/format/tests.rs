@@ -66,6 +66,7 @@ fn way(origin: &str, destination: &str, stops: (&str, &str), departure: &str) ->
     ride.departure = at(departure);
     ride.arrival = at(departure) + SignedDuration::from_mins(150);
     Trip {
+        neighbours: crate::model::Neighbours::default(),
         origin: origin.to_owned(),
         destination: destination.to_owned(),
         itinerary: Itinerary {

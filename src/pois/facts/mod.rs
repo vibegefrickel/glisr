@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::{
     chart::profile,
-    model::{Poi, PoiCategory, PoiGroup, host},
+    model::{Activity, Poi, PoiCategory, PoiGroup, host},
 };
 
 /// The OSM tags that the fetch keeps, with the label of each in the popup, in the order of the
@@ -140,14 +140,54 @@ fn elevation_at(series: &[(f64, f64)], at_m: u32) -> Option<f64> {
 }
 
 /// The distance along the track within which the POIs of one category share a row of a box,
-/// so the restaurants of a town take one row.
-pub(crate) const ROW_M: u32 = 300;
+/// so the restaurants of a town take one row. A bike covers three to five times the distance of
+/// a hike in a day, so its rows reach further.
+pub(crate) const fn row_m(activity: Activity) -> u32 {
+    match activity {
+        Activity::Bike => 1000,
+        Activity::Hike | Activity::Fastpack => 300,
+    }
+}
+
+/// `true` when `poi` shows on a trip of `activity`, a group trip when `group` (the maintainer,
+/// 2026-12-09). Every water source shows. A shop, a bakery, a café and a train station show
+/// with a name, a restaurant with a name on a group trip only. A sight needs a name, and on a
+/// bike trip a Wikipedia article too. A shelter and a trekking site show on foot only. The store
+/// keeps every POI, so another activity shows them again.
+pub(crate) fn shows(activity: Activity, group: bool, poi: &Poi) -> bool {
+    let bike = activity == Activity::Bike;
+    let named = poi
+        .name
+        .as_deref()
+        .is_some_and(|name| !name.trim().is_empty());
+    match poi.category {
+        PoiCategory::DrinkingWater
+        | PoiCategory::WaterTap
+        | PoiCategory::Spring
+        | PoiCategory::Cemetery
+        | PoiCategory::Fuel => true,
+        PoiCategory::Supermarket
+        | PoiCategory::Bakery
+        | PoiCategory::LateShop
+        | PoiCategory::Cafe
+        | PoiCategory::TrainStation => named,
+        PoiCategory::Restaurant => named && group,
+        PoiCategory::Viewpoint
+        | PoiCategory::Castle
+        | PoiCategory::Ruins
+        | PoiCategory::Monument
+        | PoiCategory::OldTree
+        | PoiCategory::Peak
+        | PoiCategory::Attraction => named && (!bike || poi.tags.contains_key("wikipedia")),
+        PoiCategory::Shelter | PoiCategory::TrekkingSite => !bike,
+    }
+}
 
 /// The rows of a box of POIs: each POI of `pois` joins the row of its category whose last POI
-/// lies at most `ROW_M` before it along the track, else it starts a row. The rows keep the order
+/// lies at most `row_m` before it along the track, else it starts a row. The rows keep the order
 /// of their first POI. `pois` come in the order of the track, so the newest row of a category is
 /// its only candidate, and one pass does it.
-pub(crate) fn rows<'a>(pois: &[&'a Poi]) -> Vec<Vec<&'a Poi>> {
+pub(crate) fn rows<'a>(pois: &[&'a Poi], row_m: u32) -> Vec<Vec<&'a Poi>> {
     let mut rows: Vec<Vec<&'a Poi>> = Vec::new();
     let mut newest: HashMap<PoiCategory, usize> = HashMap::new();
     for &poi in pois {
@@ -156,7 +196,7 @@ pub(crate) fn rows<'a>(pois: &[&'a Poi]) -> Vec<Vec<&'a Poi>> {
             .and_then(|&index| rows.get_mut(index))
             .filter(|row| {
                 row.last()
-                    .is_some_and(|last| poi.at_m.saturating_sub(last.at_m) <= ROW_M)
+                    .is_some_and(|last| poi.at_m.saturating_sub(last.at_m) <= row_m)
             });
         if let Some(row) = near {
             row.push(poi);
@@ -170,21 +210,30 @@ pub(crate) fn rows<'a>(pois: &[&'a Poi]) -> Vec<Vec<&'a Poi>> {
 
 /// The number of the row of each POI of `pois`, by its OSM id: the rows of every group in the
 /// order of the track, from 1. The sheet, the boxes and the maps show the same number.
-pub(crate) fn numbers<'a>(pois: &[&'a Poi]) -> HashMap<&'a str, usize> {
-    rows(pois)
+pub(crate) fn numbers<'a>(pois: &[&'a Poi], row_m: u32) -> HashMap<&'a str, usize> {
+    rows(pois, row_m)
         .iter()
         .enumerate()
         .flat_map(|(index, row)| row.iter().map(move |poi| (poi.osm_id.as_str(), index + 1)))
         .collect()
 }
 
-/// The shortest stretch without water that the box `Water gaps` lists, in metres.
-pub(crate) const GAP_MIN_M: u32 = 5000;
+/// The shortest stretch without water that the box `Water gaps` lists, in metres. A bike rides
+/// 15 km without water easily, so only a longer gap counts.
+pub(crate) const fn gap_min_m(activity: Activity) -> u32 {
+    match activity {
+        Activity::Bike => 15_000,
+        Activity::Hike | Activity::Fastpack => 5_000,
+    }
+}
 
 /// The stretches without a water point along a track of `length_m`, in the order of the track:
 /// from the start, from each POI of the group Water and to the end. The first stretch always
-/// stays, because it gives the water to carry from the start. The others need `GAP_MIN_M`.
-pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32) -> Vec<(u32, u32)> {
+/// stays, because it gives the water to carry from the start. The last stretch stays too, because
+/// it gives the water to carry to the end, for example to the train home. The others need
+/// `min_m`. When none of them has `min_m`, the longest of them stays, so the list shows the
+/// longest stretch between two water points.
+pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32, min_m: u32) -> Vec<(u32, u32)> {
     let mut stops: Vec<u32> = pois
         .iter()
         .filter(|poi| poi.category.group() == PoiGroup::Water)
@@ -192,12 +241,29 @@ pub(crate) fn water_gaps(pois: &[&Poi], length_m: u32) -> Vec<(u32, u32)> {
         .collect();
     stops.extend([0, length_m]);
     stops.sort_unstable();
-    stops
+    let stretches: Vec<(u32, u32)> = stops
         .windows(2)
         .filter_map(|pair| Some((*pair.first()?, *pair.last()?)))
+        .collect();
+    let between = stretches
+        .get(1..stretches.len().saturating_sub(1))
+        .unwrap_or_default();
+    let longest = between
+        .iter()
+        .filter(|(from, to)| to > from)
+        .max_by_key(|(from, to)| to - from)
+        .filter(|(from, to)| to - from < min_m)
+        .copied();
+    stretches
+        .iter()
         .enumerate()
-        .filter(|&(index, (from, to))| index == 0 || to - from >= GAP_MIN_M)
-        .map(|(_, gap)| gap)
+        .filter(|&(index, &(from, to))| {
+            index == 0
+                || to - from >= min_m
+                || (to == length_m && to > from)
+                || longest == Some((from, to))
+        })
+        .map(|(_, &gap)| gap)
         .collect()
 }
 

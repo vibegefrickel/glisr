@@ -10,7 +10,9 @@ use rusqlite::{Connection, Row};
 
 use super::{Shown, Store, adventures::shown_adventure, ensure_exists, expect_changed, now};
 use crate::{
-    model::{AdventureId, Direction, Itinerary, Transport, TransportId, Trip, TripDraft},
+    model::{
+        AdventureId, Direction, Itinerary, Neighbours, Transport, TransportId, Trip, TripDraft,
+    },
     transit::itinerary,
 };
 
@@ -27,6 +29,8 @@ struct TripRow {
     transfers: i64,
     itinerary: String,
     fetched_at: String,
+    earlier: Option<String>,
+    later: Option<String>,
 }
 
 impl TripRow {
@@ -43,6 +47,8 @@ impl TripRow {
             transfers: row.get(8)?,
             itinerary: row.get(9)?,
             fetched_at: row.get(10)?,
+            earlier: row.get(11)?,
+            later: row.get(12)?,
         })
     }
 
@@ -62,6 +68,18 @@ impl TripRow {
             },
             |read| read.legs,
         );
+        let neighbour = |json: Option<String>| {
+            let json = json?;
+            itinerary::from_text(&json)
+                .inspect_err(|error| {
+                    tracing::warn!("a neighbour of the trip {}: {error:#}", self.id);
+                })
+                .ok()
+        };
+        let neighbours = Neighbours {
+            earlier: neighbour(self.earlier),
+            later: neighbour(self.later),
+        };
         let trip = Trip {
             origin: self.origin,
             destination: self.destination,
@@ -72,6 +90,7 @@ impl TripRow {
                 legs,
             },
             fetched_at: time(&self.fetched_at)?,
+            neighbours,
         };
         Ok((direction, trip))
     }
@@ -91,7 +110,7 @@ impl Store {
         let connection = self.connect()?;
         let mut statement = connection.prepare(
             "SELECT trips.id, transport_id, adventure_id, direction, origin, destination,
-                    departure, arrival, transfers, itinerary, fetched_at
+                    departure, arrival, transfers, itinerary, fetched_at, earlier, later
              FROM trips JOIN transports ON transports.id = trips.transport_id
              ORDER BY transport_id",
         )?;
@@ -211,8 +230,8 @@ fn insert_trip(
 ) -> Result<()> {
     connection.execute(
         "INSERT INTO trips (transport_id, direction, origin, destination, departure, arrival,
-             transfers, itinerary, fetched_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             transfers, itinerary, fetched_at, earlier, later)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
         (
             id.0,
             direction.key(),
@@ -223,6 +242,8 @@ fn insert_trip(
             i64::from(draft.itinerary.transfers),
             &draft.json,
             now(),
+            &draft.neighbours.earlier,
+            &draft.neighbours.later,
         ),
     )?;
     Ok(())

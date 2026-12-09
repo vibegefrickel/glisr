@@ -1,14 +1,14 @@
 //! The A4 checklist of a packing list, pure: the pages for the writer of `sheet::pdf`. The first
 //! page starts with the name, the description, the totals and the weight chart of the categories
-//! in their colours of the Gear tab. Then each category follows with
-//! its weight and one row per item with a box to tick, in three columns of the same width per
-//! page. No row is cut: a long list goes on to further pages. A category that does not fit the
-//! rest of a column starts the next one, and a category longer than a column goes on in the next
-//! column with its heading and `(cont.)`.
+//! in their colours of the Gear tab. Then each category follows with its weight and one row per
+//! item with a box to tick, in one column across the page. No row is cut: a long list goes on
+//! to further pages, and each page before the last says `turn over →` at the bottom right, for
+//! the print on both sides. A category that does not fit the rest of a page starts the next
+//! one, and only a category longer than a page goes on with its heading and `(cont.)`.
 
 use super::{
-    content::{LINE_MM, PAGE_MM},
-    layout::{Area, BLACK, Canvas, GREY, MARGIN_MM, Mark, Page, ROW_PT},
+    content::PAGE_MM,
+    layout::{Area, BLACK, Canvas, GREY, MARGIN_MM, Mark, Page},
     sections::MAP_WIDTH_MM,
 };
 use crate::{
@@ -16,11 +16,12 @@ use crate::{
     tui::gear::colors::category_color,
 };
 
-/// The columns of one page.
-const COLUMNS: usize = 3;
+/// The height of one line. It is lower than the 3.53 mm of the adventure sheet, so the longest
+/// list of the maintainer, 129 rows in 9 categories, fits on both sides of one sheet.
+const LINE_MM: f64 = 3.2;
 
-/// The gap between two columns.
-const COLUMN_GAP_MM: f64 = 5.0;
+/// The mark at the bottom right of each page before the last.
+const TURN_OVER: &str = "turn over →";
 
 /// The lines of the head of the first page: the name, the description and the totals.
 const HEAD_LINES: usize = 5;
@@ -33,6 +34,9 @@ const BAR_SHARE: f64 = 0.65;
 
 /// The font size of the name of the list.
 const NAME_PT: f64 = 14.0;
+
+/// The font size of every other text.
+const ROW_PT: f64 = 7.0;
 
 /// The side of the box to tick, and the width of its border and of the rule under a heading.
 const BOX_MM: f64 = 2.2;
@@ -53,18 +57,19 @@ enum Entry<'a> {
     Item(&'a Row),
 }
 
-/// One column: each entry with its line.
+/// The column of one page: each entry with its line.
 type Column<'a> = Vec<(usize, Entry<'a>)>;
 
-/// The lines of one column: the content box of a page in lines of 8 pt.
+/// The lines of one page: the content box in lines of `LINE_MM`, without the last line, which
+/// keeps `TURN_OVER`.
 fn column_lines() -> usize {
-    tuilibr::cells::trunc_to_usize(PAGE_MM / LINE_MM)
+    tuilibr::cells::trunc_to_usize(PAGE_MM / LINE_MM) - 1
 }
 
-/// The lines that column `column` holds: the `first` lines of the head and the chart come off
-/// each column of the first page.
-fn capacity(column: usize, first: usize) -> usize {
-    let head = if column < COLUMNS { first } else { 0 };
+/// The lines that the column of page `page` holds: the `first` lines of the head and the chart
+/// come off the first page.
+fn capacity(page: usize, first: usize) -> usize {
+    let head = if page == 0 { first } else { 0 };
     column_lines() - head
 }
 
@@ -74,19 +79,20 @@ fn first_lines(list: &List) -> usize {
     HEAD_LINES + if bars == 0 { 0 } else { bars + 1 }
 }
 
-/// The width of one column.
-fn column_mm() -> f64 {
-    (MAP_WIDTH_MM - COLUMN_GAP_MM * (COLUMNS - 1) as f64) / COLUMNS as f64
+/// The width of the column: the content box of the page.
+const fn column_mm() -> f64 {
+    MAP_WIDTH_MM
 }
 
 /// The pages of the checklist of `list` for a font with `advance`.
 pub(crate) fn pages(list: &List, library: &Library, advance: f64) -> Vec<Page> {
     let first = first_lines(list);
     let columns = columns(list, library, first);
+    let last = columns.len() - 1;
     columns
-        .chunks(COLUMNS)
+        .iter()
         .enumerate()
-        .map(|(page, chunk)| {
+        .map(|(page, column)| {
             let mut canvas = Canvas::new(advance);
             if page == 0 {
                 head(&mut canvas, list, library);
@@ -97,12 +103,13 @@ pub(crate) fn pages(list: &List, library: &Library, advance: f64) -> Vec<Page> {
             } else {
                 MARGIN_MM
             };
-            for (index, column) in chunk.iter().enumerate() {
-                let left = MARGIN_MM + index as f64 * (column_mm() + COLUMN_GAP_MM);
-                for &(line, entry) in column {
-                    let y = top + (line as f64 + 0.8) * LINE_MM;
-                    draw(&mut canvas, (left, y), entry, library);
-                }
+            for &(line, entry) in column {
+                let y = top + (line as f64 + 0.8) * LINE_MM;
+                draw(&mut canvas, (MARGIN_MM, y), entry, library);
+            }
+            if page < last {
+                let bottom = (MARGIN_MM + column_mm(), MARGIN_MM + PAGE_MM - 0.5);
+                canvas.right(bottom, (ROW_PT, true, BLACK), TURN_OVER);
             }
             canvas.page()
         })
@@ -233,6 +240,9 @@ fn draw(canvas: &mut Canvas, (left, y): (f64, f64), entry: Entry<'_>, library: &
     let right = left + column_mm();
     match entry {
         Entry::Heading(category, cont) => {
+            // The heading and its rule sit higher in their line, so the rule keeps a gap of
+            // about 1 mm to the box of the first row.
+            let y = y - 0.2 * LINE_MM;
             let weight = grams(Totals::of_category(category, library).total.value());
             canvas.right((right, y), (ROW_PT, true, BLACK), &weight);
             let name = if cont {

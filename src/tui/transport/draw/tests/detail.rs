@@ -39,6 +39,35 @@ fn the_right_pane_shows_the_kind_the_facts_and_one_box_per_way() {
 }
 
 #[test]
+fn a_saved_way_shows_a_box_for_the_connection_before_and_after_it() {
+    let mut app = app();
+    let there = &mut app
+        .transports
+        .iter_mut()
+        .find(|transport| transport.id == TransportId(1))
+        .unwrap()
+        .there;
+    there.neighbours.earlier = Some(crate::tui::transport::app::tests::itinerary(
+        "2026-05-18T05:12:00Z",
+        "2026-05-18T07:00:00Z",
+    ));
+    there.neighbours.later = Some(crate::tui::transport::app::tests::itinerary(
+        "2026-05-18T07:12:00Z",
+        "2026-05-18T09:00:00Z",
+    ));
+    app.select_transport(TransportId(1));
+    let mut pictures = PictureCache::new(Start::without_kitty(), true);
+    let rows = frame::buffer::rows(drawn(&mut app, &mut pictures, 140, 50).backend().buffer());
+    let text = rows.join("\n");
+    let at = |title: &str| rows.iter().position(|row| row.contains(title)).unwrap();
+    // The border follows each title, so a title does not match a longer one.
+    assert!(at(" Way there · earlier ─") < at(" Way there ─"), "{text}");
+    assert!(at(" Way there ─") < at(" Way there · later ─"), "{text}");
+    assert!(at(" Way there · later ─") < at(" Way back ─"), "{text}");
+    assert!(text.contains("05:12  RE 9"), "{text}");
+}
+
+#[test]
 fn a_transport_back_from_another_place_shows_both_boxes_with_one_free_row_between() {
     let mut app = bare_app();
     let mut traverse = ridge_transport(true);
@@ -99,10 +128,7 @@ fn the_results_show_one_row_each_and_the_legs_of_the_result_under_the_cursor() {
             way: Some(crate::model::Way::There(crate::model::AdventureId(1))),
             ..list_search()
         },
-        Ok(vec![
-            found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z"),
-            walk,
-        ]),
+        Ok(vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z"), walk].into()),
     );
     app.apply(Action::Down);
     let text = screen(&mut app, 30);
@@ -115,7 +141,9 @@ fn the_results_show_one_row_each_and_the_legs_of_the_result_under_the_cursor() {
     );
     assert!(text.contains("06:12–08:00  RE 9"), "{text}");
     assert!(text.contains("07:12–09:00  RE 9"), "{text}");
-    assert!(text.contains("1:48 h · direct"), "{text}");
+    // The search asks for 07:00, so the 06:12 connection is the earlier one.
+    assert!(text.contains("earlier · 1:48 h · direct"), "{text}");
+    assert!(!text.contains("earlier · 1:48 h · direct · walk"), "{text}");
     assert!(text.contains("Legs of the result"), "{text}");
     assert!(text.contains("pl. 12"), "{text}");
     assert!(text.contains("walk 108 min"), "{text}");
@@ -129,7 +157,7 @@ fn the_right_pane_keeps_a_free_cell_at_its_border_and_a_free_row_above_the_legs(
     let mut app = app();
     app.found(
         list_search(),
-        Ok(vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z")]),
+        Ok(vec![found("2026-05-18T06:12:00Z", "2026-05-18T08:00:00Z")].into()),
     );
     let mut pictures = PictureCache::new(Start::without_kitty(), true);
     // A low pane gets the header of one row.

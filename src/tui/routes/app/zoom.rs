@@ -156,15 +156,15 @@ impl MapView {
         self.pan = (0, 0);
     }
 
-    /// Zooms by `delta` levels between zoom 0 and `MAX_ZOOM`. With `pointer`, the place under
-    /// the pointer stays under it.
-    fn zoom(&mut self, delta: i32, pointer: Option<Position>) {
+    /// Zooms by `delta` levels between zoom 0 and `most_zoom`, the highest zoom of the layer.
+    /// With `pointer`, the place under the pointer stays under it.
+    fn zoom(&mut self, delta: i32, pointer: Option<Position>, most_zoom: u8) {
         self.settle();
         let Some(drawn) = self.drawn else {
             return;
         };
         let least = -i32::from(drawn.fit_zoom);
-        let most = i32::from(MAX_ZOOM.saturating_sub(drawn.fit_zoom));
+        let most = i32::from(most_zoom.saturating_sub(drawn.fit_zoom));
         let steps = (i32::from(self.steps) + delta).clamp(least, most);
         let Ok(steps) = i8::try_from(steps) else {
             return;
@@ -178,6 +178,16 @@ impl MapView {
             self.centre = Some(zoom_at(centre, drawn.share_at(pointer), levels));
         }
         self.steps = steps;
+    }
+
+    /// Lowers the zoom to `most_zoom`, the highest zoom of a new layer, so its picture gets
+    /// tiles.
+    pub(crate) fn cap(&mut self, most_zoom: u8) {
+        let Some(drawn) = self.drawn else {
+            return;
+        };
+        let most = i8::try_from(most_zoom.saturating_sub(drawn.fit_zoom)).unwrap_or(i8::MAX);
+        self.steps = self.steps.min(most);
     }
 
     /// A drag to `position`: the picture moves with the pointer. At the margin, the map takes
@@ -211,8 +221,8 @@ impl App {
             return;
         }
         match action {
-            Action::ZoomIn => self.map_view.zoom(1, None),
-            _ => self.map_view.zoom(-1, None),
+            Action::ZoomIn => self.map_view.zoom(1, None, self.most_zoom()),
+            _ => self.map_view.zoom(-1, None, self.most_zoom()),
         }
     }
 
@@ -237,6 +247,12 @@ impl App {
         self.map_view.pan.0 += step.0;
         self.map_view.pan.1 += step.1;
         self.map_view.settle();
+    }
+
+    /// The highest zoom of the layer of the selected adventure.
+    fn most_zoom(&self) -> u8 {
+        self.selected()
+            .map_or(MAX_ZOOM, |adventure| adventure.map_layer.max_zoom())
     }
 
     /// The map shows the fit of the tracks again, without a zoom or a pan.
@@ -265,11 +281,11 @@ impl App {
         let control = event.modifiers.contains(KeyModifiers::CONTROL);
         match event.kind {
             MouseEventKind::ScrollUp if on_map && control => {
-                self.map_view.zoom(1, Some(position));
+                self.map_view.zoom(1, Some(position), self.most_zoom());
                 return true;
             }
             MouseEventKind::ScrollDown if on_map && control => {
-                self.map_view.zoom(-1, Some(position));
+                self.map_view.zoom(-1, Some(position), self.most_zoom());
                 return true;
             }
             MouseEventKind::Down(MouseButton::Left) if on_map => {

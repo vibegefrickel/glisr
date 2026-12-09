@@ -210,8 +210,8 @@ src/offline/       the offline copy of the OSM data in `<data dir>/offline/osm.s
                    `Source`: the offline file and the network setting (mod.rs), the test file
                    of `source(dir, network)` (testing.rs, tests only), fixtures/
 src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
-                   URLs and the attribution of OSM Standard and CyclOSM (layer.rs,
-                   pure), the tile cache with the expiry and the cap (cache/), the fetch through the
+                   URLs and the attribution of OSM Standard, CyclOSM and TopPlusOpen
+                   (layer.rs, pure but the year of the BKG credit), the tile cache with the expiry and the cap (cache/), the fetch through the
                    cache (fetch/), the picture with the softened tiles, the WMS overlay of the BfN,
                    and the tracks (render/, pure, with the lines and the dots of the tracks and the
                    POIs in strokes.rs, the fills of the POIs and the colour of the areas from the
@@ -389,7 +389,8 @@ A milestone that adds a module adds its line here.
   `category_of` drops the rest of each rule: a peak needs `wikipedia` or `wikidata`, a viewpoint
   needs a name (`Rule::needs`), and a shelter is no bus stop, field, sun or changing shelter
   (`Rule::not`). A box of POIs lists rows (`App::poi_rows`, `facts::rows`): the POIs of one
-  category within `facts::ROW_M` along the track share a row, `4× Linde, Post, …`. The inner
+  category within `facts::row_m` along the track (1000 m on a bike trip, else 300 m) share a
+  row, `4× Linde, Post, …`. The inner
   cursor moves over the rows, Enter takes the first POI of a row, and a click on the map focuses
   the clicked POI with the cursor on its row. The cursor row of a details box patches each
   span with the selection, because the colour of a span wins over the style of its line.
@@ -444,6 +445,13 @@ A milestone that adds a module adds its line here.
 - The session passes the left drag and the left release only to the Routes tab
   (`session::mouse_drags`), and only there `changes_screen` draws for them. Ctrl+wheel keeps the
   focus, and a drag keeps the list focus during the pick of `:merge`.
+- Each search of the Transport tab sends three requests: the first page of MOTIS, then the
+  page before and the page after with `pageCursor` (`transit::plan`). `Plan::joined` shows the
+  last earlier connection on top (the last later one for `arrive by`), and keeps one more
+  connection beyond each end in `Results::edges`. `a` stores the connection before and after
+  the chosen one (`TripDraft::neighbours`, the columns `earlier` and `later` of `trips`). The
+  sheet and the boxes of a saved way show them with their legs, in the order of the time. A
+  failed further page only drops its neighbours. A test of a search counts three requests.
 - Transitous needs `http::USER_AGENT` and allows light use only. No test asks it: a test of the
   search sets `Session::site` to the test server, which also serves the geocoder
   `/api/v1/geocode`, and `App::zone` to
@@ -472,6 +480,8 @@ A milestone that adds a module adds its line here.
   kind of the adventure activity. `t` changes the kind of a linked trip list, never of a linked
   template. Both set `routes::Session::gear_stale`, and `share_links` then loads the library of
   the Gear tab again.
+- A test that rolls the schema back below version 20 drops `trips.earlier` and `trips.later`
+  first (`undo_v20!`), and `UNDO_V19` includes it.
 - A test that rolls the schema back below version 19 runs `UNDO_V19` of `store/tests/mod.rs`
   first, and `UNDO_V18` includes it. A hand-written roll-back that drops `tracks` drops
   `poi_fetches` first.
@@ -530,10 +540,11 @@ A milestone that adds a module adds its line here.
   and back moves both ways. `transit::stops` drops a hit without a name.
 - The packing sheet is a PDF. Its first page holds the head and the weight chart: one bar per
   category in its Gear colour (`tui::gear::colors::category_color`, the reason why `tui::gear` is
-  `pub(crate)`, as `tui::weather` and `tui::transport` are for their `format`), at most 30 bars. Three columns of 60 mm at 8 pt follow, 78 lines per column,
-  and the head and the chart lines come off the columns of the first page. No row is cut. A
-  category that does not fit the rest of a column starts the next one, and a category longer
-  than a column goes on with its heading and `(cont.)`. `pois::along::closest` scans blocks of 256 points,
+  `pub(crate)`, as `tui::weather` and `tui::transport` are for their `format`), at most 30 bars. One column across the page at 7 pt follows, with
+  lines of 3.2 mm: 85 lines per page and a last line for `turn over →` on each page before the
+  last. The head and the chart lines come off the first page. No row is cut. A category that
+  does not fit the rest of a page starts the next one, and only a category longer than a page
+  goes on with its heading and `(cont.)`. `pois::along::closest` scans blocks of 256 points,
   the nearest box first. The sheet map takes `tracks::stats::bounds`.
 - An append and a merge move the routes of both GPX files into the sorted segments
   (`file::append`). `Store::adventures` reads in one read transaction, as `Store::load` does. A
@@ -545,10 +556,13 @@ A milestone that adds a module adds its line here.
   and `shape::point_at` keep a track across the antimeridian in one piece (`corridor::near`).
 - The box `Water gaps` stands next to the box of the water. The grid rows below the profile are
   Water | Water gaps, Food | Stay & go, Sights | Protected areas (the order of the sheet). It lists each stretch of
-  `pois::facts::GAP_MIN_M` or more without a POI of the group Water, from the start through each
-  water point to the end of the track on top (`facts::water_gaps`), the longest in bold. The
-  first stretch always stays, also below `GAP_MIN_M`: it gives the water to carry from the
-  start. The box marks it `first water`, and the sheet `to the first water`. It shares
+  `pois::facts::gap_min_m` (15 km on a bike trip, else 5 km) or more without a POI of the group
+  Water, from the start through each water point to the end of the track on top
+  (`facts::water_gaps`), the longest in bold. The first and the last stretch always stay, also
+  below the minimum: they give the water to carry from the start and to the end. When no
+  stretch between them reaches the minimum, the longest of them stays. The box marks the ends
+  `first water` and `last water`, and the sheet `to the first water` and `after the last
+  water`. It shares
   the fetch state of the POI boxes (`draw::pois::fetch_state`) and waits while a fetch runs.
 - The Forecast box starts with the sunrise, the sunset and the daylight of the first day at the
   start of the track (`forecast::sun_text`, `sky::sun_times`). The line needs no forecast, so it
@@ -557,10 +571,12 @@ A milestone that adds a module adds its line here.
   post-trip notes and no links (`docs/SHEET-PLAN.md`). The map pages come first:
   `sheet::sections::plan` splits the track into sections of the same length, one page each, as
   few as give maps of 1:50,000 or finer, at most `MAX_PAGES` (4). A map page holds the map of
-  its section (OSM Standard, the rest of the track grey, the
+  its section (the layer of the adventure, the rest of the track grey, the
   areas of the offline copy, the numbers of `facts::numbers` as labels) and its profile with
   both scales. The first page starts with the head, the way there and back side by side and the
-  notes, so its map is lower (`Content::first_map_mm`). The list pages follow with every row of
+  notes, so its map is lower (`Content::first_map_mm`). The note lines that do not fit above
+  the map at 80 mm (`Content::first_note_lines`) follow the map pages on pages of their own
+  (`layout::note_pages`), so no note is cut. The list pages follow with every row of
   the track: Water, Water gaps, Food and resupply, Stay and go, one line per row, filled into
   two columns of 8 pt by `list_pages` (`COLUMN_LINES`, `COLUMNS`), never cut. The number, the km
   and the distance never shrink, only a long name ends in `…`. A list that goes on on a new page repeats its heading.
@@ -577,7 +593,7 @@ A milestone that adds a module adds its line here.
   `/Type/Page` without a space, and `sheet::pdf::tests::page_count` counts these dictionaries.
   The map is one zoom level above the fit
   (`sheet::map::frame`), so the tiles shrink and print sharp, and the render draws the track
-  `render::WIDE` times as wide (`Scene::wide`). The water gaps show only for a track with POIs. `glisr route sheet` and `:sheet` share `prepare` and `write`. No test opens a
+  and the POI dots `render::WIDE` times as wide (`Scene::wide`). The water gaps show only for a track with POIs. `glisr route sheet` and `:sheet` share `prepare` and `write`. No test opens a
   browser: the CLI tests set `Sites::open`, the session tests `Session::open_sheet`, and both
   point the tiles at the test server. `:sheet` of the Gear tab writes the PDF of the open list in
   the loop (`sheet::write_packing`), because it needs no network. `:sheet` of the Weather tab
@@ -611,8 +627,12 @@ A milestone that adds a module adds its line here.
   box.
 - The inner cursors of the POIs and the links keep their line after a reload through
   `inner_place` and `restore_inner`. A POI goes by its OSM id, a link by its id. Each POI group
-  has a box, `DetailBox::Pois(PoiGroup)`. A box lists and counts every POI of its group on the
-  track on top, also a POI without a name (`App::listed_pois`). The one inner cursor
+  has a box, `DetailBox::Pois(PoiGroup)`. A box lists and counts every loaded POI of its group
+  on the track on top (`App::listed_pois`). `Store::adventures` loads only the POIs that the
+  activity and the group of the trip show (`pois::facts::shows`): every water source, named
+  shops, sights and stations, restaurants only on a group trip, and shelters only on foot. The
+  store keeps every POI, so `t` and `:group` show them again. A test of a POI without a name
+  takes a water category. The one inner cursor
   `poi_cursor` reads the list of the focused box (`focused_pois`), and `App::focus` sets it to 0
   in another box. The popup and its next water read all POIs of the track.
 - `Enter` on a POI opens its popup next to the centre of the map (`draw/map/popup.rs`). The popup
@@ -712,7 +732,10 @@ A milestone that adds a module adds its line here.
   A batch that stays busy after all waits stops the fill, and no further request goes out.
 - No test asks a real tile server. The tile usage policy of the OSMF allows no bulk download and no
   prefetch. The render blends each tile over the background by its alpha. The store reads the
-  retired layer keys `opentopomap` and `basemapde` as OSM Standard (`MapLayer::RETIRED_KEYS`). A test of the map
+  retired layer keys `opentopomap` and `basemapde` as OSM Standard (`MapLayer::RETIRED_KEYS`). TopPlusOpen of the BKG has no zoom 19
+  (`MapLayer::max_zoom`): the zoom keys stop at 18, and `zm` lowers the zoom of the view
+  (`MapView::cap`). Its credit names the year of today, and the full form with the link to the
+  data sources stands only on the sheet, because a URL does not wrap in the help. A test of the map
   points `MapTiles::sources` at the test server with `Sources::below(server.base())`.
   `Reply::header` gives headers, and `Server::heads` shows the headers of the requests.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.

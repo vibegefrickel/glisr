@@ -44,14 +44,17 @@ async fn gt_fills_the_search_of_the_way_there_and_then_of_the_way_back_of_one_tr
     assert_eq!(session.app.form.line.text(), "Ashford 20.5. by 18");
     session.on_event(&key(KeyCode::Enter));
     assert!(settle(&mut session, &mut messages).await);
+    // Each search asks the first page, then the page before and the page after.
     let requests = server.requests();
-    assert_eq!(requests.len(), 3, "{requests:?}");
+    assert_eq!(requests.len(), 7, "{requests:?}");
+    assert!(requests[2].ends_with("&pageCursor=EARLIER%7C1779080000"));
+    assert!(requests[3].ends_with("&pageCursor=LATER%7C1779080000"));
     assert!(
-        requests[2].contains("fromPlace=50.6%2C10.9&toPlace=51.2%2C12.1"),
+        requests[4].contains("fromPlace=50.6%2C10.9&toPlace=51.2%2C12.1"),
         "{requests:?}"
     );
     assert!(
-        requests[2].contains("time=2026-05-20T18%3A00%3A00Z&arriveBy=true"),
+        requests[4].contains("time=2026-05-20T18%3A00%3A00Z&arriveBy=true"),
         "{requests:?}"
     );
     press(&mut session, "a");

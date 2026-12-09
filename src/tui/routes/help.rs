@@ -104,7 +104,8 @@ const SOURCES_TITLE: &str = "Routes data sources";
 
 /// The full credit of each source of the tab. `dates` are the days of the offline copies.
 fn source_columns(dates: &Dates) -> [Vec<Group>; 2] {
-    let tiles = |layer| layer::attribution(layer, usize::MAX);
+    // A URL does not wrap, so the help takes the longest credit that fits the screen.
+    let tiles = |layer| layer::attribution(layer, 80);
     let open_meteo = || "Open-Meteo.com, CC BY 4.0".to_owned();
     let copy = |date: &Option<String>| {
         date.as_ref()
@@ -117,6 +118,7 @@ fn source_columns(dates: &Dates) -> [Vec<Group>; 2] {
                 vec![
                     ("OSM", tiles(MapLayer::OsmStandard)),
                     ("CyclOSM", tiles(MapLayer::CyclOsm)),
+                    ("TopPlus", tiles(MapLayer::TopPlusOpen)),
                     ("routes", layer::ROUTES_ATTRIBUTION.to_owned()),
                 ],
             ),
@@ -131,18 +133,17 @@ fn source_columns(dates: &Dates) -> [Vec<Group>; 2] {
                     ),
                 )],
             ),
-            (
-                "Outlines of states",
-                vec![("NE", "Natural Earth (public domain)".to_owned())],
-            ),
         ],
         vec![
             (
                 "POIs, places, areas abroad",
-                vec![(
-                    "OSM",
-                    format!("{}, ODbL{}", overpass::ATTRIBUTION, copy(&dates.osm)),
-                )],
+                vec![
+                    (
+                        "OSM",
+                        format!("{}, ODbL{}", overpass::ATTRIBUTION, copy(&dates.osm)),
+                    ),
+                    ("states", "Natural Earth (public domain)".to_owned()),
+                ],
             ),
             (
                 "Elevations, forecast",

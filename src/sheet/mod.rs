@@ -70,7 +70,6 @@ pub(crate) async fn write(
     dir: &Path,
     zone: &TimeZone,
 ) -> Result<PathBuf> {
-    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     let fonts = pdf::fonts()?;
     let adventure = &prepared.adventure;
     let trips = (prepared.there.as_ref(), prepared.back.as_ref());
@@ -89,7 +88,8 @@ pub(crate) async fn write(
     for (index, &section) in sections.iter().enumerate() {
         let part = part(&prepared.shape, section, index + 1 == count);
         let lines = (prepared.shape.lines.as_slice(), part.as_slice());
-        match map::picture(tiles, lines, content.pins(), height(index)).await {
+        let layer = (adventure.map_layer, height(index));
+        match map::picture(tiles, lines, content.pins(), layer).await {
             Ok(picture) => {
                 maps.push(Some(layout::Map {
                     frame: picture.frame,
@@ -114,8 +114,7 @@ pub(crate) async fn write(
     });
     let bytes = pdf::pdf(&pages, &fonts, &pictures)?;
     let path = dir.join(format!("{}.pdf", stem(adventure)));
-    tuilibr::files::write_atomic(&path, &bytes, None)?;
-    Ok(path)
+    write_file(&path, &bytes)
 }
 
 /// The lines of `shape` on `section`, each run of points on the section as one line.

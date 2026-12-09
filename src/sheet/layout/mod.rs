@@ -11,7 +11,7 @@ mod profile;
 use jiff::{Timestamp, tz::TimeZone};
 
 use super::{
-    content::{CREDIT_MM, Content, HEAD_MM, LINE_MM, NOTE_COLUMN, Row},
+    content::{CREDIT_MM, Content, HEAD_MM, LINE_MM, NOTE_COLUMN, PAGE_MM, Row},
     sections::{MAP_WIDTH_MM, Section},
 };
 use crate::{map::tiles::MapFrame, model::Trip, tracks, tui::routes::format};
@@ -145,7 +145,7 @@ pub(crate) struct Sheet<'a> {
     pub(crate) advance: f64,
 }
 
-/// The pages of the sheet: the map pages, then the list pages.
+/// The pages of the sheet: the map pages, the rest of long notes, then the list pages.
 pub(crate) fn pages(sheet: &Sheet<'_>) -> Vec<Page> {
     let count = sheet.sections.len();
     let mut pages: Vec<Page> = sheet
@@ -154,8 +154,37 @@ pub(crate) fn pages(sheet: &Sheet<'_>) -> Vec<Page> {
         .enumerate()
         .map(|(index, &section)| map_page(sheet, index, (section, index + 1 == count)))
         .collect();
+    pages.extend(note_pages(sheet));
     pages.extend(lists::pages(sheet.content, sheet.advance));
     pages
+}
+
+/// The note lines that do not fit the first page, on pages of their own under the heading
+/// `Notes (cont.)`, so the sheet prints the whole notes.
+fn note_pages(sheet: &Sheet<'_>) -> Vec<Page> {
+    let lines = sheet.content.note_lines();
+    let rest = lines
+        .get(sheet.content.first_note_lines()..)
+        .unwrap_or_default();
+    let per_page = tuilibr::cells::trunc_to_usize(PAGE_MM / LINE_MM).saturating_sub(1);
+    rest.chunks(per_page.max(1))
+        .map(|chunk| {
+            let mut canvas = Canvas::new(sheet.advance);
+            let size = note_size(&canvas);
+            let heading = (MARGIN_MM, MARGIN_MM + LINE_MM * 0.8);
+            canvas.text(heading, (ROW_PT, true, BLACK), "Notes (cont.)");
+            for (index, line) in chunk.iter().enumerate() {
+                let y = MARGIN_MM + (index as f64 + 1.8) * LINE_MM;
+                canvas.text((MARGIN_MM, y), (size, false, BLACK), line);
+            }
+            canvas.page()
+        })
+        .collect()
+}
+
+/// The size of the notes: the size of the rows while `NOTE_COLUMN` characters fit the width.
+fn note_size(canvas: &Canvas) -> f64 {
+    ROW_PT.min(MAP_WIDTH_MM / canvas.width(NOTE_COLUMN, 1.0))
 }
 
 /// Collects the marks of one page and measures the monospaced texts.
@@ -270,7 +299,7 @@ fn map_page(sheet: &Sheet<'_>, index: usize, (section, last): (Section, bool)) -
     };
     if index == 0 {
         head(&mut canvas, sheet.content);
-        top(&mut canvas, sheet, area.top);
+        top(&mut canvas, sheet);
     }
     let map = sheet.maps.get(index).and_then(Option::as_ref);
     if let Some(map) = map {
@@ -320,9 +349,9 @@ fn head(canvas: &mut Canvas, content: &Content<'_>) {
     canvas.text((MARGIN_MM, MARGIN_MM + 7.6), (META_PT, false, BLACK), &meta);
 }
 
-/// The way there and the way back side by side under the head, then the notes across the page.
-/// The notes stop above the map at `map_top`.
-fn top(canvas: &mut Canvas, sheet: &Sheet<'_>, map_top: f64) {
+/// The way there and the way back side by side under the head, then the notes across the page,
+/// as many lines as fit above the map (`Content::first_note_lines`).
+fn top(canvas: &mut Canvas, sheet: &Sheet<'_>) {
     let content = sheet.content;
     let (there, back) = content.trips;
     let half = (MAP_WIDTH_MM - COLUMN_GAP_MM) / 2.0;
@@ -345,15 +374,10 @@ fn top(canvas: &mut Canvas, sheet: &Sheet<'_>, map_top: f64) {
         (ROW_PT, true, BLACK),
         "Notes",
     );
-    // The notes keep the size of the rows while `NOTE_COLUMN` characters fit the width.
-    let size = ROW_PT.min(MAP_WIDTH_MM / canvas.width(NOTE_COLUMN, 1.0));
-    for line in notes {
+    let size = note_size(canvas);
+    for line in notes.iter().take(content.first_note_lines()) {
         y += LINE_MM;
-        // shortcut: notes longer than the page stop above the map, the editor holds all.
-        if y + LINE_MM > map_top + 1e-6 {
-            break;
-        }
-        canvas.text((MARGIN_MM, y + LINE_MM * 0.8), (size, row.1, row.2), &line);
+        canvas.text((MARGIN_MM, y + LINE_MM * 0.8), (size, row.1, row.2), line);
     }
 }
 

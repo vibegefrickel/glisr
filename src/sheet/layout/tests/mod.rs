@@ -47,6 +47,7 @@ fn stop(name: &str) -> TransitStop {
 fn trip(origin: &str, destination: &str) -> Trip {
     let at = |text: &str| text.parse::<Timestamp>().unwrap();
     Trip {
+        neighbours: crate::model::Neighbours::default(),
         origin: origin.to_owned(),
         destination: destination.to_owned(),
         itinerary: Itinerary {

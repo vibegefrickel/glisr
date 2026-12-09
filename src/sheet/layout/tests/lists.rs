@@ -54,11 +54,12 @@ fn the_lists_follow_in_their_order_in_two_columns_of_the_same_width() {
     assert!(lefts.contains(&(MARGIN_MM + column + COLUMN_GAP_MM)));
     // Sights print no list.
     assert!(texts(page).iter().all(|text| text.string != "Summit"));
-    text(page, "30.5 km to the first water");
+    let length = text(page, "30.5 km");
+    assert!(near(text(page, "to the first water").y, length.y));
 }
 
 #[test]
-fn a_row_cuts_only_its_names_and_shows_the_distance_of_a_far_row() {
+fn a_row_cuts_only_its_names_and_shows_its_distance_from_the_track() {
     let names = "Long Name ".repeat(12);
     let mut far = poi(PoiCategory::DrinkingWater, 2_000, Some(names.trim()));
     far.off_m = 1_300;
@@ -85,13 +86,9 @@ fn a_row_cuts_only_its_names_and_shows_the_distance_of_a_far_row() {
         .unwrap();
     assert!(number.bold);
     text(page, "2.0");
-    // A near row has no distance, a row of two shows its count and the nearest distance.
+    // A near row shows its distance too, a row of two its count and the nearest distance.
     let near_row = text(page, "Hut tap");
-    assert!(
-        texts(page)
-            .iter()
-            .all(|text| !near(text.y, near_row.y) || !text.string.ends_with(" m"))
-    );
+    assert!(near(text(page, "150 m").y, near_row.y));
     text(page, "2× spring");
     text(page, "450 m");
     text(page, "Meadow spring, Meadow spr");
@@ -106,6 +103,28 @@ fn a_row_cuts_only_its_names_and_shows_the_distance_of_a_far_row() {
         "{}",
         km.x
     );
+}
+
+#[test]
+fn the_columns_of_a_short_track_take_only_the_room_of_its_widest_row() {
+    let adventure = planned_with(vec![poi(PoiCategory::DrinkingWater, 2_000, Some("Tap"))]);
+    let pages = list_pages(&adventure);
+    let page = &pages[0];
+    let number = texts(page)
+        .into_iter()
+        .find(|text| text.string == "1")
+        .unwrap();
+    // The number takes one character and the widest km `60.0` of the gap to the end takes four,
+    // with one free character after each column.
+    let glyph = ADVANCE * ROW_PT * PT_MM;
+    let km_right = right_of(number) + 5.0 * glyph;
+    assert!(near(right_of(text(page, "2.0")), km_right));
+    // The two gaps, 0–2 km and 2–60 km, line up: the start km ends in the km column, and the end
+    // km and the length follow in columns of the same width.
+    assert!(near(right_of(text(page, "0.0")), km_right));
+    assert!(near(text(page, "– 2.0").x, km_right));
+    assert!(near(text(page, "–60.0").x, km_right));
+    assert!(near(text(page, " 2.0 km").x, text(page, "58.0 km").x));
 }
 
 #[test]

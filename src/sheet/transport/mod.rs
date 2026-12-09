@@ -125,10 +125,18 @@ fn results<'a>(
         .iter()
         .enumerate()
         .map(|(index, found)| Block {
-            heading: format!(
-                "{} · {}",
-                index + 1,
-                format::summary(&found.itinerary, zone)
+            heading: format::edge(&found.itinerary, &search.query).map_or_else(
+                || {
+                    format!(
+                        "{} · {}",
+                        index + 1,
+                        format::summary(&found.itinerary, zone)
+                    )
+                },
+                |edge| {
+                    let summary = format::summary(&found.itinerary, zone);
+                    format!("{} · {edge} · {summary}", index + 1)
+                },
             ),
             itinerary: &found.itinerary,
             origin: &search.origin,
@@ -153,17 +161,29 @@ fn ways<'a>(
         ("Back", transport.back.as_ref()),
     ]
     .into_iter()
-    .filter_map(|(word, trip)| {
-        let trip = trip?;
-        Some(Block {
-            heading: format!(
-                "{word} · {} · {}",
-                format::way_places(trip),
-                format::summary(&trip.itinerary, zone)
-            ),
-            itinerary: &trip.itinerary,
-            origin: &trip.origin,
-            destination: &trip.destination,
+    .filter_map(|(word, trip)| Some((word, trip?)))
+    .flat_map(|(word, trip)| {
+        // The connection before and after the way, in the order of the time (the maintainer,
+        // 2026-12-09).
+        let neighbours = &trip.neighbours;
+        [
+            (" · earlier", neighbours.earlier.as_ref()),
+            ("", Some(&trip.itinerary)),
+            (" · later", neighbours.later.as_ref()),
+        ]
+        .into_iter()
+        .filter_map(move |(edge, itinerary)| {
+            let itinerary = itinerary?;
+            Some(Block {
+                heading: format!(
+                    "{word}{edge} · {} · {}",
+                    format::way_places(trip),
+                    format::summary(itinerary, zone)
+                ),
+                itinerary,
+                origin: &trip.origin,
+                destination: &trip.destination,
+            })
         })
     })
     .collect();

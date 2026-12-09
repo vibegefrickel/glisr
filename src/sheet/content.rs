@@ -16,7 +16,7 @@ pub(crate) const PRINTED: [PoiGroup; 3] = [PoiGroup::Water, PoiGroup::Food, PoiG
 pub(crate) const PAGE_MM: f64 = 277.0;
 pub(crate) const LINE_MM: f64 = 3.53;
 pub(crate) const HEAD_MM: f64 = 9.0;
-pub(crate) const PROFILE_MM: f64 = 30.0;
+pub(crate) const PROFILE_MM: f64 = 52.5;
 pub(crate) const CREDIT_MM: f64 = 3.0;
 
 /// The least height of the map on the first page, under a long transport and long notes.
@@ -44,12 +44,14 @@ impl Row<'_> {
     }
 }
 
-/// One stretch without water: from and to in metres, and whether it runs to the first water.
+/// One stretch without water: from and to in metres, whether it runs to the first water, and
+/// whether it runs from the last water to the end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Gap {
     pub(crate) from_m: u32,
     pub(crate) to_m: u32,
     pub(crate) first: bool,
+    pub(crate) last: bool,
 }
 
 /// What the pages show, read once: the adventure, its rows, its water gaps and its transport.
@@ -69,13 +71,14 @@ impl<'a> Content<'a> {
     ) -> Self {
         let track = data_track(adventure);
         let all: Vec<&Poi> = track.map_or_else(Vec::new, |track| track.pois.iter().collect());
-        let numbers = facts::numbers(&all);
+        let row_m = facts::row_m(adventure.activity);
+        let numbers = facts::numbers(&all, row_m);
         let printed: Vec<&Poi> = all
             .iter()
             .copied()
             .filter(|poi| PRINTED.contains(&poi.category.group()))
             .collect();
-        let rows = facts::rows(&printed)
+        let rows = facts::rows(&printed, row_m)
             .into_iter()
             .map(|pois| Row {
                 number: pois
@@ -96,13 +99,13 @@ impl<'a> Content<'a> {
         let gaps = if all.is_empty() {
             Vec::new()
         } else {
-            facts::water_gaps(&water, length)
+            facts::water_gaps(&water, length, facts::gap_min_m(adventure.activity))
                 .into_iter()
-                .enumerate()
-                .map(|(index, (from_m, to_m))| Gap {
+                .map(|(from_m, to_m)| Gap {
                     from_m,
                     to_m,
-                    first: index == 0 && to_m < length,
+                    first: from_m == 0 && to_m < length,
+                    last: to_m == length && from_m > 0,
                 })
                 .collect()
         };
@@ -139,6 +142,17 @@ impl<'a> Content<'a> {
         let notes = if notes == 0 { 0 } else { notes + 2 };
         let top = HEAD_MM + (self.transport_lines() + notes) as f64 * LINE_MM;
         (Self::map_mm() - top).max(FIRST_MAP_MIN_MM)
+    }
+
+    /// The note lines that fit above the first map at its least height, under the heading. The
+    /// rest goes on pages of its own (`layout::note_pages`).
+    pub(crate) fn first_note_lines(&self) -> usize {
+        let room = Self::map_mm()
+            - self.first_map_mm()
+            - HEAD_MM
+            - self.transport_lines() as f64 * LINE_MM;
+        let lines = tuilibr::cells::trunc_to_usize((room + 1e-6) / LINE_MM).saturating_sub(1);
+        lines.min(self.note_lines().len())
     }
 
     /// The height of the map on a page after the first in millimetres.

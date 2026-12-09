@@ -3,7 +3,10 @@
 
 use jiff::{SignedDuration, Timestamp, civil::Date, tz::TimeZone};
 
-use crate::model::{Itinerary, Leg, Transport, TransportKind, Trip};
+use crate::{
+    model::{Itinerary, Leg, Transport, TransportKind, Trip},
+    transit::Query,
+};
 
 /// The name that MOTIS gives the place at the start of a search, and at its end.
 const START: &str = "START";
@@ -208,6 +211,16 @@ pub(crate) fn choice_label(itinerary: &Itinerary, date_of_search: Date, zone: &T
         clock(departure, zone),
         clock(arrival, zone)
     )
+}
+
+/// `earlier` for a result that departs before the departure of `query`, `later` for one that
+/// arrives after its arrival. The search adds them as the fallbacks of the others.
+pub(crate) fn edge(itinerary: &Itinerary, query: &Query) -> Option<&'static str> {
+    if query.arrive_by {
+        (itinerary.arrival > query.time).then_some("later")
+    } else {
+        (itinerary.departure < query.time).then_some("earlier")
+    }
 }
 
 /// The detail of a choice: `2:30 h · 1 transfer`.
