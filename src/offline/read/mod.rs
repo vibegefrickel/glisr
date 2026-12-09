@@ -1,7 +1,10 @@
 //! The read of the offline file for the Routes tab and `glisr data status`, synchronous. The
 //! R*Tree indexes give the rows in a box, and the exact checks follow in Rust.
 
-use std::{collections::BTreeMap, path::Path};
+use std::{
+    collections::{BTreeMap, HashSet},
+    path::Path,
+};
 
 use anyhow::{Context, bail};
 use geo::{Contains, Distance, Haversine, MultiPolygon, Point, Rect};
@@ -90,6 +93,36 @@ impl Offline {
     /// The areas of `source` whose box touches `rect`, in the order of the file. The filter by
     /// source runs in SQL, so the shapes of the other source stay unparsed.
     pub(crate) fn areas(&self, rect: Rect<f64>, source: AreaSource) -> anyhow::Result<Vec<Area>> {
+        let mut areas = Vec::new();
+        self.read_areas(rect, source, |_| true, &mut areas)?;
+        Ok(areas)
+    }
+
+    /// The areas of `source` whose box touches any of the boxes, each area id once, in the order
+    /// of the boxes. Only the first row of an area id gets its shape parsed, so a large area
+    /// along many boxes costs one parse.
+    pub(crate) fn areas_once(
+        &self,
+        boxes: &[Rect<f64>],
+        source: AreaSource,
+    ) -> anyhow::Result<Vec<Area>> {
+        let mut known = HashSet::new();
+        let mut areas = Vec::new();
+        for rect in boxes {
+            self.read_areas(*rect, source, |id| known.insert(id.to_owned()), &mut areas)?;
+        }
+        Ok(areas)
+    }
+
+    /// Adds the areas of `source` in `rect` to `areas`, in the order of the file. A row whose
+    /// area id `wanted` refuses stays unparsed.
+    fn read_areas(
+        &self,
+        rect: Rect<f64>,
+        source: AreaSource,
+        mut wanted: impl FnMut(&str) -> bool,
+        areas: &mut Vec<Area>,
+    ) -> anyhow::Result<()> {
         let mut statement = self.connection.prepare_cached(
             "SELECT a.source, a.class, a.name, a.area_id, a.shape
              FROM areas_index AS i JOIN areas AS a ON a.id = i.id
@@ -99,7 +132,6 @@ impl Offline {
         )?;
         let [west, east, south, north] = corners(rect);
         let mut rows = statement.query(params![west, east, south, north, source.key()])?;
-        let mut areas = Vec::new();
         while let Some(row) = rows.next()? {
             let (Some(source), Some(class)) = (
                 AreaSource::from_key(&row.get::<_, String>(0)?),
@@ -107,15 +139,19 @@ impl Offline {
             ) else {
                 continue;
             };
+            let id: String = row.get(3)?;
+            if !wanted(&id) {
+                continue;
+            }
             areas.push(Area {
                 source,
                 class,
                 name: row.get(2)?,
-                id: row.get(3)?,
+                id,
                 shape: shape::multi_polygon(&shape::read(&row.get::<_, String>(4)?)?),
             });
         }
-        Ok(areas)
+        Ok(())
     }
 
     /// The places within `radius_m` of `at`, the nearest first.

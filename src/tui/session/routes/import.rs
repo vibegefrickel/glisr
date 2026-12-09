@@ -8,13 +8,14 @@ use std::{path::PathBuf, time::Duration};
 
 use crate::{
     http,
-    model::{Adventure, AdventureId, AdventureTarget, TrackDraft, TrackKind},
+    model::{Adventure, AdventureId, TrackDraft, TrackKind},
     msg::Msg,
+    store::{Seen, Shown},
     tracks::{
-        import::{self, Join, Loaded, Prepared, Seen, Services},
+        import::{self, Join, Loaded, Prepared, Services},
         summary,
     },
-    tui::session::routes::Session,
+    tui::session::{routes::Session, task},
 };
 
 /// The error of an import whose adventure went away. SQLite gives the id of the newest
@@ -91,7 +92,7 @@ impl Session {
         let zone = self.zone.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let result = async {
+            let result = task::caught(async move {
                 let client = http::http_client(TIMEOUT)?;
                 let services = services(&client, &elevation, &reverse, offline.as_ref());
                 let mut notes = Vec::new();
@@ -102,9 +103,8 @@ impl Session {
                     import::join_stored(&store, id, kind, &zone, prepared, notes).map(Box::new)
                 })
                 .await?
-            }
-            .await
-            .map_err(|error| format!("{error:#}"));
+            })
+            .await;
             if tx.send(Msg::ImportLoaded(result)).is_err() {
                 tracing::debug!("the loop ended before the import");
             }
@@ -206,15 +206,14 @@ impl Session {
         let zone = self.zone.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let result = async {
+            let result = task::caught(async move {
                 let client = http::http_client(TIMEOUT)?;
                 let services = services(&client, &elevation, &reverse, offline.as_ref());
                 import::draft(&services, adventure.as_ref(), kind, &zone, prepared)
                     .await
                     .map(Box::new)
-            }
-            .await
-            .map_err(|error| format!("{error:#}"));
+            })
+            .await;
             if tx.send(Msg::ImportDrafted(result)).is_err() {
                 tracing::debug!("the loop ended before the import");
             }
@@ -238,12 +237,18 @@ impl Session {
                 return true;
             }
         };
-        if let Err(error) = self.unchanged(&pending) {
-            self.end_import(Err(error));
-            return true;
-        }
-        let target = AdventureTarget::Existing(pending.id);
-        if let Err(error) = self.store.save_track(&target, &draft) {
+        let shown = Shown {
+            id: pending.id,
+            name: pending
+                .adventure
+                .as_ref()
+                .map(|adventure| adventure.name.clone()),
+        };
+        // The store compares the name and the track that the join saw inside its transaction.
+        let saved = self
+            .store
+            .save_seen_track(shown, pending.seen.as_ref(), &draft);
+        if let Err(error) = saved {
             tracing::warn!(error = %error, "save an imported track");
             self.end_import(Err(format!("The import failed: {error:#}")));
             return true;
@@ -262,24 +267,6 @@ impl Session {
             }
         }
         true
-    }
-
-    /// `Ok` when the stored track of the kind still has the files and the GPX file that the
-    /// join saw. A removal, a merge or a second import in between makes the joined file old.
-    fn unchanged(&self, pending: &Pending) -> Result<(), String> {
-        let now = Seen::now(&self.store, pending.id, pending.kind)
-            .map_err(|error| format!("The import failed: {error:#}"))?;
-        if now == pending.seen {
-            return Ok(());
-        }
-        let name = pending
-            .adventure
-            .as_ref()
-            .map_or("", |adventure| adventure.name.as_str());
-        Err(format!(
-            "The {} track of \"{name}\" changed during the import. Nothing imported.",
-            pending.kind.key(),
-        ))
     }
 
     /// The import ends without a change to the store.
@@ -301,6 +288,7 @@ const fn services<'a>(
         elevation,
         reverse,
         pause: Duration::ZERO,
+        asked_web: std::sync::atomic::AtomicBool::new(false),
         offline,
     }
 }

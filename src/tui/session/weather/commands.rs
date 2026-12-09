@@ -4,7 +4,10 @@
 use crate::{
     meteo::cache,
     model::{Place, PlaceId},
-    tui::{session::weather::Session, weather::app::Command},
+    tui::{
+        session::{editor, weather::Session},
+        weather::app::Command,
+    },
 };
 
 impl Session {
@@ -12,14 +15,10 @@ impl Session {
     pub(crate) fn run(&mut self, command: Option<Command>) -> bool {
         match command {
             Some(Command::Quit) => return true,
-            Some(Command::Browse(url)) => match tuilibr::programs::open(&self.open_program, &url) {
-                Ok(()) => self.app.status.text = format!("opened {url}"),
-                Err(error) => {
-                    tracing::warn!(%error, url, "hand the URL to macOS");
-                    // The error of `programs::open` names the program.
-                    self.app.status.error = Some(error.to_string());
-                }
-            },
+            Some(Command::Browse(url)) => {
+                let status = &mut self.app.status;
+                editor::open_url(self.open_url, &url, &mut status.text, &mut status.error);
+            }
             Some(Command::Save) => self.save_places(),
             Some(Command::Added { id, lookup }) => self.added(&id, lookup),
             Some(Command::Removed(id)) => {

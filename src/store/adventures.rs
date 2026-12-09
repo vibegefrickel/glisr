@@ -78,29 +78,12 @@ impl Store {
 
     /// The GPX file of the track of `kind`, if the adventure has one.
     pub(crate) fn track_file(&self, id: AdventureId, kind: TrackKind) -> Result<Option<Vec<u8>>> {
-        let connection = self.connect()?;
-        Ok(connection
-            .query_row(
-                "SELECT gpx FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
-                (id.0, kind.key()),
-                |row| row.get(0),
-            )
-            .optional()?)
-    }
-
-    /// The file names and the GPX file of the track of `kind`, if the adventure has one. One
-    /// query, so `:import` compares the stored track without a load of all adventures.
-    pub(crate) fn track_files(
-        &self,
-        id: AdventureId,
-        kind: TrackKind,
-    ) -> Result<Option<(Vec<String>, Vec<u8>)>> {
-        read_track_files(&self.connect()?, id, kind)
+        Ok(read_track_files(&self.connect()?, id, kind)?.map(|(_, gpx)| gpx))
     }
 }
 
-/// The file names and the GPX file of the track of `kind`, if the adventure has one. The import
-/// and the check of a merge share it.
+/// The file names and the GPX file of the track of `kind`, if the adventure has one. The import,
+/// the check of a merge and the check of a split share it.
 pub(super) fn read_track_files(
     connection: &Connection,
     id: AdventureId,

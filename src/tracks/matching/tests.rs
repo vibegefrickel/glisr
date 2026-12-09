@@ -3,7 +3,7 @@
 use jiff::civil::date;
 
 use super::*;
-use crate::model::{AdventureId, Stats, Track};
+use crate::model::{AdventureId, Stats, Status, Track};
 
 fn at(latitude: f64, longitude: f64) -> Coordinate {
     Coordinate {
@@ -96,13 +96,25 @@ fn a_later_day_on_the_plan_matches_and_a_start_far_from_the_line_does_not() {
 }
 
 #[test]
-fn a_done_adventure_and_one_without_a_planned_track_do_not_match() {
+fn an_old_done_adventure_and_one_without_a_planned_track_do_not_match() {
     let start = at(50.9, 10.3);
-    let mut done = planned(1, start, Some(date(2026, 5, 18)));
+    let mut done = planned(1, start, Some(date(2025, 5, 18)));
     done.status = Status::Done;
     let mut empty = planned(2, start, Some(date(2026, 5, 18)));
     empty.tracks.clear();
     assert!(planned_match(&[done, empty], start, date(2026, 5, 18), |_| true).is_none());
+}
+
+#[test]
+fn a_done_adventure_with_a_plan_on_the_same_days_matches() {
+    // The import of day 1 sets the status done. Day 2 must still find the plan.
+    let start = at(50.9, 10.3);
+    let mut tour = planned(1, start, Some(date(2026, 5, 18)));
+    tour.end_date = Some(date(2026, 5, 20));
+    tour.status = Status::Done;
+    let adventures = [tour];
+    let found = planned_match(&adventures, start, date(2026, 5, 19), |_| true).unwrap();
+    assert_eq!(found.id, AdventureId(1));
 }
 
 #[test]

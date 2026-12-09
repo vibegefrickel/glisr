@@ -29,14 +29,36 @@ pub(crate) fn read(
     categories: &[PoiCategory],
     corridor_m: u32,
 ) -> anyhow::Result<Local> {
+    // A point near the border reads the offline file and asks the web too, so a failed web part
+    // keeps the offline POIs. `along::place` drops the POIs that both give.
     let inside = corridor::parts(lines, |point| offline.covers(point));
-    let outside = corridor::parts(lines, |point| !offline.covers(point));
+    let outside = corridor::parts(lines, |point| !covered(offline, point, corridor_m));
     let found = offline
         .pois(&boxes(&inside, corridor_m))?
         .into_iter()
         .filter(|poi| categories.contains(&poi.category))
         .collect();
     Ok(Local { found, outside })
+}
+
+/// Whether the coverage holds the 4 corners of the corridor box around `point`, so no POI of
+/// the corridor near the border of the coverage goes missing.
+fn covered(offline: &Offline, point: Coordinate, corridor_m: u32) -> bool {
+    let rect = pad((point, point), corridor_m);
+    let (low, high) = (rect.min(), rect.max());
+    [
+        (low.y, low.x),
+        (low.y, high.x),
+        (high.y, low.x),
+        (high.y, high.x),
+    ]
+    .into_iter()
+    .all(|(latitude, longitude)| {
+        offline.covers(Coordinate {
+            latitude,
+            longitude,
+        })
+    })
 }
 
 /// The boxes of `parts` with the corridor around each. A box closes when it grows past

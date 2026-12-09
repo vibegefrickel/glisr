@@ -12,7 +12,10 @@ use crate::{
     model::{AdventureId, TrackKind},
     msg::Msg,
     pois::{self, Fetched},
-    tui::routes::app::{FETCH_PAUSE, TrackKey},
+    tui::{
+        routes::app::{FETCH_PAUSE, TrackKey},
+        session::task,
+    },
 };
 
 /// What `r` did for one kind of data.
@@ -133,7 +136,9 @@ impl Session {
         let tx = self.tx.clone();
         let offline = self.offline.clone();
         tokio::spawn(async move {
-            let result = pois::fetch(&interpreter, lines, &config, offline.as_ref()).await;
+            let fetch =
+                async move { pois::fetch(&interpreter, lines, &config, offline.as_ref()).await };
+            let result = task::caught(fetch).await;
             if let Err(error) = &result {
                 tracing::warn!(error, adventure = id.0, "fetch the POIs");
             }

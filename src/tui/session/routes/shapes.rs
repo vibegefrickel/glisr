@@ -11,7 +11,7 @@ use crate::{
         file,
         shape::{Shape, Shapes},
     },
-    tui::session::routes::Session,
+    tui::session::{routes::Session, task},
 };
 
 impl Session {
@@ -45,8 +45,18 @@ impl Session {
         self.app.loading.insert(id);
         let store = self.store.clone();
         let tx = self.tx.clone();
-        tokio::task::spawn_blocking(move || {
-            let shapes = read_shapes(&store, id, &kinds);
+        let read = self.read_shapes;
+        tokio::spawn(async move {
+            let read_kinds = kinds.clone();
+            let result = task::blocking(move || Ok::<_, String>(read(&store, id, &read_kinds)));
+            // A panic of the read gives each track the error, so the loading mark clears.
+            let shapes = result.await.unwrap_or_else(|error| {
+                let mut shapes = Shapes::default();
+                for &kind in &kinds {
+                    shapes.set(kind, Err(error.clone()));
+                }
+                shapes
+            });
             if tx.send(Msg::ShapesLoaded { id, shapes }).is_err() {
                 tracing::debug!(id = id.0, "the loop ended before the shapes arrived");
             }
@@ -55,7 +65,7 @@ impl Session {
 }
 
 /// Reads and parses the GPX files of one adventure. A track that does not load keeps its error.
-fn read_shapes(store: &Store, id: AdventureId, kinds: &[TrackKind]) -> Shapes {
+pub(super) fn read_shapes(store: &Store, id: AdventureId, kinds: &[TrackKind]) -> Shapes {
     let mut shapes = Shapes::default();
     for &kind in kinds {
         shapes.set(

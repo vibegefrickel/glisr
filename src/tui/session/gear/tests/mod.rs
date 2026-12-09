@@ -231,3 +231,29 @@ fn a_failed_open_and_a_url_without_a_web_scheme_show_an_error() {
     assert!(error.contains("https://"), "{error}");
     OPENED.with(|opened| assert!(opened.borrow().is_empty()));
 }
+
+#[test]
+fn a_failed_load_after_a_written_edit_says_that_the_edit_is_saved() {
+    let (dir, mut session) = session();
+    // The load reads the links of the lists, and the new list writes none.
+    rusqlite::Connection::open(dir.path().join("glisr.sqlite3"))
+        .unwrap()
+        .execute_batch("DROP TABLE list_links;")
+        .unwrap();
+    let add = Edit::AddList("Winter".to_owned());
+    assert!(!session.run(Some(Command::Edit(add))));
+    let error = session.app.status.error.clone().unwrap();
+    assert!(
+        error.starts_with("Saved, but the list does not load: "),
+        "{error}"
+    );
+    let added = rusqlite::Connection::open(dir.path().join("glisr.sqlite3"))
+        .unwrap()
+        .query_row(
+            "SELECT COUNT(*) FROM lists WHERE name = 'Winter'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .unwrap();
+    assert_eq!(added, 1);
+}

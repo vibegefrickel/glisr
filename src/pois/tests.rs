@@ -299,3 +299,17 @@ async fn a_remark_or_an_error_for_the_part_outside_keeps_the_offline_pois_with_a
     assert_eq!(ids(&fetched), ["node/101", "node/102"]);
     assert!(fetched.note.unwrap().contains("Overpass does not answer"));
 }
+
+#[test]
+fn the_order_of_all_categories_decides_also_with_a_config_subset() {
+    // A named viewpoint on a peak with wikidata is a viewpoint, as in the offline file.
+    let answer: Answer = serde_json::from_value(json!({
+        "elements": [
+            { "type": "node", "id": 77, "lat": 50.9, "lon": 10.32,
+              "tags": { "tourism": "viewpoint", "name": "Invented Top",
+                        "natural": "peak", "wikidata": "Q1" } }
+        ]
+    }))
+    .unwrap();
+    assert!(candidates(answer, &[PoiCategory::Peak]).is_empty());
+}

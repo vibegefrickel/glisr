@@ -83,6 +83,10 @@ impl App {
 
     /// `:merge`: the selected adventure goes away into the one that the user picks next.
     pub(super) fn start_merge(&mut self) {
+        if self.merging {
+            self.status.error = Some("A merge runs. Wait for it.".to_owned());
+            return;
+        }
         let Some(from) = self.selected().map(|adventure| adventure.id) else {
             return;
         };
@@ -164,6 +168,14 @@ impl App {
         }
     }
 
+    /// Closes the pick or the question of a merge. A prompt that the user opened while the merge
+    /// ran stays open.
+    pub(crate) fn close_merge_overlay(&mut self) {
+        if matches!(self.overlay, Some(Overlay::Merge(_) | Overlay::MergeAsk(_))) {
+            self.overlay = None;
+        }
+    }
+
     /// After a merge: the new adventures replace the old ones, the shapes of both adventures
     /// drop, and the cursor goes to `into`. A filter that hides `into` clears.
     pub(crate) fn merged(
@@ -172,7 +184,7 @@ impl App {
         from: AdventureId,
         into: AdventureId,
     ) {
-        self.overlay = None;
+        self.close_merge_overlay();
         self.adventures = adventures;
         for id in [from, into] {
             self.drop_shapes(id);

@@ -31,6 +31,7 @@ use crate::{
     tui::{
         pictures::PictureCache,
         routes::draw::{AREA_COLOR, MARKER_COLOR, poi_color, track_alpha, track_color},
+        session::task,
     },
 };
 
@@ -133,7 +134,14 @@ impl Session {
         let offline = self.offline.clone();
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let (result, downloaded) = picture(&tiles, &spec, scene, offline).await;
+            let work = {
+                let (tiles, spec) = (tiles.clone(), spec.clone());
+                async move { Ok::<_, String>(picture(&tiles, &spec, scene, offline).await) }
+            };
+            // A panic of the work gives an error, so the loading mark of the map clears.
+            let (result, downloaded) = task::caught(work)
+                .await
+                .unwrap_or_else(|error| (Err(error), 0));
             if let Err(error) = &result {
                 tracing::warn!(error, adventure = spec.adventure.0, "draw the map");
             }

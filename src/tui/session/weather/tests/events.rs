@@ -59,30 +59,43 @@ fn a_key_clears_the_error_and_the_notice() {
 #[test]
 fn o_o_hands_the_url_to_the_browser_and_reports_it() {
     let dir = tempfile::tempdir().unwrap();
-    let log = dir.path().join("arguments");
     let (mut session, _messages) = wired(dir.path(), places());
-    session.open_program = script(
-        dir.path(),
-        "open",
-        &format!("echo \"$2\" > {}", log.display()),
-    );
+    session.open_url = record_open;
+    opened();
     session.on_event(&key(KeyCode::Char('o')));
-    assert!(!log.exists(), "a lone o waits");
+    assert!(opened().is_empty(), "a lone o waits");
     session.on_event(&key(KeyCode::Char('o')));
-    let url = std::fs::read_to_string(&log).unwrap();
-    assert!(url.starts_with("https://www.openstreetmap.org/"), "{url}");
-    assert_eq!(
-        session.app.status.text,
-        format!("opened {}", url.trim_end())
+    let urls = opened();
+    assert_eq!(urls.len(), 1);
+    assert!(
+        urls[0].starts_with("https://www.openstreetmap.org/"),
+        "{urls:?}"
     );
-    session.open_program = script(dir.path(), "open", "exit 1");
+    assert_eq!(session.app.status.text, format!("opened {}", urls[0]));
+    session.open_url = |_| Err(std::io::Error::other("no browser"));
     session.on_event(&key(KeyCode::Char('o')));
     session.on_event(&key(KeyCode::Char('o')));
     let error = session.app.status.error.clone().unwrap();
-    assert!(error.contains("exited with status 1"), "{error}");
-    session.open_program = dir.path().join("none").display().to_string();
-    session.on_event(&key(KeyCode::Char('o')));
-    session.on_event(&key(KeyCode::Char('o')));
-    let error = session.app.status.error.clone().unwrap();
-    assert!(error.starts_with("start "), "{error}");
+    assert!(error.starts_with("cannot open https://"), "{error}");
+    assert!(error.ends_with("no browser"), "{error}");
+}
+
+thread_local! {
+    /// The URLs that `record_open` got, in place of a browser.
+    static OPENED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Records the URL and opens nothing.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the opener of the session returns a result"
+)]
+fn record_open(url: &str) -> std::io::Result<()> {
+    OPENED.with(|opened| opened.borrow_mut().push(url.to_owned()));
+    Ok(())
+}
+
+/// The URLs that the session opened since the last call.
+fn opened() -> Vec<String> {
+    OPENED.with(std::cell::RefCell::take)
 }

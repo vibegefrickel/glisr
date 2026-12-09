@@ -107,11 +107,17 @@ pub(super) fn download(context: &Environment<'_>) -> anyhow::Result<String> {
     let (mut present, mut new, mut failed, mut bytes) = (0_usize, 0_usize, 0_usize, 0_u64);
     for &cell in &cells {
         let path = directory.join(file_name(cell));
-        let fetched = if path.exists() {
+        let fetched = if is_tiff_file(&path) {
             None
         } else {
             let url = url(context.tools.dem, cell);
             match context.runtime.block_on(fetch(context.client, &url, &path)) {
+                Ok(None) if path.exists() => {
+                    // A cell without land keeps no file, so a bad file of an older run goes.
+                    std::fs::remove_file(&path)
+                        .with_context(|| format!("remove {}", path.display()))?;
+                    continue;
+                }
                 Ok(length) => length,
                 Err(error) => {
                     tracing::warn!("{error:#}");
@@ -158,6 +164,19 @@ fn coverage(connection: &rusqlite::Connection) -> anyhow::Result<Vec<MultiPolygo
         .collect()
 }
 
+/// `true` when `bytes` start with the magic of a little-endian or a big-endian TIFF file.
+fn is_tiff(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"II*\0") || bytes.starts_with(b"MM\0*")
+}
+
+/// `true` when `path` holds a TIFF file, so a bad tile of an older run downloads again.
+fn is_tiff_file(path: &Path) -> bool {
+    let mut magic = [0_u8; 4];
+    std::fs::File::open(path)
+        .and_then(|mut file| std::io::Read::read_exact(&mut file, &mut magic))
+        .is_ok_and(|()| is_tiff(&magic))
+}
+
 /// Downloads one tile through `<path>.part`. It gives the size, or `None` for a cell without a
 /// tile.
 async fn fetch(client: &reqwest::Client, url: &str, path: &Path) -> anyhow::Result<Option<u64>> {
@@ -178,10 +197,19 @@ async fn fetch(client: &reqwest::Client, url: &str, path: &Path) -> anyhow::Resu
         .bytes()
         .await
         .with_context(|| format!("download {url}"))?;
+    // A captive portal answers 200 with an HTML page, which must not become a tile.
+    anyhow::ensure!(is_tiff(&body), "download {url}: the answer is no TIFF file");
     let part = path.with_extension("tif.part");
-    std::fs::write(&part, &body).with_context(|| format!("write {}", part.display()))?;
-    std::fs::rename(&part, path).with_context(|| format!("rename {}", part.display()))?;
-    Ok(Some(body.len() as u64))
+    let written = std::fs::write(&part, &body)
+        .with_context(|| format!("write {}", part.display()))
+        .and_then(|()| {
+            std::fs::rename(&part, path).with_context(|| format!("rename {}", part.display()))
+        });
+    if written.is_err() {
+        // The write error goes to the caller. A failed removal adds nothing to it.
+        let _removed = std::fs::remove_file(&part);
+    }
+    written.map(|()| Some(body.len() as u64))
 }
 
 #[cfg(test)]

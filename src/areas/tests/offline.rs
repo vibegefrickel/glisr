@@ -163,7 +163,7 @@ fn a_partial_osm_result_replaces_the_sections_and_writes_no_mark() {
     assert_eq!(fetched.note().as_deref(), Some("Outside."));
     let writes = fetched.writes(&[]);
     assert_eq!(writes.len(), 1);
-    assert!(!writes[0].mark);
+    assert_eq!(writes[0].mark, AreaMark::Drop);
 }
 
 #[test]

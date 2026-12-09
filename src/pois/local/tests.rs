@@ -52,6 +52,18 @@ fn the_part_south_of_the_coverage_is_outside_and_keeps_the_crossing() {
 }
 
 #[test]
+fn a_track_closer_to_the_border_than_the_corridor_reads_the_file_and_is_outside_too() {
+    // 0.03° is about 3.3 km inside the south border of the coverage, less than the 25 km corridor,
+    // which still reaches node/101 at 50.2° from the track.
+    let lines = vec![vec![at(50.03, 10.2), at(50.03, 10.21)]];
+    let dir = tempfile::tempdir().unwrap();
+    let offline = testing::source(dir.path()).open().unwrap();
+    let local = read(&offline, &lines, &PoiCategory::ALL, 25_000).unwrap();
+    assert_eq!(ids(&local), ["node/101", "node/102"]);
+    assert_eq!(local.outside, lines);
+}
+
+#[test]
 fn a_track_wholly_outside_reads_nothing_and_stays_whole() {
     let lines = vec![vec![at(40.0, 5.0), at(40.1, 5.1)]];
     let local = read_with(&lines, &PoiCategory::ALL);

@@ -156,6 +156,7 @@ mod tests {
             elevation: server.base(),
             reverse: server.base(),
             pause: Duration::ZERO,
+            asked_web: std::sync::atomic::AtomicBool::new(false),
             offline: None,
         };
         let mut output = Vec::new();

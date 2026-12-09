@@ -104,6 +104,28 @@ fn the_tags_show_in_words_and_a_website_shows_its_host() {
 }
 
 #[test]
+fn a_list_of_websites_opens_the_first_and_an_empty_value_opens_none() {
+    let site = |value| website(&poi(PoiCategory::Cafe, 0, &[("website", value)]));
+    assert_eq!(
+        site(" a.example ; https://b.example").as_deref(),
+        Some("https://a.example")
+    );
+    assert_eq!(
+        site("https://a.example;b.example").as_deref(),
+        Some("https://a.example")
+    );
+    assert_eq!(site(" ;b.example").as_deref(), Some("https://b.example"));
+    assert_eq!(site(" ; "), None);
+    assert_eq!(site(""), None);
+    let listed = poi(
+        PoiCategory::Cafe,
+        0,
+        &[("website", "https://a.example/menu;b.example")],
+    );
+    assert_eq!(texts(&facts(&listed, &[], &[])), ["website: a.example"]);
+}
+
+#[test]
 fn the_track_elevation_is_linear_between_the_points_of_the_series() {
     let series = [(0.0, 300.0), (900.0, 350.0), (1_200.0, 380.0)];
     assert_eq!(elevation_at(&series, 900), Some(350.0));

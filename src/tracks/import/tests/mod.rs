@@ -88,6 +88,7 @@ impl Bench {
             elevation: self.server.base(),
             reverse: self.server.base(),
             pause: Duration::ZERO,
+            asked_web: AtomicBool::new(false),
             offline: None,
         };
         let request = Request {

@@ -106,6 +106,33 @@ async fn settle(session: &mut Session, messages: &mut mpsc::UnboundedReceiver<Ms
     session.on_message(message)
 }
 
+/// Hands the messages of the tasks to the session up to the first message that `last` accepts.
+async fn settle_until(
+    session: &mut Session,
+    messages: &mut mpsc::UnboundedReceiver<Msg>,
+    last: fn(&Msg) -> bool,
+) {
+    loop {
+        let message = tokio::time::timeout(Duration::from_secs(20), messages.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        let done = last(&message);
+        session.on_message(message);
+        if done {
+            return;
+        }
+    }
+}
+
+/// Hands the messages of the tasks to the session up to the overlap of the question of `:merge`.
+async fn overlap_read(session: &mut Session, messages: &mut mpsc::UnboundedReceiver<Msg>) {
+    settle_until(session, messages, |message| {
+        matches!(message, Msg::MergeOverlapRead { .. })
+    })
+    .await;
+}
+
 fn key(code: KeyCode) -> Event {
     Event::Key(KeyEvent::from(code))
 }

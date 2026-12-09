@@ -10,7 +10,7 @@ use serde_json::json;
 use super::*;
 use crate::{
     http::server::{Reply, Server},
-    model::{AreaClass, AreaSection, AreaSource, AreaWrite},
+    model::{AreaClass, AreaMark, AreaSection, AreaSource, AreaWrite},
 };
 
 /// A Naturschutzgebiet across the tracks of the ridge, from 10.31° to 10.32° east.
@@ -71,7 +71,7 @@ fn store_complete(session: &mut Session, id: AdventureId, sections: &[AreaSectio
             .filter(|section| section.source == source)
             .cloned()
             .collect(),
-        mark: true,
+        mark: AreaMark::Set,
     });
     session
         .store

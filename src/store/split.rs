@@ -2,12 +2,12 @@
 //! marks of the fetches hang on the track, so they move with it.
 
 use anyhow::{Result, bail};
-use rusqlite::{Connection, OptionalExtension};
+use rusqlite::Connection;
 
 use super::{
     Store,
     adventure_edits::write_ranges,
-    adventures::{ensure_adventure, insert_adventure, read_ranges},
+    adventures::{ensure_adventure, insert_adventure, read_ranges, read_track_files},
     now,
     positions::ADVENTURE_LINKS,
     tracks::outdooractive_label,
@@ -64,14 +64,8 @@ impl Store {
 /// Stops the split when the moved track differs from the file that the plan read, because
 /// another glisr changed it in the meantime.
 fn ensure_unchanged(connection: &Connection, split: &AdventureSplit) -> Result<()> {
-    let file: Option<Vec<u8>> = connection
-        .query_row(
-            "SELECT gpx FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
-            (split.from.0, split.kind.key()),
-            |row| row.get(0),
-        )
-        .optional()?;
-    if file.is_none_or(|file| Store::file_hash(&file) != split.file_hash) {
+    let file = read_track_files(connection, split.from, split.kind)?;
+    if file.is_none_or(|(_, file)| Store::file_hash(&file) != split.file_hash) {
         bail!(
             "the {} track changed after the read of the split, nothing split",
             split.kind.key()

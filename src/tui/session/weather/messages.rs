@@ -70,13 +70,15 @@ impl Session {
                 self.app.fetching = false;
             }
             // The Routes tab takes `ShapesLoaded`, `MapRendered`, `AreasFetched`, `PoisFetched`,
-            // `RouteForecastFetched` and the import messages, and the Transport tab `TripsFound`
+            // `RouteForecastFetched`, the import and the merge messages, and the Transport tab `TripsFound`
             // and `TransportPlacesFound`.
             Msg::FetchEnded(_)
             | Msg::ShapesLoaded { .. }
             | Msg::MapRendered { .. }
             | Msg::ImportLoaded(_)
             | Msg::ImportDrafted(_)
+            | Msg::MergeOverlapRead { .. }
+            | Msg::Merged { .. }
             | Msg::TripsFound { .. }
             | Msg::TransportPlacesFound { .. }
             | Msg::AreasFetched { .. }

@@ -10,7 +10,7 @@ use crate::{
     areas::{self, Fetched, Stamp},
     model::{AdventureId, AreaSource, TrackKind},
     msg::Msg,
-    tui::routes::app::TrackKey,
+    tui::{routes::app::TrackKey, session::task},
 };
 
 impl Session {
@@ -87,7 +87,8 @@ impl Session {
         let tx = self.tx.clone();
         let offline = self.offline.clone();
         tokio::spawn(async move {
-            let result = areas::fetch(&sites, lines, marked, offline.as_ref()).await;
+            let fetch = async move { areas::fetch(&sites, lines, marked, offline.as_ref()).await };
+            let result = task::caught(fetch).await;
             match &result {
                 Err(error) => tracing::warn!(error, adventure = id.0, "fetch the protected areas"),
                 Ok(fetched) if fetched.failed() => {

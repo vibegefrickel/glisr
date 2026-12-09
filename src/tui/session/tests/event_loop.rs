@@ -236,3 +236,44 @@ fn a_crossterm_backend_gets_the_pictures_after_the_text() {
     let text = out.find("Bavarian Forest").unwrap();
     assert!(text < pictures, "{out:?}");
 }
+
+#[tokio::test]
+async fn the_draw_of_an_idle_routes_tab_asks_again_for_a_failed_forecast() {
+    use std::time::Instant;
+
+    use jiff::ToSpan;
+
+    use crate::{
+        http::server::{Reply, Server},
+        meteo::route::Stamp,
+        tui::routes::app::FETCH_PAUSE,
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages) = session_with(&dir, &adventures());
+    session.change_tab(Tab::Routes);
+    let today = session.routes.app.today();
+    let id = session.routes.app.selected().unwrap().id;
+    let adventure = session
+        .routes
+        .app
+        .adventures
+        .iter_mut()
+        .find(|adventure| adventure.id == id)
+        .unwrap();
+    adventure.start_date = Some(today.saturating_add(1.days()));
+    adventure.end_date = Some(today.saturating_add(2.days()));
+    let stamp = Stamp::of(adventure, today).unwrap();
+    // A fetch failed one pause ago, and no event came since.
+    let failed = Instant::now().checked_sub(FETCH_PAUSE).unwrap();
+    let error = Err("no network".to_owned());
+    session
+        .routes
+        .app
+        .forecast_fetched(id, stamp, error, failed);
+    let server = Server::start(vec![("/v1/forecast", Reply::status(500))]).await;
+    session.routes.forecast_site = Some(server.base().to_owned());
+    assert_eq!(session.routes.app.forecasts.loading, None);
+    let mut terminal = Terminal::new(TestBackend::new(100, 30)).unwrap();
+    session.draw_frame(&mut terminal).unwrap();
+    assert_eq!(session.routes.app.forecasts.loading, Some(id));
+}

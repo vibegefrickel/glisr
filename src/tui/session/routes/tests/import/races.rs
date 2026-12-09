@@ -138,7 +138,8 @@ async fn a_track_that_a_removal_changed_during_the_import_stays_as_it_is() {
     bench.answer(KeyCode::Char('y')).await;
     assert_eq!(
         bench.error(),
-        "The tracked track of \"Coast\" changed during the import. Nothing imported."
+        "The import failed: the tracked track of \"Coast\" changed during the import. \
+         Nothing imported. Import the file again."
     );
     assert!(bench.coast().track(TrackKind::Tracked).is_none());
     assert_eq!(bench.session.app.importing, None);
@@ -159,7 +160,8 @@ async fn a_second_import_with_the_same_file_names_during_the_question_stops_the_
     bench.answer(KeyCode::Char('y')).await;
     assert_eq!(
         bench.error(),
-        "The tracked track of \"Coast\" changed during the import. Nothing imported."
+        "The import failed: the tracked track of \"Coast\" changed during the import. \
+         Nothing imported. Import the file again."
     );
     let stored = bench
         .session
@@ -217,6 +219,21 @@ async fn a_merge_of_the_adventure_of_the_import_into_another_ends_the_import() {
     bench
         .session
         .merge(AdventureId(2), AdventureId(1), KeepPlanned::Into);
+    // The merge runs in a task. The loop takes its end first, as on a fast store, and the
+    // messages of the import after it. "Lake" comes after the merge, so it can take the id of
+    // "Ridge".
+    let mut held = Vec::new();
+    loop {
+        let message = bench.messages.recv().await.unwrap();
+        if matches!(message, Msg::Merged { .. }) {
+            bench.session.on_message(message);
+            break;
+        }
+        held.push(message);
+    }
+    for message in held {
+        bench.session.on_message(message);
+    }
     bench.session.edit(&add("Lake"));
     bench.settle().await;
     assert_eq!(bench.error(), GONE);

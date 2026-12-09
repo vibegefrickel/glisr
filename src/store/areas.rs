@@ -9,11 +9,14 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::{Store, now};
 use crate::areas::Stamp;
-use crate::model::{AdventureId, AreaClass, AreaSection, AreaSource, AreaWrite, TrackKind};
+use crate::model::{
+    AdventureId, AreaClass, AreaMark, AreaSection, AreaSource, AreaWrite, TrackKind,
+};
 
 impl Store {
     /// Writes the sections of the track of `kind` of the adventure `id`: each write replaces
-    /// the sections of its source, and a write with `mark` sets the mark of its source. When
+    /// the sections of its source. `AreaMark::Set` sets the mark of the source, `Drop` removes it
+    /// because the sections can be incomplete, and `Keep` leaves the stored mark. When
     /// the track went away or changed during the fetch, it writes nothing, because the sections
     /// belong to the track of `stamp`.
     pub(crate) fn replace_areas(
@@ -50,13 +53,18 @@ impl Store {
                         &fetched_at,
                     ))?;
                 }
-                if write.mark {
-                    connection.execute(
+                match write.mark {
+                    AreaMark::Set => connection.execute(
                         "INSERT INTO area_fetches (track_id, source, fetched_at) VALUES (?1, ?2, ?3)
                          ON CONFLICT (track_id, source) DO UPDATE SET fetched_at = excluded.fetched_at",
                         (track, source, &fetched_at),
-                    )?;
-                }
+                    )?,
+                    AreaMark::Keep => 0,
+                    AreaMark::Drop => connection.execute(
+                        "DELETE FROM area_fetches WHERE track_id = ?1 AND source = ?2",
+                        (track, source),
+                    )?,
+                };
             }
             Ok(())
         })

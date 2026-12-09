@@ -3,6 +3,14 @@
 use super::*;
 use crate::tracks::merge;
 
+/// Hands the messages of the tasks to the session up to the end of the merge.
+async fn merged(session: &mut Session, messages: &mut mpsc::UnboundedReceiver<Msg>) {
+    settle_until(session, messages, |message| {
+        matches!(message, Msg::Merged { .. })
+    })
+    .await;
+}
+
 /// The session on the list "Broken" (planned, no tracks that load), "Ridge" (both tracks).
 /// Both have a planned track, so the question has two answers.
 #[tokio::test]
@@ -19,6 +27,8 @@ async fn merge_merges_the_selected_adventure_and_keeps_the_cursor_on_the_target(
     assert!(session.app.merge_asks());
     let ridge = session.app.selected().unwrap().id;
     session.on_event(&key(KeyCode::Char('y')));
+    assert_eq!(session.app.status.text, "Merging …");
+    merged(&mut session, &mut messages).await;
     assert_eq!(session.app.status.text, "merged \"Broken\" into \"Ridge\"");
     assert_eq!(session.app.status.error, None);
     assert_eq!(session.app.mode(), Mode::Normal);
@@ -26,13 +36,36 @@ async fn merge_merges_the_selected_adventure_and_keeps_the_cursor_on_the_target(
     assert_eq!(session.app.selected().unwrap().id, ridge);
     assert!(session.app.adventure_by_id(broken).is_none());
     assert_eq!(session.store.adventures().unwrap().len(), 1);
-    // The task of the cursor move started before the merge, so its result drops. A second task
-    // loads the shapes of the target again.
-    assert!(session.app.stale.contains(&ridge));
+    // The merge dropped the shapes of the target, or marked the running task of the cursor move
+    // as stale. A second task loads the shapes of the target again.
+    assert!(!session.app.shapes.contains_key(&ridge));
+    while !session.app.shapes.contains_key(&ridge) {
+        settle(&mut session, &mut messages).await;
+    }
+}
+
+/// While the merge task runs, a second `:merge` waits, and the help that the user opens stays
+/// open after the end of the merge.
+#[tokio::test]
+async fn a_running_merge_refuses_a_second_merge_and_keeps_a_new_overlay() {
+    use crate::tui::routes::app::Overlay;
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
     settle(&mut session, &mut messages).await;
-    assert!(session.app.loading.contains(&ridge));
-    settle(&mut session, &mut messages).await;
-    assert!(session.app.shapes.contains_key(&ridge));
+    run_command(&mut session, LineCommand::Merge);
+    press(&mut session, "j");
+    session.on_event(&key(KeyCode::Enter));
+    session.on_event(&key(KeyCode::Char('y')));
+    run_command(&mut session, LineCommand::Merge);
+    assert_eq!(
+        session.app.status.error.as_deref(),
+        Some("A merge runs. Wait for it.")
+    );
+    assert_eq!(session.app.mode(), Mode::Normal);
+    session.app.overlay = Some(Overlay::Help);
+    merged(&mut session, &mut messages).await;
+    assert_eq!(session.app.overlay, Some(Overlay::Help));
+    assert!(!session.app.merging);
 }
 
 /// A transport without legs.
@@ -68,6 +101,7 @@ async fn a_merge_moves_the_transport_in_memory_without_a_change_of_the_tab() {
     press(&mut session, "j");
     session.on_event(&key(KeyCode::Enter));
     session.on_event(&key(KeyCode::Char('y')));
+    merged(&mut session, &mut messages).await;
     assert_eq!(session.app.status.error, None);
     let ridge = session.app.selected().unwrap().id;
     let adventures: Vec<_> = session
@@ -105,6 +139,7 @@ async fn o_keeps_the_planned_track_of_the_adventure_that_goes_away() {
     press(&mut session, "j");
     session.on_event(&key(KeyCode::Enter));
     session.on_event(&key(KeyCode::Char('o')));
+    merged(&mut session, &mut messages).await;
     assert_eq!(session.app.status.error, None);
     let merged = session.app.selected().unwrap().clone();
     assert_eq!(merged.name, "Ridge");
@@ -166,6 +201,7 @@ async fn a_merge_error_shows_in_red_and_changes_nothing() {
     press(&mut session, "j");
     session.on_event(&key(KeyCode::Enter));
     session.on_event(&key(KeyCode::Char('y')));
+    merged(&mut session, &mut messages).await;
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("The merge failed: "), "{error}");
     // The list loads the store again, which has only the merged adventure.
@@ -198,6 +234,7 @@ async fn a_merge_of_changed_rows_fails_and_the_next_merge_merges() {
         session.on_event(&key(KeyCode::Char('y')));
     };
     merge_keys(&mut session);
+    merged(&mut session, &mut messages).await;
     let error = session.app.status.error.clone().unwrap();
     assert_eq!(
         error,
@@ -213,6 +250,7 @@ async fn a_merge_of_changed_rows_fails_and_the_next_merge_merges() {
     press(&mut session, "k");
     assert_eq!(session.app.selected().unwrap().name, "Broken");
     merge_keys(&mut session);
+    merged(&mut session, &mut messages).await;
     assert_eq!(session.app.status.error, None);
     assert_eq!(session.app.status.text, "merged \"Broken\" into \"Ridge\"");
     assert_eq!(session.store.adventures().unwrap().len(), 1);
@@ -300,6 +338,7 @@ async fn a_load_error_after_the_merge_says_that_the_merge_happened() {
         )
         .unwrap();
     session.merge(broken, ridge, KeepPlanned::Into);
+    merged(&mut session, &mut messages).await;
     let error = session.app.status.error.clone().unwrap();
     assert!(
         error.starts_with("Merged, but the list does not load: "),
@@ -341,4 +380,22 @@ async fn a_load_error_of_the_adventures_keeps_the_old_adventures_and_shows_the_e
     assert_eq!(session.app.adventures, before);
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("The adventures do not load: "), "{error}");
+}
+
+#[tokio::test]
+async fn an_overlap_of_another_question_changes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    let overlap = merge::Overlaps {
+        keep_into: Some(50),
+        keep_from: None,
+    };
+    let message = Msg::MergeOverlapRead {
+        from: AdventureId(98),
+        into: AdventureId(99),
+        result: Ok(overlap),
+    };
+    assert!(!session.on_message(message));
+    assert_eq!(session.app.overlay, None);
 }

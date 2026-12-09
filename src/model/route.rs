@@ -398,7 +398,8 @@ pub(crate) struct TrackDraft {
     pub(crate) stats: Stats,
     /// The date ranges of a tracked track with timestamps: one per segment, joined.
     pub(crate) days: Vec<DateRange>,
-    /// The closest name of the start. An adventure with a region keeps it.
+    /// The closest name of the start. A planned track sets the region of its adventure, and a
+    /// tracked track only fills a missing region.
     pub(crate) region: Option<String>,
     /// The page of the track on outdooractive.com, from the metadata of the file.
     pub(crate) link: Option<String>,

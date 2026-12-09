@@ -124,7 +124,7 @@ async fn a_complete_bfn_stays_with_its_mark_when_overpass_fails_and_the_next_run
             &[AreaWrite {
                 source: AreaSource::Osm,
                 sections: Vec::new(),
-                mark: true,
+                mark: AreaMark::Set,
             }],
         )
         .unwrap();

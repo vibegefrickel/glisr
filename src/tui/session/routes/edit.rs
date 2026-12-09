@@ -7,12 +7,17 @@ use jiff::tz::TimeZone;
 
 use crate::{
     model::{AdventureId, DateRange, KeepPlanned, ListId, MapLayer, TrackKind},
+    msg::Msg,
     store::{Shown, Store},
-    tracks::{file, import, merge, split, stats},
+    tracks::{
+        file, import,
+        merge::{self, Overlaps},
+        split, stats,
+    },
     tui::{
         links,
-        routes::app::{App, Edit},
-        session::{editor, routes::Session},
+        routes::app::{App, Edit, Overlay},
+        session::{editor, routes::Session, task},
         web::LinkDraft,
     },
 };
@@ -240,24 +245,50 @@ impl Session {
         }
     }
 
-    /// The overlap of the lines for the question of `:merge`, as `glisr route merge` shows it. An
-    /// error leaves the question without the overlap.
-    pub(super) fn merge_overlap(&mut self, from: AdventureId, into: AdventureId) {
+    /// The overlap of the lines for the question of `:merge`, as `glisr route merge` shows it. A
+    /// task reads the GPX files and sends `Msg::MergeOverlapRead`.
+    pub(super) fn merge_overlap(&self, from: AdventureId, into: AdventureId) {
         let (Some(source), Some(target)) = (
-            self.app.adventure_by_id(from),
-            self.app.adventure_by_id(into),
+            self.app.adventure_by_id(from).cloned(),
+            self.app.adventure_by_id(into).cloned(),
         ) else {
             return;
         };
-        match merge::overlaps(&self.store, source, target) {
-            Ok(overlap) => self.app.set_merge_overlap(overlap),
-            Err(error) => tracing::warn!(error = %error, "read the overlap of a merge"),
-        }
+        let (store, tx) = (self.store.clone(), self.tx.clone());
+        tokio::spawn(async move {
+            let result = task::blocking(move || merge::overlaps(&store, &source, &target)).await;
+            if tx
+                .send(Msg::MergeOverlapRead { from, into, result })
+                .is_err()
+            {
+                tracing::debug!("the loop ended before the overlap of a merge");
+            }
+        });
     }
 
-    /// The same merge as `glisr route merge`. The adventures load again from the store and the
-    /// cursor goes to `into`. An error shows in the message row and changes nothing in the
-    /// store. The adventures load again, so a second `:merge` reads the rows of the store.
+    /// The task read the overlap. It goes into the question of the same two adventures. An error
+    /// leaves the question without the overlap.
+    pub(super) fn overlap_read(
+        &mut self,
+        from: AdventureId,
+        into: AdventureId,
+        result: Result<Overlaps, String>,
+    ) -> bool {
+        let asks = matches!(&self.app.overlay, Some(Overlay::MergeAsk(ask))
+            if ask.from == from && ask.into == into);
+        match result {
+            Ok(overlap) if asks => self.app.set_merge_overlap(overlap),
+            Ok(_) => return false,
+            Err(error) => {
+                tracing::warn!(error, "read the overlap of a merge");
+                return false;
+            }
+        }
+        true
+    }
+
+    /// The same merge as `glisr route merge`. A task reads the GPX files, writes the merge and
+    /// sends `Msg::Merged`.
     pub(super) fn merge(&mut self, from: AdventureId, into: AdventureId, keep: KeepPlanned) {
         let (Some(source), Some(target)) = (
             self.app.adventure_by_id(from).cloned(),
@@ -265,17 +296,50 @@ impl Session {
         ) else {
             return;
         };
-        if let Err(error) = merge::merge(&self.store, &source, &target, keep, &self.zone) {
-            tracing::warn!(error = %error, "merge adventures");
+        "Merging …".clone_into(&mut self.app.status.text);
+        self.app.merging = true;
+        let names = (source.name.clone(), target.name.clone());
+        let (store, zone, tx) = (self.store.clone(), self.zone.clone(), self.tx.clone());
+        tokio::spawn(async move {
+            let result = task::blocking(move || {
+                merge::merge(&store, &source, &target, keep, &zone).map(|_| ())
+            })
+            .await;
+            let message = Msg::Merged {
+                from,
+                into,
+                names,
+                result,
+            };
+            if tx.send(message).is_err() {
+                tracing::debug!("the loop ended before the merge");
+            }
+        });
+    }
+
+    /// The merge ended. The adventures load again from the store and the cursor goes to `into`.
+    /// An error shows in the message row and changed nothing in the store. The adventures load
+    /// again, so a second `:merge` reads the rows of the store.
+    pub(super) fn merged(
+        &mut self,
+        (from, into): (AdventureId, AdventureId),
+        (source, target): (String, String),
+        result: Result<(), String>,
+    ) -> bool {
+        self.app.merging = false;
+        if let Err(error) = result {
+            tracing::warn!(error, "merge adventures");
             // Another glisr can change the rows, so the next `:merge` must read them again.
             self.reload_adventures();
             for id in [from, into] {
                 self.app.drop_shapes(id);
             }
+            self.app.status.text.clear();
             self.app.status.error = Some(format!(
-                "The merge failed: {error:#}. glisr loaded the adventures again, M can run again."
+                "The merge failed: {error}. glisr loaded the adventures again, M can run again."
             ));
-            return;
+            self.follow_selection();
+            return true;
         }
         self.adventure_gone(from);
         // The merge moved the transport of `from`, so the rows of the gone id must not stay.
@@ -287,15 +351,18 @@ impl Session {
         match self.store.adventures() {
             Ok(adventures) => {
                 self.app.merged(adventures, from, into);
-                self.app.status.text =
-                    format!("merged \"{}\" into \"{}\"", source.name, target.name);
+                self.app.status.text = format!("merged \"{source}\" into \"{target}\"");
             }
             Err(error) => {
                 tracing::warn!(error = %error, "load the adventures after a merge");
-                self.app.overlay = None;
+                self.app.close_merge_overlay();
+                self.app.status.text.clear();
                 self.app.status.error =
                     Some(format!("Merged, but the list does not load: {error:#}"));
             }
         }
+        self.follow_selection();
+        self.offer_question();
+        true
     }
 }

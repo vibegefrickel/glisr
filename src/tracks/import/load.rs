@@ -1,7 +1,7 @@
 //! The first step of the import: the read of the GPX file and the fill of its missing
 //! elevations from Open-Meteo.
 
-use std::{io::Write, path::Path};
+use std::{io::Write, path::Path, sync::atomic::Ordering};
 
 use anyhow::{Context, Result};
 use gpx::Gpx;
@@ -49,6 +49,9 @@ async fn fill_elevations(
     if missing.is_empty() {
         return Ok(bytes);
     }
+    // shortcut: a fill counts as a request to Open-Meteo, also when the DEM gives each value.
+    // Let `elevation::elevations` report its requests when the pause between files matters.
+    services.asked_web.store(true, Ordering::Relaxed);
     let (values, failure) = elevation::elevations(
         services.client,
         services.elevation,

@@ -11,7 +11,7 @@ use tuilibr::cells;
 use super::stats::distance;
 use crate::{
     areas::corridor::{self, off_segment, plane},
-    model::{Adventure, Coordinate, Status, TrackKind},
+    model::{Adventure, Coordinate, TrackKind},
 };
 
 /// The farthest distance of the first point of the recording from the planned line, in metres.
@@ -49,8 +49,10 @@ fn days_off(adventure: &Adventure, date: Date) -> Option<i32> {
         .min()
 }
 
-/// The planned adventure with the closest date, then the closest start, whose planned line
-/// `same_way` accepts. The date filters first, so `same_way` reads only the plans of these days.
+/// The adventure with a planned track with the closest date, then the closest start, whose
+/// planned line `same_way` accepts. The status does not count: the import of day 1 of a tour sets
+/// the status done, and day 2 must still match. The date window and the need for a planned track
+/// keep old trips out. The date filters first, so `same_way` reads only the plans of these days.
 /// `None` without a match.
 pub(super) fn planned_match(
     adventures: &[Adventure],
@@ -60,7 +62,6 @@ pub(super) fn planned_match(
 ) -> Option<&Adventure> {
     let mut near: Vec<_> = adventures
         .iter()
-        .filter(|adventure| adventure.status == Status::Planned)
         .filter_map(|adventure| {
             let planned = adventure.track(TrackKind::Planned)?;
             let days = days_off(adventure, date)?;

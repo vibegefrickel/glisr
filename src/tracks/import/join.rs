@@ -9,7 +9,10 @@ use super::{Prepared, days::Days};
 use crate::{
     model::{Adventure, TrackKind},
     store::Store,
-    tracks::file::{self, Span},
+    tracks::{
+        Point,
+        file::{self, Span},
+    },
 };
 
 /// What a track of the same kind in the adventure means for the import.
@@ -51,7 +54,17 @@ pub(crate) fn join(
     let stored = file::read(&stored)?;
     let known = Known::new(&stored, &track.file_names, &prepared.file_names);
     let spans = file::spans(&prepared.gpx);
-    let (skipped, added): (Vec<Span>, Vec<Span>) = spans.iter().partition(|&&span| known.has(span));
+    // `spans` and `segments` both follow the lines of the file, so they pair up.
+    let segments = file::segments(&prepared.gpx);
+    let (mut skipped, mut added): (Vec<&[Point]>, Vec<&[Point]>) = (Vec::new(), Vec::new());
+    for (&span, segment) in spans.iter().zip(&segments) {
+        let group = if known.has(span) {
+            &mut skipped
+        } else {
+            &mut added
+        };
+        group.push(segment);
+    }
     let file_name = &prepared.file_names[0];
     if added.is_empty() {
         return Ok(Join::Duplicate(format!(
@@ -59,10 +72,7 @@ pub(crate) fn join(
             adventure.name
         )));
     }
-    let starts = |spans: &[Span]| -> Vec<Option<Timestamp>> {
-        spans.iter().map(|&(start, _)| start).collect()
-    };
-    let days = Days::new(&starts(&skipped), &starts(&added), zone);
+    let days = Days::new(&skipped, &added, zone);
     let question = days.question(&adventure.name, file_name);
     let new_segments = file::retain_lines(prepared.gpx, |span| !known.has(span));
     let gpx = file::append(known.outgrown(stored, &spans), new_segments);

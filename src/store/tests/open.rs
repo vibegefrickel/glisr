@@ -159,3 +159,49 @@ fn a_damaged_b_tree_page_fails_the_integrity_check() {
     let error = Store::open(&bench.path).unwrap_err();
     assert!(error.to_string().contains("integrity check"), "{error}");
 }
+
+/// The copies of the store that the open of an older file wrote next to it.
+fn migration_backups(bench: &Bench) -> usize {
+    let prefix = format!("glisr-before-v{SCHEMA_VERSION}-");
+    std::fs::read_dir(bench.path.parent().unwrap())
+        .unwrap()
+        .filter(|entry| {
+            entry
+                .as_ref()
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(&prefix)
+        })
+        .count()
+}
+
+#[test]
+fn an_older_file_gets_a_copy_before_the_migration() {
+    let bench = Bench::new();
+    bench.closet_category("Shelter");
+    Connection::open(&bench.path)
+        .unwrap()
+        .execute_batch(&format!("{} PRAGMA user_version=18;", super::UNDO_V19))
+        .unwrap();
+    Store::open(&bench.path).unwrap();
+    assert_eq!(migration_backups(&bench), 1);
+    // The copy holds the data of the old file.
+    let backup = std::fs::read_dir(bench.path.parent().unwrap())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.to_string_lossy().contains("before-v"))
+        .unwrap();
+    let version: u32 = Connection::open(&backup)
+        .unwrap()
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 18);
+}
+
+#[test]
+fn a_new_file_and_a_current_file_get_no_copy() {
+    let bench = Bench::new();
+    Store::open(&bench.path).unwrap();
+    assert_eq!(migration_backups(&bench), 0);
+}

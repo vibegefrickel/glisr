@@ -53,7 +53,7 @@ async fn sheet_writes_the_sheet_of_the_selected_adventure_and_opens_it() {
 #[tokio::test]
 async fn a_track_that_does_not_read_gives_no_sheet() {
     let dir = tempfile::tempdir().unwrap();
-    let (mut session, _ridge) = on_ridge(&dir);
+    let (mut session, _ridge, mut messages) = listening_on_ridge(&dir);
     let broken = session
         .app
         .order
@@ -62,6 +62,11 @@ async fn a_track_that_does_not_read_gives_no_sheet() {
         .unwrap();
     session.app.select(broken);
     session.tab_command(LineCommand::Sheet, "");
+    // The read of the track runs in the task, so the loop shows the status at once.
+    assert_eq!(session.app.status.text, "Writing the sheet …");
+    let message = sheet_message(&mut messages).await;
+    session.on_message(message);
     let error = session.app.status.error.clone().unwrap();
     assert!(error.starts_with("No sheet: "), "{error}");
+    assert!(!session.writing_sheet);
 }

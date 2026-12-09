@@ -57,17 +57,25 @@ pub(crate) fn kept(tags: &HashMap<String, String>) -> BTreeMap<String, String> {
 }
 
 /// The website of a POI for `ow`: `website`, else `contact:website`. OSM often has a value
-/// without a scheme, such as `www.example.org`, and it gets `https://`.
+/// without a scheme, such as `www.example.org`, and it gets `https://`. A value with several
+/// sites, such as `a.de;b.de`, gives the first.
 pub(crate) fn website(poi: &Poi) -> Option<String> {
-    let url = poi
+    let value = poi
         .tags
         .get("website")
         .or_else(|| poi.tags.get("contact:website"))?;
+    let url = first_site(value)?;
     Some(if url.contains("://") {
-        url.clone()
+        url.to_owned()
     } else {
         format!("https://{url}")
     })
+}
+
+/// The first site that is not empty of a tag value: OSM separates several values with `;`. The
+/// popup and `ow` share it, so both show the same site.
+fn first_site(value: &str) -> Option<&str> {
+    value.split(';').map(str::trim).find(|url| !url.is_empty())
 }
 
 /// The page of the OSM element of a POI for `oo`: `node/123` gives its page on openstreetmap.org.
@@ -121,7 +129,7 @@ pub(crate) fn facts(poi: &Poi, pois: &[&Poi], series: &[(f64, f64)]) -> Vec<Fact
 /// a key word its words, a height its unit.
 fn words(key: &str, value: &str) -> String {
     if key.ends_with("website") {
-        return host(value).to_owned();
+        return host(first_site(value).unwrap_or(value)).to_owned();
     }
     if METRES.contains(&key) && value.trim().parse::<f64>().is_ok() {
         return format!("{} m", value.trim());

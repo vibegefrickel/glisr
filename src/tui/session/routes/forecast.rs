@@ -9,12 +9,14 @@ use crate::{
     meteo::route::{self, Stamp},
     model::{AdventureId, Forecast},
     msg::Msg,
+    tui::session::task,
 };
 
 impl Session {
     /// Starts the fetch of the selected adventure when its days overlap the forecast days, it
     /// has a track, no fetch runs and it has no fresh result. Without a site, the fetch is off.
-    pub(super) fn follow_forecast(&mut self) {
+    /// Each draw of the tab calls it too, so a failed fetch tries again while the user is idle.
+    pub(crate) fn follow_forecast(&mut self) {
         let Some(site) = self.forecast_site.clone() else {
             return;
         };
@@ -34,9 +36,8 @@ impl Session {
         let past_days = route::past_days(stamp.start, self.app.today());
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let result = route::fetch(&site, stamp.point, past_days)
-                .await
-                .map_err(|error| format!("{error:#}"));
+            let fetch = async move { route::fetch(&site, stamp.point, past_days).await };
+            let result = task::caught(fetch).await;
             if let Err(error) = &result {
                 tracing::warn!(
                     error,

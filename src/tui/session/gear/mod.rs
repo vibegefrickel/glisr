@@ -8,6 +8,7 @@ pub(crate) mod tests;
 
 use std::path::{Path, PathBuf};
 
+use anyhow::Context as _;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use tuilibr::text_field::{
     Edit as TextEdit, edit_for_key,
@@ -188,7 +189,14 @@ impl Session {
                         .adventures
                         .retain(|adventure| adventure.list != *id);
                 }
-                let result = written.and_then(|target| Ok((self.store.load()?, target)));
+                // The edit is in the store, so a failed load is no failed edit.
+                let result = written.and_then(|target| {
+                    let library = self.store.load();
+                    Ok((
+                        library.context("Saved, but the list does not load")?,
+                        target,
+                    ))
+                });
                 self.app.edited(result);
                 false
             }

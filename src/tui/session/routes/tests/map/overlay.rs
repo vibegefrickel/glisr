@@ -6,7 +6,7 @@ use tuilibr::pictures::shape::copies::Bitmap;
 use super::*;
 use crate::{
     map::{cache::TileFiles, layer::TileLayer},
-    model::{AreaClass, AreaSection, AreaSource, AreaWrite},
+    model::{AreaClass, AreaMark, AreaSection, AreaSource, AreaWrite},
     tui::routes::{app::OVERLAY_PAUSE, draw::AREA_COLOR},
 };
 
@@ -192,12 +192,12 @@ fn store_sections(session: &mut Session) {
         AreaWrite {
             source: AreaSource::Bfn,
             sections: vec![section(AreaSource::Bfn, AreaClass::Naturschutzgebiet)],
-            mark: true,
+            mark: AreaMark::Set,
         },
         AreaWrite {
             source: AreaSource::Osm,
             sections: vec![section(AreaSource::Osm, AreaClass::NatureReserve)],
-            mark: true,
+            mark: AreaMark::Set,
         },
     ];
     session

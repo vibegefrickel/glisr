@@ -46,6 +46,43 @@ async fn a_failed_name_lookup_leaves_the_adventure_without_a_region() {
 }
 
 #[tokio::test]
+async fn a_planned_file_names_the_region_again_and_a_tracked_file_keeps_it() {
+    let bench = Bench::plain().await;
+    let (result, _) = bench
+        .import("planned.gpx", TrackKind::Planned, None, "")
+        .await;
+    result.unwrap().unwrap();
+    rusqlite::Connection::open(Paths::below(bench.dir.path()).database_file())
+        .unwrap()
+        .execute("UPDATE adventures SET region = 'Old Region'", [])
+        .unwrap();
+    let lookups = || {
+        bench
+            .server
+            .requests()
+            .iter()
+            .filter(|request| request.contains("/reverse"))
+            .count()
+    };
+    assert_eq!(lookups(), 1);
+    let (result, _) = bench
+        .import("tracked_day1.gpx", TrackKind::Tracked, Some("1"), "")
+        .await;
+    result.unwrap().unwrap();
+    assert_eq!(lookups(), 1);
+    assert_eq!(bench.adventures()[0].region.as_deref(), Some("Old Region"));
+    let (result, _) = bench
+        .import("planned.gpx", TrackKind::Planned, Some("1"), "y\n")
+        .await;
+    result.unwrap().unwrap();
+    assert_eq!(lookups(), 2);
+    assert_eq!(
+        bench.adventures()[0].region.as_deref(),
+        Some("Weißenbach am Lech")
+    );
+}
+
+#[tokio::test]
 async fn a_tracked_file_joins_its_planned_adventure_after_y() {
     let bench = Bench::plain().await;
     let (planned, _) = bench

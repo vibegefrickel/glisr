@@ -8,7 +8,7 @@ use crate::{
     meteo::route,
     model::{AdventureId, Fetched, Forecast, PlaceId, TrackDraft, TrackKind},
     pois,
-    tracks::{import::Loaded, shape::Shapes},
+    tracks::{import::Loaded, merge::Overlaps, shape::Shapes},
     transit::{Plan, Search},
 };
 
@@ -93,6 +93,21 @@ pub(crate) enum Msg {
     /// The task of `:sheet` wrote the sheet of an adventure: the path of its PDF file, or the
     /// error.
     SheetWritten(Result<std::path::PathBuf, String>),
+    /// The task of the question of `:merge` read the overlap of the lines of `from` and `into`,
+    /// or the error.
+    MergeOverlapRead {
+        from: AdventureId,
+        into: AdventureId,
+        result: Result<Overlaps, String>,
+    },
+    /// The task of `:merge` merged `from` into `into`, or the error. `names` are the names of
+    /// both at the start of the merge, for the message row.
+    Merged {
+        from: AdventureId,
+        into: AdventureId,
+        names: (String, String),
+        result: Result<(), String>,
+    },
 }
 
 #[cfg(test)]

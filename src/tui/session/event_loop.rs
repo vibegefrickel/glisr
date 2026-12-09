@@ -199,9 +199,11 @@ impl Session {
                 }
             })
             .context("draw the screen")?;
-        // A draw of the Routes tab that missed the map picture starts its task.
+        // A draw of the Routes tab that missed the map picture starts its task. The draw of the
+        // minute tick also asks again for a forecast after a failed fetch.
         if self.bar.current == Tab::Routes {
             self.routes.load_map(self.pictures.palette());
+            self.routes.follow_forecast();
         }
         terminal
             .backend_mut()

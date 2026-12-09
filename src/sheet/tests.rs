@@ -75,6 +75,52 @@ fn the_file_name_holds_the_id_and_the_name_in_small_letters() {
 }
 
 #[test]
+fn a_new_sheet_removes_only_the_older_sheets_of_its_kind_and_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let others = [
+        "12-ridge.pdf",
+        "list-1-summer.pdf",
+        "list-12-summer.pdf",
+        "transport-1-ridge.pdf",
+        "trips-ridge.pdf",
+        "weather-51.3396_12.3713-leipzig.pdf",
+        "1-notes.txt",
+    ];
+    for name in std::iter::once(&"1-old-name.pdf").chain(&others) {
+        std::fs::write(dir.path().join(name), b"old").unwrap();
+    }
+    let path = write_sheet(dir.path(), "1-", "1-ridge-valley", b"new").unwrap();
+    assert_eq!(path, dir.path().join("1-ridge-valley.pdf"));
+    assert!(!dir.path().join("1-old-name.pdf").exists());
+    for name in others {
+        assert!(dir.path().join(name).exists(), "{name}");
+    }
+    write_sheet(dir.path(), "list-1-", "list-1-winter", b"new").unwrap();
+    assert!(!dir.path().join("list-1-summer.pdf").exists());
+    assert!(dir.path().join("list-12-summer.pdf").exists());
+    assert!(dir.path().join("1-ridge-valley.pdf").exists());
+    // The same name again keeps its file.
+    write_sheet(dir.path(), "trips-", "trips-ridge", b"new").unwrap();
+    assert_eq!(
+        std::fs::read(dir.path().join("trips-ridge.pdf")).unwrap(),
+        b"new"
+    );
+}
+
+#[test]
+fn a_failed_write_keeps_the_older_sheet() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("1-old-name.pdf"), b"old").unwrap();
+    // A directory with the name of the new sheet makes the write fail.
+    std::fs::create_dir(dir.path().join("1-ridge.pdf")).unwrap();
+    write_sheet(dir.path(), "1-", "1-ridge", b"new").unwrap_err();
+    assert_eq!(
+        std::fs::read(dir.path().join("1-old-name.pdf")).unwrap(),
+        b"old"
+    );
+}
+
+#[test]
 fn a_long_name_gives_a_short_slug_without_a_dash_at_the_end() {
     let long = format!("{} Trail", "Ridge ".repeat(60));
     let short = slug(&long);

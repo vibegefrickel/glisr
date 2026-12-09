@@ -18,7 +18,7 @@ use geo::{Centroid, MultiPolygon, Rect};
 
 use crate::{
     http,
-    model::{AreaSection, AreaSource, AreaWrite, Coordinate, Track},
+    model::{AreaMark, AreaSection, AreaSource, AreaWrite, Coordinate, Track},
     offline::{self, Source, read::Offline},
 };
 
@@ -125,9 +125,10 @@ impl Fetched {
     }
 
     /// What the store writes for this result, with the stored sections `stored` of the track.
-    /// A complete source replaces its sections and gets its mark. An OSM section that a BfN
-    /// section covers drops: a new OSM result drops against the stored BfN sections, and a new
-    /// BfN result drops the stored OSM sections that it covers, without a mark for OSM.
+    /// A complete source replaces its sections and gets its mark. A partial source loses its
+    /// mark. An OSM section that a BfN section covers drops: a new OSM result drops against the
+    /// stored BfN sections, and a new BfN result drops the stored OSM sections that it covers.
+    /// An OSM source that the fetch did not ask keeps its mark.
     pub(crate) fn writes(&self, stored: &[AreaSection]) -> Vec<AreaWrite> {
         let fresh = |outcome: Option<&Outcome>| match outcome {
             Some(Outcome::Complete { sections, .. } | Outcome::Partial { sections, .. }) => {
@@ -142,7 +143,11 @@ impl Fetched {
                 .cloned()
                 .collect()
         };
-        let unmarked = |outcome: Option<&Outcome>| matches!(outcome, Some(Outcome::Partial { .. }));
+        let mark = |outcome: Option<&Outcome>| match outcome {
+            Some(Outcome::Complete { .. }) => AreaMark::Set,
+            Some(Outcome::Partial { .. }) => AreaMark::Drop,
+            Some(Outcome::Failed(_)) | None => AreaMark::Keep,
+        };
         let bfn_new = fresh(self.bfn.as_ref());
         let osm_new = fresh(self.osm.as_ref());
         let stored_osm = stored_of(AreaSource::Osm);
@@ -161,7 +166,7 @@ impl Fetched {
             writes.push(AreaWrite {
                 source: AreaSource::Bfn,
                 sections,
-                mark: !unmarked(self.bfn.as_ref()),
+                mark: mark(self.bfn.as_ref()),
             });
         }
         let osm_changed = osm_new.is_some() || osm_kept.len() != stored_osm.len();
@@ -169,7 +174,7 @@ impl Fetched {
             writes.push(AreaWrite {
                 source: AreaSource::Osm,
                 sections: osm_kept,
-                mark: osm_new.is_some() && !unmarked(self.osm.as_ref()),
+                mark: mark(self.osm.as_ref()),
             });
         }
         writes
@@ -357,19 +362,12 @@ fn read(
     lines: &[Vec<Coordinate>],
     source: AreaSource,
 ) -> anyhow::Result<Vec<sections::Area>> {
-    let mut areas: Vec<sections::Area> = Vec::new();
-    for rect in lines
+    let boxes: Vec<Rect<f64>> = lines
         .iter()
         .flat_map(|line| line.chunks(BOX_POINTS))
         .filter_map(boxed)
-    {
-        for area in file.areas(rect, source)? {
-            if !areas.iter().any(|known| known.id == area.id) {
-                areas.push(area);
-            }
-        }
-    }
-    Ok(areas)
+        .collect();
+    file.areas_once(&boxes, source)
 }
 
 /// The box of `points` with `BOX_MARGIN`, `None` without a point.

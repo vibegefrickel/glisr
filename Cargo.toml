@@ -171,10 +171,12 @@ md-5 = "0.11"
 # The widgets, the layout and the buffer of the TUI.
 ratatui = "0.30"
 # The requests to Open-Meteo, Nominatim, the tile servers, the BfN, Overpass and Transitous.
+# The feature `gzip` asks for compressed answers and decodes them.
 reqwest = { version = "0.13", default-features = false, features = [
   "rustls-no-provider",
   "http2",
   "charset",
+  "gzip",
 ] }
 # The SQLite store of all four tabs. The feature `bundled` compiles SQLite into glisr.
 rusqlite = { version = "0.43", features = ["bundled"] }
@@ -187,10 +189,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # The tracks, the area sections and the POIs over the map tiles, with anti-aliasing.
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
-# The loop of the TUI over the events and the messages of the fetches, and the fetches.
 # The decode of the Copernicus DEM tiles (GeoTIFF, float32, Deflate, predictor 3) and the
 # encode of the tile fixtures of the tests.
 tiff = "0.11"
+# The loop of the TUI over the events and the messages of the fetches, and the fetches.
 tokio = { version = "1", features = [
   "rt-multi-thread",
   "macros",

@@ -26,7 +26,7 @@ fn a_new_osm_result_drops_against_the_stored_bfn_sections() {
         [AreaWrite {
             source: AreaSource::Osm,
             sections: vec![marsh],
-            mark: true,
+            mark: AreaMark::Set,
         }]
     );
     assert!(!fetched.failed());
@@ -50,12 +50,12 @@ fn a_new_bfn_result_drops_the_stored_osm_sections_that_it_covers_without_an_osm_
             AreaWrite {
                 source: AreaSource::Bfn,
                 sections: vec![moor.clone()],
-                mark: true,
+                mark: AreaMark::Set,
             },
             AreaWrite {
                 source: AreaSource::Osm,
                 sections: vec![marsh.clone()],
-                mark: false,
+                mark: AreaMark::Keep,
             }
         ]
     );
@@ -76,7 +76,7 @@ fn a_new_bfn_result_drops_the_stored_osm_sections_that_it_covers_without_an_osm_
         [AreaWrite {
             source: AreaSource::Osm,
             sections: Vec::new(),
-            mark: true,
+            mark: AreaMark::Set,
         }]
     );
     assert_eq!(Fetched::default().writes(&[marsh]), []);
@@ -134,5 +134,32 @@ fn a_refused_source_fails_with_its_cause_and_no_section() {
     assert_eq!(
         outcome(&in_germany(), Answer::refused(cause.to_owned())),
         Outcome::Failed(cause.to_owned())
+    );
+}
+
+#[test]
+fn a_new_bfn_result_keeps_the_mark_of_an_osm_source_that_the_fetch_did_not_ask() {
+    let moor = section(AreaSource::Bfn, "Moor", (100, 900));
+    let same = section(AreaSource::Osm, "Moor (OSM)", (120, 880));
+    let marsh = section(AreaSource::Osm, "Marsh", (2000, 2500));
+    let fetched = Fetched {
+        web: true,
+        bfn: Some(complete_with(vec![moor.clone()])),
+        osm: None,
+    };
+    assert_eq!(
+        fetched.writes(&[same, marsh.clone()]),
+        [
+            AreaWrite {
+                source: AreaSource::Bfn,
+                sections: vec![moor],
+                mark: AreaMark::Set,
+            },
+            AreaWrite {
+                source: AreaSource::Osm,
+                sections: vec![marsh],
+                mark: AreaMark::Keep,
+            }
+        ]
     );
 }

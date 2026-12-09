@@ -2,6 +2,8 @@
 //! `Naturschutzgebiete` of the WFS, page by page. The WFS gives no `numberMatched`, so the first
 //! page with fewer features than the page size is the last page.
 
+use std::collections::HashSet;
+
 use anyhow::Context;
 use geo::{LineString, MultiPolygon};
 use jiff::Timestamp;
@@ -17,6 +19,9 @@ use crate::{
 
 /// The features of one request. A layer of 9035 features then takes about 19 requests.
 const PAGE: usize = 500;
+
+/// The most pages of one layer. A layer of 100,000 areas then still fits.
+const MOST_PAGES: usize = 200;
 
 /// The key of the date of the copy in `meta`. `areas::fetch` looks for it.
 pub(crate) const META_KEY: &str = "source.bfn";
@@ -47,20 +52,29 @@ async fn copy_layer(
     layer: (&str, crate::model::AreaClass),
     page: usize,
 ) -> anyhow::Result<usize> {
-    let mut written = 0;
-    let mut start = 0;
-    loop {
+    let mut seen = HashSet::new();
+    let (mut written, mut start) = (0, 0);
+    for _ in 0..MOST_PAGES {
         let (areas, features) =
             bfn::page(context.client, context.tools.bfn, layer, (start, page)).await?;
+        let before = written;
         for area in areas {
-            schema::insert_area(context.connection, AreaSource::Bfn, record(area))?;
-            written += 1;
+            // An area without an id cannot repeat by its id, so it always goes in.
+            if area.id.is_empty() || seen.insert(area.id.clone()) {
+                schema::insert_area(context.connection, AreaSource::Bfn, record(area))?;
+                written += 1;
+            }
         }
         if features < page {
             return Ok(written);
         }
+        anyhow::ensure!(
+            written > before,
+            "the page from {start} brings no new area: the WFS ignores STARTINDEX"
+        );
         start += features;
     }
+    anyhow::bail!("the layer has more than {MOST_PAGES} pages")
 }
 
 /// The row of `area`: its polygons as rings of positions.
@@ -222,6 +236,37 @@ mod tests {
         let (result, _) = run(directory.path(), &server, &runtime, 2);
         let error = format!("{:#}", result.unwrap_err());
         assert!(error.contains("Naturschutzgebiete"), "{error}");
+    }
+
+    #[test]
+    fn areas_without_an_id_all_go_in() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let server = runtime.block_on(Server::start(vec![
+            ("Nationalparke", page(&[], false)),
+            (
+                "Naturschutzgebiete&STARTINDEX=0",
+                page(&[("", "Moor"), ("", "Heide")], false),
+            ),
+            ("Naturschutzgebiete&STARTINDEX=2", page(&[], false)),
+        ]));
+        let directory = tempfile::tempdir().unwrap();
+        let (result, _) = run(directory.path(), &server, &runtime, 2);
+        assert_eq!(result.unwrap(), "0 Nationalparke, 2 Naturschutzgebiete");
+    }
+
+    #[test]
+    fn a_wfs_that_ignores_the_start_index_fails_the_step() {
+        let runtime = tokio::runtime::Runtime::new().unwrap();
+        let full = || page(&[("1", "Harz"), ("2", "Moor")], false);
+        let server = runtime.block_on(Server::start(vec![
+            ("STARTINDEX=0", full()),
+            ("STARTINDEX=2", full()),
+        ]));
+        let directory = tempfile::tempdir().unwrap();
+        let (result, _) = run(directory.path(), &server, &runtime, 2);
+        let error = format!("{:#}", result.unwrap_err());
+        assert!(error.contains("ignores STARTINDEX"), "{error}");
+        assert_eq!(server.requests().len(), 2);
     }
 
     /// The step against the real WFS into a temporary file, once, by hand:

@@ -69,7 +69,7 @@ fn both_tracks(bench: &Bench) -> AdventureId {
     let write = AreaWrite {
         source: AreaSource::Bfn,
         sections: vec![section],
-        mark: true,
+        mark: crate::model::AreaMark::Set,
     };
     store
         .replace_areas(

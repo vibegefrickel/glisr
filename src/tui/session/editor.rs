@@ -22,7 +22,10 @@ use crate::{
     geo::search::{self, Hit},
     http,
     msg::Msg,
-    tui::web::{self, OpenUrl},
+    tui::{
+        session::task,
+        web::{self, OpenUrl},
+    },
 };
 
 /// After Ctrl-G: `lend` gives the terminal to the editor with the text of the field with the
@@ -89,21 +92,27 @@ pub(super) fn spawn_place_search(
     offline: Option<crate::offline::Source>,
 ) {
     tokio::spawn(async move {
-        let result = async {
-            let (local, ask_web) = crate::geo::local::search(offline.as_ref(), &query);
+        let text = query.clone();
+        let result = task::caught(async move {
+            // The read of the offline file blocks, so it runs on a thread of the blocking pool.
+            let read = text.clone();
+            let (local, ask_web) = task::blocking(move || {
+                Ok::<_, String>(crate::geo::local::search(offline.as_ref(), &read))
+            })
+            .await
+            .map_err(anyhow::Error::msg)?;
             if !ask_web {
                 return Ok(local);
             }
             let client = http::http_client(SEARCH_TIMEOUT)?;
-            match search::search(&client, &site, &query).await {
+            match search::search(&client, &site, &text).await {
                 Ok(web) => Ok(crate::geo::local::merge(local, web)),
                 Err(error) if local.is_empty() => Err(error),
                 // The local hits stand when the geocoder fails.
                 Err(_) => Ok(local),
             }
-        }
-        .await
-        .map_err(|error| format!("{error:#}"));
+        })
+        .await;
         if tx.send(message(query, result)).is_err() {
             tracing::debug!("the loop ended before the place search");
         }

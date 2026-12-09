@@ -1,6 +1,7 @@
 //! The read of the GeoJSON lines of the export and the records that each line gives.
 
 use super::*;
+use crate::model::PoiCategory;
 
 fn records_of(line: &str) -> Vec<Record> {
     records(line.as_bytes()).unwrap()

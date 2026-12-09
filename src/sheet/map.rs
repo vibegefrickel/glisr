@@ -122,19 +122,18 @@ pub(super) async fn picture(
         ..Scene::default()
     };
     let look = tiles.look;
-    let picture =
-        tokio::task::spawn_blocking(move || render::render(&frame, &fetched.arrived, &scene, look))
-            .await
-            .map_err(|error| format!("draw the map: {error}"))?;
-    let mut png = Cursor::new(Vec::new());
-    DynamicImage::ImageRgb8(picture)
-        .write_to(&mut png, ImageFormat::Png)
-        .map_err(|error| format!("encode the map: {error}"))?;
-    Ok(Picture {
-        png: png.into_inner(),
-        frame,
-        layer,
+    // The render and the encode take the CPU, so they run on a thread of the blocking pool.
+    let png = tokio::task::spawn_blocking(move || {
+        let picture = render::render(&frame, &fetched.arrived, &scene, look);
+        let mut png = Cursor::new(Vec::new());
+        DynamicImage::ImageRgb8(picture)
+            .write_to(&mut png, ImageFormat::Png)
+            .map_err(|error| format!("encode the map: {error}"))?;
+        Ok::<_, String>(png.into_inner())
     })
+    .await
+    .map_err(|error| format!("draw the map: {error}"))??;
+    Ok(Picture { png, frame, layer })
 }
 
 /// The protected areas of the offline copy in the box of `frame`. None without the copy.

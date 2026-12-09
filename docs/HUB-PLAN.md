@@ -325,7 +325,9 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   - If no segment is new, the import refuses the file.
   - The question and the text after the save name the skipped and the added days.
 - **Suggest a planned adventure.** The import of a tracked track without `--to` looks for a
-  planned adventure. The match needs three conditions (2026-11-27):
+  planned adventure with a planned track. Its status does not count since 2026-12-09, because the
+  import of day 1 sets `done`, and day 2 must still match. The match needs three conditions
+  (2026-11-27):
   - The start date is within 3 days of the first timestamp.
   - The first point of the recording is within 5 km of the planned line.
   - 50 % of the points of the recording are within 200 m of the plan. The merged "Tharandt v2"

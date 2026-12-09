@@ -96,7 +96,7 @@ fn complete(fetched: &Fetched) -> (Vec<AreaSection>, Option<String>) {
     let sections = fetched
         .writes(&[])
         .into_iter()
-        .inspect(|write| assert!(write.mark))
+        .inspect(|write| assert_eq!(write.mark, AreaMark::Set))
         .flat_map(|write| write.sections)
         .collect();
     (sections, fetched.note())

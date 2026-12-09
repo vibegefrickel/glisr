@@ -15,6 +15,7 @@ mod loaded;
 use std::{
     io::{BufRead, Write},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     time::Duration,
 };
 
@@ -27,7 +28,7 @@ pub(crate) use self::{
     draft::{days, draft},
     join::{Join, Known, join},
     load::load,
-    loaded::{Loaded, Seen, join_stored},
+    loaded::{Loaded, join_stored},
 };
 use super::{
     file, find_adventure, lines,
@@ -52,6 +53,8 @@ pub(crate) struct Services<'a> {
     pub(crate) pause: Duration,
     /// The offline file of the elevations (O2c) and the places (O2d). `None` reads no file.
     pub(crate) offline: Option<&'a crate::offline::Source>,
+    /// The file asked Open-Meteo or Nominatim. Only then does the next file wait `pause`.
+    pub(crate) asked_web: AtomicBool,
 }
 
 /// What the user asked for on the command line.
@@ -64,6 +67,8 @@ pub(crate) struct Request<'a> {
     /// The name of a new adventure.
     pub(crate) name: Option<&'a str>,
     /// The zone of the days of a tracked track. The command uses the zone of the system.
+    // shortcut: the days use the zone of the Mac, not the zone of the trip. A recording abroad can
+    // get the day before or after. Read the zone at the track start when trips leave Central Europe.
     pub(crate) zone: &'a TimeZone,
 }
 
@@ -87,9 +92,9 @@ impl Prepared {
     }
 }
 
-/// Imports `files` one after the other, with the pause between two files. A file that fails
-/// does not stop the next files, and the result names the number of the failed files. One file
-/// gives its own error.
+/// Imports `files` one after the other, with the pause after a file that asked the web. A file
+/// that fails does not stop the next files, and the result names the number of the failed
+/// files. One file gives its own error.
 pub(crate) async fn import_files(
     services: &Services<'_>,
     store: &Store,
@@ -106,8 +111,9 @@ pub(crate) async fn import_files(
     }
     anyhow::ensure!(request.name.is_none(), "--name works with one file only");
     let mut failed = 0;
-    for (index, file) in files.iter().enumerate() {
-        if index > 0 {
+    for file in files {
+        // The offline file needs no pause, only a web request does.
+        if services.asked_web.swap(false, Ordering::Relaxed) {
             tokio::time::sleep(services.pause).await;
         }
         let request = Request { file, ..*request };
@@ -162,15 +168,14 @@ pub(crate) async fn import(
     };
     let note = prepared.note.clone();
     let draft = draft(services, existing, request.kind, request.zone, prepared).await?;
-    // Another glisr can change the track during the question. The save must not overwrite its rows.
-    if let AdventureTarget::Existing(id) = target {
-        anyhow::ensure!(
-            Seen::now(store, id, request.kind)? == seen,
-            "the {} track changed during the question, nothing imported, import the file again",
-            request.kind.key()
-        );
-    }
-    let id = store.save_track(&target, &draft)?;
+    // Another glisr can change the track during the question. The save compares it in its
+    // transaction and does not overwrite the rows.
+    let id = match &target {
+        AdventureTarget::Existing(id) => {
+            store.save_seen_track((*id).into(), seen.as_ref(), &draft)?
+        }
+        AdventureTarget::New(_) => store.save_track(&target, &draft)?,
+    };
     report(&target, id, &draft, note.as_deref(), output)?;
     Ok(Some(id))
 }

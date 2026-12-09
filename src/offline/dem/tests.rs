@@ -189,6 +189,58 @@ fn a_failed_tile_counts_and_leaves_no_part_file() {
 }
 
 #[test]
+fn an_answer_that_is_no_tiff_counts_as_failed_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let coverage = rectangle(10.2, 50.2, 10.8, 50.8);
+    let portal = Reply::ok("<html><body>Log in to the WLAN</body></html>");
+    let (line, _) = run_step(dir.path(), &coverage, vec![(N50E010, portal)]);
+    assert!(
+        line.starts_with("0 tiles, 0 new, 1 failed, 0 removed, "),
+        "{line}"
+    );
+    assert!(entries(&dir.path().join("dem")).is_empty());
+}
+
+#[test]
+fn a_present_file_that_is_no_tiff_downloads_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let tiles = dir.path().join("dem");
+    std::fs::create_dir_all(&tiles).unwrap();
+    std::fs::write(
+        tiles.join("N50E010.tif"),
+        b"<html>an old portal page</html>",
+    )
+    .unwrap();
+    let coverage = rectangle(10.2, 50.2, 10.8, 50.8);
+    let (line, requests) = run_step(dir.path(), &coverage, vec![(N50E010, Reply::ok(tile()))]);
+    assert!(
+        line.starts_with("1 tiles, 1 new, 0 failed, 0 removed, "),
+        "{line}"
+    );
+    assert_eq!(requests.len(), 1);
+    assert_eq!(std::fs::read(tiles.join("N50E010.tif")).unwrap(), tile());
+}
+
+#[test]
+fn a_bad_file_of_a_cell_without_land_goes_away() {
+    let dir = tempfile::tempdir().unwrap();
+    let tiles = dir.path().join("dem");
+    std::fs::create_dir_all(&tiles).unwrap();
+    std::fs::write(
+        tiles.join("N50E010.tif"),
+        b"<html>an old portal page</html>",
+    )
+    .unwrap();
+    let coverage = rectangle(10.2, 50.2, 10.8, 50.8);
+    let (line, _) = run_step(dir.path(), &coverage, vec![(N50E010, Reply::status(404))]);
+    assert!(
+        line.starts_with("0 tiles, 0 new, 0 failed, 0 removed, "),
+        "{line}"
+    );
+    assert!(entries(&tiles).is_empty());
+}
+
+#[test]
 fn the_step_removes_the_tiles_outside_the_coverage_by_name() {
     let dir = tempfile::tempdir().unwrap();
     let tiles = dir.path().join("dem");

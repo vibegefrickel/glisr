@@ -35,15 +35,6 @@ pub(crate) fn wired(root: &Path, places: Vec<Place>) -> (Session, mpsc::Unbounde
     (session, messages)
 }
 
-/// An executable shell script in `dir`. Returns its path for a helper program.
-pub(crate) fn script(dir: &Path, name: &str, body: &str) -> String {
-    use std::os::unix::fs::PermissionsExt;
-    let path = dir.join(name);
-    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    path.display().to_string()
-}
-
 async fn next(messages: &mut mpsc::UnboundedReceiver<Msg>) -> Msg {
     tokio::time::timeout(Duration::from_secs(20), messages.recv())
         .await

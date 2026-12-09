@@ -184,7 +184,9 @@ fn candidates(answer: Answer, categories: &[PoiCategory]) -> Vec<Poi> {
         .elements
         .into_iter()
         .filter_map(|mut element| {
-            let category = categories::category_of(&element.tags, categories)?;
+            // The order of `ALL` decides, as in the offline file, then the config filters.
+            let category = categories::category_of(&element.tags)
+                .filter(|category| categories.contains(category))?;
             let at = match (element.lat, element.lon, element.center) {
                 (Some(latitude), Some(longitude), _) => Coordinate {
                     latitude,

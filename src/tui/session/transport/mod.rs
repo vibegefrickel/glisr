@@ -28,7 +28,7 @@ use crate::{
         links::{Navigate, PackingList},
         session::{
             command::{CommandTab, NOTHING_SELECTED, yes},
-            editor, mouse_acts,
+            editor, mouse_acts, task,
         },
         tabs::Tab,
         transport::{
@@ -153,7 +153,16 @@ impl Session {
         places: &[Place],
         lists: &[PackingList],
     ) {
-        self.app.set_adventures(adventures.to_vec());
+        // The tab reads no POI and no area, so the copy leaves them out.
+        let mut adventures = adventures.to_vec();
+        for track in adventures
+            .iter_mut()
+            .flat_map(|adventure| &mut adventure.tracks)
+        {
+            track.pois = Vec::new();
+            track.areas = Vec::new();
+        }
+        self.app.set_adventures(adventures);
         self.app.places = places.to_vec();
         self.app.lists = lists.to_vec();
         self.reload_transports();
@@ -269,12 +278,11 @@ impl Session {
     {
         let tx = self.tx.clone();
         tokio::spawn(async move {
-            let result = async {
+            let result = task::caught(async move {
                 let client = http::http_client(PLACE_TIMEOUT)?;
                 fetch(client, site).await
-            }
-            .await
-            .map_err(|error| format!("{error:#}"));
+            })
+            .await;
             if tx
                 .send(Msg::TransportPlacesFound { query, result })
                 .is_err()
@@ -289,13 +297,13 @@ impl Session {
         self.app.searching = Some(search.clone());
         let site = self.site.clone();
         let tx = self.tx.clone();
+        let query = search.query;
         tokio::spawn(async move {
-            let result = async {
+            let result = task::caught(async move {
                 let client = http::http_client(TIMEOUT)?;
-                transit::plan(&client, &site, &search.query).await
-            }
-            .await
-            .map_err(|error| format!("{error:#}"));
+                transit::plan(&client, &site, &query).await
+            })
+            .await;
             let message = Msg::TripsFound {
                 search: Box::new(search),
                 result,

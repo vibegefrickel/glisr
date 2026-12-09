@@ -2,7 +2,9 @@
 //! the session starts a task, one at a time, that loads the shapes of the tracks of the selected
 //! adventure, one time each. The task sends the shapes as a `Msg`, so the loop never parses a GPX
 //! file. After a draw that missed the map picture, a second task draws it (`map`). The import of
-//! `:import` runs its network steps in tasks too (`import`).
+//! `:import` runs its network steps in tasks too (`import`), and so do the question and the merge
+//! of `:merge` (`edit`) and the sheet of `:sheet` (`sheet`). `:kind` and `:split` still read their
+//! GPX file in the loop.
 
 mod areas;
 mod command;
@@ -105,6 +107,9 @@ pub(crate) struct Session {
     writing_sheet: bool,
     /// The offline file of the OSM data. `None` reads no file, as in the tests.
     pub(super) offline: Option<crate::offline::Source>,
+    /// Reads the shapes of an adventure in the task of `follow_selection`. A test puts a
+    /// function here that panics.
+    pub(super) read_shapes: fn(&Store, AdventureId, &[TrackKind]) -> crate::tracks::shape::Shapes,
 }
 
 impl Session {
@@ -150,6 +155,7 @@ impl Session {
             open_sheet: crate::sheet::open,
             writing_sheet: false,
             offline: None,
+            read_shapes: shapes::read_shapes,
         };
         session.app.home = std::env::home_dir();
         session
@@ -363,6 +369,15 @@ impl Session {
             }
             Msg::PlacesFound { query, result } => return self.app.places_found(&query, result),
             Msg::SheetWritten(result) => return self.sheet_written(result),
+            Msg::MergeOverlapRead { from, into, result } => {
+                return self.overlap_read(from, into, result);
+            }
+            Msg::Merged {
+                from,
+                into,
+                names,
+                result,
+            } => return self.merged((from, into), names, result),
             _ => return false,
         };
         // A merge changed the tracks while the task ran, so the result is old.

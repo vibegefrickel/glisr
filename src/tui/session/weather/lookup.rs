@@ -3,7 +3,13 @@
 
 use std::time::Duration;
 
-use crate::{geo::reverse, http, model::PlaceId, msg::Msg, tui::session::weather::Session};
+use crate::{
+    geo::reverse,
+    http,
+    model::PlaceId,
+    msg::Msg,
+    tui::session::{task, weather::Session},
+};
 
 /// A single small request, so a slow network gets less room than the fetch of all places.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -27,12 +33,11 @@ impl Session {
         let tx = self.tx.clone();
         let offline = self.offline.clone();
         tokio::spawn(async move {
-            let result = async {
+            let result = task::caught(async move {
                 let client = http::http_client(TIMEOUT)?;
                 reverse::reverse(&client, &site, latitude, longitude, offline.as_ref()).await
-            }
-            .await
-            .map_err(|error| format!("{error:#}"));
+            })
+            .await;
             if tx.send(Msg::NameFound { id, result }).is_err() {
                 tracing::debug!("the loop ended before the lookup");
             }

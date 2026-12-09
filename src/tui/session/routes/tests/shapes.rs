@@ -122,3 +122,28 @@ async fn a_track_that_the_store_lost_meanwhile_has_no_shape_and_no_error() {
     assert!(shapes.get(TrackKind::Tracked).is_none());
     assert_eq!(shapes.error(TrackKind::Tracked), None);
 }
+
+/// A read that panics, as a bug in the GPX parse can.
+fn panicking_read(_: &Store, _: AdventureId, _: &[TrackKind]) -> Shapes {
+    panic!("the parse broke")
+}
+
+#[tokio::test]
+async fn a_read_that_panics_clears_the_loading_mark_and_shows_the_error() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, mut messages) = session(&dir);
+    settle(&mut session, &mut messages).await;
+    session.read_shapes = panicking_read;
+    session.on_event(&key(KeyCode::Char('j')));
+    let ridge = session.app.selected().unwrap().id;
+    assert!(session.app.loading.contains(&ridge));
+    settle(&mut session, &mut messages).await;
+    assert!(session.app.loading.is_empty());
+    let error = session.app.status.error.clone().unwrap();
+    assert!(error.contains("the task failed"), "{error}");
+    assert!(
+        session.app.shapes[&ridge]
+            .error(TrackKind::Tracked)
+            .is_some()
+    );
+}

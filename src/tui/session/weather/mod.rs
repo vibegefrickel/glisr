@@ -60,8 +60,9 @@ pub(crate) struct Session {
     pub(super) reverse_site: String,
     /// The offline file for the name of a place. `None` reads no file, as in the tests.
     pub(super) offline: Option<crate::offline::Source>,
-    /// The program behind `oo`. A test points it at a script.
-    open_program: String,
+    /// Opens the URL of `oo` in the browser. The tests put a function here that opens no
+    /// browser.
+    pub(super) open_url: crate::tui::web::OpenUrl,
     /// Opens a written sheet in the viewer. A test opens nothing.
     pub(super) open_sheet: fn(&std::path::Path) -> std::io::Result<()>,
 }
@@ -124,7 +125,7 @@ impl Session {
             search_site: geo::search::BASE_URL.to_owned(),
             reverse_site: geo::reverse::BASE_URL.to_owned(),
             offline: None,
-            open_program: "open".to_owned(),
+            open_url: crate::tui::web::open_in_browser,
             open_sheet: crate::sheet::open,
         }
     }

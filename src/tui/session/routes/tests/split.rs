@@ -54,6 +54,7 @@ async fn split_and_y_move_the_tracked_track_into_a_new_adventure_with_the_cursor
     run_command(&mut session, LineCommand::Merge);
     pick(&mut session, ridge);
     session.on_event(&key(KeyCode::Enter));
+    overlap_read(&mut session, &mut messages).await;
     let Some(Overlay::MergeAsk(ask)) = session.app.overlay else {
         panic!("no question");
     };
@@ -85,6 +86,7 @@ async fn an_unreadable_plan_leaves_the_merge_question_without_an_overlap() {
     run_command(&mut session, LineCommand::Merge);
     press(&mut session, "k");
     session.on_event(&key(KeyCode::Enter));
+    overlap_read(&mut session, &mut messages).await;
     let Some(Overlay::MergeAsk(ask)) = session.app.overlay else {
         panic!("no question");
     };

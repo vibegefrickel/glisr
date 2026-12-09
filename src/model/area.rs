@@ -97,13 +97,24 @@ impl AreaSection {
 }
 
 /// What a fetch writes for one source of one track: the sections that replace the stored
-/// sections of the source, and `true` when the source gets its mark. A source with a mark is
-/// complete, so the next start does not ask it again.
+/// sections of the source, and what happens to its mark. A source with a mark is complete, so
+/// the next start does not ask it again.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AreaWrite {
     pub(crate) source: AreaSource,
     pub(crate) sections: Vec<AreaSection>,
-    pub(crate) mark: bool,
+    pub(crate) mark: AreaMark,
+}
+
+/// The change of the mark of a source in `area_fetches`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AreaMark {
+    /// The source answered in full and gets its mark.
+    Set,
+    /// The fetch did not ask the source, or the source failed: the stored mark stays as it is.
+    Keep,
+    /// The sections are a part of the source only, so the stored mark goes away.
+    Drop,
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 //! The step of `:import` in the Routes tab after the read of the file: the join with the stored
-//! adventure, outside the loop, and the stored track that the join saw. Before the save, the
-//! loop compares that track with the store.
+//! adventure, outside the loop, and the stored track that the join saw. The save compares that
+//! track with the store inside its transaction.
 
 use anyhow::{Context, Result};
 use jiff::tz::TimeZone;
@@ -8,7 +8,7 @@ use jiff::tz::TimeZone;
 use super::{Join, Prepared, join};
 use crate::{
     model::{Adventure, AdventureId, TrackKind},
-    store::Store,
+    store::{Seen, Store},
 };
 
 /// The file of `:import` after the join: what the loop asks or saves.
@@ -23,28 +23,9 @@ pub(crate) struct Loaded {
     pub(crate) seen: Option<Seen>,
 }
 
-/// The stored track of a kind at one moment: its files and a hash of its GPX file. An append
-/// of a known file name keeps the files, so only the hash shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Seen {
-    file_names: Vec<String>,
-    file_hash: u64,
-}
-
-impl Seen {
-    /// The track of `kind` of the adventure `id` as the store has it now, or `None` without
-    /// that track.
-    pub(crate) fn now(store: &Store, id: AdventureId, kind: TrackKind) -> Result<Option<Self>> {
-        Ok(store.track_files(id, kind)?.map(|(file_names, file)| Self {
-            file_names,
-            file_hash: Store::file_hash(&file),
-        }))
-    }
-}
-
 /// Takes the stored track of `kind`, loads the adventure `id` one time, then joins the file.
 /// The read of the stored track comes before the load and the join, so a change in between
-/// makes the comparison before the save fail and never saves an old join.
+/// makes the comparison of the save fail and never saves an old join.
 pub(crate) fn join_stored(
     store: &Store,
     id: AdventureId,

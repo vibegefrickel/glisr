@@ -9,6 +9,7 @@ mod editor;
 mod event_loop;
 pub(crate) mod gear;
 pub(crate) mod routes;
+mod task;
 #[cfg(test)]
 mod tests;
 pub(crate) mod transport;
@@ -193,6 +194,8 @@ impl Session {
             | Msg::PoisFetched { .. }
             | Msg::RouteForecastFetched { .. }
             | Msg::SheetWritten(_)
+            | Msg::MergeOverlapRead { .. }
+            | Msg::Merged { .. }
             | Msg::PlacesFound { .. } => self.routes.on_message(message),
             Msg::MapRendered { spec, result } => {
                 self.routes.map_rendered(spec, result, &mut self.pictures)

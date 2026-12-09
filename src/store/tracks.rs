@@ -5,20 +5,49 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension};
 
 use super::{
-    Store,
+    Shown, Store,
     adventure_edits::write_ranges,
-    adventures::{ensure_adventure, insert_adventure, read_ranges},
+    adventures::{
+        ensure_adventure, insert_adventure, read_ranges, read_track_files, shown_adventure,
+    },
     now,
     positions::ADVENTURE_LINKS,
 };
 use crate::model::{
-    AdventureId, AdventureTarget, DateRange, Status, TrackDraft, TrackKind, joined,
+    AdventureId, AdventureTarget, DateRange, Status, TrackDraft, TrackKind, TrackSource, joined,
 };
+
+/// The stored track of a kind at one moment: its files and a hash of its GPX file. An append
+/// of a known file name keeps the files, so only the hash shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Seen {
+    file_names: Vec<String>,
+    file_hash: u64,
+}
+
+impl Seen {
+    /// The track of `kind` of the adventure `id` as the store has it now, or `None` without
+    /// that track.
+    pub(crate) fn now(store: &Store, id: AdventureId, kind: TrackKind) -> Result<Option<Self>> {
+        Self::read(&store.connect()?, id, kind)
+    }
+
+    /// The track as `connection` has it, so the save compares it inside its transaction.
+    fn read(connection: &Connection, id: AdventureId, kind: TrackKind) -> Result<Option<Self>> {
+        Ok(
+            read_track_files(connection, id, kind)?.map(|(file_names, file)| Self {
+                file_names,
+                file_hash: Store::file_hash(&file),
+            }),
+        )
+    }
+}
 
 impl Store {
     /// Writes an imported track in one transaction and returns the id of its adventure. The
     /// track replaces the track of the same kind. A tracked track sets the status `done` and
     /// widens the dates of the adventure to its days, or adds them as a new part after a gap.
+    /// A bare id writes without a check: only a new adventure and the tests use it.
     pub(crate) fn save_track(
         &self,
         target: &AdventureTarget,
@@ -32,16 +61,58 @@ impl Store {
                     *id
                 }
             };
-            connection.execute(
-                "DELETE FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
-                (id.0, track.kind.key()),
-            )?;
-            insert_track(connection, id, track)?;
-            update_adventure(connection, id, track)?;
-            add_link(connection, id, track)?;
+            write_track(connection, id, track)?;
             Ok(id)
         })
     }
+
+    /// Writes an imported track into the shown adventure, as `save_track` does. The store must
+    /// still have the track of the kind that the import saw before its question (`seen`), else
+    /// another glisr changed it in the meantime, and the save writes nothing.
+    pub(crate) fn save_seen_track(
+        &self,
+        shown: Shown,
+        seen: Option<&Seen>,
+        track: &TrackDraft,
+    ) -> Result<AdventureId> {
+        self.edit(|connection| {
+            let id = shown_adventure(connection, shown)?;
+            if Seen::read(connection, id, track.kind)?.as_ref() != seen {
+                let name: String = connection.query_row(
+                    "SELECT name FROM adventures WHERE id = ?1",
+                    [id.0],
+                    |row| row.get(0),
+                )?;
+                anyhow::bail!(
+                    "the {} track of \"{name}\" changed during the import. Nothing imported. \
+                     Import the file again.",
+                    track.kind.key()
+                );
+            }
+            write_track(connection, id, track)?;
+            Ok(id)
+        })
+    }
+}
+
+/// The track replaces the track of its kind, and its days, its region and its link go to the
+/// adventure.
+fn write_track(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Result<()> {
+    let replaced_outdooractive = connection
+        .query_row(
+            "SELECT source FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+            (id.0, track.kind.key()),
+            |row| row.get::<_, String>(0),
+        )
+        .optional()?
+        .is_some_and(|source| source == TrackSource::Outdooractive.key());
+    connection.execute(
+        "DELETE FROM tracks WHERE adventure_id = ?1 AND kind = ?2",
+        (id.0, track.kind.key()),
+    )?;
+    insert_track(connection, id, track)?;
+    update_adventure(connection, id, track)?;
+    add_link(connection, id, track, replaced_outdooractive)
 }
 
 pub(super) fn insert_track(
@@ -85,16 +156,24 @@ pub(super) fn insert_track(
 
 /// The Outdooractive link of the file joins the links of the adventure, one time per URL. The
 /// link of a planned track is also the Outdooractive page of the adventure, which `oa` opens.
-fn add_link(connection: &Connection, id: AdventureId, track: &TrackDraft) -> Result<()> {
+/// A planned track without a link that replaces an Outdooractive track clears the page, because
+/// the page followed the old track. A page that the user set by hand on another plan stays. The
+/// link rows stay, as after `remove_outdooractive_url`.
+fn add_link(
+    connection: &Connection,
+    id: AdventureId,
+    track: &TrackDraft,
+    replaced_outdooractive: bool,
+) -> Result<()> {
+    if track.kind == TrackKind::Planned && (track.link.is_some() || replaced_outdooractive) {
+        connection.execute(
+            "UPDATE adventures SET outdooractive_url = ?2 WHERE id = ?1",
+            (id.0, &track.link),
+        )?;
+    }
     let Some(url) = &track.link else {
         return Ok(());
     };
-    if track.kind == TrackKind::Planned {
-        connection.execute(
-            "UPDATE adventures SET outdooractive_url = ?2 WHERE id = ?1",
-            (id.0, url),
-        )?;
-    }
     append_link(connection, id, &outdooractive_label(track.kind), url)
 }
 
@@ -152,9 +231,14 @@ pub(super) fn update_adventure(
         )?;
     }
     add_days(connection, id, &track.days)?;
+    // The region comes from the start of the planned track, as in `glisr route regions`. A
+    // tracked track only fills a missing region. A failed lookup keeps the old region.
     connection.execute(
-        "UPDATE adventures SET region = COALESCE(region, ?2), updated_at = ?3 WHERE id = ?1",
-        (id.0, &track.region, now()),
+        "UPDATE adventures SET
+             region = CASE WHEN ?3 THEN COALESCE(?2, region) ELSE COALESCE(region, ?2) END,
+             updated_at = ?4
+         WHERE id = ?1",
+        (id.0, &track.region, track.kind == TrackKind::Planned, now()),
     )?;
     Ok(())
 }

@@ -14,7 +14,7 @@ use super::{
 };
 use crate::{
     areas::overpass,
-    model::{AreaClass, Coordinate, Poi, PoiCategory},
+    model::{AreaClass, Coordinate, Poi},
     pois::{categories, facts},
 };
 
@@ -111,7 +111,7 @@ fn classes(feature: &Feature) -> Vec<Record> {
     {
         records.push(Record::Place(place));
     }
-    if let Some(category) = categories::category_of(&tags, &PoiCategory::ALL)
+    if let Some(category) = categories::category_of(&tags)
         && let Some(at) = centre(&feature.geometry)
     {
         records.push(Record::Poi(Poi {

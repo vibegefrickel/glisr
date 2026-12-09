@@ -312,7 +312,7 @@ async fn a_track_that_changed_during_the_question_stops_the_import() {
         .await
         .unwrap_err();
     assert!(
-        error.to_string().contains("changed during the question"),
+        error.to_string().contains("changed during the import"),
         "{error}"
     );
     let track = bench.adventures()[0].track(TrackKind::Tracked).cloned();

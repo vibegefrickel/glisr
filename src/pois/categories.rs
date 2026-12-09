@@ -120,13 +120,11 @@ pub(crate) fn filters(categories: &[PoiCategory]) -> Vec<(&'static str, Vec<&'st
     filters
 }
 
-/// The first category of `categories` that the tags of an element match.
-pub(crate) fn category_of(
-    tags: &HashMap<String, String>,
-    categories: &[PoiCategory],
-) -> Option<PoiCategory> {
+/// The first category of `PoiCategory::ALL` that the tags of an element match. The offline file
+/// and Overpass share this order, so an element gets the same category from both.
+pub(crate) fn category_of(tags: &HashMap<String, String>) -> Option<PoiCategory> {
     let has = |key: &str, value: &str| tags.get(key).is_some_and(|found| found == value);
-    categories.iter().copied().find(|&category| {
+    PoiCategory::ALL.into_iter().find(|&category| {
         rules(category).any(|rule| {
             has(rule.key, rule.value)
                 && (rule.also.is_empty() || rule.also.iter().any(|&(key, value)| has(key, value)))
@@ -189,39 +187,28 @@ mod tests {
     }
 
     #[test]
-    fn an_element_takes_the_first_matching_category_of_the_config() {
+    fn an_element_takes_the_first_matching_category_of_all() {
         let both = tags(&[("shop", "bakery"), ("amenity", "drinking_water")]);
-        let order = [PoiCategory::DrinkingWater, PoiCategory::Bakery];
-        assert_eq!(category_of(&both, &order), Some(PoiCategory::DrinkingWater));
-        assert_eq!(
-            category_of(&both, &[PoiCategory::Bakery]),
-            Some(PoiCategory::Bakery)
-        );
+        assert_eq!(category_of(&both), Some(PoiCategory::Bakery));
         let point = tags(&[("amenity", "water_point")]);
-        assert_eq!(
-            category_of(&point, &PoiCategory::ALL),
-            Some(PoiCategory::WaterTap)
-        );
-        assert_eq!(category_of(&point, &[PoiCategory::Bakery]), None);
+        assert_eq!(category_of(&point), Some(PoiCategory::WaterTap));
     }
 
     #[test]
     fn the_shelter_of_a_bus_stop_is_no_shelter() {
-        let wanted = [PoiCategory::Shelter];
         let stop = tags(&[("amenity", "shelter"), ("shelter_type", "public_transport")]);
-        assert_eq!(category_of(&stop, &wanted), None);
+        assert_eq!(category_of(&stop), None);
         let hut = tags(&[("amenity", "shelter"), ("shelter_type", "basic_hut")]);
-        assert_eq!(category_of(&hut, &wanted), Some(PoiCategory::Shelter));
+        assert_eq!(category_of(&hut), Some(PoiCategory::Shelter));
     }
 
     #[test]
     fn a_trekking_site_needs_a_basic_or_backcountry_camp_site() {
-        let wanted = [PoiCategory::TrekkingSite];
         let camping = tags(&[("tourism", "camp_site")]);
-        assert_eq!(category_of(&camping, &wanted), None);
+        assert_eq!(category_of(&camping), None);
         for (key, value) in [("backcountry", "yes"), ("camp_site", "basic")] {
             let site = tags(&[("tourism", "camp_site"), (key, value)]);
-            assert_eq!(category_of(&site, &wanted), Some(PoiCategory::TrekkingSite));
+            assert_eq!(category_of(&site), Some(PoiCategory::TrekkingSite));
         }
     }
 
@@ -240,10 +227,10 @@ mod tests {
         ];
         for ((key, value), category) in cases {
             let element = tags(&[(key, value)]);
-            assert_eq!(category_of(&element, &PoiCategory::ALL), Some(category));
+            assert_eq!(category_of(&element), Some(category));
         }
         for unwanted in [("historic", "memorial"), ("historic", "wayside_cross")] {
-            assert_eq!(category_of(&tags(&[unwanted]), &PoiCategory::ALL), None);
+            assert_eq!(category_of(&tags(&[unwanted])), None);
         }
     }
 
@@ -254,52 +241,40 @@ mod tests {
             tags(&[("natural", "spring"), ("drinking_water", "yes")]),
             tags(&[("natural", "spring"), ("drinking_water", "no")]),
         ] {
-            assert_eq!(
-                category_of(&spring, &PoiCategory::ALL),
-                Some(PoiCategory::Spring)
-            );
+            assert_eq!(category_of(&spring), Some(PoiCategory::Spring));
         }
     }
 
     #[test]
     fn an_old_tree_needs_the_natural_monument() {
         let monument = tags(&[("natural", "tree"), ("denotation", "natural_monument")]);
-        assert_eq!(
-            category_of(&monument, &PoiCategory::ALL),
-            Some(PoiCategory::OldTree)
-        );
+        assert_eq!(category_of(&monument), Some(PoiCategory::OldTree));
         for other in [
             tags(&[("natural", "tree")]),
             tags(&[("natural", "tree"), ("denotation", "avenue")]),
             tags(&[("natural", "stone"), ("denotation", "natural_monument")]),
         ] {
-            assert_eq!(category_of(&other, &PoiCategory::ALL), None);
+            assert_eq!(category_of(&other), None);
         }
     }
 
     #[test]
-    fn the_order_of_the_config_decides_an_element_with_two_categories() {
+    fn the_order_of_all_decides_an_element_with_two_categories() {
         let market = tags(&[("shop", "supermarket"), ("amenity", "drinking_water")]);
-        let category = category_of(&market, &PoiCategory::ALL);
+        let category = category_of(&market);
         assert_eq!(category, Some(PoiCategory::Supermarket));
         assert_eq!(category.map(PoiCategory::group), Some(PoiGroup::Food));
         let castle = tags(&[("historic", "castle"), ("tourism", "attraction")]);
-        assert_eq!(
-            category_of(&castle, &PoiCategory::ALL),
-            Some(PoiCategory::Castle)
-        );
+        assert_eq!(category_of(&castle), Some(PoiCategory::Castle));
         let station = tags(&[("amenity", "fuel"), ("shop", "convenience")]);
-        let category = category_of(&station, &PoiCategory::ALL);
+        let category = category_of(&station);
         assert_eq!(category.map(PoiCategory::group), Some(PoiGroup::Water));
         let shelter = tags(&[
             ("amenity", "shelter"),
             ("tourism", "viewpoint"),
             ("name", "Hohe Warte"),
         ]);
-        assert_eq!(
-            category_of(&shelter, &PoiCategory::ALL),
-            Some(PoiCategory::Viewpoint)
-        );
+        assert_eq!(category_of(&shelter), Some(PoiCategory::Viewpoint));
     }
 
     #[test]
@@ -311,25 +286,23 @@ mod tests {
 
     #[test]
     fn a_peak_needs_a_wiki_tag_and_a_viewpoint_a_name() {
-        let all = &PoiCategory::ALL;
-        assert_eq!(category_of(&tags(&[("natural", "peak")]), all), None);
+        assert_eq!(category_of(&tags(&[("natural", "peak")])), None);
         for wiki in ["wikipedia", "wikidata"] {
             let peak = tags(&[("natural", "peak"), (wiki, "Q1")]);
-            assert_eq!(category_of(&peak, all), Some(PoiCategory::Peak));
+            assert_eq!(category_of(&peak), Some(PoiCategory::Peak));
         }
-        assert_eq!(category_of(&tags(&[("tourism", "viewpoint")]), all), None);
+        assert_eq!(category_of(&tags(&[("tourism", "viewpoint")])), None);
         let named = tags(&[("tourism", "viewpoint"), ("name", "Hohe Warte")]);
-        assert_eq!(category_of(&named, all), Some(PoiCategory::Viewpoint));
+        assert_eq!(category_of(&named), Some(PoiCategory::Viewpoint));
     }
 
     #[test]
     fn a_shelter_for_livestock_sun_or_changing_is_no_shelter() {
-        let wanted = [PoiCategory::Shelter];
         for kind in ["field_shelter", "sun_shelter", "changing_rooms"] {
             let shelter = tags(&[("amenity", "shelter"), ("shelter_type", kind)]);
-            assert_eq!(category_of(&shelter, &wanted), None, "{kind}");
+            assert_eq!(category_of(&shelter), None, "{kind}");
         }
         let picnic = tags(&[("amenity", "shelter"), ("shelter_type", "picnic_shelter")]);
-        assert_eq!(category_of(&picnic, &wanted), Some(PoiCategory::Shelter));
+        assert_eq!(category_of(&picnic), Some(PoiCategory::Shelter));
     }
 }

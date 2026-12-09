@@ -112,9 +112,13 @@ pub(crate) async fn write(
         zone,
         advance: fonts.advance,
     });
-    let bytes = pdf::pdf(&pages, &fonts, &pictures)?;
-    let path = dir.join(format!("{}.pdf", stem(adventure)));
-    write_file(&path, &bytes)
+    let (dir, prefix, stem) = (dir.to_owned(), prefix(adventure), stem(adventure));
+    // The PDF and the file write block, so they run on a thread of the blocking pool.
+    tokio::task::spawn_blocking(move || {
+        let bytes = pdf::pdf(&pages, &fonts, &pictures)?;
+        write_sheet(&dir, &prefix, &stem, &bytes)
+    })
+    .await?
 }
 
 /// The lines of `shape` on `section`, each run of points on the section as one line.
@@ -148,8 +152,13 @@ pub(crate) fn write_packing(list: &List, library: &Library, dir: &Path) -> Resul
     let fonts = pdf::fonts()?;
     let pages = packing::pages(list, library, fonts.advance);
     let bytes = pdf::pdf(&pages, &fonts, &[])?;
-    let path = dir.join(format!("list-{}-{}.pdf", list.id.0, slug(&list.name)));
-    write_file(&path, &bytes)
+    let prefix = format!("list-{}-", list.id.0);
+    write_sheet(
+        dir,
+        &prefix,
+        &format!("{prefix}{}", slug(&list.name)),
+        &bytes,
+    )
 }
 
 /// Writes the PDF of the forecast of `place` from the day of `now` on into `dir` and gives its
@@ -164,12 +173,9 @@ pub(crate) fn write_weather(
     let page = weather::page(place, forecast, now, fonts.advance)?;
     let icons = weather::icons(&page);
     let bytes = pdf::pdf(&[page], &fonts, &icons)?;
-    let path = dir.join(format!(
-        "weather-{}-{}.pdf",
-        place.id(),
-        slug(&place.title())
-    ));
-    write_file(&path, &bytes)
+    let prefix = format!("weather-{}-", place.id());
+    let stem = format!("{prefix}{}", slug(&place.title()));
+    write_sheet(dir, &prefix, &stem, &bytes)
 }
 
 /// Writes the PDF of the right pane of the Transport tab into `dir` and gives its path.
@@ -180,34 +186,66 @@ pub(crate) fn write_transport(
 ) -> Result<PathBuf> {
     let fonts = pdf::fonts()?;
     // A saved transport keeps its id in the name, so it never takes the file of a search.
-    let stem = match &shown {
+    let prefix = match &shown {
         Some(transport::Shown::Transport { transport, .. }) => {
-            format!("transport-{}", transport.id.0)
+            format!("transport-{}-", transport.id.0)
         }
-        _ => "trips".to_owned(),
+        _ => "trips-".to_owned(),
     };
     let name = shown
         .as_ref()
         .map_or_else(String::new, transport::Shown::title);
     let pages = transport::pages(shown, zone, fonts.advance)?;
     let bytes = pdf::pdf(&pages, &fonts, &[])?;
-    let path = dir.join(format!("{stem}-{}.pdf", slug(&name)));
-    write_file(&path, &bytes)
+    write_sheet(dir, &prefix, &format!("{prefix}{}", slug(&name)), &bytes)
 }
 
-/// Writes `bytes` to `path` in its directory, which the write makes when it is missing.
-fn write_file(path: &Path, bytes: &[u8]) -> Result<PathBuf> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+/// Writes `bytes` to `<dir>/<stem>.pdf`, and makes `dir` when it is missing. `prefix` names the
+/// kind and the id of the sheet. The write first removes the older sheets of the same prefix,
+/// so a rename leaves no old file in the cache.
+fn write_sheet(dir: &Path, prefix: &str, stem: &str, bytes: &[u8]) -> Result<PathBuf> {
+    std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    let file = format!("{stem}.pdf");
+    let path = dir.join(&file);
+    tuilibr::files::write_atomic(&path, bytes, None)?;
+    // The old sheets go only after the new one is on the disk, so a failed write keeps them.
+    remove_older(dir, prefix, &file);
+    Ok(path)
+}
+
+/// Removes each PDF in `dir` whose name starts with `prefix`, but `keep`, each by its exact
+/// path. Each prefix ends with a dash after the id, so the prefix of id 1 never matches id 12. A
+/// failed removal only goes to the log.
+fn remove_older(dir: &Path, prefix: &str, keep: &str) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            continue;
+        };
+        let pdf = Path::new(name)
+            .extension()
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("pdf"));
+        if name != keep && name.starts_with(prefix) && pdf {
+            let path = entry.path();
+            if let Err(error) = std::fs::remove_file(&path) {
+                tracing::warn!(%error, path = %path.display(), "remove an older sheet");
+            }
+        }
     }
-    tuilibr::files::write_atomic(path, bytes, None)?;
-    Ok(path.to_owned())
+}
+
+/// The start of the file name of each sheet of the adventure: its id and a dash.
+fn prefix(adventure: &Adventure) -> String {
+    format!("{}-", adventure.id.0)
 }
 
 /// The file name of the sheet without its extension: the id and the name, so two adventures
 /// never share a file.
 fn stem(adventure: &Adventure) -> String {
-    format!("{}-{}", adventure.id.0, slug(&adventure.name))
+    format!("{}{}", prefix(adventure), slug(&adventure.name))
 }
 
 /// `name` in small letters, digits and dashes, for a file name. The slug keeps at most

@@ -141,7 +141,8 @@ src/msg.rs         Msg: what the background tasks send to the TUI loop: the fore
                    and the names of the Weather tab, `ShapesLoaded`, `MapRendered`, `ImportLoaded`,
                    `ImportDrafted` and `PlacesFound` of the Routes tab, `TripsFound` and
                    `TransportPlacesFound` of the Transport tab, `AreasFetched`, `PoisFetched`,
-                   `RouteForecastFetched` and `SheetWritten`
+                   `RouteForecastFetched`, `SheetWritten`, and `MergeOverlapRead` and `Merged`
+                   of `:merge`
 src/totals/        the weight totals of a list and of a category, pure (mod.rs), tests.rs
 src/store/         the SQLite store: open and migration (mod.rs, schema.rs), the load into a Library
                    (load.rs), the edits (items.rs, rows.rs, lists.rs with the template rule, the
@@ -269,7 +270,8 @@ src/tui/           mod.rs (the terminal setup, the pausable reader thread), tabs
                    trait `CommandTab`, event_loop.rs: the tokio loop over the events and the `Msg`,
                    the draw, and the trait `Lend` of the editors of Ctrl-G and the file picker of
                    `:import`, editor.rs: the shared Ctrl-G run and the web
-                   open of the Gear and Routes sessions, tests/ with one file per topic. gear/: the
+                   open of the Gear, Weather and Routes sessions, task.rs: `caught` and `blocking`,
+                   which turn a panic of a task into an `Err`, tests/ with one file per topic. gear/: the
                    edits through the store and the editor of Ctrl-G. weather/: the fetch, the
                    lookups, the commands and the messages. routes/: the reset of the view of `Tab`,
                    shapes.rs: `follow_selection` and the load of the track shapes in
@@ -361,7 +363,9 @@ A milestone that adds a module adds its line here.
   tab read a linked packing list only through `App::packing_list`.
 - Overpass gets POST requests, and a test reads the form body with `Server::bodies()`. The areas go
   into the store per source. A complete source replaces its rows and gets a mark in `area_fetches`.
-  A failed source (a failed layer, a failed service or a `remark`) keeps its rows and gets no mark.
+  A failed source (a failed layer, a failed service or a `remark`) keeps its rows and its old mark.
+  A partial source (`Outcome::Partial`) loses its mark. `AreaWrite::mark` is an `AreaMark`: `Set`,
+  `Keep` or `Drop`.
   The marks load into `Track::area_marks`, and the Areas box counts a track with both marks as
   fetched. The automatic fetch asks only the unmarked sources, and `r` asks all. After the start of
   a fetch that asked a web service (`Fetched::web` of the POIs and of the areas), `r` waits
@@ -601,7 +605,8 @@ A milestone that adds a module adds its line here.
   space, and `sheet::pdf::tests::page_count` counts these dictionaries. The sheet tests take the
   advance `ADVANCE` and the texts of a page `texts` from `sheet::layout::tests`.
 - `glisr route sheet` and `:sheet` of the Routes tab share `prepare` and `write`. Only one `:sheet`
-  task runs at a time (`Session::writing_sheet`). `:sheet` of the Gear tab writes the PDF of the
+  task runs at a time (`Session::writing_sheet`), and `prepare` runs inside that task. A new sheet
+  removes the older PDFs of its kind and id by their exact paths (`write_sheet`). `:sheet` of the Gear tab writes the PDF of the
   open list in the loop (`sheet::write_packing`), because it needs no network. `:sheet` of the
   Weather tab and of the Transport tab write in the loop too (`sheet::write_weather`,
   `sheet::write_transport`). The weather icon is the picture with the index of its WMO code
@@ -711,8 +716,8 @@ A milestone that adds a module adds its line here.
   `file_picker = "none"`. A test of the picker of `:import` calls `use_file_picker` and sets
   `Session::pick_files`. No test starts yazi. The picker comes from `tuilibr::programs::picker`.
 - `:import` runs one import at a time. Its network steps run in tasks, and the store write happens
-  in the loop. Before the save, the session makes sure that the stored track still has the files and
-  the GPX file that the read saw. A test sets `Session::import_sites` to the test server and
+  in the loop. `Store::save_seen_track` compares the `Seen` of the read with the stored track inside
+  its transaction, and it refuses a changed track or another name. A test sets `Session::import_sites` to the test server and
   `Session::zone` to UTC.
 - No test asks Open-Meteo for the forecast of an adventure. The session tests of Routes and the hub
   builders `session_on` and `session_with` set `Session::forecast_site` to `None`. A forecast test
@@ -728,7 +733,8 @@ A milestone that adds a module adds its line here.
   a slot of 2 cells. On a narrow screen, the bar hides its right groups first. A test of a right
   group draws a screen of 140 cells or more.
 - Nominatim allows one request a second and blocks a faster client with the status 629 for a while.
-  `glisr route import` takes many files and waits `tracks::import::PAUSE` between two. A test of
+  `glisr route import` takes many files. It waits `tracks::import::PAUSE` before the next file only
+  when the last file asked a web service (`Services::asked_web`). A test of
   many imports uses a temporary profile and a test server, never the real service.
 - The elevation fill asks Open-Meteo only for about one point per 90 m (`SPACING_M`) and for both
   ends of a longer step. The points between take the linear value over the distance. The Elevation
@@ -747,7 +753,8 @@ A milestone that adds a module adds its line here.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.
 - `Store::connect` turns on `fullfsync` and `checkpoint_fullfsync` (`FULL_SYNC`), because a plain
   fsync on macOS leaves a commit in the drive cache. The tests skip them, because the syncs make the
-  suite 15 times slower. `backup_to` syncs the copy of `VACUUM INTO`.
+  suite 15 times slower. `backup_to` syncs the copy of `VACUUM INTO`. Before `Store::open` migrates
+  a file of an older schema, it writes the copy `glisr-before-v<N>-<time>.sqlite3` next to it.
 - The frame, the terminal session, the text field, the time texts, the XDG directories, the atomic
   write, the capped log and the casts of a float to an integer (`tuilibr::cells`) come from the
   crate `tuilibr`. Do not edit `../tuilibr` from glisr. Do not copy its code into glisr. Send a
@@ -792,19 +799,23 @@ A milestone that adds a module adds its line here.
 - The DEM tiles sit in `<offline dir>/dem/` (`Source::dem_directory()`). The tiles are PixelIsPoint:
   the tiepoint is the centre of pixel (0, 0). `tracks::elevation::elevations` reads the DEM first
   and asks the API only for the asked points without a DEM value. The step `dem` keeps a present
-  tile, counts a failed download and removes each `.tif` outside the cells of the coverage by its
+  tile that starts with the TIFF magic, and downloads any other file again. It counts a failed
+  download, refuses an answer that is no TIFF and removes each `.tif` outside the cells of the coverage by its
   path. A cell without land has no tile, and each update asks for it again. A point at a tile edge
   repeats the edge pixel and does not read the next tile. A test uses
   `offline::dem::fixture::tile()`.
 - An area fetch reads the offline file first (`areas::Local`). If `meta` has `source.bfn`, it reads
   the BfN copy for the parts in Germany. It reads the OSM areas for the parts abroad inside the
   coverage. The parts outside the coverage ask the web. When that part fails, the offline areas stay
-  with a note (`Outcome::Partial`), and the source gets no mark in `area_fetches`. The step `bfn` of
+  with a note (`Outcome::Partial`), and the source loses its mark in `area_fetches`. The step `bfn` of
   `glisr data update` copies the two BfN layers, 500 features per page, with `STARTINDEX` after
-  `TYPENAMES`. The first page with fewer features is the last. `offline::bfn::fixture` builds a test
+  `TYPENAMES`. The first page with fewer features is the last. A full page without a new area id
+  fails the step, and so does a layer of more than `MOST_PAGES` (200) pages. `offline::bfn::fixture` builds a test
   file.
-- A POI fetch reads the offline file first (`pois::local`). The parts outside the coverage go to
-  Overpass. When that part fails, the offline POIs stay with a note, and
+- A POI fetch reads the offline file first (`pois::local`). A point counts as covered only when
+  the coverage holds its box padded by the corridor. The parts outside the coverage go to Overpass.
+  Overpass and the offline file give a POI its category from the order of `PoiCategory::ALL`, then
+  drop the categories that the config does not list. When that part fails, the offline POIs stay with a note, and
   `Store::replace_partial_pois` writes no mark in `poi_fetches`, so `r` and the next start ask
   again. A test uses `offline::testing::source(dir)`.
 - Offline first, then the web: the network is always there, but a service can be down (the
@@ -901,12 +912,20 @@ A milestone that adds a module adds its line here.
 - A merge plan carries the rows that it read (`MergeSeen`): the track kinds with their file names,
   the file hashes, the notes, the dates and the status. `tracks::merge::merge` adds the hashes from
   the store before it reads the files. When a row changed, `Store::merge_adventures` refuses the
-  merge. On that error, the Routes tab loads the adventures again, so the next `M` works. A test
+  merge. On that error, the Routes tab loads the adventures again, so the next `M` works. The
+  overlap and the merge read the files in a task (`Msg::MergeOverlapRead`, `Msg::Merged`). While
+  the task runs, `App::merging` refuses a second `:merge`. The end of the merge closes only the pick
+  and the question of the merge, so a prompt that the user opened meanwhile stays open. A test
   that builds an `AdventureMerge` by hand fills `seen_from` and `seen_into` with `MergeSeen::of` and
   `Store::file_hashes`.
-- `glisr route import` and `:import` share `join_stored`: `Seen` comes before the load and the join,
-  and a second `Seen` comes directly before the save.
-- The Outdooractive page follows the planned track in a merge and in a split. Its link follows the
+- `glisr route import` and `:import` share `join_stored`: `Seen` (`store::Seen`) comes before the
+  load and the join. The save compares it again inside its transaction (`Store::save_seen_track`).
+  A planned import sets the region from its start, and a tracked import fills only a missing region.
+- The tracked import suggests a planned adventure of any status, so day 2 of a tour matches the plan
+  that day 1 marked `done`.
+- The Outdooractive page follows the planned track in a merge, in a split and in an import. A planned
+  import without a link clears the page only when it replaces an Outdooractive track. A page that
+  the user set with `oa` on another plan stays (the maintainer, 2026-12-09). Its link follows the
   page.
 
 ## Workflow for agents

@@ -140,6 +140,8 @@ pub(crate) struct App {
     shape_order: VecDeque<AdventureId>,
     /// The adventures whose shapes a background task loads now.
     pub(crate) loading: HashSet<AdventureId>,
+    /// `true` while the task of a merge runs, so a second `:merge` waits for it.
+    pub(crate) merging: bool,
     /// The adventures in `loading` whose task started before a merge. The result is old, so
     /// the session drops it.
     pub(crate) stale: HashSet<AdventureId>,
@@ -248,6 +250,7 @@ impl App {
             shapes: HashMap::new(),
             shape_order: VecDeque::new(),
             loading: HashSet::new(),
+            merging: false,
             stale: HashSet::new(),
             pane: Pane::Adventures,
             followed: None,

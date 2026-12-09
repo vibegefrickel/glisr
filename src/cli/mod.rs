@@ -351,6 +351,7 @@ fn run_route(
                 elevation: sites.elevation,
                 reverse: sites.reverse,
                 pause: sites.pause,
+                asked_web: std::sync::atomic::AtomicBool::new(false),
                 offline: offline.as_ref(),
             };
             let request = tracks::import::Request {
@@ -397,6 +398,7 @@ fn run_route(
                 elevation: sites.elevation,
                 reverse: sites.reverse,
                 pause: sites.pause,
+                asked_web: std::sync::atomic::AtomicBool::new(false),
                 offline: offline.as_ref(),
             };
             runtime()?.block_on(tracks::regions::run(&services, store, &mut input, &mut out))

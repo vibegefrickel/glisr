@@ -4,7 +4,8 @@
 
 use super::{Bench, adventures::draft};
 use crate::model::{
-    AdventureId, AdventureTarget, AreaClass, AreaSection, AreaSource, AreaWrite, TrackKind,
+    AdventureId, AdventureTarget, AreaClass, AreaMark, AreaSection, AreaSource, AreaWrite,
+    TrackKind,
 };
 
 fn section(name: &str, from_m: u32, to_m: u32) -> AreaSection {
@@ -23,7 +24,7 @@ fn bfn(sections: &[AreaSection]) -> [AreaWrite; 1] {
     [AreaWrite {
         source: AreaSource::Bfn,
         sections: sections.to_vec(),
-        mark: true,
+        mark: AreaMark::Set,
     }]
 }
 
@@ -233,7 +234,7 @@ fn a_write_replaces_only_its_source_and_sets_only_its_mark() {
     let osm = AreaWrite {
         source: AreaSource::Osm,
         sections: vec![marsh.clone()],
-        mark: false,
+        mark: AreaMark::Drop,
     };
     bench
         .store
@@ -268,7 +269,10 @@ fn a_write_replaces_only_its_source_and_sets_only_its_mark() {
             id,
             TrackKind::Planned,
             &bench.store.stamp(id, TrackKind::Planned),
-            &[AreaWrite { mark: true, ..osm }],
+            &[AreaWrite {
+                mark: AreaMark::Set,
+                ..osm
+            }],
         )
         .unwrap();
     assert_eq!(areas_of(&bench, id, TrackKind::Planned), [marsh]);
@@ -372,4 +376,53 @@ fn a_stored_source_that_is_unknown_is_an_error_for_an_area_and_for_a_mark() {
         format!("{error:#}").contains("an area mark has the source moon"),
         "{error:#}"
     );
+}
+
+#[test]
+fn a_partial_fetch_removes_the_old_mark_and_a_source_that_was_not_asked_keeps_its_mark() {
+    let bench = Bench::new();
+    let id = with_track(&bench);
+    let stamp = || bench.store.stamp(id, TrackKind::Planned);
+    let osm = |name: &str, from_m, to_m| AreaSection {
+        source: AreaSource::Osm,
+        ..section(name, from_m, to_m)
+    };
+    let (same, marsh) = (osm("Moor (OSM)", 120, 880), osm("Marsh", 2000, 2500));
+    let complete = AreaSource::ALL.map(|source| AreaWrite {
+        source,
+        sections: if source == AreaSource::Osm {
+            vec![same.clone(), marsh.clone()]
+        } else {
+            Vec::new()
+        },
+        mark: AreaMark::Set,
+    });
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, &stamp(), &complete)
+        .unwrap();
+    assert_eq!(
+        marks_of(&bench.store, id, TrackKind::Planned),
+        AreaSource::ALL
+    );
+    // The BfN answers only in part, and the fetch does not ask OSM, because OSM has its mark.
+    let moor = section("Moor", 100, 900);
+    let fetched = crate::areas::Fetched {
+        web: true,
+        bfn: Some(crate::areas::Outcome::Partial {
+            sections: vec![moor.clone()],
+            note: "The BfN does not answer.".to_owned(),
+        }),
+        osm: None,
+    };
+    let writes = fetched.writes(&areas_of(&bench, id, TrackKind::Planned));
+    bench
+        .store
+        .replace_areas(id, TrackKind::Planned, &stamp(), &writes)
+        .unwrap();
+    assert_eq!(
+        marks_of(&bench.store, id, TrackKind::Planned),
+        [AreaSource::Osm]
+    );
+    assert_eq!(areas_of(&bench, id, TrackKind::Planned), [moor, marsh]);
 }

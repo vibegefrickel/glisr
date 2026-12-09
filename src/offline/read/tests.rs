@@ -215,3 +215,23 @@ fn a_closed_way_as_a_line_and_as_an_area_gives_one_poi() {
     assert_eq!(pois.len(), 1);
     assert_eq!(pois[0].name.as_deref(), Some("Example Cafe"));
 }
+
+#[test]
+fn an_area_along_several_boxes_comes_once_and_is_parsed_once() {
+    let dir = tempfile::tempdir().unwrap();
+    // A second row of the moor with a broken shape: a parse of it is an error.
+    let offline = offline_with(
+        &dir,
+        "INSERT INTO areas (source, class, name, area_id, shape)
+             VALUES ('osm', 'nature_reserve', 'Example Moor', 'relation/301', 'broken');
+         INSERT INTO areas_index VALUES (last_insert_rowid(), 10.0, 11.0, 50.0, 51.0);",
+    );
+    let boxes = [rect(10.29, 50.29, 10.4, 50.4), rect(10.3, 50.3, 10.5, 50.5)];
+    let areas = offline.areas_once(&boxes, AreaSource::Osm).unwrap();
+    let found: Vec<_> = areas.iter().map(|area| area.id.as_str()).collect();
+    assert_eq!(found, ["relation/301"]);
+    assert!(areas[0].shape.contains(&Point::new(10.2, 50.2)));
+    // The plain read of one box parses every row, so the broken row is an error there.
+    offline.areas(boxes[0], AreaSource::Osm).unwrap_err();
+    assert_eq!(offline.areas_once(&[], AreaSource::Osm).unwrap(), []);
+}

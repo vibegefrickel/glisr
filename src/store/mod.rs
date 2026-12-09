@@ -32,6 +32,7 @@ mod tracks;
 mod trips;
 
 pub(crate) use adventures::Shown;
+pub(crate) use tracks::Seen;
 
 use std::path::{Path, PathBuf};
 
@@ -61,6 +62,11 @@ impl Store {
         let mut connection = store.connect()?;
         // The check comes before the migration, so glisr never writes into a damaged file.
         schema::integrity_check(&connection)?;
+        // A file of an older release gets a copy first, so a failed or wrong migration loses no
+        // data. A new file has version 0 and needs no copy.
+        if (1..schema::SCHEMA_VERSION).contains(&schema::version(&connection)?) {
+            store.backup(&format!("v{}", schema::SCHEMA_VERSION))?;
+        }
         schema::migrate(&mut connection)?;
         Ok(store)
     }

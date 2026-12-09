@@ -75,6 +75,22 @@ impl Answer {
     }
 }
 
+/// The closest place of the offline file. The read blocks, so it runs on a thread of the blocking
+/// pool.
+pub(crate) async fn offline_reverse(
+    offline: Option<&crate::offline::Source>,
+    latitude: f64,
+    longitude: f64,
+) -> anyhow::Result<Option<ClosestName>> {
+    let Some(offline) = offline.cloned() else {
+        return Ok(None);
+    };
+    Ok(tokio::task::spawn_blocking(move || {
+        super::local::reverse(Some(&offline), latitude, longitude)
+    })
+    .await?)
+}
+
 /// Asks the offline file, then Nominatim, for the closest town or village. Nominatim answers only
 /// outside the offline data. The caller asks once for a place and keeps the result in the store.
 pub(crate) async fn reverse(
@@ -84,7 +100,7 @@ pub(crate) async fn reverse(
     longitude: f64,
     offline: Option<&crate::offline::Source>,
 ) -> anyhow::Result<ClosestName> {
-    if let Some(answer) = super::local::reverse(offline, latitude, longitude) {
+    if let Some(answer) = offline_reverse(offline, latitude, longitude).await? {
         return Ok(answer);
     }
     let url = http::url(

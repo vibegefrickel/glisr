@@ -173,3 +173,37 @@ async fn a_links_a_saved_transport_and_an_adventure_with_a_transport_asks_first(
     assert_eq!(session.app.status.text, "removed the transport");
     assert_eq!(stored(&session), [(1, None, false)]);
 }
+
+#[tokio::test]
+async fn the_shared_adventures_keep_no_pois_and_no_areas() {
+    use crate::model::{AreaClass, AreaSection, AreaSource, Coordinate, Poi, PoiCategory};
+    let dir = tempfile::tempdir().unwrap();
+    let (mut session, _messages, _id) = session(&dir);
+    let mut adventures = session.store.adventures().unwrap();
+    let track = &mut adventures[0].tracks[0];
+    track.pois.push(Poi {
+        osm_id: "node/1".to_owned(),
+        category: PoiCategory::DrinkingWater,
+        name: None,
+        at: Coordinate {
+            latitude: 50.9,
+            longitude: 10.3,
+        },
+        at_m: 100,
+        off_m: 10,
+        opening_hours: None,
+        tags: std::collections::BTreeMap::new(),
+    });
+    track.areas.push(AreaSection {
+        source: AreaSource::Bfn,
+        class: AreaClass::NatureReserve,
+        name: "Invented Moor".to_owned(),
+        area_id: "1".to_owned(),
+        from_m: 0,
+        to_m: 50,
+    });
+    session.share(&adventures, &[home()], &[]);
+    let kept = &session.app.adventures[0].tracks[0];
+    assert!(kept.pois.is_empty() && kept.areas.is_empty());
+    assert_eq!(kept.stats, adventures[0].tracks[0].stats);
+}
