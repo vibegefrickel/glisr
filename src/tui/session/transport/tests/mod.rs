@@ -5,6 +5,7 @@
 mod adventure;
 mod keys;
 mod search;
+mod sheet;
 
 use std::{cell::RefCell, io};
 
@@ -79,10 +80,12 @@ fn session(dir: &tempfile::TempDir) -> (Session, mpsc::UnboundedReceiver<Msg>, A
     store.set_dates(id, Some(days)).unwrap();
     let adventures = store.adventures().unwrap();
     let (tx, messages) = mpsc::unbounded_channel();
-    let mut session = Session::new(&Config::default(), store, adventures.clone(), tx);
+    let sheets = dir.path().join("sheets");
+    let mut session = Session::new(&Config::default(), store, adventures.clone(), tx, sheets);
     session.app.zone = TimeZone::UTC;
     session.app.clock = || "2026-05-10T12:00:00Z".parse().unwrap();
     session.open_url = record_open;
+    session.open_sheet = |_| Ok(());
     session.share(&adventures, &[home()], &[]);
     opened();
     (session, messages, id)

@@ -42,8 +42,7 @@ pub(crate) enum Command {
     Rename,
     /// A click on the Routes tab.
     Routes,
-    /// The A4 sheet of an adventure of the Routes tab or of a list of the Gear tab. It has no
-    /// key.
+    /// The A4 sheet of the tab: an adventure, a list, a forecast or the trips. It has no key.
     Sheet,
     /// The split of an adventure of the Routes tab. It has no key.
     Split,
@@ -121,14 +120,19 @@ const ROUTES: [Spec; 15] = [
     WEATHER_TAB,
 ];
 
-/// The commands of the Weather tab, with the fetch key `r`.
-const WEATHER: [Spec; 8] = [
+/// The commands of the Weather tab, with the fetch key `r` and the sheet of the forecast.
+const WEATHER: [Spec; 9] = [
     DELETE,
     GEAR,
     HELP,
     QUIT,
     RELOAD,
     ROUTES_TAB,
+    plain(
+        "sheet",
+        "write the A4 sheet of the forecast",
+        Command::Sheet,
+    ),
     TRANSPORT_TAB,
     WEATHER_TAB,
 ];
@@ -152,13 +156,14 @@ const GEAR_COMMANDS: [Spec; 10] = [
     WEATHER_TAB,
 ];
 
-/// The commands of the Transport tab.
-const TRANSPORT: [Spec; 7] = [
+/// The commands of the Transport tab, with the sheet of the right pane.
+const TRANSPORT: [Spec; 8] = [
     DELETE,
     GEAR,
     HELP,
     QUIT,
     ROUTES_TAB,
+    plain("sheet", "write the A4 sheet of the trips", Command::Sheet),
     TRANSPORT_TAB,
     WEATHER_TAB,
 ];

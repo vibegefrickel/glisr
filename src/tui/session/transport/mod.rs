@@ -5,7 +5,10 @@
 #[cfg(test)]
 mod tests;
 
-use std::time::Duration;
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use jiff::tz::TimeZone;
@@ -21,7 +24,7 @@ use crate::{
     store::{Shown, Store},
     transit::{self, Search},
     tui::{
-        command::CommandLine,
+        command::{Command as LineCommand, CommandLine},
         links::{Navigate, PackingList},
         session::{
             command::{CommandTab, NOTHING_SELECTED, yes},
@@ -53,6 +56,10 @@ pub(crate) struct Session {
     /// The server of Transitous, for the geocoder, the stops and the plan. A test points it at
     /// its test server.
     pub(crate) site: String,
+    /// The directory of the sheets of `:sheet`.
+    sheets_dir: PathBuf,
+    /// Opens a written sheet in the viewer. A test opens nothing.
+    pub(super) open_sheet: fn(&Path) -> std::io::Result<()>,
 }
 
 impl Session {
@@ -62,6 +69,7 @@ impl Session {
         store: Store,
         adventures: Vec<Adventure>,
         tx: mpsc::UnboundedSender<Msg>,
+        sheets_dir: PathBuf,
     ) -> Self {
         let mut session = Self {
             store,
@@ -70,9 +78,39 @@ impl Session {
             navigation: None,
             open_url: web::open_in_browser,
             site: transit::SITE.to_owned(),
+            sheets_dir,
+            open_sheet: crate::sheet::open,
         };
         session.reload_transports();
         session
+    }
+
+    /// `:sheet`: writes the sheet of the right pane, the selected transport or else the results
+    /// of the search, as `draw_detail` shows them, and opens it.
+    fn write_sheet(&mut self) {
+        use crate::sheet::{self, transport::Shown};
+        let app = &self.app;
+        let shown = match app.selected_transport() {
+            Some(transport) => Some(Shown::Transport {
+                transport,
+                adventure: transport
+                    .adventure
+                    .and_then(|id| app.adventure(id))
+                    .map(|adventure| adventure.name.as_str()),
+            }),
+            None => app.results.as_ref().map(|results| Shown::Results {
+                search: &results.search,
+                found: &results.found,
+            }),
+        };
+        let written = sheet::write_transport(shown, &app.zone, &self.sheets_dir)
+            .map_err(|error| format!("{error:#}"));
+        let status = &mut self.app.status;
+        editor::open_sheet(
+            self.open_sheet,
+            written,
+            (&mut status.text, &mut status.error),
+        );
     }
 
     /// `true` while the search, a question, a picker or the help takes the keys.
@@ -456,6 +494,13 @@ impl CommandTab for Session {
         if !ask && self.app.mode() == Mode::Confirm {
             let command = self.app.question_key(&yes());
             self.run(command);
+        }
+    }
+
+    /// `:sheet` writes the sheet of the right pane.
+    fn tab_command(&mut self, command: LineCommand, _args: &str) {
+        if command == LineCommand::Sheet {
+            self.write_sheet();
         }
     }
 

@@ -228,7 +228,12 @@ impl Canvas {
     }
 
     /// Draws `text` with its middle at `middle`.
-    fn centre(&mut self, (middle, y): (f64, f64), style: (f64, bool, [u8; 3]), text: &str) {
+    pub(super) fn centre(
+        &mut self,
+        (middle, y): (f64, f64),
+        style: (f64, bool, [u8; 3]),
+        text: &str,
+    ) {
         let x = middle - self.width(text.chars().count(), style.0) / 2.0;
         self.text((x, y), style, text);
     }

@@ -14,6 +14,7 @@ mod events;
 mod fetch;
 mod open;
 mod places;
+mod sheet;
 
 /// The recorded answer of Open-Meteo for one place at 51.34, 12.37.
 const ONE_PLACE: &str = include_str!("../../../../meteo/fixtures/leipzig.json");
@@ -29,7 +30,8 @@ pub(crate) fn wired(root: &Path, places: Vec<Place>) -> (Session, mpsc::Unbounde
     let paths = Paths::below(root);
     let store = Store::open(paths.database_file()).unwrap();
     let (tx, messages) = mpsc::unbounded_channel();
-    let session = Session::new(&Config::default(), paths, store, places, tx);
+    let mut session = Session::new(&Config::default(), paths, store, places, tx);
+    session.open_sheet = |_| Ok(());
     (session, messages)
 }
 

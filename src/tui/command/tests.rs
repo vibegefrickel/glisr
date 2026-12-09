@@ -27,6 +27,7 @@ fn every_tab_has_the_shared_commands_and_the_commands_of_its_own() {
             "help",
             "quit",
             "routes",
+            "sheet",
             "transport",
             "weather",
         ] {

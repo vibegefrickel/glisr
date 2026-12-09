@@ -78,6 +78,7 @@ impl Session {
                 store.clone(),
                 adventures.clone(),
                 tx.clone(),
+                paths.sheets_dir(),
             ),
             routes: routes::Session::new(
                 config,

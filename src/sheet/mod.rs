@@ -9,6 +9,8 @@ pub(crate) mod map;
 pub(crate) mod packing;
 pub(crate) mod pdf;
 pub(crate) mod sections;
+pub(crate) mod transport;
+pub(crate) mod weather;
 
 use std::path::{Path, PathBuf};
 
@@ -18,7 +20,7 @@ use jiff::tz::TimeZone;
 use self::content::Content;
 use crate::{
     map::layer,
-    model::{Adventure, AdventureId, Coordinate, Library, List, TrackKind, Trip},
+    model::{Adventure, AdventureId, Coordinate, Forecast, Library, List, Place, TrackKind, Trip},
     store::Store,
     tracks::{file, shape::Shape},
 };
@@ -151,6 +153,54 @@ pub(crate) fn write_packing(list: &List, library: &Library, dir: &Path) -> Resul
     let path = dir.join(format!("list-{}-{}.pdf", list.id.0, slug(&list.name)));
     tuilibr::files::write_atomic(&path, &bytes, None)?;
     Ok(path)
+}
+
+/// Writes the PDF of the forecast of `place` from the day of `now` on into `dir` and gives its
+/// path.
+pub(crate) fn write_weather(
+    place: &Place,
+    forecast: Option<&Forecast>,
+    now: jiff::Timestamp,
+    dir: &Path,
+) -> Result<PathBuf> {
+    let fonts = pdf::fonts()?;
+    let page = weather::page(place, forecast, now, fonts.advance)?;
+    let icons = weather::icons(&page);
+    let bytes = pdf::pdf(&[page], &fonts, &icons)?;
+    let path = dir.join(format!("weather-{}.pdf", slug(&place.title())));
+    write_file(&path, &bytes)
+}
+
+/// Writes the PDF of the right pane of the Transport tab into `dir` and gives its path.
+pub(crate) fn write_transport(
+    shown: Option<transport::Shown<'_>>,
+    zone: &TimeZone,
+    dir: &Path,
+) -> Result<PathBuf> {
+    let fonts = pdf::fonts()?;
+    // A saved transport keeps its id in the name, so it never takes the file of a search.
+    let stem = match &shown {
+        Some(transport::Shown::Transport { transport, .. }) => {
+            format!("transport-{}", transport.id.0)
+        }
+        _ => "trips".to_owned(),
+    };
+    let name = shown
+        .as_ref()
+        .map_or_else(String::new, transport::Shown::title);
+    let pages = transport::pages(shown, zone, fonts.advance)?;
+    let bytes = pdf::pdf(&pages, &fonts, &[])?;
+    let path = dir.join(format!("{stem}-{}.pdf", slug(&name)));
+    write_file(&path, &bytes)
+}
+
+/// Writes `bytes` to `path` in its directory, which the write makes when it is missing.
+fn write_file(path: &Path, bytes: &[u8]) -> Result<PathBuf> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    }
+    tuilibr::files::write_atomic(path, bytes, None)?;
+    Ok(path.to_owned())
 }
 
 /// The file name of the sheet without its extension: the id and the name, so two adventures

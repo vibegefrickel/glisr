@@ -23,7 +23,7 @@ use crate::{
     paths::Paths,
     store::Store,
     tui::{
-        command::CommandLine,
+        command::{Command as LineCommand, CommandLine},
         session::{
             command::{CommandTab, NOTHING_SELECTED, yes},
             mouse_acts,
@@ -62,9 +62,33 @@ pub(crate) struct Session {
     pub(super) offline: Option<crate::offline::Source>,
     /// The program behind `oo`. A test points it at a script.
     open_program: String,
+    /// Opens a written sheet in the viewer. A test opens nothing.
+    pub(super) open_sheet: fn(&std::path::Path) -> std::io::Result<()>,
 }
 
 impl Session {
+    /// `:sheet`: writes the sheet of the forecast of the selected place and opens it.
+    fn write_sheet(&mut self) {
+        let Some(place) = self.app.selected_place() else {
+            self.app.status.error =
+                Some("No place is selected: :sheet writes its forecast.".into());
+            return;
+        };
+        let written = crate::sheet::write_weather(
+            place,
+            self.app.forecast(place),
+            Timestamp::now(),
+            &self.paths.sheets_dir(),
+        )
+        .map_err(|error| format!("{error:#}"));
+        let status = &mut self.app.status;
+        crate::tui::session::editor::open_sheet(
+            self.open_sheet,
+            written,
+            (&mut status.text, &mut status.error),
+        );
+    }
+
     /// The app shows the cache of each place at once. A cache that does not parse is left out,
     /// and the fetch writes it again.
     pub(crate) fn new(
@@ -101,6 +125,7 @@ impl Session {
             reverse_site: geo::reverse::BASE_URL.to_owned(),
             offline: None,
             open_program: "open".to_owned(),
+            open_sheet: crate::sheet::open,
         }
     }
 
@@ -214,6 +239,13 @@ impl CommandTab for Session {
         self.app.status.clear();
         let command = self.app.apply(Action::Refresh);
         self.run(command);
+    }
+
+    /// `:sheet` writes the sheet of the forecast of the selected place.
+    fn tab_command(&mut self, command: LineCommand, _args: &str) {
+        if command == LineCommand::Sheet {
+            self.write_sheet();
+        }
     }
 
     fn command_error(&mut self, text: String) {

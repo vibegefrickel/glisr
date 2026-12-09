@@ -16,8 +16,8 @@ pub(crate) mod routes;
 pub(crate) mod session;
 mod sources;
 pub(crate) mod tabs;
-mod transport;
-mod weather;
+pub(crate) mod transport;
+pub(crate) mod weather;
 mod web;
 
 use std::{io, sync::Arc};
