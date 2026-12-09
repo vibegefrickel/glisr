@@ -4,7 +4,8 @@ glisr is an outdoor planning hub in the terminal. It has four tabs: Weather, Rou
 and Gear. `H` and `L` change the tab, and a click on a tab selects it.
 
 - **Weather** shows the [Open-Meteo](https://open-meteo.com/) forecast of your places, with
-  hourly curves and the sun times. It replaces the separate app wettr.
+  hourly curves and the sun times. It replaces the separate app wettr. `:sheet` writes the next
+  12 days of the selected place on one A4 page as a PDF.
 - **Gear** is lighterpack in the terminal: a gear closet and packing lists for hiking and
   bikepacking, with the weight totals and a bar chart per category. A list without a year in
   its name is a template, and `:template` changes the mark. `zo` gives the next order of the
@@ -63,7 +64,8 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     again. An adventure with POIs from an
     older glisr keeps them until `r` fetches them again.
 - **Transport** searches trips with [Transitous](https://transitous.org/sources/) and keeps the
-  ones that you save. Transitous asks for light use.
+  ones that you save. Transitous asks for light use. `:sheet` writes the right pane as an A4
+  PDF: the results of the search, or both ways of the selected transport.
   - The search sits at the top of the list. It has two fields: `from` and `to`. Each field holds
     a place and can hold a spoken time, as `Bern tomorrow around 11` or `Berlin, tomorrow at 9`.
     When both fields hold a date or both hold a time, `from` holds the way there and `to` holds
@@ -229,6 +231,7 @@ message row shows the names. Esc closes the line.
 | `:delete!` | all | Removes the selection without the question. |
 | `:reload` | Weather, Routes | Fetches again, as `r` does. |
 | `:weather` `:routes` `:transport` `:gear` | all | Changes the tab, as a click on the tab does. |
+| `:sheet` | all | Writes an A4 PDF and opens it: the forecast, the adventure, the trips or the packing list. |
 | `:help` | all | Shows the commands of the tab. `?` shows the keys. |
 | `:quit` | all | Quits glisr, as `q` does. |
 

@@ -105,7 +105,7 @@ config, data and state directories below one root.
   `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
-  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/content`, `sheet/layout`, `sheet/sections`, `sheet/packing`, `tui/prefix`, `tui/prompt`, `offline/filter`,
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/content`, `sheet/layout`, `sheet/sections`, `sheet/packing`, `sheet/weather`, `sheet/transport`, `tui/prefix`, `tui/prompt`, `offline/filter`,
   `offline/feature`, `offline/poly`, `offline/shape`, `pois/local`, `offline/states`, `offline/dem/grid`,
   `geo/local`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
@@ -241,7 +241,9 @@ src/sheet/         the A4 sheet of an adventure as a PDF: the read of the store 
                    (layout/lists.rs), pure, the font search and the krilla writer (pdf.rs), the
                    map of a section with the areas of the offline copy (map.rs), the checklist of
                    a packing list with the weight chart for `:sheet` of the Gear tab (packing/,
-                   pure)
+                   pure), the forecast of a place on one page in 3 rows of 4 days with the
+                   icons by weather code (weather/, pure), the right pane of the Transport tab
+                   (transport/, pure)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the braille
                    curve and the rounding of a range that the profile shares (braille/), the rain
                    bars (rain.rs), the hour axis and the distance axis of the profile (axis.rs) and
@@ -528,7 +530,7 @@ A milestone that adds a module adds its line here.
   and back moves both ways. `transit::stops` drops a hit without a name.
 - The packing sheet is a PDF. Its first page holds the head and the weight chart: one bar per
   category in its Gear colour (`tui::gear::colors::category_color`, the reason why `tui::gear` is
-  `pub(crate)`), at most 30 bars. Three columns of 60 mm at 8 pt follow, 78 lines per column,
+  `pub(crate)`, as `tui::weather` and `tui::transport` are for their `format`), at most 30 bars. Three columns of 60 mm at 8 pt follow, 78 lines per column,
   and the head and the chart lines come off the columns of the first page. No row is cut. A
   category that does not fit the rest of a column starts the next one, and a category longer
   than a column goes on with its heading and `(cont.)`. `pois::along::closest` scans blocks of 256 points,
@@ -578,8 +580,11 @@ A milestone that adds a module adds its line here.
   `render::WIDE` times as wide (`Scene::wide`). The water gaps show only for a track with POIs. `glisr route sheet` and `:sheet` share `prepare` and `write`. No test opens a
   browser: the CLI tests set `Sites::open`, the session tests `Session::open_sheet`, and both
   point the tiles at the test server. `:sheet` of the Gear tab writes the PDF of the open list in
-  the loop (`sheet::write_packing`), because it needs no network. The session tests of
-  Gear set `Session::open_sheet`.
+  the loop (`sheet::write_packing`), because it needs no network. `:sheet` of the Weather tab
+  and of the Transport tab write in the loop too (`sheet::write_weather`,
+  `sheet::write_transport`). The weather icon is the picture with the index of its WMO code
+  (`sheet::weather`), in a dark grey ink, because the white and the yellow tint do not show on
+  paper. The session tests of Gear, Weather and Transport set `Session::open_sheet`.
 - Enter on a POI row and a click on a POI of the tile map (`App::click_poi`) open the popup and
   give the Map box the keys (since 2026-12-08). Inside the map, the map takes every row, so the
   box in focus is the box in view. Esc on the map closes only the popup: the map keeps the

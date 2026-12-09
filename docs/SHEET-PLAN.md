@@ -101,6 +101,10 @@ of the selected place, Transport the content of the right pane.
     of the selected transport with their legs.
 17. Both sheets need no network and write in the loop, as the packing list does.
 
+Decisions 15 to 17 are merged (`2fe2741`). One deviation from decision 15: the icon takes a dark
+grey ink, not the tint of the tab, because the white and the yellow tint do not show on paper.
+The rain bars have one colour and do not show the chance of rain. The sheet shows no snow.
+
 ## Milestones
 
 - **S1, the order of the boxes:** decision 12 in `DetailBox::ALL` and `GRID`, with the tests
