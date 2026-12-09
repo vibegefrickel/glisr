@@ -48,12 +48,21 @@ pub(super) fn poi_lines(
     let focused = app
         .focus_of(adventure.id)
         .map(|focus| focus.osm_id.as_str());
+    let all: Vec<&Poi> = app
+        .shown_pois(adventure)
+        .map_or_else(Vec::new, |(_, pois)| pois.iter().collect());
+    let numbers = facts::numbers(&all);
     let mut lines: Vec<Line<'static>> = app
         .poi_rows(adventure, group)
         .iter()
         .map(|row| {
             let shown = row.iter().any(|poi| focused == Some(poi.osm_id.as_str()));
-            poi_line(row, shown, width)
+            let number = row
+                .first()
+                .and_then(|poi| numbers.get(poi.osm_id.as_str()))
+                .copied()
+                .unwrap_or_default();
+            poi_line(row, number, shown, width)
         })
         .collect();
     lines.extend(
@@ -170,15 +179,19 @@ fn km(metres: u32) -> String {
     }
 }
 
-/// One row in `width` cells: the km of its first POI, the category, the name and the distance
-/// from the track of the nearest POI. A row of several POIs shows their count and their names.
-/// The category takes the colour of its group. A row with the POI in the centre of the map gets
-/// a `◆`.
-fn poi_line(row: &[&Poi], focused: bool, width: usize) -> Line<'static> {
+/// One row in `width` cells: its `number` along the track (`facts::numbers`), the km of its
+/// first POI, the category, the name and the distance from the track of the nearest POI. A row
+/// of several POIs shows their count and their names. The category takes the colour of its
+/// group. A row with the POI in the centre of the map gets a `◆`.
+fn poi_line(row: &[&Poi], number: usize, focused: bool, width: usize) -> Line<'static> {
     let Some(first) = row.first() else {
         return Line::default();
     };
-    let at = format!("{}{:>6}  ", if focused { "◆ " } else { "" }, km(first.at_m));
+    let at = format!(
+        "{}{number:>3} {:>6}  ",
+        if focused { "◆ " } else { "" },
+        km(first.at_m)
+    );
     let category = format!("{:<8}", first.category.short());
     let left = format!("{at}{category}  ");
     let off = row.iter().map(|poi| poi.off_m).min().unwrap_or_default();
@@ -230,9 +243,9 @@ mod tests {
             opening_hours: None,
             tags: std::collections::BTreeMap::new(),
         };
-        let drawn = poi_line(&[&poi], false, 40);
+        let drawn = poi_line(&[&poi], 12, false, 40);
         let line = text(&drawn);
-        assert_eq!(line, "  39km  market    Invented Marke…   400m");
+        assert_eq!(line, " 12   39km  market    Invented M…   400m");
         let category = &drawn.spans[1];
         assert_eq!(category.content, "market  ");
         assert_eq!(category.style.fg, Some(group_color(PoiGroup::Food)));
@@ -243,8 +256,8 @@ mod tests {
             tags: std::collections::BTreeMap::new(),
             ..poi
         };
-        let line = text(&poi_line(&[&short], true, 70));
-        assert!(line.starts_with("◆   39km  market    Shop "), "{line}");
+        let line = text(&poi_line(&[&short], 12, true, 70));
+        assert!(line.starts_with("◆  12   39km  market    Shop "), "{line}");
         assert!(line.ends_with(" 400m"), "{line}");
         assert!(!line.contains("Mo-Fr"), "{line}");
     }
@@ -271,7 +284,7 @@ mod tests {
                 opening_hours: None,
                 tags: std::collections::BTreeMap::new(),
             };
-            let line = poi_line(&[&poi], false, 40);
+            let line = poi_line(&[&poi], 12, false, 40);
             assert_eq!(line.spans[1].content, word);
             assert_eq!(line.spans[1].style.fg, Some(group_color(group)));
         }

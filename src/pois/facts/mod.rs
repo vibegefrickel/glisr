@@ -168,6 +168,16 @@ pub(crate) fn rows<'a>(pois: &[&'a Poi]) -> Vec<Vec<&'a Poi>> {
     rows
 }
 
+/// The number of the row of each POI of `pois`, by its OSM id: the rows of every group in the
+/// order of the track, from 1. The sheet, the boxes and the maps show the same number.
+pub(crate) fn numbers<'a>(pois: &[&'a Poi]) -> HashMap<&'a str, usize> {
+    rows(pois)
+        .iter()
+        .enumerate()
+        .flat_map(|(index, row)| row.iter().map(move |poi| (poi.osm_id.as_str(), index + 1)))
+        .collect()
+}
+
 /// The shortest stretch without water that the box `Water gaps` lists, in metres.
 pub(crate) const GAP_MIN_M: u32 = 5000;
 

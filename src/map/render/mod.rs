@@ -27,9 +27,9 @@ const BACKGROUND: [u8; 3] = [0xe8, 0xe6, 0xe1];
 const WHITE: [u8; 3] = [0xff, 0xff, 0xff];
 
 /// The widths of the lines in pixels of the picture.
-const EDGE_WIDTH: f32 = 6.0;
-const BRIGHT_WIDTH: f32 = 3.5;
-const DIM_WIDTH: f32 = 2.5;
+const EDGE_WIDTH: f32 = 8.0;
+const BRIGHT_WIDTH: f32 = 5.0;
+const DIM_WIDTH: f32 = 4.0;
 
 /// The radius of the marks of the start and the end.
 const MARK_RADIUS: f32 = 5.5;
@@ -246,7 +246,7 @@ fn grown(frame: &MapFrame, canvas: Canvas, base: &RgbImage, background: [u8; 3])
 }
 
 /// The tiles at their places over the background. A transparent pixel of a tile shows the
-/// background: basemap.de sends transparent tiles outside Germany.
+/// background.
 fn place_tiles(canvas: Canvas, tiles: &[(Placed, Vec<u8>)]) -> RgbImage {
     let [red, green, blue] = BACKGROUND;
     let mut canvas =

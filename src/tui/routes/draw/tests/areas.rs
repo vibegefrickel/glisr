@@ -60,7 +60,7 @@ fn the_header_names_no_areas_and_the_section_lists_them_with_the_mark() {
     let mut app = with_areas();
     app.pane = Pane::Details;
     app.detail_follow = true;
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(!text.contains("· 2 areas"), "{text}");
     assert!(text.contains("Protected areas"), "{text}");
     assert!(text.contains("41.2—44km  NSG   Invented Moor"), "{text}");
@@ -77,23 +77,23 @@ fn the_section_names_the_state_of_the_fetch() {
     let mut app = on_ridge();
     let id = app.selected().unwrap().id;
     let key = (id, TrackKind::Tracked);
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(text.contains("Not fetched yet. r fetches them."), "{text}");
     app.areas.start(key, std::time::Instant::now());
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(text.contains("Fetching the protected areas…"), "{text}");
     app.areas.ended(key, Some("no network".to_owned()));
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(
         text.contains("The areas do not load: no network. r fetches them again."),
         "{text}"
     );
     app.areas.ended(key, None);
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(text.contains("None along the track."), "{text}");
     // "Lake Loop" has no track.
     app.select(1);
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(text.contains("No track, so no areas."), "{text}");
 }
 
@@ -117,7 +117,7 @@ fn the_braille_map_keeps_the_colour_of_the_track_along_the_sections() {
             ..Shapes::default()
         },
     );
-    let terminal = drawn(&mut app, 120, 100);
+    let terminal = drawn(&mut app, 120, 140);
     assert!(screen(&terminal).contains("Invented Moor"));
     let colors = dot_colors(&terminal);
     assert!(!colors.is_empty());
@@ -135,11 +135,11 @@ fn a_running_fetch_an_error_and_a_note_show_above_the_stored_areas() {
     let mut app = with_areas();
     let key = (app.selected().unwrap().id, TrackKind::Tracked);
     app.areas.start(key, std::time::Instant::now());
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(text.contains("Fetching the protected areas…"), "{text}");
     assert!(text.contains("Invented Moor"), "{text}");
     app.areas.ended(key, Some("no network".to_owned()));
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(
         text.contains("The areas do not load: no network."),
         "{text}"
@@ -150,7 +150,7 @@ fn a_running_fetch_an_error_and_a_note_show_above_the_stored_areas() {
         key,
         Some("The BfN layer Naturschutzgebiete does not answer.".to_owned()),
     );
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(
         text.contains(
             "The BfN layer Naturschutzgebiete does not answer. r fetches the areas again."
@@ -174,7 +174,7 @@ fn areas_of_osm_alone_show_without_the_areas_of_the_bfn() {
             }
         }
     }
-    let text = screen(&drawn(&mut app, 120, 100));
+    let text = screen(&drawn(&mut app, 120, 140));
     assert!(text.contains("Invented Marsh"), "{text}");
     assert!(!text.contains("Invented Moor"), "{text}");
     assert!(text.contains("1 area, 3.3 km inside"), "{text}");

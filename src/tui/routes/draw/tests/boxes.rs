@@ -47,9 +47,9 @@ fn a_wide_pane_puts_the_boxes_in_a_grid_of_two_columns() {
     let titles = titles(&rows);
     let row_of = |title: &str| titles.iter().find(|(_, each)| *each == title).unwrap().0;
     for (left, right) in [
-        ("Water", "Food"),
-        ("Sights", "Stay & go"),
-        ("Protected areas", "Water gaps"),
+        ("Water", "Water gaps"),
+        ("Food", "Stay & go"),
+        ("Sights", "Protected areas"),
         ("Transport", "Forecast"),
         ("Packing list", "Links"),
         ("Notes", "Post-trip notes"),
@@ -60,6 +60,7 @@ fn a_wide_pane_puts_the_boxes_in_a_grid_of_two_columns() {
     }
     assert!(row_of("Map") < row_of("Elevation profile"));
     assert!(row_of("Elevation profile") < row_of("Water"));
+    assert!(row_of("Water gaps") < row_of("Stay & go"));
     assert!(row_of("Stay & go") < row_of("Protected areas"));
     assert!(row_of("Protected areas") < row_of("Transport"));
     assert!(row_of("Links") < row_of("Notes"));
@@ -72,7 +73,8 @@ fn a_wide_pane_puts_the_boxes_in_a_grid_of_two_columns() {
                 .position(|row| row.contains("╰─"))
                 .unwrap()
     };
-    assert_eq!(bottom("Water") + 1, row_of("Sights"));
+    assert_eq!(bottom("Water") + 1, row_of("Food"));
+    assert_eq!(bottom("Food") + 1, row_of("Sights"));
     assert_eq!(bottom("Protected areas") + 1, row_of("Transport"));
     for (title, boxes) in [("Water", 2), ("Protected areas", 2), ("Notes", 2)] {
         let last = &rows[bottom(title)];

@@ -247,8 +247,8 @@ async fn the_box_lists_the_pois_where_enter_centres_the_map_and_og_opens_it() {
     let (mut session, _messages) = fetched(&dir, &server).await;
     session.on_event(&key(KeyCode::Char('l')));
     assert_eq!(session.app.pane, Pane::Details);
-    // `j` `j` focus the box of the water, and `l` the box of the food next to it.
-    for code in ['j', 'j', 'l', 'i'] {
+    // `j` `j` focus the box of the water, and `j` the box of the food below it.
+    for code in ['j', 'j', 'j', 'i'] {
         session.on_event(&key(KeyCode::Char(code)));
     }
     assert_eq!(

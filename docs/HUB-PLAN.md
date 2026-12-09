@@ -378,8 +378,9 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
 
 ### The map
 
-- **Map layers** (2026-11-26). Three tile layers, in the order of `gm`: OSM Standard (the
-  default), basemap.de grey (Germany only) and CyclOSM. The adventure stores its layer. The
+- **Map layers** (2026-11-26, basemap.de gone on 2026-12-09). Two tile layers, in the order of
+  `zm`: OSM Standard (the default) and CyclOSM. basemap.de grey (Germany only) was the third
+  until the maintainer removed it, and its stored key reads as OSM Standard. The adventure stores its layer. The
   maintainer compared 12 styles and removed OpenTopoMap. The stored key `opentopomap` reads as
   OSM Standard, and the trim of the tile cache erases its directory. Another unknown key also
   reads as OSM Standard, with a warning.
@@ -860,7 +861,7 @@ facets and the rows of the tracks move into the column. The migration to schema 
 word start) and the speed of the tracked track.
 
 The adventure `Rennsteig, May 2026` is selected. The right pane shows both tracks: the tracked
-track in green on top of the dimmed planned track.
+track in green on top of the planned track.
 
 ```
  Planned                      2 ⎸ Rennsteig, May 2026 · 18–20 May 2026 · Hörschel

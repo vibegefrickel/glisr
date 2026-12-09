@@ -1,13 +1,17 @@
-//! The overview map of the sheet: the grey tiles of basemap.de, the track in a wide black line
-//! with the marks of its start and its end, and the POIs as dots in colours that print. The
-//! tiles come through the tile cache, as for the map of the Routes tab.
+//! The map of one section of the sheet: the tiles of OSM Standard, the protected areas of the
+//! offline copy, the whole track thin and grey, the
+//! section in a wide black line, and the POIs as dots in colours that print. The tiles come
+//! through the tile cache, as for the map of the Routes tab.
 
 use std::io::Cursor;
 
+use geo::Rect;
 use image::{DynamicImage, ImageFormat};
 use jiff::Timestamp;
 
+use super::sections;
 use crate::{
+    areas,
     chart::fit::Fit,
     map::{
         Pin,
@@ -17,14 +21,23 @@ use crate::{
         tiles::{MAX_ZOOM, MapFrame},
     },
     model::{Coordinate, MapLayer},
-    tracks::stats,
+    offline,
 };
 
-/// The pixels of the map: 190 × 140 mm at about 214 dpi.
-pub(super) const SIZE: (u32, u32) = (1600, 1180);
+/// The pixels across a map: `sections::MAP_WIDTH_MM` at about 218 dpi.
+pub(super) const WIDTH_PX: u32 = 1600;
 
-/// The layer of the sheet: grey, so the black track and the dots stand out on paper.
-pub(super) const LAYER: MapLayer = MapLayer::BasemapDe;
+/// The pixels of a map of `height_mm`.
+pub(super) fn size(height_mm: f64) -> (u32, u32) {
+    let height = f64::from(WIDTH_PX) * height_mm / sections::MAP_WIDTH_MM;
+    (WIDTH_PX, tuilibr::cells::round_to_u32(height).max(1))
+}
+
+/// The colour of the protected areas on paper.
+const AREA_PRINT: [u8; 3] = [0xc0, 0x30, 0x60];
+
+/// The grey of the rest of the track outside the section.
+const REST_PRINT: [u8; 3] = [0x80, 0x80, 0x80];
 
 /// The colours of the POI groups on paper, in the order of `PoiGroup::ALL`: a dark blue, an
 /// orange, a dark green and a grey. The ANSI colours of a dark theme are too pale for paper.
@@ -35,9 +48,6 @@ const PRINT_COLORS: [[u8; 3]; 4] = [
     [0x55, 0x55, 0x55],
 ];
 
-/// The share of each side that the map adds around the track.
-const MARGIN: f64 = 0.06;
-
 /// Where the tiles come from and how the render softens them.
 pub(crate) struct Tiles {
     pub(crate) client: reqwest::Client,
@@ -47,22 +57,36 @@ pub(crate) struct Tiles {
     /// The servers that blocked glisr. The TUI passes the value of its map, so a blocked server
     /// also gets no request from the sheet.
     pub(crate) blocked: Blocked,
+    /// The offline copy with the protected areas. `None` draws no areas.
+    pub(crate) offline: Option<offline::Source>,
 }
 
-/// The PNG of the map of `lines` with `pins`. The error names why no tile came.
+/// The map of one section: the PNG, its frame for the labels, and its layer for the credit.
+pub(super) struct Picture {
+    pub(super) png: Vec<u8>,
+    pub(super) frame: MapFrame,
+    pub(super) layer: MapLayer,
+}
+
+/// The map of the section `part` of the track `all`, with `pins`. The error names why no tile
+/// came.
 pub(super) async fn picture(
     tiles: &Tiles,
-    lines: &[Vec<Coordinate>],
+    (all, part): (&[Vec<Coordinate>], &[Vec<Coordinate>]),
     pins: Vec<Pin>,
-) -> Result<Vec<u8>, String> {
-    let frame = frame(lines).ok_or("the track has no point")?;
+    height_mm: f64,
+) -> Result<Picture, String> {
+    let points: Vec<Coordinate> = part.iter().flatten().copied().collect();
+    let frame = frame(&points, height_mm).ok_or("the section has no point")?;
+    // The colours of OSM Standard read on paper, and its tiles cover every country.
+    let layer = MapLayer::OsmStandard;
     let fetch = TileFetch::new(
         tiles.client.clone(),
         tiles.sources.clone(),
         tiles.dir.clone(),
         tiles.blocked.clone(),
     );
-    let fetched = fetch.all(LAYER, &frame.tiles(), Timestamp::now()).await;
+    let fetched = fetch.all(layer, &frame.tiles(), Timestamp::now()).await;
     if fetched.arrived.is_empty() {
         return Err(fetched
             .errors
@@ -70,14 +94,29 @@ pub(super) async fn picture(
             .next()
             .unwrap_or_else(|| "the map has no tile".to_owned()));
     }
+    let offline = tiles.offline.clone();
+    let shapes = tokio::task::spawn_blocking(move || area_shapes(offline.as_ref(), &frame))
+        .await
+        .unwrap_or_default();
     let scene = Scene {
-        tracks: vec![TrackLine {
-            lines: lines.to_vec(),
-            color: [0, 0, 0],
-            alpha: 0xff,
-            bright: true,
-            marked: true,
-        }],
+        areas: shapes,
+        area_color: AREA_PRINT,
+        tracks: vec![
+            TrackLine {
+                lines: all.to_vec(),
+                color: REST_PRINT,
+                alpha: 0xff,
+                bright: false,
+                marked: true,
+            },
+            TrackLine {
+                lines: part.to_vec(),
+                color: [0, 0, 0],
+                alpha: 0xff,
+                bright: true,
+                marked: false,
+            },
+        ],
         pins,
         poi_colors: PRINT_COLORS,
         pin_ring: [0xff, 0xff, 0xff],
@@ -93,21 +132,43 @@ pub(super) async fn picture(
     DynamicImage::ImageRgb8(picture)
         .write_to(&mut png, ImageFormat::Png)
         .map_err(|error| format!("encode the map: {error}"))?;
-    Ok(png.into_inner())
+    Ok(Picture {
+        png: png.into_inner(),
+        frame,
+        layer,
+    })
 }
 
-/// The frame of the map around `lines`, one zoom level above the fit, so the tiles shrink and
-/// stay sharp on paper. `None` without a point.
-pub(super) fn frame(lines: &[Vec<Coordinate>]) -> Option<MapFrame> {
-    let (south_west, north_east) = bounds(lines)?;
-    let (width, height) = SIZE;
+/// The protected areas of the offline copy in the box of `frame`. None without the copy.
+fn area_shapes(offline: Option<&offline::Source>, frame: &MapFrame) -> Vec<geo::MultiPolygon<f64>> {
+    let Some(file) = offline.and_then(offline::Source::open) else {
+        return Vec::new();
+    };
+    let south_west = frame.coordinate_at((0.0, f64::from(frame.height)));
+    let north_east = frame.coordinate_at((f64::from(frame.width), 0.0));
+    let rect = Rect::new(
+        (south_west.longitude, south_west.latitude),
+        (north_east.longitude, north_east.latitude),
+    );
+    areas::map_shapes(&file, rect).unwrap_or_else(|error| {
+        tracing::warn!("read the areas of the sheet: {error:#}");
+        Vec::new()
+    })
+}
+
+/// The frame of a map of `height_mm` around `points` (`sections::map_box`), one zoom level above
+/// the fit, so the tiles shrink and stay sharp on paper. `None` without a point.
+pub(super) fn frame(points: &[Coordinate], height_mm: f64) -> Option<MapFrame> {
+    let (south_west, north_east) = sections::map_box(points, height_mm)?;
+    let size = size(height_mm);
+    let (width, height) = size;
     let cells = (u16::try_from(width).ok()?, u16::try_from(height).ok()?);
     let fit = Fit::new(south_west, north_east, cells, (1, 1))?;
     let anchor = Coordinate {
         latitude: f64::midpoint(south_west.latitude, north_east.latitude),
         longitude: f64::midpoint(south_west.longitude, north_east.longitude),
     };
-    let fitted = MapFrame::fit(&fit, anchor, SIZE)?;
+    let fitted = MapFrame::fit(&fit, anchor, size)?;
     if fitted.scale <= 1.0 || fitted.zoom >= MAX_ZOOM {
         return Some(fitted);
     }
@@ -115,24 +176,6 @@ pub(super) fn frame(lines: &[Vec<Coordinate>]) -> Option<MapFrame> {
         fitted.centre_share(),
         fitted.zoom + 1,
         fitted.scale / 2.0,
-        SIZE,
-    ))
-}
-
-/// The box of `lines` with `MARGIN` on each side, narrow across the antimeridian.
-fn bounds(lines: &[Vec<Coordinate>]) -> Option<(Coordinate, Coordinate)> {
-    let first = *lines.iter().flatten().next()?;
-    let (south_west, north_east) = stats::bounds(lines.iter().flatten().copied(), first);
-    let pad_latitude = (north_east.latitude - south_west.latitude) * MARGIN;
-    let pad_longitude = (north_east.longitude - south_west.longitude) * MARGIN;
-    Some((
-        Coordinate {
-            latitude: south_west.latitude - pad_latitude,
-            longitude: south_west.longitude - pad_longitude,
-        },
-        Coordinate {
-            latitude: north_east.latitude + pad_latitude,
-            longitude: north_east.longitude + pad_longitude,
-        },
+        size,
     ))
 }

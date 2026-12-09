@@ -16,7 +16,6 @@ use ratatui::{
 use crate::{
     model::{Adventure, TrackKind},
     tui::{
-        clock::Clock,
         frame::{self, HEADER_ROWS, lines::rule, spread},
         pictures::PictureCache,
         routes::{
@@ -60,13 +59,11 @@ pub(super) fn map_rows(height: u16, rest: u16, (full, least): (u16, u16)) -> u16
     rows.max(MAP_MIN_ROWS)
 }
 
-/// Draws the pane and returns the row of the rule under the header, if it shows. The year of
-/// `clock` goes into the attribution of basemap.de.
+/// Draws the pane and returns the row of the rule under the header, if it shows.
 pub(super) fn draw_details(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
-    clock: &Clock,
     area: Rect,
 ) -> Vec<u16> {
     app.detail_lines = 0;
@@ -87,7 +84,7 @@ pub(super) fn draw_details(
     else {
         return Vec::new();
     };
-    draw_column(frame, app, pictures, clock, &adventure, (below, full));
+    draw_column(frame, app, pictures, &adventure, (below, full));
     vec![header_rule]
 }
 
@@ -223,7 +220,6 @@ fn draw_column(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
-    clock: &Clock,
     adventure: &Adventure,
     (area, full_header): (Rect, bool),
 ) {
@@ -305,7 +301,6 @@ fn draw_column(
         frame,
         app,
         pictures,
-        clock,
         adventure,
         (map_box, area, scroll),
         ends.credit.is_some(),
@@ -421,7 +416,6 @@ fn draw_map_rows(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
-    clock: &Clock,
     adventure: &Adventure,
     (map_box, area, scroll): (&Placed, Rect, usize),
     credit: bool,
@@ -442,14 +436,7 @@ fn draw_map_rows(
             height: tuilibr::cells::to_u16(shown.len()),
         },
     };
-    let drawn_map = map::draw_map(
-        frame,
-        app,
-        pictures,
-        adventure,
-        window,
-        clock.zone.to_datetime(clock.now).year(),
-    );
+    let drawn_map = map::draw_map(frame, app, pictures, adventure, window);
     if shown.is_empty() {
         // `=` and `-` act only on a map in view.
         app.map_view.drawn = None;
@@ -518,12 +505,11 @@ fn header_lines(
 
 /// One row per track, with the mark of its style on the map.
 fn track_lines(adventure: &Adventure, width: usize) -> Vec<Line<'static>> {
-    let top = adventure.top_track();
     [TrackKind::Planned, TrackKind::Tracked]
         .into_iter()
         .filter_map(|kind| {
             let row = format::track_row(kind, adventure)?;
-            let mark = Span::styled("━ ", track_style(kind, top == Some(kind)));
+            let mark = Span::styled("━ ", track_style(kind));
             Some(spread(vec![mark, Span::raw(row)], Vec::new(), width))
         })
         .collect()

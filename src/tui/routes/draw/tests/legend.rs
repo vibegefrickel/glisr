@@ -182,7 +182,7 @@ fn a_narrow_map_box_shows_no_legend_and_keeps_its_border() {
     app.legend = true;
     app.adventures
         .iter_mut()
-        .for_each(|adventure| adventure.map_layer = MapLayer::BasemapDe);
+        .for_each(|adventure| adventure.map_layer = MapLayer::CyclOsm);
     let terminal = with_picture_of(&mut app, 90, 0);
     let text = screen(&terminal);
     // The legend needs more cells than the border has, so it stays out.

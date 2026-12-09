@@ -1,4 +1,4 @@
-//! The dimmed planned track under the tracked track, the scroll of the column and the tracks that miss a shape.
+//! The full colour of both tracks, the scroll of the column and the tracks that miss a shape.
 
 use super::*;
 
@@ -17,12 +17,16 @@ fn dims_of(terminal: &Terminal<TestBackend>, title: &str, color: Color) -> Vec<b
                 .is_some_and(|character| ('\u{2801}'..='\u{28ff}').contains(&character))
         })
         .filter(|cell| cell.style().fg == Some(color))
-        .map(|cell| cell.style().add_modifier.contains(Modifier::DIM))
+        .map(|cell| {
+            cell.style()
+                .add_modifier
+                .contains(ratatui::style::Modifier::DIM)
+        })
         .collect()
 }
 
 #[test]
-fn the_tracked_track_draws_red_over_the_dimmed_planned_track() {
+fn both_tracks_draw_in_full_colour_without_a_dim() {
     let mut app = on_ridge();
     // A box without the focus dims all its cells, so the Map box takes the focus.
     app.focus(DetailBox::Map);
@@ -37,7 +41,7 @@ fn the_tracked_track_draws_red_over_the_dimmed_planned_track() {
     );
     let planned = dims_of(&terminal, "Map", PLANNED_COLOR);
     assert!(
-        !planned.is_empty() && planned.iter().all(|&dim| dim),
+        !planned.is_empty() && planned.iter().all(|&dim| !dim),
         "{planned:?}"
     );
     // The profile draws both curves in the same styles.
@@ -50,7 +54,7 @@ fn the_tracked_track_draws_red_over_the_dimmed_planned_track() {
     );
     let planned = dims_of(&terminal, "Elevation", PLANNED_COLOR);
     assert!(
-        !planned.is_empty() && planned.iter().all(|&dim| dim),
+        !planned.is_empty() && planned.iter().all(|&dim| !dim),
         "{planned:?}"
     );
 }

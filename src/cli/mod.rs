@@ -420,10 +420,10 @@ fn run_sheet(
         dir: paths.tiles_dir(),
         look: Config::load(paths)?.map.look(),
         blocked: Blocked::default(),
+        offline: offline_source(paths, sites),
     };
-    // The CLI has no forecast, so the sun times take the zone of the Mac too.
     let dir = paths.sheets_dir();
-    let write = sheet::write(&prepared, &tiles, &dir, (zone, zone));
+    let write = sheet::write(&prepared, &tiles, &dir, zone);
     let path = runtime()?.block_on(write)?;
     writeln!(out, "{}", path.display())?;
     (sites.open)(&path).map_err(|error| anyhow::anyhow!("open {}: {error}", path.display()))

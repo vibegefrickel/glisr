@@ -46,13 +46,13 @@ impl Session {
             dir: self.tiles.dir.clone(),
             look: self.tiles.look,
             blocked: self.tiles.blocked.clone(),
+            offline: self.offline.clone(),
         };
         let (dir, zone, tx) = (self.sheets_dir.clone(), self.zone.clone(), self.tx.clone());
-        let sun_zone = self.app.sun_zone(id);
         "Writing the sheet …".clone_into(&mut self.app.status.text);
         self.writing_sheet = true;
         tokio::spawn(async move {
-            let result = sheet::write(&prepared, &tiles, &dir, (&zone, &sun_zone))
+            let result = sheet::write(&prepared, &tiles, &dir, &zone)
                 .await
                 .map_err(|error| format!("{error:#}"));
             if tx.send(Msg::SheetWritten(result)).is_err() {

@@ -37,12 +37,11 @@ impl Legend {
         if !shown {
             return Self::default();
         }
-        let top = adventure.top_track();
         let mut entries: Vec<(&'static str, Style, &'static str)> =
             [TrackKind::Planned, TrackKind::Tracked]
                 .into_iter()
                 .filter(|&kind| adventure.track(kind).is_some())
-                .map(|kind| ("━", track_style(kind, top == Some(kind)), kind.key()))
+                .map(|kind| ("━", track_style(kind), kind.key()))
                 .collect();
         if pois {
             entries.extend(PoiGroup::ALL.map(|group| ("●", fg(poi_color(group)), group.name())));

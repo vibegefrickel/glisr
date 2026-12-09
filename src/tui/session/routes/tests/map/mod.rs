@@ -237,18 +237,15 @@ async fn zm_stores_the_next_layer_and_keeps_the_cursor() {
     session.on_event(&key(KeyCode::Char('z')));
     session.on_event(&key(KeyCode::Char('m')));
     assert_eq!(session.app.selected().unwrap().id, ridge);
-    assert_eq!(
-        session.app.selected().unwrap().map_layer,
-        MapLayer::BasemapDe
-    );
-    assert_eq!(session.app.status.text, "map: basemap.de grey");
+    assert_eq!(session.app.selected().unwrap().map_layer, MapLayer::CyclOsm);
+    assert_eq!(session.app.status.text, "map: CyclOSM");
     let stored = session.store.adventures().unwrap();
     let stored = stored
         .iter()
         .find(|adventure| adventure.id == ridge)
         .unwrap();
-    assert_eq!(stored.map_layer, MapLayer::BasemapDe);
-    for next in [MapLayer::CyclOsm, MapLayer::OsmStandard] {
+    assert_eq!(stored.map_layer, MapLayer::CyclOsm);
+    for next in [MapLayer::OsmStandard, MapLayer::CyclOsm] {
         session.on_event(&key(KeyCode::Char('z')));
         session.on_event(&key(KeyCode::Char('m')));
         assert_eq!(session.app.selected().unwrap().map_layer, next);

@@ -40,7 +40,7 @@ pub(super) fn draw_braille(
         let Some(shape) = shapes.get(stroke.kind) else {
             continue;
         };
-        let style = track_style(stroke.kind, stroke.bright);
+        let style = track_style(stroke.kind);
         layers.push((shape.lines.clone(), style));
     }
     let buffer = frame.buffer_mut();

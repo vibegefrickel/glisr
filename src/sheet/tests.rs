@@ -12,7 +12,7 @@ use crate::{
         server::{Reply, Server},
     },
     map::{fetch::Blocked, layer::Sources, render::Look, tiles::MAX_ZOOM},
-    model::{AdventureTarget, Coordinate, Stats, TrackDraft, TrackSource},
+    model::{AdventureTarget, Stats, TrackDraft, TrackSource},
 };
 
 /// The planned track of the fixtures, about 3.3 km to the north-east.
@@ -88,26 +88,26 @@ fn a_long_name_gives_a_short_slug_without_a_dash_at_the_end() {
 
 #[test]
 fn the_map_goes_one_zoom_level_above_the_fit_so_the_tiles_stay_sharp() {
-    let lines = vec![vec![at(50.9, 10.3), at(50.92, 10.34)]];
-    let frame = map::frame(&lines).unwrap();
+    let points = [at(50.9, 10.3), at(50.92, 10.34)];
+    let frame = map::frame(&points, 100.0).unwrap();
     assert!(frame.scale <= 1.0, "{frame:?}");
     assert!(frame.zoom <= MAX_ZOOM);
-    assert_eq!((frame.width, frame.height), map::SIZE);
+    assert_eq!((frame.width, frame.height), map::size(100.0));
     // Both ends of the track lie inside the picture.
-    for point in &lines[0] {
+    for point in &points {
         let (x, y) = frame.pixel(*point);
         assert!((0.0..f64::from(frame.width)).contains(&x), "{x}");
         assert!((0.0..f64::from(frame.height)).contains(&y), "{y}");
     }
-    assert_eq!(map::frame(&[]), None);
+    assert_eq!(map::frame(&[], 100.0), None);
 }
 
 #[test]
 fn the_map_of_a_track_across_the_antimeridian_stays_narrow() {
-    let lines = vec![vec![at(-16.0, 179.9), at(-16.05, -179.9)]];
-    let frame = map::frame(&lines).unwrap();
+    let points = [at(-16.0, 179.9), at(-16.05, -179.9)];
+    let frame = map::frame(&points, 100.0).unwrap();
     assert!(frame.zoom >= 8, "{frame:?}");
-    for point in &lines[0] {
+    for point in &points {
         let (x, _) = frame.pixel(*point);
         assert!((0.0..f64::from(frame.width)).contains(&x), "{x}");
     }
@@ -126,25 +126,26 @@ async fn write_puts_the_html_and_the_map_into_the_directory() {
     let dir = tempfile::tempdir().unwrap();
     let (store, id) = store_with_ridge(dir.path());
     let prepared = prepare(&store, id).unwrap();
-    let server = Server::start(vec![("/basemapde/", Reply::ok(tile()))]).await;
+    let server = Server::start(vec![("/osm/", Reply::ok(tile()))]).await;
     let tiles = map::Tiles {
         client: http::http_client(Duration::from_secs(5)).unwrap(),
         sources: Sources::below(server.base()),
         dir: dir.path().join("tiles"),
         look: Look::default(),
         blocked: Blocked::default(),
+        offline: None,
     };
     let sheets = dir.path().join("sheets");
-    let utc = (&TimeZone::UTC, &TimeZone::UTC);
+    let utc = &TimeZone::UTC;
     let path = write(&prepared, &tiles, &sheets, utc).await.unwrap();
     let stem = stem(&prepared.adventure);
     assert_eq!(path, sheets.join(format!("{stem}.html")));
     let html = std::fs::read_to_string(&path).unwrap();
-    assert!(html.contains(&format!("src=\"{stem}.png\"")), "{html}");
-    assert!(html.contains("<h1>Ridge &amp; Valley</h1>"), "{html}");
-    let png = std::fs::read(sheets.join(format!("{stem}.png"))).unwrap();
+    assert!(html.contains(&format!("src=\"{stem}-1.png\"")), "{html}");
+    assert!(html.contains("<b>Ridge &amp; Valley</b>"), "{html}");
+    let png = std::fs::read(sheets.join(format!("{stem}-1.png"))).unwrap();
     let picture = image::load_from_memory(&png).unwrap();
-    assert_eq!((picture.width(), picture.height()), map::SIZE);
+    assert_eq!(picture.width(), map::WIDTH_PX);
     // Without a tile, the sheet has no map.
     let empty = Server::start(Vec::new()).await;
     let offline = map::Tiles {
@@ -154,7 +155,8 @@ async fn write_puts_the_html_and_the_map_into_the_directory() {
     };
     let path = write(&prepared, &offline, &sheets, utc).await.unwrap();
     let html = std::fs::read_to_string(&path).unwrap();
-    assert!(!html.contains("class=\"map\""), "{html}");
+    assert!(html.contains("mm\"></div>"), "an empty frame: {html}");
+    assert!(!html.contains("<img"), "{html}");
 }
 
 #[tokio::test]
@@ -162,15 +164,16 @@ async fn a_server_that_blocked_the_map_of_the_tui_gets_no_request_from_the_sheet
     let dir = tempfile::tempdir().unwrap();
     let (store, id) = store_with_ridge(dir.path());
     let prepared = prepare(&store, id).unwrap();
-    let server = Server::start(vec![("/basemapde/", Reply::status(429))]).await;
+    let server = Server::start(vec![("/osm/", Reply::status(429))]).await;
     let tiles = map::Tiles {
         client: http::http_client(Duration::from_secs(5)).unwrap(),
         sources: Sources::below(server.base()),
         dir: dir.path().join("tiles"),
         look: Look::default(),
         blocked: Blocked::default(),
+        offline: None,
     };
-    let utc = (&TimeZone::UTC, &TimeZone::UTC);
+    let utc = &TimeZone::UTC;
     let sheets = dir.path().join("sheets");
     write(&prepared, &tiles, &sheets, utc).await.unwrap();
     let asked = server.requests().len();

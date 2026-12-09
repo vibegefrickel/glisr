@@ -38,10 +38,10 @@ fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
         [
             DetailBox::Elevation,
             DetailBox::Pois(PoiGroup::Water),
-            DetailBox::Pois(PoiGroup::Food),
-            DetailBox::Pois(PoiGroup::StayAndGo),
             DetailBox::WaterGaps,
+            DetailBox::Pois(PoiGroup::StayAndGo),
             DetailBox::Areas,
+            DetailBox::Pois(PoiGroup::Sights),
             DetailBox::Transport,
             DetailBox::Forecast,
         ]
@@ -50,7 +50,7 @@ fn hjkl_move_the_focus_in_the_grid_of_two_columns() {
     assert_eq!(
         walk(&mut app, &[Up, Down, Down, Down, Left, Right, Left, Up]),
         [
-            DetailBox::WaterGaps,
+            DetailBox::Areas,
             DetailBox::Forecast,
             DetailBox::Links,
             DetailBox::PostNotes,

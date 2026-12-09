@@ -1,13 +1,14 @@
-//! The HTML of the sheet: the two pages, the front, the lists of the back with their caps, the
-//! transport and the escape of the texts. The adventure, the POIs and the trips are invented.
+//! The HTML of the sheet: one page per section, the head, the map with the numbers, the profile
+//! with its scales, the lists of each section in their order and uncut, the transport and the
+//! notes on the last page, and the escape of the texts. The adventure, the POIs and the trips
+//! are invented.
 
 use jiff::civil::date;
 
 use super::*;
 use crate::{
-    model::{
-        AreaClass, AreaSource, Coordinate, Itinerary, Leg, PoiCategory, TrackKind, TransitStop,
-    },
+    map::tiles::share_of,
+    model::{Coordinate, Itinerary, Leg, PoiCategory, TrackKind, TransitStop},
     tui::routes::app::tests::adventures,
 };
 
@@ -73,160 +74,235 @@ fn there() -> Trip {
     }
 }
 
-fn html_of(adventure: &Adventure, trips: (Option<&Trip>, Option<&Trip>)) -> String {
-    let series = [(0.0, 300.0), (30_000.0, 800.0), (60_000.0, 350.0)];
+/// The planned track of 60 km with its elevations.
+const SERIES: [(f64, f64); 3] = [(0.0, 300.0), (30_000.0, 800.0), (60_000.0, 350.0)];
+
+/// Ridge Trail with only its planned track and `pois` on it, as before the trip.
+fn planned_with(pois: Vec<Poi>) -> Adventure {
+    let mut adventure = ridge();
+    adventure
+        .tracks
+        .retain(|track| track.kind == TrackKind::Planned);
+    adventure.tracks[0].pois = pois;
+    adventure
+}
+
+/// `count` sections of the same length over the 60 km.
+fn sections(count: usize) -> Vec<Section> {
+    let step = 60_000.0 / count as f64;
+    (0..count)
+        .map(|index| Section {
+            from_m: step * index as f64,
+            to_m: step * (index + 1) as f64,
+        })
+        .collect()
+}
+
+/// A map centred on the POIs of `poi`, at zoom 12.
+fn map() -> MapFile {
+    let centre = share_of(Coordinate {
+        latitude: 50.9,
+        longitude: 10.3,
+    });
+    MapFile {
+        file: "1-ridge-trail-1.png".to_owned(),
+        frame: MapFrame::around(centre, 12, 1.0, (1600, 860)),
+        credit: "© OpenStreetMap contributors".to_owned(),
+    }
+}
+
+fn html_of(content: &Content<'_>, sections: &[Section]) -> String {
+    let maps = vec![Some(map()); sections.len()];
     html(&Sheet {
-        adventure,
-        series: &series,
-        trips,
-        map: Some(("1-ridge-trail.png", "© basemap.de / BKG 2026")),
+        content,
+        series: &SERIES,
+        sections,
+        maps: &maps,
         zone: &TimeZone::UTC,
-        sun_zone: &TimeZone::UTC,
     })
 }
 
+/// The pages of `html`, in their order.
+fn pages(html: &str) -> Vec<&str> {
+    html.split("<section class=\"page\">").skip(1).collect()
+}
+
 #[test]
-fn the_sheet_has_two_a4_pages_with_the_front_first() {
+fn the_map_pages_come_first_and_the_first_page_holds_the_head_the_transport_and_the_notes() {
     let adventure = ridge();
-    let html = html_of(&adventure, (None, None));
-    assert!(html.contains("@page { size: A4; margin: 0 }"), "{html}");
-    assert!(html.contains("font: 7.5pt/1.3 'Berkeley Mono'"), "{html}");
-    assert_eq!(html.matches("<section class=\"page\">").count(), 2);
-    let (front, back) = html.split_once("</section>").unwrap();
-    assert!(front.contains("<h1>Ridge Trail</h1>"), "{front}");
-    assert!(front.contains("60.0 km"), "the planned track: {front}");
-    assert!(front.contains("Sunrise "), "{front}");
-    assert!(front.contains("src=\"1-ridge-trail.png\""), "{front}");
-    assert!(front.contains("© basemap.de / BKG 2026"), "{front}");
-    assert!(front.contains("<polyline"), "{front}");
-    assert!(front.contains("300–800 m"), "{front}");
+    let way = there();
+    let content = Content::of(&adventure, (Some(&way), Some(&way)));
+    let html = html_of(&content, &sections(2));
+    assert!(html.contains("@page { size: A4; margin: 12mm }"), "{html}");
+    let pages = pages(&html);
+    assert_eq!(pages.len(), 2, "two map pages, no list page without POIs");
+    let first = pages[0];
+    assert!(first.contains("<b>Ridge Trail</b>"), "{first}");
+    assert!(first.contains("60.0 km"), "the planned track: {first}");
     assert!(
-        front.contains("The second spring is dry in summer."),
-        "{front}"
+        !first.contains("Sunrise") && !first.contains("First day"),
+        "{first}"
     );
-    // The sheet is for the time before the trip: no notes after it and no links.
+    // There and back side by side, the notes below them across the page, then the map.
+    let top = first.find("<div class=\"top\">").unwrap();
+    let back = first.find("<h3>Back · Mon 18 May").unwrap();
+    let notes = first.find("<h3>Notes</h3>").unwrap();
+    let map = first.find("<div class=\"map\"").unwrap();
+    assert!(top < back && back < notes && notes < map, "{first}");
+    assert!(
+        first.contains("1/2 · km 0.0–30.0 · © OpenStreetMap contributors"),
+        "{first}"
+    );
+    assert!(!pages[1].contains("<b>Ridge Trail</b>"), "{}", pages[1]);
+    assert!(pages[1].contains("2/2 · km 30.0–60.0"), "{}", pages[1]);
+    // The first map is lower than the others, under the head, the transport and the notes.
+    assert!(content.first_map_mm() < Content::map_mm());
+    assert!(
+        first.contains(&format!("height:{:.1}mm", content.first_map_mm())),
+        "{first}"
+    );
+    assert!(pages[1].contains(&format!("height:{:.1}mm", Content::map_mm())));
     assert!(
         !html.contains("Post-trip") && !html.contains("<a "),
         "{html}"
     );
-    assert!(
-        !back.contains("Water"),
-        "a list without rows has no heading: {back}"
-    );
 }
 
 #[test]
-fn the_back_lists_the_water_the_food_and_the_areas_with_their_caps() {
-    let mut adventure = ridge();
-    // A trip before its start: only the planned track.
-    adventure
-        .tracks
-        .retain(|track| track.kind == TrackKind::Planned);
-    let planned = adventure
-        .tracks
-        .iter_mut()
-        .find(|track| track.kind == TrackKind::Planned)
-        .unwrap();
-    planned.pois = (0..35)
-        .map(|index| poi(PoiCategory::Spring, 1000 + index * 1000, None))
+fn the_list_pages_follow_the_maps_with_every_row_in_its_order() {
+    let mut pois: Vec<Poi> = (0..60)
+        .map(|index| poi(PoiCategory::Spring, 500 + index * 900, None))
         .collect();
+    // Two taps 100 m apart share a row, a sight takes a number but prints no row.
+    pois.push(poi(PoiCategory::WaterTap, 2_000, Some("Hoftap")));
+    pois.push(poi(PoiCategory::WaterTap, 2_100, Some("Brunnen")));
+    pois.push(poi(PoiCategory::Viewpoint, 2_200, Some("Aussicht")));
     let mut bakery = poi(PoiCategory::Bakery, 12_400, Some("Bäckerei <Ost>"));
     bakery.opening_hours = Some("Mo-Sa 06:00-12:00".to_owned());
-    planned.pois.push(bakery);
-    planned.areas = vec![AreaSection {
-        source: AreaSource::Bfn,
-        class: AreaClass::Naturschutzgebiet,
-        name: "Invented Moor".to_owned(),
-        area_id: "1".to_owned(),
-        from_m: 41_200,
-        to_m: 44_000,
-    }];
-    let html = html_of(&adventure, (None, None));
-    assert!(html.contains("<h2>Water</h2>"), "{html}");
-    assert!(html.contains("… 5 more"), "{html}");
-    assert!(html.contains("Bäckerei &lt;Ost&gt;"), "{html}");
-    assert!(html.contains("Mo-Sa 06:00-12:00"), "{html}");
-    assert!(html.contains("41.2–44.0"), "{html}");
-    assert!(!html.contains("night"), "{html}");
-    // The springs come every km until 35 km, so only the rest of the track is a gap.
-    assert!(html.contains("35.0–60.0"), "{html}");
-    assert!(html.contains("25.0 km without water"), "{html}");
-    // Each spring is a blue tick in the profile.
-    assert_eq!(html.matches("stroke=\"#0a6bb3\"").count(), 35);
-}
-
-#[test]
-fn the_water_gaps_stop_at_their_cap() {
-    let mut adventure = ridge();
-    let planned = adventure
-        .tracks
-        .iter_mut()
-        .find(|track| track.kind == TrackKind::Planned)
-        .unwrap();
-    planned.stats.distance_m = 200_000;
-    // A spring every 6 km gives 33 gaps of 6 km and more.
-    planned.pois = (1..=33)
-        .map(|index| poi(PoiCategory::Spring, index * 6000, None))
-        .collect();
-    adventure
-        .tracks
-        .retain(|track| track.kind == TrackKind::Planned);
-    let html = html_of(&adventure, (None, None));
-    assert!(html.contains("6.0 km to the first water"), "{html}");
-    assert_eq!(html.matches("without water").count(), 11, "{html}");
-    assert!(html.contains("… 21 more"), "{html}");
-}
-
-#[test]
-fn with_both_tracks_the_lists_take_the_pois_of_the_tracked_track() {
-    let mut adventure = ridge();
-    let tracked = adventure
-        .tracks
-        .iter_mut()
-        .find(|track| track.kind == TrackKind::Tracked)
-        .unwrap();
-    tracked.pois = vec![poi(PoiCategory::Spring, 20_000, Some("Quelle"))];
-    let html = html_of(&adventure, (None, None));
-    assert!(html.contains("Quelle"), "{html}");
-    // The km of the recording do not fit the profile of the plan, so no tick.
-    assert!(!html.contains("stroke=\"#0a6bb3\""), "{html}");
-}
-
-#[test]
-fn the_transport_shows_each_ride_with_its_times() {
-    let adventure = ridge();
-    let way = there();
-    let html = html_of(&adventure, (Some(&way), None));
+    bakery.off_m = 1_400;
+    pois.push(bakery);
+    pois.extend((0..90).map(|index| poi(PoiCategory::Shelter, 300 + index * 600, None)));
+    pois.sort_by_key(|poi| poi.at_m);
+    let adventure = planned_with(pois);
+    let content = Content::of(&adventure, (None, None));
+    let html = html_of(&content, &sections(1));
+    let pages = pages(&html);
     assert!(
-        html.contains("<h2>There · Mon 18 May · Ashford → Fernhill</h2>"),
+        !pages[0].contains("<h3>Water</h3>"),
+        "the map page has no list"
+    );
+    let lists = pages[1..].concat();
+    assert!(!lists.contains("more"), "no list is cut: {lists}");
+    assert_eq!(lists.matches("spring</span>").count(), 60, "{lists}");
+    assert_eq!(lists.matches("shelter</span>").count(), 90, "{lists}");
+    assert!(lists.contains("2× tap</span> Hoftap, Brunnen"), "{lists}");
+    assert!(
+        !lists.contains("Aussicht") && !lists.contains("Sights"),
+        "{lists}"
+    );
+    assert!(lists.contains("Bäckerei &lt;Ost&gt;"), "{lists}");
+    assert!(!lists.contains("Mo-Sa"), "no opening hours: {lists}");
+    assert!(
+        lists.contains("<span class=\"dim far\">1.4 km</span>"),
+        "a far row names its distance: {lists}"
+    );
+    assert!(!lists.contains("120 m"), "a near row does not: {lists}");
+    let order: Vec<usize> = [
+        "<h3>Water</h3>",
+        "<h3>Water gaps</h3>",
+        "<h3>Food and resupply</h3>",
+        "<h3>Stay and go</h3>",
+    ]
+    .iter()
+    .map(|heading| {
+        lists
+            .find(heading)
+            .unwrap_or_else(|| panic!("{heading}: {lists}"))
+    })
+    .collect();
+    assert!(order.windows(2).all(|pair| pair[0] < pair[1]), "{order:?}");
+    // The numbers count the rows of every group along the track, the sight too.
+    let row = lists
+        .split("<div class=\"r\">")
+        .find(|row| row.contains("Hoftap"))
+        .unwrap();
+    assert!(row.contains("<span class=\"n\">"), "{row}");
+}
+
+#[test]
+fn a_list_that_runs_onto_a_new_page_repeats_its_heading() {
+    let pois: Vec<Poi> = (0..300)
+        .map(|index| poi(PoiCategory::Shelter, 100 + index * 400, None))
+        .collect();
+    let adventure = planned_with(pois);
+    let content = Content::of(&adventure, (None, None));
+    let html = html_of(&content, &sections(1));
+    let pages = pages(&html);
+    // 300 rows of 74 lines per column, 2 columns per page: three list pages.
+    assert_eq!(pages.len(), 4, "{html}");
+    assert!(
+        pages[2].starts_with(
+            "<div class=\"columns\"><div class=\"column\"><h3>Stay and go (cont.)</h3>"
+        )
+    );
+    assert_eq!(html.matches("shelter</span>").count(), 300);
+    for page in &pages[1..] {
+        assert!(
+            page.matches("<div class=\"column\">").count() <= 2,
+            "{page}"
+        );
+    }
+}
+
+#[test]
+fn the_map_labels_the_rows_inside_it_and_the_profile_has_both_scales() {
+    let mut far = poi(PoiCategory::Spring, 40_000, None);
+    far.at = Coordinate {
+        latitude: 52.0,
+        longitude: 12.0,
+    };
+    let adventure = planned_with(vec![poi(PoiCategory::Spring, 10_000, None), far]);
+    let content = Content::of(&adventure, (None, None));
+    let html = html_of(&content, &sections(1));
+    // The first spring lies in the middle of the map, the second far outside.
+    assert!(
+        html.contains("<span class=\"label\" style=\"left:50.00%;top:50.00%\">1</span>"),
         "{html}"
     );
-    assert!(html.contains("Ashford Hbf → Brookton"), "{html}");
-    assert!(html.contains("06:12"), "{html}");
-    assert!(html.contains("RE 16"), "{html}");
+    assert!(!html.contains("\">2</span></div>"), "{html}");
+    assert!(html.contains("<polyline"), "{html}");
     assert!(
-        html.contains(">bus<"),
-        "a ride without a line shows its mode: {html}"
+        html.contains("<span class=\"y\""),
+        "the elevation scale: {html}"
     );
-    assert!(!html.contains("Back ·"), "{html}");
+    assert!(html.contains(">800</span>"), "{html}");
+    assert!(html.contains("<span class=\"x\""), "the km scale: {html}");
+    assert_eq!(
+        html.matches("stroke=\"#0a6bb3\"").count(),
+        2,
+        "two water ticks: {html}"
+    );
+    assert_eq!(content.pins().len(), 2);
 }
 
 #[test]
-fn a_sheet_without_a_map_or_elevations_leaves_them_out() {
+fn a_page_without_a_map_or_elevations_keeps_its_frame_and_says_so() {
     let mut adventure = ridge();
     adventure.start_date = Some(date(2026, 5, 18));
-    adventure.notes = String::new();
+    let content = Content::of(&adventure, (None, None));
+    let one = sections(1);
     let html = html(&Sheet {
-        adventure: &adventure,
+        content: &content,
         series: &[],
-        trips: (None, None),
-        map: None,
+        sections: &one,
+        maps: &[None],
         zone: &TimeZone::UTC,
-        sun_zone: &TimeZone::UTC,
     });
-    assert!(!html.contains("class=\"map\""), "{html}");
-    assert!(!html.contains("<svg"), "{html}");
-    assert!(!html.contains("<h2>Notes</h2>"), "{html}");
+    assert!(
+        html.contains("<div class=\"map\" style=\"height:"),
+        "{html}"
+    );
+    assert!(html.contains("No elevations on this part."), "{html}");
 }
 
 #[test]

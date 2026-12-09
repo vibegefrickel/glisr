@@ -419,3 +419,42 @@ fn a_click_on_a_poi_of_the_tile_map_opens_it_and_esc_closes_the_popup() {
     press(&mut app, MouseEventKind::Up(MouseButton::Left), moved);
     assert_eq!(app.poi_focus, None);
 }
+
+#[test]
+fn the_tile_map_labels_each_poi_row_with_its_number() {
+    use crate::model::{Poi, PoiCategory};
+    let (mut app, mut pictures, _, _) = shown();
+    let index = app.order[app.cursor];
+    let id = app.adventures[index].id;
+    let line = app.shapes[&id].tracked.as_ref().unwrap().lines[0].clone();
+    let tracked = app.adventures[index]
+        .tracks
+        .iter_mut()
+        .find(|track| track.kind == TrackKind::Tracked)
+        .unwrap();
+    let poi = |osm_id: &str, category, at, at_m| Poi {
+        osm_id: osm_id.to_owned(),
+        category,
+        name: None,
+        at,
+        at_m,
+        off_m: 20,
+        opening_hours: None,
+        tags: std::collections::BTreeMap::new(),
+    };
+    tracked.pois = vec![
+        poi("node/1", PoiCategory::Spring, line[1], 100),
+        poi("node/2", PoiCategory::Bakery, line[6], 4_000),
+    ];
+    let terminal = drawn_with(&mut app, &mut pictures, 100, 34);
+    let labels: Vec<String> = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .filter(|cell| cell.style().bg == Some(Color::White))
+        .map(|cell| cell.symbol().to_owned())
+        .collect();
+    assert!(labels.contains(&"1".to_owned()), "{labels:?}");
+    assert!(labels.contains(&"2".to_owned()), "{labels:?}");
+}

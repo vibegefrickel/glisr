@@ -1,11 +1,12 @@
 //! The A4 sheet of an adventure for the trip: `glisr route sheet` and `:sheet` of the Routes tab.
-//! `prepare` reads the store where the caller runs. `write` fetches the map and writes the HTML
-//! and the PNG into the cache directory of the sheets. The browser prints the sheet on both
-//! sides of one A4 page.
+//! `prepare` reads the store where the caller runs. `write` splits the track into sections
+//! (`sections`), fetches the map of each section and writes the HTML and the PNG files into the cache
+//! directory of the sheets. The browser prints one page per section (`docs/SHEET-PLAN.md`).
 
 pub(crate) mod html;
 pub(crate) mod map;
 pub(crate) mod packing;
+pub(crate) mod sections;
 
 use std::path::{Path, PathBuf};
 
@@ -13,8 +14,8 @@ use anyhow::{Context, Result};
 use jiff::tz::TimeZone;
 
 use crate::{
-    map::{Pin, layer},
-    model::{Adventure, AdventureId, Library, List, TrackKind, Trip},
+    map::layer,
+    model::{Adventure, AdventureId, Coordinate, Library, List, TrackKind, Trip},
     store::Store,
     tracks::{file, shape::Shape},
 };
@@ -56,68 +57,88 @@ pub(crate) fn prepare(store: &Store, id: AdventureId) -> Result<Prepared> {
     })
 }
 
-/// Writes the sheet of `prepared` and its map into `dir` and gives the path of the HTML. A map
-/// without tiles leaves the sheet without a map. The times show in `zone`, the sun times in
-/// `sun_zone`, the zone of the place.
+/// Writes the sheet of `prepared` and the map of each section into `dir` and gives the path of
+/// the HTML. A map without tiles leaves its page without a map. The times show in `zone`, the
+/// time zone of the Mac.
 pub(crate) async fn write(
     prepared: &Prepared,
     tiles: &map::Tiles,
     dir: &Path,
-    (zone, sun_zone): (&TimeZone, &TimeZone),
+    zone: &TimeZone,
 ) -> Result<PathBuf> {
     std::fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
     let adventure = &prepared.adventure;
     let stem = stem(adventure);
-    let map_file = format!("{stem}.png");
-    let map = match map::picture(tiles, &prepared.shape.lines, pins(adventure)).await {
-        Ok(png) => {
-            tuilibr::files::write_atomic(&dir.join(&map_file), &png, None)?;
-            true
-        }
-        Err(error) => {
-            tracing::warn!(error, adventure = adventure.id.0, "the map of the sheet");
-            false
+    let trips = (prepared.there.as_ref(), prepared.back.as_ref());
+    let content = html::Content::of(adventure, trips);
+    let first_map = content.first_map_mm();
+    let height = |index: usize| {
+        if index == 0 {
+            first_map
+        } else {
+            html::Content::map_mm()
         }
     };
-    let year = jiff::Timestamp::now()
-        .to_zoned_datetime(zone.clone())
-        .year();
-    let credit = layer::attribution(map::LAYER, usize::MAX, year);
+    let sections = sections::plan(&prepared.shape, height);
+    let mut maps = Vec::new();
+    let count = sections.len();
+    for (index, &section) in sections.iter().enumerate() {
+        let part = part(&prepared.shape, section, index + 1 == count);
+        let pins = content.pins();
+        let lines = (prepared.shape.lines.as_slice(), part.as_slice());
+        let map = match map::picture(tiles, lines, pins, height(index)).await {
+            Ok(picture) => {
+                let file = format!("{stem}-{}.png", index + 1);
+                tuilibr::files::write_atomic(&dir.join(&file), &picture.png, None)?;
+                Some(html::MapFile {
+                    file,
+                    frame: picture.frame,
+                    credit: layer::attribution(picture.layer, usize::MAX),
+                })
+            }
+            Err(error) => {
+                tracing::warn!(error, adventure = adventure.id.0, "the map of the sheet");
+                None
+            }
+        };
+        maps.push(map);
+    }
     let sheet = html::Sheet {
-        adventure,
+        content: &content,
         series: &prepared.shape.series,
-        trips: (prepared.there.as_ref(), prepared.back.as_ref()),
-        map: map.then_some((map_file.as_str(), credit.as_str())),
+        sections: &sections,
+        maps: &maps,
         zone,
-        sun_zone,
     };
     let path = dir.join(format!("{stem}.html"));
     tuilibr::files::write_atomic(&path, html::html(&sheet).as_bytes(), None)?;
     Ok(path)
 }
 
+/// The lines of `shape` on `section`, each run of points on the section as one line.
+fn part(shape: &Shape, section: sections::Section, last: bool) -> Vec<Vec<Coordinate>> {
+    let mut metres = shape.metres.iter();
+    let mut parts = Vec::new();
+    for line in &shape.lines {
+        let mut run = Vec::new();
+        for (&point, &at) in line.iter().zip(metres.by_ref()) {
+            if section.holds(at, last) {
+                run.push(point);
+            } else if !run.is_empty() {
+                parts.push(std::mem::take(&mut run));
+            }
+        }
+        if !run.is_empty() {
+            parts.push(run);
+        }
+    }
+    parts
+}
+
 /// Opens `path` with the macOS command `open`, so the default browser shows the sheet for the
 /// print. The command gets no standard streams, because the TUI owns the terminal.
 pub(crate) fn open(path: &Path) -> std::io::Result<()> {
     tuilibr::programs::open("open", path)
-}
-
-/// The POIs as the dots of the map. The fetch stores them on the track on top.
-fn pins(adventure: &Adventure) -> Vec<Pin> {
-    adventure
-        .top_track()
-        .and_then(|kind| adventure.track(kind))
-        .map_or_else(Vec::new, |track| {
-            track
-                .pois
-                .iter()
-                .map(|poi| Pin {
-                    at: poi.at,
-                    focused: false,
-                    group: poi.category.group(),
-                })
-                .collect()
-        })
 }
 
 /// Writes the sheet of the packing list `list` into `dir` and gives its path.

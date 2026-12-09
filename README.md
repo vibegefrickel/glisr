@@ -14,7 +14,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
 - **Routes** keeps your adventures, each with a planned track and a tracked track from GPX files.
   The tab shows the stats, the tracks on a map and the elevation profile. With only a planned
   track, the map shows it in magenta. With a tracked track, the tracked track is green on top of
-  the dimmed planned track, and the magenta shows through where the two overlap. The profile shows
+  the thinner planned track, and the magenta shows through where the two overlap. The profile shows
   both curves on one scale.
   - Below the header, the details are boxes: the map, the elevation, then a grid with Along the
     track, Protected areas, Transport, Forecast, Packing list, Links, Notes and Post-trip notes. On a narrow pane, the grid has one column. `h` `j` `k` `l` move the focus
@@ -25,8 +25,7 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
   - The Forecast box shows the daily forecast at the start of the track for the days of the
     adventure in the next 16 days. For a trip in the last 70 days, it shows the weather that
     was.
-  - The map layers are OSM Standard, basemap.de (Germany only) and CyclOSM. `zm` changes the
-    layer. Without Kitty graphics, the map is in braille.
+  - The map layers are OSM Standard and CyclOSM. `zm` changes the layer. Without Kitty graphics, the map is in braille.
   - `glisr route import` or `:import` in the tab adds the tracks. In the tab, `a` adds an adventure, `R`
     or `:rename new name` renames it, `d` sets the dates in spoken words (`next sat`, `sat to mon`, `18.5.-20.5.`, `20260518`). Commas separate the parts of a trip that you did on several weekends (`2.5.-3.5., 16.5.-17.5.`), and a tracked import after a gap adds a part, `e`
     edits the notes, `D` toggles planned and done, `t` changes the activity (hike, bike, fastpack),
@@ -199,10 +198,10 @@ The update downloads about 6 GB of extracts from Geofabrik. It keeps about 1 GB 
   write, it puts a backup `glisr-before-regions-<time>.sqlite3` next to the database. The
   offline copy answers first. Before each request to Nominatim, it waits 1.1 s.
 - `glisr route sheet <adventure>` writes the A4 sheet of the adventure for the trip and opens it
-  in the browser. Print it on both sides of one A4 page. The front holds the overview map on
-  basemap.de grey with the track in black, the dates, the stats, the sun, the elevation profile
-  with the water points and the notes. The back holds the train times there and back, the water
-  gaps, the water, the food, the places to stay, the protected areas and the sights. In the
+  in the browser. The first page holds the head, the train times there and back side by side
+  and the notes. Up to 4 map pages follow, one per section of the track, on OSM Standard with
+  the numbered POIs, the protected areas and the elevation profile. The list pages follow with
+  the water, the water gaps, the food and the places to stay, in two columns and never cut. In the
   Routes tab, `:sheet` does the same for the selected adventure. The sheet uses the font
   Berkeley Mono, if it is installed.
 - `glisr data update` builds the offline copy: the OSM extracts of `offline.regions` through

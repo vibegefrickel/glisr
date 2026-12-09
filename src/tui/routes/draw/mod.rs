@@ -16,7 +16,7 @@ use ratatui::{
     Frame,
     buffer::Buffer,
     layout::{Constraint, Layout, Rect},
-    style::{Color, Modifier, Style},
+    style::{Color, Style},
 };
 
 use tuilibr::icons::{IconPicture, Look};
@@ -65,12 +65,9 @@ pub(crate) const fn poi_color(group: PoiGroup) -> Color {
         PoiGroup::StayAndGo => Color::White,
     }
 }
-/// The planned track under a tracked track keeps its magenta, dimmed, in the braille map and the
-/// profile.
-const UNDER_MODIFIER: Modifier = Modifier::DIM;
-/// The opacity of the planned track under a tracked track on the tile map: a clearly weaker
-/// magenta that lets the map show through.
-const UNDER_ALPHA: u8 = 140;
+/// The opacity of the planned track under a tracked track on the tile map: a little weaker, so
+/// the map shows through. A stronger dim made the light magenta of a theme too soft.
+const UNDER_ALPHA: u8 = 0xe0;
 /// The opacity of the tracked track on the tile map: three quarters, so the magenta of the planned
 /// track shows through where both tracks overlap. The white edge under the green keeps it readable
 /// on all three map layers.
@@ -84,15 +81,10 @@ pub(crate) const fn track_color(kind: TrackKind) -> Color {
     }
 }
 
-/// The style of a track in the braille map and the profile: its colour, dimmed when the track
-/// is not `on_top`. The track on top removes the dim of a cell that the track below drew.
-pub(crate) const fn track_style(kind: TrackKind, on_top: bool) -> Style {
-    let style = Style::new().fg(track_color(kind));
-    if on_top {
-        style.remove_modifier(UNDER_MODIFIER)
-    } else {
-        style.add_modifier(UNDER_MODIFIER)
-    }
+/// The style of a track in the braille map, the profile and the legends: its colour, without a
+/// dim, so the light magenta of the planned track stays readable under the tracked track.
+pub(crate) const fn track_style(kind: TrackKind) -> Style {
+    Style::new().fg(track_color(kind))
 }
 
 /// The opacity of a track on the tile map.
@@ -150,7 +142,7 @@ pub(crate) fn draw(
         picker: None,
     };
     let group_rule = list::draw_list(frame, app, pictures, panes.list);
-    let header_rules = details::draw_details(frame, app, pictures, clock, panes.details);
+    let header_rules = details::draw_details(frame, app, pictures, panes.details);
     let buffer = frame.buffer_mut();
     let inactive = match app.pane {
         Pane::Adventures => panes.details,
@@ -188,11 +180,7 @@ pub(crate) fn draw(
         match app.overlay {
             Some(Overlay::Commands) => command::help::draw(frame, command::of(Tab::Routes)),
             Some(Overlay::Sources) => {
-                help::draw_sources(
-                    frame,
-                    clock.zone.to_datetime(clock.now).year(),
-                    &app.offline_dates,
-                );
+                help::draw_sources(frame, &app.offline_dates);
             }
             _ => help::draw(frame),
         }

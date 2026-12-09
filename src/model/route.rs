@@ -315,29 +315,27 @@ impl Activity {
     }
 }
 
-/// The tile layer of the map: OSM Standard by default, basemap.de grey for Germany, CyclOSM for
-/// bikepacking.
+/// The tile layer of the map: OSM Standard by default, CyclOSM for bikepacking.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub(crate) enum MapLayer {
     #[default]
     OsmStandard,
-    BasemapDe,
     CyclOsm,
 }
 
 impl MapLayer {
     /// Every layer, in the order of `zm`.
-    pub(crate) const ALL: [Self; 3] = [Self::OsmStandard, Self::BasemapDe, Self::CyclOsm];
+    pub(crate) const ALL: [Self; 2] = [Self::OsmStandard, Self::CyclOsm];
 
-    /// The keys of the layers that glisr does not show anymore. The store reads such a key as
-    /// the default layer, and the trim of the tile cache erases their directories.
-    pub(crate) const RETIRED_KEYS: [&str; 1] = ["opentopomap"];
+    /// The keys of the layers that glisr does not show anymore: OpenTopoMap, and the grey map of
+    /// basemap.de (the maintainer, 2026-12-09). The store reads such a key as the default layer, and the
+    /// trim of the tile cache erases their directories.
+    pub(crate) const RETIRED_KEYS: [&str; 2] = ["opentopomap", "basemapde"];
 
     /// Gives the stable key of the store, which is also the directory of the tile cache.
     pub(crate) const fn key(self) -> &'static str {
         match self {
             Self::OsmStandard => "osm",
-            Self::BasemapDe => "basemapde",
             Self::CyclOsm => "cyclosm",
         }
     }
@@ -354,7 +352,6 @@ impl MapLayer {
     pub(crate) const fn name(self) -> &'static str {
         match self {
             Self::OsmStandard => "OSM Standard",
-            Self::BasemapDe => "basemap.de grey",
             Self::CyclOsm => "CyclOSM",
         }
     }
@@ -362,8 +359,7 @@ impl MapLayer {
     /// `zm`: the next layer, then the first one again.
     pub(crate) const fn next(self) -> Self {
         match self {
-            Self::OsmStandard => Self::BasemapDe,
-            Self::BasemapDe => Self::CyclOsm,
+            Self::OsmStandard => Self::CyclOsm,
             Self::CyclOsm => Self::OsmStandard,
         }
     }
@@ -498,16 +494,18 @@ mod tests {
     fn a_map_layer_reads_its_own_key_and_gm_cycles_the_layers() {
         for layer in MapLayer::ALL {
             assert_eq!(MapLayer::from_key(layer.key()), Some(layer));
-            assert_eq!(layer.next().next().next(), layer);
+            assert_eq!(layer.next().next(), layer);
             assert_ne!(layer.next(), layer);
             assert!(!layer.name().is_empty());
         }
         let cycle: Vec<MapLayer> =
             std::iter::successors(Some(MapLayer::default()), |layer| Some(layer.next()))
-                .take(3)
+                .take(2)
                 .collect();
         assert_eq!(cycle, MapLayer::ALL);
         assert_eq!(MapLayer::from_key("satellite"), None);
+        // basemap.de grey is gone: a stored adventure reads OSM Standard.
+        assert_eq!(MapLayer::from_key("basemapde"), Some(MapLayer::OsmStandard));
         assert_eq!(MapLayer::default(), MapLayer::OsmStandard);
     }
 

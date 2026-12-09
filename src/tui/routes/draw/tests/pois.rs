@@ -91,7 +91,7 @@ fn the_section_names_the_state_of_the_fetch() {
     app.pois.ended(key, Some("no network".to_owned()));
     app.pois
         .noted(key, Some("Overpass stopped early.".to_owned()));
-    let text = screen(&drawn(&mut app, 120, 90));
+    let text = screen(&drawn(&mut app, 120, 120));
     assert!(
         text.contains("The POIs do not load: no network. r fetches them again."),
         "{text}"

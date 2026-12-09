@@ -216,27 +216,6 @@ fn below_zoom_8_the_overlay_stays_out_and_the_attribution_says_from_which_zoom()
 }
 
 #[test]
-fn basemap_de_names_the_bkg_with_the_year_of_the_clock() {
-    let mut app = on_ridge();
-    let id = app.selected().unwrap().id;
-    for adventure in &mut app.adventures {
-        if adventure.id == id {
-            adventure.map_layer = MapLayer::BasemapDe;
-        }
-    }
-    let mut pictures = kitty();
-    let spec = wanted(&mut app, &mut pictures);
-    assert_eq!(spec.layer, MapLayer::BasemapDe);
-    rendered(&mut app, &mut pictures, &spec);
-    pictures.flush(&mut Vec::new()).unwrap();
-    let text = end_screen(&mut app, &mut pictures);
-    assert!(
-        text.contains("© GeoBasis-DE/BKG (1970) CC BY 4.0, modified · ? sources"),
-        "{text}"
-    );
-}
-
-#[test]
 fn a_failed_picture_says_why_and_keeps_the_braille_map() {
     let mut app = on_ridge();
     let mut pictures = kitty();

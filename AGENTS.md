@@ -105,7 +105,7 @@ config, data and state directories below one root.
   `tui/routes/format`, `tui/routes/path`, `tracks/import/days`, `transit/itinerary`,
   `transit/booking`, `tui/transport/when`, `areas/sections`, `areas/germany`, `areas/bfn`,
   `areas/overpass`, `areas/corridor`, `areas/bfn/filter`, `chart/fit`, `tui/command`,
-  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/html`, `sheet/packing`, `tui/prefix`, `tui/prompt`, `offline/filter`,
+  `tracks/matching`, `tracks/split/plan`, `pois/categories`, `pois/query`, `pois/along`, `pois/facts`, `sheet/html`, `sheet/sections`, `sheet/packing`, `tui/prefix`, `tui/prompt`, `offline/filter`,
   `offline/feature`, `offline/poly`, `offline/shape`, `pois/local`, `offline/states`, `offline/dem/grid`,
   `geo/local`) reaches 90
   % line coverage or more. The report of a worker gives the line coverage of each file that it
@@ -210,7 +210,7 @@ src/offline/       the offline copy of the OSM data in `<data dir>/offline/osm.s
                    `Source`: the offline file and the network setting (mod.rs), the test file
                    of `source(dir, network)` (testing.rs, tests only), fixtures/
 src/map/           the tile map of the Routes tab: the tile math (tiles/, pure), the servers, the
-                   URLs and the attribution of OSM Standard, basemap.de grey and CyclOSM (layer.rs,
+                   URLs and the attribution of OSM Standard and CyclOSM (layer.rs,
                    pure), the tile cache with the expiry and the cap (cache/), the fetch through the
                    cache (fetch/), the picture with the softened tiles, the WMS overlay of the BfN,
                    and the tracks (render/, pure, with the lines and the dots of the tracks and the
@@ -233,10 +233,12 @@ src/pois/          the POIs along a track: the OSM tags of each category (catego
                    read of the offline file along a track: the parts inside the coverage, the boxes
                    and the parts outside (local/, pure over an open file), the fetch (mod.rs)
 src/sheet/         the A4 sheet of an adventure for the print: the read of the store (`prepare`) and
-                   the write of the HTML and the PNG into the cache (`write`, mod.rs), the HTML of the
-                   two pages with the caps of the lists (html/, pure), the overview map on basemap.de
-                   grey with the wide black track (map.rs), the checklist of a packing list for
-                   `:sheet` of the Gear tab (packing/, pure)
+                   the write of the HTML and of one PNG per section into the cache (`write`,
+                   mod.rs), the split of the track into the sections of the map pages
+                   (sections/, pure), the HTML of the map pages and of the list pages
+                   (html/mod.rs, pure) and the profile with its scales (html/profile.rs), the map
+                   of a section with the areas of the offline copy (map.rs), the checklist of a
+                   packing list for `:sheet` of the Gear tab (packing/, pure)
 src/chart/         pure and without ratatui: the weight bars of a list (bars.rs), and the braille
                    curve and the rounding of a range that the profile shares (braille/), the rain
                    bars (rain.rs), the hour axis and the distance axis of the profile (axis.rs) and
@@ -325,6 +327,7 @@ src/tui/transport/ app/ (the state: the search at the top: the field of the star
                    session is src/tui/session/transport/
 docs/HUB-PLAN.md   the hub: the tabs, the milestones H0 to H10 and the decisions
 docs/PLAN.md       the design of the Gear tab, its milestones and its decisions
+docs/SHEET-PLAN.md the PDF sheet of an adventure: the facts, the decisions and the milestones
 lists/             the lighterpack exports of the maintainer, ignored by git
 ../tuilibr/        the shared screen frame, a sibling crate (path dependency)
 ```
@@ -412,6 +415,10 @@ A milestone that adds a module adds its line here.
   and a new spec. Until the new picture comes, a picture that differs only in its frame stands in
   with its crop (`MapSpec::same_scene`). A draw test reads the crop from the flush of
   `PictureCache` (`tests/zoom.rs`, `crop_of`).
+- Each grouped POI row has one number along the track over all groups (`facts::numbers`, the
+  index of `facts::rows` plus 1). The POI boxes start each row with it, and the tile map draws
+  it as a label of cells right of the first POI of the row (`draw/map/labels.rs`), black on
+  white. A label that would cover another one or leave the box stays out.
 - A click on the tile map beside the POIs closes the popup (`map_mouse`). While a picker, a
   prompt or a question is open, a click on the map outside the picker box is Esc
   (`session::routes::Session::handle`, `ScreenLayout::picker` from `draw_picker`).
@@ -528,7 +535,8 @@ A milestone that adds a module adds its line here.
   id. Only one `:sheet` task runs at a time (`Session::writing_sheet`). The forecast asks for no
   sunrise and no sunset: the sun times come from `sky::sun_times`. The POI distance, the matching
   and `shape::point_at` keep a track across the antimeridian in one piece (`corridor::near`).
-- The box `Water gaps` stands next to Protected areas. It lists each stretch of
+- The box `Water gaps` stands next to the box of the water. The grid rows below the profile are
+  Water | Water gaps, Food | Stay & go, Sights | Protected areas (the order of the sheet). It lists each stretch of
   `pois::facts::GAP_MIN_M` or more without a POI of the group Water, from the start through each
   water point to the end of the track on top (`facts::water_gaps`), the longest in bold. The
   first stretch always stays, also below `GAP_MIN_M`: it gives the water to carry from the
@@ -538,12 +546,21 @@ A milestone that adds a module adds its line here.
   start of the track (`forecast::sun_text`, `sky::sun_times`). The line needs no forecast, so it
   shows for every adventure with dates and a track.
 - The sheet is for the time before the trip: the planned track, else the tracked track, no
-  post-trip notes and no links. Each page of `sheet::html` has the fixed size of A4 with
-  `overflow: hidden`, and each list stops at its cap with `… N more`, so the sheet never takes a
-  third page. The font is Berkeley Mono, by name only, with fallbacks. The map is one zoom level
-  above the fit (`sheet::map::frame`), so the tiles shrink and print sharp, and the render draws
-  the track `render::WIDE` times as wide (`Scene::wide`). The water gaps show only for a track
-  with POIs. `glisr route sheet` and `:sheet` share `prepare` and `write`. No test opens a
+  post-trip notes and no links (`docs/SHEET-PLAN.md`). The map pages come first:
+  `sheet::sections::plan` splits the track into sections of the same length, one page each, as
+  few as give maps of 1:50,000 or finer, at most `MAX_PAGES` (4). A map page holds the map of
+  its section (OSM Standard, the rest of the track grey, the
+  areas of the offline copy, the numbers of `facts::numbers` as labels) and its profile with
+  both scales. The first page starts with the head, the way there and back side by side and the
+  notes, so its map is lower (`Content::first_map_mm`). The list pages follow with every row of
+  the track: Water, Water gaps, Food and resupply, Stay and go, one line per row, filled into
+  two columns of 8 pt by `list_pages` (`COLUMN_LINES`, `COLUMNS`), never cut. The number, the km
+  and the distance never shrink, only a long name ends in `…`. A list that goes on on a new page repeats its heading.
+  Sights and areas print no list. Each page is 186 × 265 mm inside the `@page` margin of 12 mm,
+  for the print from Safari. The heights in `html::STYLE` belong to the constants of `html`. The font is
+  Berkeley Mono, by name only, with fallbacks. The map is one zoom level above the fit
+  (`sheet::map::frame`), so the tiles shrink and print sharp, and the render draws the track
+  `render::WIDE` times as wide (`Scene::wide`). The water gaps show only for a track with POIs. `glisr route sheet` and `:sheet` share `prepare` and `write`. No test opens a
   browser: the CLI tests set `Sites::open`, the session tests `Session::open_sheet`, and both
   point the tiles at the test server. `:sheet` of the Gear tab writes the checklist of the open
   list in the loop (`sheet::write_packing`), because it needs no network. The session tests of
@@ -631,7 +648,9 @@ A milestone that adds a module adds its line here.
   `App::follow_selection` resets the map of another adventure (`App::followed`). The session
   calls it after each event and each message. A new path that changes the selection outside
   the session must call it too.
-- The planned track under a tracked track is dim (`UNDER_MODIFIER`, `UNDER_ALPHA`). The tracked
+- The planned track under a tracked track has no dim in the terminal (the maintainer,
+  2026-12-08: the light magenta of the theme was too soft), and on the tile map a little less
+  opacity (`UNDER_ALPHA`) and the thinner line. The tracked
   track has the alpha `TRACKED_ALPHA`. The tile render draws all edges before the lines, so the
   magenta line shows through the green line. The profile draws both tracks on one scale
   (`chart::profile::chart` takes several series).
@@ -672,9 +691,8 @@ A milestone that adds a module adds its line here.
   1 s, 3 s and 10 s. A batch that still fails keeps no values, and the other batches keep theirs.
   A batch that stays busy after all waits stops the fill, and no further request goes out.
 - No test asks a real tile server. The tile usage policy of the OSMF allows no bulk download and no
-  prefetch. glisr asks basemap.de in the same way. basemap.de sends transparent tiles outside
-  Germany, so the render blends each tile over the background by its alpha. The store reads the
-  retired layer key `opentopomap` as OSM Standard (`MapLayer::RETIRED_KEYS`). A test of the map
+  prefetch. The render blends each tile over the background by its alpha. The store reads the
+  retired layer keys `opentopomap` and `basemapde` as OSM Standard (`MapLayer::RETIRED_KEYS`). A test of the map
   points `MapTiles::sources` at the test server with `Sources::below(server.base())`.
   `Reply::header` gives headers, and `Server::heads` shows the headers of the requests.
 - rusqlite 0.38 and newer read no `u64`. Read `COUNT(*)` as `i64` and convert it.

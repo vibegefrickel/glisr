@@ -234,8 +234,9 @@ fn each_group_has_its_own_box_and_another_box_starts_its_cursor_at_the_top() {
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/2");
     app.apply(Action::Down);
     assert_eq!(app.poi_cursor, 1, "the bakery is not water");
+    // The box of the food lies below the box of the water.
     app.apply(Action::Back);
-    app.apply(Action::Right);
+    app.apply(Action::Down);
     app.apply(Action::EnterBox);
     assert_eq!(app.inside_box(), Some(DetailBox::Pois(PoiGroup::Food)));
     assert_eq!(app.cursor_poi().unwrap().osm_id, "node/5");

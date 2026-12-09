@@ -102,10 +102,9 @@ pub(crate) fn draw(frame: &mut Frame<'_>) {
 /// The title of the second page of the help.
 const SOURCES_TITLE: &str = "Routes data sources";
 
-/// The full credit of each source of the tab. `year` is the year of the data of basemap.de, and
-/// `dates` are the days of the offline copies.
-fn source_columns(year: i16, dates: &Dates) -> [Vec<Group>; 2] {
-    let tiles = |layer| layer::attribution(layer, usize::MAX, year);
+/// The full credit of each source of the tab. `dates` are the days of the offline copies.
+fn source_columns(dates: &Dates) -> [Vec<Group>; 2] {
+    let tiles = |layer| layer::attribution(layer, usize::MAX);
     let open_meteo = || "Open-Meteo.com, CC BY 4.0".to_owned();
     let copy = |date: &Option<String>| {
         date.as_ref()
@@ -117,7 +116,6 @@ fn source_columns(year: i16, dates: &Dates) -> [Vec<Group>; 2] {
                 "Map tiles",
                 vec![
                     ("OSM", tiles(MapLayer::OsmStandard)),
-                    ("basemap", tiles(MapLayer::BasemapDe)),
                     ("CyclOSM", tiles(MapLayer::CyclOsm)),
                 ],
             ),
@@ -158,8 +156,8 @@ fn source_columns(year: i16, dates: &Dates) -> [Vec<Group>; 2] {
 }
 
 /// The second page of the help: the full credit of each source.
-pub(crate) fn draw_sources(frame: &mut Frame<'_>, year: i16, dates: &Dates) {
-    sources::draw(frame, SOURCES_TITLE, source_columns(year, dates));
+pub(crate) fn draw_sources(frame: &mut Frame<'_>, dates: &Dates) {
+    sources::draw(frame, SOURCES_TITLE, source_columns(dates));
 }
 
 #[cfg(test)]
@@ -186,23 +184,20 @@ mod tests {
 
     #[test]
     fn the_data_sources_fit_80x26_with_every_credit() {
-        let fits = sources::with_view(SOURCES_TITLE, source_columns(2026, &dates()), |view| {
+        let fits = sources::with_view(SOURCES_TITLE, source_columns(&dates()), |view| {
             view.first_misfit().is_none() && view.fits(Rect::new(0, 0, 80, 26))
         });
         assert!(fits);
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 26)).unwrap();
         terminal
-            .draw(|frame| draw_sources(frame, 2026, &dates()))
+            .draw(|frame| draw_sources(frame, &dates()))
             .unwrap();
         let text = frame::buffer::joined(terminal.backend().buffer());
         for line in [
             "Routes data sources",
             "© OpenStreetMap",
             "contributors",
-            "© GeoBasis-DE / BKG",
-            "(2026) CC BY 4.0,",
-            "modified",
             "contributors · CyclOSM &",
             "OSM-FR",
             "© Bundesamt für",

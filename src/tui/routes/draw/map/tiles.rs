@@ -23,8 +23,8 @@ const SOURCES_POINTER: &str = "? sources";
 /// The short credit of the layer and the pointer to the help, in `width` columns. When
 /// `low_zoom` is `true`, `za` wants the overlay below `OVERLAY_MIN_ZOOM`, and the row says from
 /// which zoom the areas show.
-fn credit(layer: MapLayer, low_zoom: bool, width: usize, year: i16) -> String {
-    let short = layer::attribution(layer, 0, year);
+fn credit(layer: MapLayer, low_zoom: bool, width: usize) -> String {
+    let short = layer::attribution(layer, 0);
     if !low_zoom {
         return format!("{short} · {SOURCES_POINTER}");
     }
@@ -61,7 +61,7 @@ pub(super) fn draw_tiles(
     app: &mut App,
     pictures: &mut PictureCache,
     spec: MapSpec,
-    (width, year, low_zoom): (u16, i16, bool),
+    (width, low_zoom): (u16, bool),
 ) -> (bool, Credit) {
     let layer = spec.layer;
     let shown = place(app, pictures, &spec);
@@ -69,7 +69,7 @@ pub(super) fn draw_tiles(
     let text = if let Some(error) = &error {
         format!("The {} tiles do not load: {error}", layer.name())
     } else if shown {
-        credit(layer, low_zoom, usize::from(width.saturating_sub(1)), year)
+        credit(layer, low_zoom, usize::from(width.saturating_sub(1)))
     } else {
         format!("Loading the {} tiles…", layer.name())
     };
@@ -111,14 +111,14 @@ mod tests {
 
     #[test]
     fn a_narrow_credit_row_takes_the_short_form_of_the_zoom() {
-        let wide = credit(MapLayer::OsmStandard, true, 80, 2026);
+        let wide = credit(MapLayer::OsmStandard, true, 80);
         assert_eq!(
             wide,
             "© OSM contributors · BfN areas from zoom 8 · ? sources"
         );
-        let narrow = credit(MapLayer::OsmStandard, true, 40, 2026);
+        let narrow = credit(MapLayer::OsmStandard, true, 40);
         assert_eq!(narrow, "© OSM contributors · areas from z8 · ? sources");
-        let plain = credit(MapLayer::OsmStandard, false, 10, 2026);
+        let plain = credit(MapLayer::OsmStandard, false, 10);
         assert_eq!(plain, "© OSM contributors · ? sources");
     }
 }

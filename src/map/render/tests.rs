@@ -44,7 +44,7 @@ fn at(x: f64, y: f64) -> Coordinate {
     }
 }
 
-/// A tile of one colour with the alpha `alpha`, as basemap.de sends it outside Germany.
+/// A tile of one colour with the alpha `alpha`.
 fn rgba_png(color: [u8; 3], alpha: u8) -> Vec<u8> {
     let [red, green, blue] = color;
     let tile = RgbaImage::from_pixel(256, 256, Rgba([red, green, blue, alpha]));
@@ -131,7 +131,8 @@ fn a_bright_track_draws_on_a_white_edge_and_a_dim_one_lets_the_map_show() {
     let tiles = [(placed(-100, -100), png(GREEN))];
     let bright = draw(&frame(), &tiles, &[track(true, false)], PLAIN);
     assert!(near(pixel(&bright, 32, 16), BLUE));
-    let edge = pixel(&bright, 32, 13);
+    // The white edge of 8 px shows 1.5 px beside the line of 5 px.
+    let edge = pixel(&bright, 32, 12);
     assert!(edge.iter().all(|&channel| channel > 200), "{edge:?}");
     assert_eq!(pixel(&bright, 32, 5), GREEN);
     let dim = draw(&frame(), &tiles, &[track(false, false)], PLAIN);

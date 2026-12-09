@@ -37,7 +37,7 @@ async fn sheet_writes_the_sheet_of_the_selected_adventure_and_opens_it() {
     let text = session.app.status.text.clone();
     let path = text.strip_prefix("sheet: ").unwrap();
     let html = std::fs::read_to_string(path).unwrap();
-    assert!(html.contains("<h1>Ridge</h1>"), "{html}");
+    assert!(html.contains("<b>Ridge</b>"), "{html}");
     // A failed open names the error.
     session.open_sheet = |_| Err(io::Error::other("no browser"));
     session.tab_command(LineCommand::Sheet, "");

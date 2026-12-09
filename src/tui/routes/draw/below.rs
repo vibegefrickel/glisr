@@ -308,10 +308,7 @@ pub(super) fn profile_lines(
         };
         chart
     };
-    let styles: Vec<Style> = kinds
-        .iter()
-        .map(|&kind| track_style(kind, kind == top))
-        .collect();
+    let styles: Vec<Style> = kinds.iter().map(|&kind| track_style(kind)).collect();
     let column = marker.and_then(|metres| chart.column(metres));
     let axis = frame::dim();
     lines.extend(chart.axis.into_iter().enumerate().map(|(row, label)| {
@@ -412,7 +409,6 @@ fn curve_spans(
 /// curve can miss a peak, so the numbers come from the stats. When both tracks do not fit one
 /// line, each track gets its own line.
 fn legend(adventure: &Adventure, kinds: &[TrackKind], width: usize) -> Vec<Line<'static>> {
-    let top = adventure.top_track();
     let parts: Vec<Vec<Span<'static>>> = kinds
         .iter()
         .filter_map(|&kind| {
@@ -423,7 +419,7 @@ fn legend(adventure: &Adventure, kinds: &[TrackKind], width: usize) -> Vec<Line<
                 _ => climbs,
             };
             Some(vec![
-                Span::styled(LEGEND_STROKE, track_style(kind, top == Some(kind))),
+                Span::styled(LEGEND_STROKE, track_style(kind)),
                 Span::styled(numbers, frame::heading()),
             ])
         })

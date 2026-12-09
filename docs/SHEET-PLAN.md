@@ -1,0 +1,114 @@
+# glisr sheet plan
+
+This plan replaces the printed sheet of an adventure. glisr writes a PDF itself, with full
+control of the A4 pages, and no browser takes part. The sheet is for the time before the trip
+and for the trip itself, on paper in the pocket.
+
+## Facts (measured on 2026-12-08)
+
+The HTML sheet of `Zittauschweizverbindung` (123.7 km, a box of 54.5 × 11.7 km) printed to A4
+with Chromium gave these faults:
+
+- Page 2 holds 1510 px of content in a page of 1123 px, so 51 text cells do not print. The
+  opening hours wrap to three lines, and the caps of the lists count rows, not lines.
+- The lists show each POI on its own row: 7 taps at km 7.0, 16 shelters at km 16.2, the same
+  sight three times. The Routes tab groups such rows (`pois::facts::rows`), the sheet does not.
+- The map always takes basemap.de grey (`sheet::map::LAYER`). basemap.de has tiles for Germany
+  only, so the part in the Czech Republic shows on an empty grey ground.
+- The map picture always has 1600 × 1180 px, whatever the shape of the track. The elevation
+  profile has one blue line per water point, about 60 lines over the curve.
+- Each page is exactly 210 × 297 mm with no print margin. Safari adds its own margins when it
+  prints, so the page does not fit A4.
+- The grouped rows of the track: 53 rows of water (66 POIs), 60 rows of food (106 POIs) and
+  89 rows of places to stay and go (160 POIs), 202 rows in total.
+- Berkeley Mono is in `~/Library/Fonts` as OTF files with CFF outlines. Menlo is in
+  `/System/Library/Fonts/Menlo.ttc` on each Mac.
+
+## Decisions (the maintainer, 2026-12-08)
+
+1. **glisr writes the PDF directly.** The crate `krilla` (MIT OR Apache-2.0) writes the pages,
+   embeds and subsets the font, and draws the paths and the PNG of the map. `glisr route sheet`
+   and `:sheet` of the Routes tab write `<cache>/sheets/<id>-<slug>.pdf` and open it with `open`.
+   The module `sheet/html` goes away.
+2. **The font comes from the Mac.** glisr reads Berkeley Mono from `~/Library/Fonts` or
+   `/Library/Fonts`, else Menlo from `/System/Library/Fonts/Menlo.ttc`. glisr ships no font
+   file. Berkeley Mono is a paid font, and the PDF is for the own print of the maintainer.
+3. **The pages are A4, 210 × 297 mm, with a margin of 10 mm.** The content box is 190 × 277 mm.
+   The maintainer prints at 100 % from Preview.
+4. **A sheet has at most 8 pages:** 4 sheets of paper, printed on both sides.
+5. **The track splits into sections of about the same length, one map page each.** More
+   sections follow while the map of a section is coarser than 1:50,000, up to the limit.
+6. **No list is ever cut.** No row shows `… N more`. The list pages take as many pages as the
+   rows need.
+7. **The map pages come first, then the list pages** (the maintainer, 2026-12-08). A map page
+   holds the map of its section and its elevation profile. The first page starts with the head
+   (the name, the dates, the region and the totals, no sun times), the way there and the way
+   back side by side, and the notes across the page. The list pages follow with every row of
+   the track in two columns of 8 pt, so each row keeps room for its distance from the track.
+   The page limit of decision 4 counts the map pages only. A track like Zittau prints on
+   3 sheets: 4 map pages and 2 list pages (the maintainer, 2026-12-09).
+8. **The order of the lists:** Water, Water gaps, Food and resupply, Stay and go. The sheet
+   prints no Sights and no list of the protected areas.
+9. **A row has exactly one line:** the km, the kind with its count (`7× tap`), the names (cut
+   at the end of the column), and the distance from the track when it is more than 200 m. A row
+   groups the POIs of one category within `facts::ROW_M`, as the Routes tab does. No opening
+   hours. The headings are small and bold.
+10. **The map of a section:** its box at the scale of the section, the section in black, the
+    rest of the track thin and grey, the POI dots in the print colours, and the protected areas
+    of the offline copy (`areas::map_shapes`), the Czech areas too. The layer is always OSM
+    Standard (the maintainer, 2026-12-09). The credit of the layer stands under the map.
+11. **The elevation profile of a section:** a km scale, an elevation scale on the y axis, and
+    the water points as small ticks under the curve, not as lines through it.
+12. **The Routes tab orders its details boxes in the same way:** Water, Water gaps, Food and
+    resupply, Stay and go, then Sights and Protected areas.
+13. **The checklist of a packing list (`:sheet` of the Gear tab) stays HTML for now.**
+14. **Each grouped POI row has one number along the track,** over all groups in the order of
+    the km: 1, 2, 3 and so on. The same number labels the row in the lists of the sheet, the dot
+    on the map of the sheet, the row in the POI boxes of the Routes tab and the dot on its map.
+    The sheet prints no Sights, so its numbers can skip a value.
+
+## Before the PDF: the HTML sheet (the maintainer, 2026-12-08, done)
+
+The PDF waits. The HTML sheet gets the rules of this plan first, with two changes: at most
+4 pages, and the margins of Safari (`@page` margin 12 mm, a page of 186 × 265 mm). The
+milestones below then move the same layout into the PDF.
+
+Done on 2026-12-08: S1 (the order of the boxes), the numbers of decision 14 in the POI boxes and
+on the tile map of the Routes tab, and the HTML sheet with `sheet::sections`, one map per
+section and the profile with its scales. The sheet of `Zittauschweizverbindung` takes 4 pages
+of 31 km each, and Chromium prints all rows: 63, 35, 38 and 53 lines of lists. Open: the black
+line of the section is 12.5 px wide (`render::WIDE` × 5 px), and the head says "no date" for an
+adventure without dates.
+
+## Milestones
+
+- **S1, the order of the boxes:** decision 12 in `DetailBox::ALL` and `GRID`, with the tests
+  of the focus moves.
+- **S2, the PDF base:** `krilla` in `Cargo.toml`, the font search of decision 2, one A4 page
+  with text, a test that writes a PDF below a tempdir and counts its pages. Make sure that
+  `krilla` embeds the OTF of Berkeley Mono (CFF) and the TTC of Menlo.
+- **S3, the sections (pure):** the split of decision 5, the row count of a page, the font step
+  of decision 6. Tests with invented tracks and POIs, 90 % line coverage.
+- **S4, the map of a section:** the frame at the scale of the section, the layer of decision
+  10, the areas of the offline copy, the grey rest of the track.
+- **S5, the profile of a section:** decision 11.
+- **S6, the lists and the pages:** decisions 7 to 9, the head line, the transport, the wire of
+  `glisr route sheet` and `:sheet`, the removal of `sheet/html`, the docs.
+
+## Risks
+
+- `krilla` is a new dependency of medium size. `just deny` must accept it and its tree.
+- A section with very many POIs in one town can need the font step of decision 6 early.
+- Preview can scale a page to fit the paper. The maintainer prints at 100 %.
+
+## Later
+
+1. **The POIs of a bike tour come less often** (the maintainer, 2026-12-08). A bike covers
+   three to five times the distance of a hike in a day, so the lists and the maps of a bike
+   tour need fewer POIs: a larger row distance than `facts::ROW_M`, fewer categories, or a
+   wider gap between two rows of one category. The activity of the adventure decides.
+
+## Open questions
+
+1. Where do the transport there and back and the pre-trip notes go: the last page, or the
+   first page under the head?

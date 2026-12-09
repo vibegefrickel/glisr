@@ -39,19 +39,16 @@ pub(crate) enum DetailBox {
 }
 
 /// The boxes in the grid of two columns. A full-width box fills both cells of its row. The draw
-/// and the moves of the focus both read this table.
+/// and the moves of the focus both read this table. The water comes first, as on the sheet.
 pub(crate) const GRID: [[DetailBox; 2]; 8] = [
     [DetailBox::Map, DetailBox::Map],
     [DetailBox::Elevation, DetailBox::Elevation],
+    [DetailBox::Pois(PoiGroup::Water), DetailBox::WaterGaps],
     [
-        DetailBox::Pois(PoiGroup::Water),
         DetailBox::Pois(PoiGroup::Food),
-    ],
-    [
-        DetailBox::Pois(PoiGroup::Sights),
         DetailBox::Pois(PoiGroup::StayAndGo),
     ],
-    [DetailBox::Areas, DetailBox::WaterGaps],
+    [DetailBox::Pois(PoiGroup::Sights), DetailBox::Areas],
     [DetailBox::Transport, DetailBox::Forecast],
     [DetailBox::PackingList, DetailBox::Links],
     [DetailBox::Notes, DetailBox::PostNotes],
@@ -63,11 +60,11 @@ impl DetailBox {
         Self::Map,
         Self::Elevation,
         Self::Pois(PoiGroup::Water),
-        Self::Pois(PoiGroup::Food),
-        Self::Pois(PoiGroup::Sights),
-        Self::Pois(PoiGroup::StayAndGo),
-        Self::Areas,
         Self::WaterGaps,
+        Self::Pois(PoiGroup::Food),
+        Self::Pois(PoiGroup::StayAndGo),
+        Self::Pois(PoiGroup::Sights),
+        Self::Areas,
         Self::Transport,
         Self::Forecast,
         Self::PackingList,

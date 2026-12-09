@@ -7,7 +7,7 @@
 //! braille dots. Both share the fit of `chart::fit`, so a track sits at the same place in both.
 //!
 //! The map draws the planned track in magenta. A tracked track goes on top in green, and the planned
-//! track under it is dim. Each track keeps its colour along its whole length. After `za`, the
+//! track under it is thinner. Each track keeps its colour along its whole length. After `za`, the
 //! picture gets the overlay of the BfN with the protected areas from zoom `OVERLAY_MIN_ZOOM` on.
 //! Below it, the credit row says so. The POIs
 //! of the track on top show as small dots. After Enter on a POI, the map shows the box of
@@ -15,6 +15,7 @@
 //! the picture, not the braille map.
 
 mod braille;
+mod labels;
 mod legend;
 mod popup;
 
@@ -83,7 +84,6 @@ pub(super) fn draw_map(
     pictures: &mut PictureCache,
     adventure: &Adventure,
     window: Window,
-    year: i16,
 ) -> (Option<Credit>, Legend) {
     let whole = Rect {
         y: 0,
@@ -91,7 +91,8 @@ pub(super) fn draw_map(
         ..window.area
     };
     let screen = std::mem::replace(frame.buffer_mut(), Buffer::empty(whole));
-    let drawn_map = draw_whole(frame, app, pictures, adventure, (whole, window), year);
+    let drawn_map = draw_whole(frame, app, pictures, adventure, (whole, window));
+    labels::draw_labels(frame, app, adventure, (whole, window));
     popup::draw_popup(frame, app, adventure, whole);
     let drawn = std::mem::replace(frame.buffer_mut(), screen);
     let buffer = frame.buffer_mut();
@@ -106,15 +107,13 @@ pub(super) fn draw_map(
 }
 
 /// Draws the tracks into `area`, the whole map inside the frame of its box. An area of
-/// fewer than 3 rows draws nothing. With pictures, it returns the attribution row. `year` is the
-/// year of the data of basemap.de in its attribution.
+/// fewer than 3 rows draws nothing. With pictures, it returns the attribution row.
 fn draw_whole(
     frame: &mut Frame<'_>,
     app: &mut App,
     pictures: &mut PictureCache,
     adventure: &Adventure,
     (area, window): (Rect, Window),
-    year: i16,
 ) -> (Option<Credit>, Legend) {
     if area.height < 3 || area.width < 3 {
         return (None, Legend::default());
@@ -172,7 +171,7 @@ fn draw_whole(
             marker: app.marker_point(),
         });
         if let Some(spec) = spec {
-            let (shown, row) = draw_tiles(app, pictures, spec, (area.width, year, wanted && low));
+            let (shown, row) = draw_tiles(app, pictures, spec, (area.width, wanted && low));
             credit = Some(row);
             if shown {
                 // The legend names only the overlay that the picture shows.

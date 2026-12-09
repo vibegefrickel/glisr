@@ -172,3 +172,18 @@ fn the_pois_of_one_category_near_each_other_share_a_row() {
     );
     assert!(super::rows(&[]).is_empty());
 }
+
+#[test]
+fn each_row_has_one_number_along_the_track_over_all_groups() {
+    // Two taps 100 m apart share a row, the bakery between them has its own row.
+    let first_tap = poi(PoiCategory::WaterTap, 1_000, &[]);
+    let bakery = poi(PoiCategory::Bakery, 1_050, &[]);
+    let second_tap = poi(PoiCategory::WaterTap, 1_100, &[]);
+    let spring = poi(PoiCategory::Spring, 9_000, &[]);
+    let numbers = numbers(&[&first_tap, &bakery, &second_tap, &spring]);
+    assert_eq!(numbers["node/1000"], 1);
+    assert_eq!(numbers["node/1100"], 1, "the second tap shares the row");
+    assert_eq!(numbers["node/1050"], 2);
+    assert_eq!(numbers["node/9000"], 3);
+    assert!(super::numbers(&[]).is_empty());
+}
