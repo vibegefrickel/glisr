@@ -531,9 +531,9 @@ A milestone that adds a module adds its line here.
   of a tracked track are one range per segment, joined with `model::joined`
   (`tracks::import::days`). A split carries the ranges of the moved track, the hash of its file
   and the status and the page that it read. `Store::split_adventure` refuses a track, a status
-  or a page that changed after the plan. A time more than 7 days from the median time of its
-  segment is a fault of the device: the days and the duration of an import leave it out
-  (`stats::trusted_times`). The ranges of the
+  or a page that changed after the plan. The sorted times of a segment split at each gap of more
+  than 7 days, and only the largest group counts: the days and the duration of an import leave
+  a stray time out (`stats::trusted_times`). The ranges of the
   remaining adventure that lie wholly inside the moved days go away in the same transaction
   (`drop_moved_days`).
 - An adventure and its packing list share one icon set: `Activity::list_kind` gives the `ListKind`,

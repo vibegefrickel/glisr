@@ -161,23 +161,31 @@ pub(crate) fn bounds(
     })
 }
 
-/// A time this far from the median time of its segment is a fault of the device, for example
+/// A gap this long between two times of one segment marks a fault of the device, for example
 /// the GPS week rollover that gives a date years before the trip.
 const STRAY_S: i64 = 7 * 24 * 3600;
 
-/// The times of the points of `segment` in their order, without a stray time: one more than
-/// `STRAY_S` from the median time of the segment. The days and the duration of an import use
-/// them, so one bad point gives no trip of several years.
+/// The times of the points of `segment` in their order, without the stray times. The sorted
+/// times split at each gap of more than `STRAY_S`, and only the largest group stays, the later
+/// one on a tie. A recording of several weeks without such a gap keeps every time. The days and
+/// the duration of an import use them, so one bad point gives no trip of several years.
 pub(crate) fn trusted_times(segment: &[Point]) -> Vec<Timestamp> {
     let times: Vec<Timestamp> = segment.iter().filter_map(|point| point.time).collect();
     let mut sorted = times.clone();
     sorted.sort_unstable();
-    let Some(&median) = sorted.get(sorted.len() / 2) else {
+    // `max_by_key` gives the last of equal groups, so a tie keeps the later group.
+    let Some(kept) = sorted
+        .chunk_by(|earlier, later| later.as_second() - earlier.as_second() <= STRAY_S)
+        .max_by_key(|group| group.len())
+    else {
+        return times;
+    };
+    let (Some(&first), Some(&last)) = (kept.first(), kept.last()) else {
         return times;
     };
     times
         .into_iter()
-        .filter(|time| (time.as_second() - median.as_second()).abs() <= STRAY_S)
+        .filter(|time| (first..=last).contains(time))
         .collect()
 }
 

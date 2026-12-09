@@ -130,9 +130,13 @@ fn a_stray_time_years_before_the_trip_adds_no_time() {
     assert_eq!(stats.total_s, Some(15 * 60));
     let kept = trusted_times(&points);
     assert_eq!(kept, [points[1].time.unwrap(), points[2].time.unwrap()]);
-    // A trip of 6 days keeps every time.
-    let long = walk(&[300.0, 300.0], Some(&[0, 6 * 1440]));
-    assert_eq!(trusted_times(&long).len(), 2);
+    // A recording of 20 days in one segment, one point a day, keeps every time.
+    let days: Vec<i64> = (0..20).map(|day| day * 1440).collect();
+    let long = walk(&[300.0; 20], Some(&days));
+    assert_eq!(trusted_times(&long).len(), 20);
+    // Two points 8 days apart: the later one stays.
+    let pair = walk(&[300.0, 300.0], Some(&[0, 8 * 1440]));
+    assert_eq!(trusted_times(&pair), [pair[1].time.unwrap()]);
     assert!(trusted_times(&[]).is_empty());
 }
 

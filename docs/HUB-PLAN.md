@@ -9,29 +9,20 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-12-09
-- Commit: e54ac2d
-- Done: the PDF sheets in every tab, the Waymarked Trails overlay, `cargo update` (`e54ac2d`).
-- Done (uncommitted): the POIs that a trip shows (`facts::shows`, decision 18 of
-  `SHEET-PLAN.md`): every water source, named shops, sights and stations, restaurants only on a
-  group trip, shelters only on foot, and sights of a bike trip only with `wikipedia`. The store
-  keeps every POI and filters at the load. A bike trip groups rows within 1000 m.
-- Done (uncommitted), decisions 20 to 23: the packing list at 7 pt in one column, whole
-  categories per page and `turn over →`. The profile is as wide as the map and 1.75× higher.
-  The water gaps keep the last stretch and use 15 km on a bike trip, in aligned columns. When
-  no stretch reaches the minimum, the longest stays. The POI dots are larger. Every row gives
-  the distance from the track, and the number and km columns are narrow.
-- Done (uncommitted): TopPlusOpen of the BKG as the third layer of `zm`, online with the tile
-  cache, zoom 0 to 18. The sheet prints the layer of the adventure. Decision 24: long notes go
-  on on pages of their own.
-- Done (uncommitted): the connection before and after: three pages per search, `earlier` on
-  top, and a saved way keeps the same connection before and after (schema v20). The `DT` and
-  `abroad` marks, and `[transport]` with the BahnCard and the Deutschlandticket for `od`.
-- Done (uncommitted): the match takes a recording whose first point is within 5 km of the
-  planned line, not of its start. Thus a later day of a tour finds its plan.
-- Open (agent): nothing planned. No worker is live.
-- Open (user): commit. Print a sheet with TopPlusOpen. Open one `od` link in a browser.
-- Health: `just check` passes (2270 tests, 3 skipped), without a warning.
+- Date: 2026-12-10
+- Commit: 5fc814c
+- Done (`5fc814c`): the 14 fixes of the repo audit. A BfN answer without `features` is an
+  error. The split refuses a changed status or page. A `partner` row exports with qty 0.
+- Done (`5fc814c`): the CSV flags take only `Worn` and `Consumable`. `data update` removes the
+  downloads of old runs. The forecast range has one day of slack on each side.
+- Done (`5fc814c`): `Store::adventure(id)`, one report for the split and the merge, and one
+  Ctrl-C check in the hub. A place hit with a date in its name shows an error.
+- Done (uncommitted): the stray GPS times. The times of a segment split at each gap of more
+  than 7 days, and the largest group stays, so a tour of 3 weeks in one segment keeps its days.
+- Open (agent): `pois::ask_all` can report whether it sent a request, so the cap check in
+  `fetch` goes away (review finding 2).
+- Open (user): commit the stray-time fix. Run `just coverage` for the changed files.
+- Health: `just check` passes (2344 tests, 3 skipped), without a warning. No worker is live.
 
 ## The workflow of the maintainer
 
