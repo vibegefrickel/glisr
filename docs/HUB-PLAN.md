@@ -10,7 +10,7 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-09
-- Commit: a41e50c
+- Commit: d43e72c
 - Done: the PDF sheets (`081894d`): the adventure sheet (map pages first, then the uncut lists
   in two columns) and the packing list with its weight chart, with krilla and Berkeley Mono or
   Menlo. The Waymarked Trails overlay with `zt` and its Referer (`54e509e`). basemap.de is gone,
@@ -20,12 +20,12 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 - Open (agent): 3 notes of the pre-review of `2fe2741`: the weather file name has no place id
   (two places of the same name share one PDF), `write_file` repeats the write of
   `write_packing`, and a weather session test needs Menlo. No worker is live.
-- Open (user): commit this handoff. Decide later: move the ten category colours out of
+- Open (user): decide later: move the ten category colours out of
   `tui::gear::colors` (the sheets now use `tui::gear`, `tui::weather` and `tui::transport`),
   and 7 pt or no description on the packing list (a row has about 22 characters for the name).
   Later in `docs/SHEET-PLAN.md`: fewer POIs on bike tours.
-- Health: `just check` passes on `main`. `cargo deny` warns about the yanked `serde` 1.0.229:
-  `cargo update -p serde`.
+- Health: `just check` passes on `main` (2257 tests, 3 skipped). `cargo deny` warns about the
+  yanked `serde`, `serde_core` and `serde_derive` 1.0.229: `cargo update -p serde`.
 
 ## The workflow of the maintainer
 
