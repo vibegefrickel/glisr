@@ -1,6 +1,6 @@
 //! The protected areas of the selected adventure. The areas come from the store. A track
 //! without areas asks the network one time per run, and `r` asks again (`Fetches`). `za` shows
-//! or hides the areas on the map.
+//! or hides the areas on the map, and `zt` the marked routes.
 
 use crate::{
     model::{Adventure, AreaSection, TrackKind},
@@ -26,6 +26,17 @@ impl App {
             "legend: shown under the map"
         } else {
             "legend: hidden"
+        };
+        text.clone_into(&mut self.status.text);
+    }
+
+    /// `zt`: shows or hides the marked routes of Waymarked Trails on the tile map.
+    pub(crate) fn toggle_trails(&mut self) {
+        self.trails = !self.trails;
+        let text = if self.trails {
+            "marked routes: shown on the tile map"
+        } else {
+            "marked routes: hidden"
         };
         text.clone_into(&mut self.status.text);
     }

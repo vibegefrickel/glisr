@@ -216,7 +216,7 @@ src/map/           the tile map of the Routes tab: the tile math (tiles/, pure),
                    and the tracks (render/, pure, with the lines and the dots of the tracks and the
                    POIs in strokes.rs, the fills of the POIs and the colour of the areas from the
                    `Scene`). layer.rs also holds
-                   the WMS of the BfN (`TileLayer`)
+                   the WMS of the BfN and the routes of Waymarked Trails (`TileLayer`, `Routes`)
 src/areas/         the protected areas along a track: the WFS of the BfN (bfn/, with the read of the
                    GeoJSON answer in geojson.rs and the `Intersects` filters along the track in
                    filter.rs), Overpass (overpass/), the parts of a track near a region, the
@@ -821,6 +821,14 @@ A milestone that adds a module adds its line here.
   Map box, the map box takes every row below the header, and the profile keeps its rows below
   the screen. The map draws inside
   the frame of its box. A draw test finds a box with `box_rows(rows, title)`.
+- `zt`, and `t` inside the Map box, toggle the marked routes of Waymarked Trails
+  (`App::trails`, off at the start, not stored). `layer::Routes::of` gives the kinds of the
+  activity: hiking for a hike and a fastpack trip, cycling and MTB for a bike trip.
+  `MapSpec::routes` carries them, and the map task fetches them after the BfN overlay with the
+  same first-tile rule (`overlays` with one `Half` per layer). A render `Overlay` without a
+  `color` keeps the colours of its tiles. The credit row adds `layer::ROUTES_CREDIT`, because
+  the CC BY-SA licence asks for it on the map. No test asks Waymarked Trails:
+  `Sources::below` serves the routes at `<base>/waymarked/<kind>/`.
 - The legend is one row in the bottom border of the Map box, right aligned, and off at the start.
   `zl` shows it. It names the tracks, the POI groups and the areas that the map shows, and it
   draws only when the border holds it. The area entries need the overlay in the picture.

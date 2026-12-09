@@ -7,7 +7,7 @@ use tuilibr::pictures::kitty::protocol::Crop;
 use crate::{
     map::{
         MapSpec,
-        layer::{self, OVERLAY_MIN_ZOOM},
+        layer::{self, OVERLAY_MIN_ZOOM, ROUTES_CREDIT},
     },
     model::MapLayer,
     tui::{
@@ -20,11 +20,15 @@ use crate::{
 /// The pointer from the credit row to the full credits in the help.
 const SOURCES_POINTER: &str = "? sources";
 
-/// The short credit of the layer and the pointer to the help, in `width` columns. When
-/// `low_zoom` is `true`, `za` wants the overlay below `OVERLAY_MIN_ZOOM`, and the row says from
-/// which zoom the areas show.
-fn credit(layer: MapLayer, low_zoom: bool, width: usize) -> String {
-    let short = layer::attribution(layer, 0);
+/// The short credit of the layer and the pointer to the help, in `width` columns. With
+/// `routes`, the credit of Waymarked Trails follows, because its licence asks for it on the map.
+/// When `low_zoom` is `true`, `za` wants the overlay below `OVERLAY_MIN_ZOOM`, and the row says
+/// from which zoom the areas show.
+fn credit(layer: MapLayer, (low_zoom, routes): (bool, bool), width: usize) -> String {
+    let mut short = layer::attribution(layer, 0);
+    if routes {
+        short = format!("{short} · {ROUTES_CREDIT}");
+    }
     if !low_zoom {
         return format!("{short} · {SOURCES_POINTER}");
     }
@@ -69,7 +73,12 @@ pub(super) fn draw_tiles(
     let text = if let Some(error) = &error {
         format!("The {} tiles do not load: {error}", layer.name())
     } else if shown {
-        credit(layer, low_zoom, usize::from(width.saturating_sub(1)))
+        let routes = !spec.routes.is_empty();
+        credit(
+            layer,
+            (low_zoom, routes),
+            usize::from(width.saturating_sub(1)),
+        )
     } else {
         format!("Loading the {} tiles…", layer.name())
     };
@@ -111,14 +120,23 @@ mod tests {
 
     #[test]
     fn a_narrow_credit_row_takes_the_short_form_of_the_zoom() {
-        let wide = credit(MapLayer::OsmStandard, true, 80);
+        let wide = credit(MapLayer::OsmStandard, (true, false), 80);
         assert_eq!(
             wide,
             "© OSM contributors · BfN areas from zoom 8 · ? sources"
         );
-        let narrow = credit(MapLayer::OsmStandard, true, 40);
+        let narrow = credit(MapLayer::OsmStandard, (true, false), 40);
         assert_eq!(narrow, "© OSM contributors · areas from z8 · ? sources");
-        let plain = credit(MapLayer::OsmStandard, false, 10);
+        let plain = credit(MapLayer::OsmStandard, (false, false), 10);
         assert_eq!(plain, "© OSM contributors · ? sources");
+    }
+
+    #[test]
+    fn the_routes_add_their_credit_to_the_row() {
+        assert_eq!(
+            credit(MapLayer::OsmStandard, (false, true), 10),
+            "© OSM contributors · routes © waymarkedtrails.org · ? sources"
+        );
+        assert!(credit(MapLayer::CyclOsm, (true, true), 40).contains("waymarkedtrails.org"));
     }
 }

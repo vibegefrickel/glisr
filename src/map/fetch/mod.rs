@@ -29,6 +29,7 @@ use reqwest::{
     StatusCode,
     header::{
         CACHE_CONTROL, ETAG, EXPIRES, HeaderMap, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED,
+        REFERER,
     },
 };
 
@@ -218,6 +219,9 @@ impl TileFetch {
             return expired(cached, anyhow!("the tile server blocks the requests"));
         }
         let mut request = self.client.get(&url);
+        if matches!(layer, TileLayer::Routes(_)) {
+            request = request.header(REFERER, super::layer::WAYMARKED_REFERER);
+        }
         if let Some(meta) = cached.as_ref().and_then(|cached| cached.meta.as_ref()) {
             if let Some(etag) = &meta.etag {
                 request = request.header(IF_NONE_MATCH, etag);

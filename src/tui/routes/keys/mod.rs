@@ -43,6 +43,9 @@ pub(crate) enum Action {
     ToggleAreas,
     /// `zl`: shows or hides the legend of the map colours.
     ToggleLegend,
+    /// `zt`: shows or hides the marked routes of Waymarked Trails on the tile map. Inside the Map
+    /// box, `t` does the same.
+    ToggleTrails,
     /// `r`: fetches the protected areas and the POIs of the track on top again, only in the
     /// boxes of the POIs and of the areas.
     Fetch,
@@ -110,7 +113,7 @@ impl Action {
 }
 
 /// The keys after a prefix, for the key handler and for the hint in the status bar.
-pub(crate) const PREFIXES: [Pair<Action>; 13] = [
+pub(crate) const PREFIXES: [Pair<Action>; 14] = [
     pair("g", "g", "top", Action::First),
     pair("g", "p", "list", Action::OpenList),
     pair("g", "w", "weather", Action::OpenWeather),
@@ -129,6 +132,7 @@ pub(crate) const PREFIXES: [Pair<Action>; 13] = [
     pair("z", "m", "map layer", Action::NextLayer),
     pair("z", "a", "areas", Action::ToggleAreas),
     pair("z", "l", "legend", Action::ToggleLegend),
+    pair("z", "t", "trails", Action::ToggleTrails),
 ];
 
 /// The keys that open the POI under the cursor outside glisr.

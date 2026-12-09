@@ -75,6 +75,12 @@ glisr replaces steps 2, 3 and 5 with its own data. It keeps links to the website
 - CyclOSM serves `https://{a|b|c}.tile-cyclosm.openstreetmap.fr/cyclosm/{z}/{x}/{y}.png`.
   OpenStreetMap France runs it under the tile usage policy of the OSMF. The attribution is
   `© OpenStreetMap contributors · CyclOSM & OSM-FR`.
+- Waymarked Trails serves the marked routes at
+  `https://tile.waymarkedtrails.org/{hiking|cycling|mtb}/{z}/{x}/{y}.png`. Each tile is a
+  transparent PNG of 256 px with a palette. A tile has an `ETag` and expires after 3 hours
+  (2026-12-09). The terms of the site (read on 2026-12-09) allow the overlay in other sites at a
+  moderate rate. They ask for a cache, a correct referrer and no bulk download. The tiles are
+  CC BY-SA 3.0 DE, and the credit names OpenStreetMap and the site.
 - The tile usage policy of the OSMF (read on 2026-11-26) applies to OSM Standard and CyclOSM.
   glisr asks basemap.de in the same way. The rules of the policy:
   - An app sends a User-Agent that names it and no `no-cache` header.
@@ -384,6 +390,15 @@ replace two decisions of the first Gear plan: "No tokio, no `Msg`" and "No pictu
   maintainer compared 12 styles and removed OpenTopoMap. The stored key `opentopomap` reads as
   OSM Standard, and the trim of the tile cache erases its directory. Another unknown key also
   reads as OSM Standard, with a warning.
+- **Marked routes** (2026-12-09). `zt`, and `t` inside the Map box, show the marked routes of
+  Waymarked Trails over the tile map. The overlay is off at the start, and glisr does not store
+  it. A hike and a fastpack trip show the hiking routes. A bike trip shows the cycling routes
+  and the MTB routes, because the maintainer rides gravel and easy single trails. The tiles
+  keep their colours at 0.8 of their alpha, over the BfN overlay and under the tracks. Each
+  kind asks for its first tile alone and stops when that tile fails. The credit row names
+  `routes © waymarkedtrails.org`, and the legend names each kind. glisr sends its User-Agent
+  and, as the terms ask, the `Referer` `https://github.com/vibegefrickel/glisr`
+  (`layer::WAYMARKED_REFERER`, the maintainer, 2026-12-09).
 - **Map colours.** The planned track and the tracked track have two colours from the terminal
   palette, blue and red by default. The selected track draws on top and the other track dim.
   Before the tracks draw, the render lowers the saturation of the tiles and blends them toward
@@ -955,10 +970,11 @@ holds the jumps, `o` the external websites and `z` the view. Rare actions are co
 | `s` `J` `K` | Weather | stars a place, moves it one step |
 | `Tab` | Transport | the other pane. In the search, the other field: from or to |
 | `h` `j` `k` `l` | Routes, the right pane | the focus of the boxes. `h` in the left column gives the focus to the list |
-| `i` `e` Esc | Routes, a box | enter the box, leave it. Inside the Map box, `h` `j` `k` `l` pan, and `m` and `a` change the layer and the overlay |
+| `i` `e` Esc | Routes, a box | enter the box, leave it. Inside the Map box, `h` `j` `k` `l` pan, and `m`, `a` and `t` change the layer, the areas and the routes |
 | `zm` | Routes | the next tile layer |
 | `za` | Routes | toggles the overlay of the protected areas |
 | `zl` | Routes | hides or shows the legend of the map colours in the bottom border of the Map box, off at the start |
+| `zt` | Routes | toggles the marked routes of Waymarked Trails on the tile map, off at the start |
 | `=` `-` | Routes, the Map box | the tile map zooms one level, between zoom 0 and zoom 19 |
 | `0` | Routes, the Map box | the tile map fits the tracks again and leaves the POI box |
 | Ctrl+wheel | Routes, the map | zooms at the pointer |
@@ -1023,6 +1039,30 @@ its milestones and its worker split are in `docs/OFFLINE-PLAN.md`. O0 to O4 are 
 (2026-12-08), and O4b draws the protected areas on the map from the offline copy. The
 maintainer dropped O5, the offline map. The open task of O0, the BfN terms of use, waits for
 the maintainer.
+
+## Later
+
+These items have no milestone yet.
+
+- **Full DACH support.** The offline copy covers Germany and the Czech Republic today. A later
+  coverage adds Austria and Switzerland, and maybe Poland. The work:
+  - Add the Geofabrik extracts of the new countries to `offline.regions`.
+  - Add the states of the new countries to `offline::states`: 9 states of Austria, 26 cantons
+    of Switzerland and 16 voivodeships of Poland.
+  - The BfN covers Germany only. The protected areas of the new countries come from the OSM
+    data of the offline copy. Make sure that their classes match the OSM tags there.
+  - The step `dem` loads the tiles of the new cells.
+  - TopPlusOpen of the BKG is a topographic map of Europe with detail up to z16. As an offline
+    map, z0–14 takes about 4 GiB for Germany and the Czech Republic, and about 8 GiB with
+    Poland, Austria and Switzerland. Each further zoom level takes about 3 times more. The
+    numbers come from a sample of 2026-12-09, with an error of about 30 %. The BKG gives no
+    file download, so a copy needs millions of WMTS requests. Ask the BKG before a copy.
+- **swisstopo Pixelkarte.** A map layer for trips in Switzerland. The URL is
+  `https://wmts.geo.admin.ch/1.0.0/ch.swisstopo.pixelkarte-farbe/default/current/3857/{z}/{x}/{y}.jpeg`.
+  The server sends JPEG only, about 20 KiB per tile at z12, with `max-age=3600` (2026-12-09).
+  The tile cache and the render accept only PNG today (`map::fetch::is_png`,
+  `ImageFormat::Png`), so the layer needs a JPEG decode. Outside Switzerland, the layer has no
+  tiles. Read the terms of swisstopo before the work. The credit is `© swisstopo`.
 
 ## Open questions
 

@@ -39,7 +39,11 @@ use crate::{
         corridor::{self, METRES_PER_DEGREE},
     },
     chart::{fit::Fit, track::Viewport},
-    map::{self, MapSpec, Pin, Stroke, layer::OVERLAY_MIN_ZOOM, tiles::MapFrame},
+    map::{
+        self, MapSpec, Pin, Stroke,
+        layer::{OVERLAY_MIN_ZOOM, Routes},
+        tiles::MapFrame,
+    },
     model::{Adventure, Coordinate, TrackKind},
     tracks::shape::Shapes,
     tui::{
@@ -161,12 +165,18 @@ fn draw_whole(
             .map(|fitted| view_frame(app, fitted, (inner, window), (cell.width, cell.height)));
         let low = map_frame.is_some_and(|map_frame| map_frame.zoom < OVERLAY_MIN_ZOOM);
         let overlay = wanted && !low && (offline || !app.map.overlay_waits(Instant::now()));
+        let routes = if app.trails {
+            Routes::of(adventure.activity)
+        } else {
+            &[]
+        };
         let spec = map_frame.map(|map_frame| MapSpec {
             adventure: adventure.id,
             layer: adventure.map_layer,
             frame: map_frame,
             strokes: strokes.clone(),
             overlay,
+            routes,
             pins: pins.clone(),
             marker: app.marker_point(),
         });
@@ -175,11 +185,12 @@ fn draw_whole(
             credit = Some(row);
             if shown {
                 // The legend names only the overlay that the picture shows.
-                return (credit, Legend::new(app.legend, adventure, pois, overlay));
+                let legend = Legend::new(app.legend, adventure, pois, (overlay, routes));
+                return (credit, legend);
             }
         }
     }
-    let legend = Legend::new(app.legend, adventure, pois, false);
+    let legend = Legend::new(app.legend, adventure, pois, (false, &[]));
     let Some(shapes) = app.shapes.get(&adventure.id) else {
         return (credit, legend);
     };

@@ -1,5 +1,5 @@
 //! The legend of the map colours: one row in the bottom border of the Map box, right aligned.
-//! `zl` hides it and shows it again. It names the tracks, the POI groups and the overlay that the
+//! `zl` hides it and shows it again. It names the tracks, the POI groups and the overlays that the
 //! map shows.
 
 use ratatui::{
@@ -11,6 +11,7 @@ use ratatui::{
 };
 
 use crate::{
+    map::layer::Routes,
     model::{Adventure, PoiGroup, TrackKind},
     tui::{
         frame::display_width,
@@ -26,13 +27,14 @@ const GAP: usize = 2;
 pub(in crate::tui::routes::draw) struct Legend(Vec<(&'static str, Style, &'static str)>);
 
 impl Legend {
-    /// The entries for what the map shows: the tracks of `adventure`, the four POI groups and the
-    /// areas. `shown` is `false` while `zl` hides the legend.
+    /// The entries for what the map shows: the tracks of `adventure`, the four POI groups, the
+    /// areas and the kinds of marked routes. `shown` is `false` while `zl` hides the legend.
+    /// The routes keep the colours of Waymarked Trails, so their mark has no colour.
     pub(in crate::tui::routes::draw) fn new(
         shown: bool,
         adventure: &Adventure,
         pois: bool,
-        areas: bool,
+        (areas, routes): (bool, &[Routes]),
     ) -> Self {
         if !shown {
             return Self::default();
@@ -49,6 +51,11 @@ impl Legend {
         if areas {
             entries.push(("■", fg(AREA_COLOR), "Protected area"));
         }
+        entries.extend(
+            routes
+                .iter()
+                .map(|routes| ("┅", Style::new(), routes.name())),
+        );
         Self(entries)
     }
 

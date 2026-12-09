@@ -417,6 +417,22 @@ const OTHER_BOXES: [DetailBox; 4] = [
 ];
 
 #[test]
+fn t_in_the_map_box_and_zt_everywhere_toggle_the_marked_routes() {
+    let mut app = on_ridge();
+    assert!(!app.trails, "off at the start");
+    inside(&mut app, DetailBox::Map);
+    assert_eq!(app.apply(Action::NextActivity), None);
+    assert!(app.trails);
+    assert_eq!(app.status.text, "marked routes: shown on the tile map");
+    inside(&mut app, DetailBox::Notes);
+    assert_eq!(app.apply(Action::NextActivity), None);
+    assert!(app.trails, "`t` does nothing in another box");
+    app.apply(Action::ToggleTrails);
+    assert!(!app.trails);
+    assert_eq!(app.inside_box(), Some(DetailBox::Notes));
+}
+
+#[test]
 fn the_zoom_keys_work_only_in_the_map_box() {
     let mut app = on_ridge();
     // Without the tile map in view, `=` in the map box says so.

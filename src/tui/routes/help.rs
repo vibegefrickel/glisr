@@ -37,7 +37,7 @@ const COLUMNS: [&[Section<'static>]; 2] = [
                 ("h j k l", "focus a box, h: the list"),
                 ("i enter", "enter a box, esc/q leave"),
                 ("hjkl =-0", "map: pan / zoom / fit"),
-                ("m a", "in the map: layer / areas"),
+                ("m a t", "map: layer/areas/trails"),
                 ("jk enter", "POIs, links: move/open"),
                 ("a e x JK", "link add/edit/remove/move"),
                 ("r", "POIs, areas: fetch again"),
@@ -117,6 +117,7 @@ fn source_columns(dates: &Dates) -> [Vec<Group>; 2] {
                 vec![
                     ("OSM", tiles(MapLayer::OsmStandard)),
                     ("CyclOSM", tiles(MapLayer::CyclOsm)),
+                    ("routes", layer::ROUTES_ATTRIBUTION.to_owned()),
                 ],
             ),
             (
@@ -212,6 +213,7 @@ mod tests {
             "rights reserved",
             "Natural Earth (public",
             "Open-Meteo.com, CC BY 4.0",
+            "waymarkedtrails.org,",
         ] {
             assert!(text.contains(line), "{line}: {text}");
         }
@@ -230,7 +232,7 @@ mod tests {
             "Prefixes",
             "Commands",
             "map: pan / zoom / fit",
-            "in the map: layer / areas",
+            "m a t    map: layer/areas/trails",
             "link add/edit/remove/move",
             "POIs, areas: fetch again",
             "gg gp gw top / list / weather",
@@ -238,7 +240,7 @@ mod tests {
             "oA       change outdooractive",
             "ob og    brouter / google maps",
             "oo ow zm osm / website / map layer",
-            "za zl    areas / legend",
+            "za zl zt areas / legend / trails",
             ":import",
             ":merge",
             ":split",

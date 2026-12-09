@@ -188,6 +188,7 @@ fn a_burst_of_messages_reaches_the_routes_tab_in_one_drain() {
         },
         strokes: Vec::new(),
         overlay: false,
+        routes: &[],
         pins: Vec::new(),
         marker: None,
     };

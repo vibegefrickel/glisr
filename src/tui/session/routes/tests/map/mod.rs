@@ -12,6 +12,7 @@ use tuilibr::{
 };
 
 mod overlay;
+mod trails;
 
 use super::*;
 use crate::{

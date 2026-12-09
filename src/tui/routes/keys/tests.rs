@@ -123,6 +123,7 @@ fn z_changes_the_view_of_the_map() {
     assert_eq!(pair_of(&mut map, 'z', 'm'), Some(Action::NextLayer));
     assert_eq!(pair_of(&mut map, 'z', 'a'), Some(Action::ToggleAreas));
     assert_eq!(pair_of(&mut map, 'z', 'l'), Some(Action::ToggleLegend));
+    assert_eq!(pair_of(&mut map, 'z', 't'), Some(Action::ToggleTrails));
 }
 
 #[test]

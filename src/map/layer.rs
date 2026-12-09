@@ -1,4 +1,4 @@
-//! The tile servers of the two layers, their URLs and their attribution texts, pure.
+//! The tile servers of the two map layers and of the overlays, their URLs and their attribution texts, pure.
 //!
 //! OSM Standard (run by the OSMF) and CyclOSM (run by OpenStreetMap France) follow the tile
 //! usage policy of the OSMF: a User-Agent that names the app, a local cache that honours
@@ -11,9 +11,16 @@
 //! `REQUEST`, `VERSION`. The overlay asks for two
 //! layers, the Nationalparke and the Naturschutzgebiete, and the render tints both in the colour
 //! of the areas.
+//!
+//! The overlay of the marked routes comes from Waymarked Trails, one transparent PNG per tile
+//! and kind of route. Its terms (2026-12-09) allow moderate access with a cache and no bulk
+//! download. The tiles are CC BY-SA 3.0 DE, and the credit names OSM and the site.
 
 use super::tiles::{MapFrame, TileId};
-use crate::{areas::bfn, model::MapLayer};
+use crate::{
+    areas::bfn,
+    model::{Activity, MapLayer},
+};
 
 /// The smallest zoom of the overlay of the BfN. One tile with the five layers of the former
 /// green overlay took 7.5 s to 15 s at zoom 5, 6.0 s at zoom 6, 3.3 s at zoom 7, 1.0 s at zoom 8, 0.5 s at
@@ -29,7 +36,60 @@ pub(crate) enum TileLayer {
     /// Nationalparke, purple. The other classes of the BfN stay off the map, because their
     /// hatchings and dots hide the map (2026-12-05).
     NationalParks,
+    /// The marked routes of one kind from Waymarked Trails.
+    Routes(Routes),
 }
+
+/// A kind of marked route of Waymarked Trails, one tile layer each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Routes {
+    Hiking,
+    Cycling,
+    Mtb,
+}
+
+impl Routes {
+    /// The routes for `activity`: a bike trip on gravel and easy single trails gets the cycling
+    /// and the MTB routes.
+    pub(crate) const fn of(activity: Activity) -> &'static [Self] {
+        match activity {
+            Activity::Hike | Activity::Fastpack => &[Self::Hiking],
+            Activity::Bike => &[Self::Cycling, Self::Mtb],
+        }
+    }
+
+    /// The path of the layer on the server of Waymarked Trails.
+    const fn path(self) -> &'static str {
+        match self {
+            Self::Hiking => "hiking",
+            Self::Cycling => "cycling",
+            Self::Mtb => "mtb",
+        }
+    }
+
+    /// The name in the legend and in the status row.
+    pub(crate) const fn name(self) -> &'static str {
+        match self {
+            Self::Hiking => "Hiking routes",
+            Self::Cycling => "Cycling routes",
+            Self::Mtb => "MTB routes",
+        }
+    }
+}
+
+/// The URL template of Waymarked Trails. `{route}` is the path of a kind of route.
+const WAYMARKED: &str = "https://tile.waymarkedtrails.org/{route}/{z}/{x}/{y}.png";
+
+/// The Referer of the requests to Waymarked Trails: its terms ask for a correct referrer, and the
+/// repository of glisr names the app (the maintainer, 2026-12-09).
+pub(crate) const WAYMARKED_REFERER: &str = env!("CARGO_PKG_REPOSITORY");
+
+/// The full credit of the routes for the sources page.
+pub(crate) const ROUTES_ATTRIBUTION: &str =
+    "© waymarkedtrails.org, OSM contributors, CC BY-SA 3.0 DE";
+
+/// The short credit of the routes for the credit row below the map.
+pub(crate) const ROUTES_CREDIT: &str = "routes © waymarkedtrails.org";
 
 impl From<MapLayer> for TileLayer {
     fn from(layer: MapLayer) -> Self {
@@ -44,13 +104,16 @@ impl TileLayer {
             Self::Map(layer) => layer.key(),
             Self::NatureReserves => "bfn-nature-reserves",
             Self::NationalParks => "bfn-national-parks",
+            Self::Routes(Routes::Hiking) => "waymarked-hiking",
+            Self::Routes(Routes::Cycling) => "waymarked-cycling",
+            Self::Routes(Routes::Mtb) => "waymarked-mtb",
         }
     }
 
     /// The layers of the WMS of the BfN, the lowest first. A map layer has none.
     const fn wms_layers(self) -> Option<&'static str> {
         match self {
-            Self::Map(_) => None,
+            Self::Map(_) | Self::Routes(_) => None,
             Self::NatureReserves => Some("Naturschutzgebiete"),
             Self::NationalParks => Some("Nationalparke"),
         }
@@ -92,13 +155,15 @@ pub(crate) fn attribution(layer: MapLayer, width: usize) -> String {
         .unwrap_or(shortest)
 }
 
-/// The URL templates of the layers. A test points both at its local server.
+/// The URL templates of the layers. A test points each at its local server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Sources {
     osm_standard: String,
     cyclosm: String,
     /// The WMS of the protected areas of the BfN.
     wms: String,
+    /// The routes of Waymarked Trails, with `{route}`.
+    waymarked: String,
 }
 
 impl Default for Sources {
@@ -107,13 +172,14 @@ impl Default for Sources {
             osm_standard: OSM_STANDARD.to_owned(),
             cyclosm: CYCLOSM.to_owned(),
             wms: bfn::WMS.to_owned(),
+            waymarked: WAYMARKED.to_owned(),
         }
     }
 }
 
 impl Sources {
-    /// The templates `<base>/<layer>/{z}/{x}/{y}.png` and the WMS `<base>/wms`, for the test
-    /// server.
+    /// The templates `<base>/<layer>/{z}/{x}/{y}.png`, the WMS `<base>/wms` and the routes
+    /// `<base>/waymarked/<route>/{z}/{x}/{y}.png`, for the test server.
     #[cfg(test)]
     pub(crate) fn below(base: &str) -> Self {
         let template = |layer: MapLayer| format!("{base}/{}/{{z}}/{{x}}/{{y}}.png", layer.key());
@@ -121,6 +187,7 @@ impl Sources {
             osm_standard: template(MapLayer::OsmStandard),
             cyclosm: template(MapLayer::CyclOsm),
             wms: format!("{base}/wms"),
+            waymarked: format!("{base}/waymarked/{{route}}/{{z}}/{{x}}/{{y}}.png"),
         }
     }
 
@@ -128,13 +195,11 @@ impl Sources {
     /// to tile, so the requests spread over the servers. The overlay asks the WMS for a
     /// transparent PNG of the box of the tile.
     pub(crate) fn url(&self, layer: impl Into<TileLayer>, tile: TileId) -> String {
-        let layer = match layer.into() {
-            TileLayer::Map(layer) => layer,
+        let template = match layer.into() {
+            TileLayer::Map(MapLayer::OsmStandard) => &self.osm_standard,
+            TileLayer::Map(MapLayer::CyclOsm) => &self.cyclosm,
+            TileLayer::Routes(routes) => &self.waymarked.replace("{route}", routes.path()),
             overlay => return self.wms_url(overlay.wms_layers().unwrap_or_default(), tile),
-        };
-        let template = match layer {
-            MapLayer::OsmStandard => &self.osm_standard,
-            MapLayer::CyclOsm => &self.cyclosm,
         };
         let subdomain = SUBDOMAINS[usize::try_from((tile.x + tile.y) % 3).unwrap_or_default()];
         template
@@ -145,12 +210,14 @@ impl Sources {
     }
 
     /// The template of `layer` without the subdomain label `{s}.`, so the three subdomains of
-    /// CyclOSM give one server. The wait after a "blocked" answer keys on it.
+    /// CyclOSM give one server, and the kinds of routes too. The wait after a "blocked" answer
+    /// keys on it.
     pub(crate) fn server(&self, layer: impl Into<TileLayer>) -> String {
         match layer.into() {
             TileLayer::Map(MapLayer::OsmStandard) => &self.osm_standard,
             TileLayer::Map(MapLayer::CyclOsm) => &self.cyclosm,
             TileLayer::NatureReserves | TileLayer::NationalParks => &self.wms,
+            TileLayer::Routes(_) => &self.waymarked,
         }
         .replace("{s}.", "")
     }
@@ -246,6 +313,32 @@ mod tests {
         for layer in MapLayer::ALL {
             assert!(attribution(layer, 10).starts_with('©'));
         }
+    }
+
+    #[test]
+    fn each_kind_of_route_has_its_layer_on_one_server() {
+        let sources = Sources::default();
+        assert_eq!(
+            sources.url(TileLayer::Routes(Routes::Hiking), TILE),
+            "https://tile.waymarkedtrails.org/hiking/12/2170/1386.png"
+        );
+        assert_eq!(
+            sources.server(TileLayer::Routes(Routes::Cycling)),
+            sources.server(TileLayer::Routes(Routes::Mtb))
+        );
+        let below = Sources::below("http://127.0.0.1:9");
+        assert_eq!(
+            below.url(TileLayer::Routes(Routes::Mtb), TILE),
+            "http://127.0.0.1:9/waymarked/mtb/12/2170/1386.png"
+        );
+        assert_eq!(
+            TileLayer::Routes(Routes::Cycling).key(),
+            "waymarked-cycling"
+        );
+        assert_eq!(TileLayer::Routes(Routes::Hiking).wms_layers(), None);
+        assert_eq!(Routes::of(Activity::Hike), [Routes::Hiking]);
+        assert_eq!(Routes::of(Activity::Fastpack), [Routes::Hiking]);
+        assert_eq!(Routes::of(Activity::Bike), [Routes::Cycling, Routes::Mtb]);
     }
 
     #[test]

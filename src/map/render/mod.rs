@@ -84,10 +84,11 @@ pub(crate) struct TrackLine {
 
 /// The tiles of a transparent layer over the map, such as the WMS of the BfN. Each pixel takes
 /// `color` with its own alpha times `strength`, so the layer shows its shapes in one colour.
+/// Without `color`, each pixel keeps its own colour, as the routes of Waymarked Trails do.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Overlay {
     pub(crate) tiles: Vec<(Placed, Vec<u8>)>,
-    pub(crate) color: [u8; 3],
+    pub(crate) color: Option<[u8; 3]>,
     /// The alpha of a full pixel, from 0.0 to 1.0.
     pub(crate) strength: f64,
 }
@@ -95,7 +96,8 @@ pub(crate) struct Overlay {
 /// What the map draws over the tiles, from the bottom up.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Scene {
-    /// The overlay of the BfN WMS, when no offline file gives `areas`.
+    /// The overlay of the BfN WMS, when no offline file gives `areas`, then the routes of
+    /// Waymarked Trails, so the areas do not tint the routes.
     pub(crate) overlays: Vec<Overlay>,
     /// The protected areas of the offline file in the box of the picture.
     pub(crate) areas: Vec<geo::MultiPolygon<f64>>,
@@ -189,7 +191,8 @@ pub(crate) fn render(
     picture
 }
 
-/// Blends the tiles of `overlay` over the canvas in its colour.
+/// Blends the tiles of `overlay` over the canvas in its colour, else in the colours of its
+/// tiles.
 fn tint(base: &mut RgbImage, canvas: Canvas, overlay: &Overlay) {
     let mut layer = RgbaImage::new(canvas.width, canvas.height);
     for (placed, bytes) in &overlay.tiles {
@@ -203,7 +206,8 @@ fn tint(base: &mut RgbImage, canvas: Canvas, overlay: &Overlay) {
         if share <= 0.0 {
             continue;
         }
-        for (channel, color) in pixel.0.iter_mut().zip(overlay.color) {
+        let color = overlay.color.unwrap_or([over[0], over[1], over[2]]);
+        for (channel, color) in pixel.0.iter_mut().zip(color) {
             let mixed = f64::from(*channel) * (1.0 - share) + f64::from(color) * share;
             *channel = u8::try_from(tuilibr::cells::round_to_u16(mixed.clamp(0.0, 255.0)))
                 .unwrap_or(u8::MAX);

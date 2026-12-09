@@ -41,9 +41,10 @@ and Gear. `H` and `L` change the tab, and a click on a tab selects it.
     class and the name. The BfN says that its data is not suitable for planning. The overlay of the map shows all protected areas in red, apart from the green
     and the magenta of the tracks. With the offline copy, the map draws the areas of the copy,
     also in the Czech Republic. Without it, the map asks the map service of the BfN, for Germany
-    only. `za` shows or hides the overlay. The bottom border of the Map box holds a legend
+    only. `za` shows or hides the overlay. `zt` shows the marked routes of Waymarked Trails:
+    the hiking routes for a hike, the cycling and MTB routes for a bike trip. The bottom border of the Map box holds a legend
     of the colours of the tracks, the POIs and the overlay, and `zl` hides it. In the Map box, `=` and `-` zoom the tile map one level, `0` fits
-    the tracks again, and inside the box `m` and `a` change the layer and the overlay. The elevation profile
+    the tracks again, and inside the box `m`, `a` and `t` change the layer, the areas and the routes. The elevation profile
     shows the part of the track in the map, with its km range in the legend. Ctrl and the wheel over the map zoom at the pointer. A drag with the left button pans
     the map.
   - Four boxes list the POIs within 500 m of the track from OpenStreetMap, one box per group:

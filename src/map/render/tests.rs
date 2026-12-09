@@ -307,7 +307,7 @@ fn an_overlay_tints_its_shapes_and_leaves_its_gaps() {
                 (placed(-100, -100), bytes),
                 (placed(-100, 156), b"no png".to_vec()),
             ],
-            color: [0x7b, 0x3f, 0xbf],
+            color: Some([0x7b, 0x3f, 0xbf]),
             strength: 0.5,
         }],
         ..Scene::default()
@@ -316,6 +316,22 @@ fn an_overlay_tints_its_shapes_and_leaves_its_gaps() {
     let tinted = pixel(&picture, 10, 10);
     assert!(near(tinted, [189, 159, 223]), "{tinted:?}");
     assert_eq!(pixel(&picture, 40, 10), WHITE);
+}
+
+#[test]
+fn an_overlay_without_a_colour_keeps_the_colours_of_its_tiles() {
+    let tiles = [(placed(-100, -100), png(WHITE))];
+    let scene = Scene {
+        overlays: vec![Overlay {
+            tiles: vec![(placed(-100, -100), rgba_png(BLUE, 255))],
+            color: None,
+            strength: 0.5,
+        }],
+        ..Scene::default()
+    };
+    let picture = render(&frame(), &tiles, &scene, PLAIN);
+    let blended = pixel(&picture, 10, 10);
+    assert!(near(blended, [128, 128, 247]), "{blended:?}");
 }
 
 #[test]

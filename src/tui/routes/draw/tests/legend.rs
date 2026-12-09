@@ -128,6 +128,22 @@ fn the_overlay_without_pois_and_the_pois_without_the_overlay() {
 }
 
 #[test]
+fn the_marked_routes_join_the_legend_and_the_credit() {
+    let mut app = on_ridge();
+    app.legend = true;
+    app.apply(Action::ToggleAreas);
+    app.apply(Action::ToggleTrails);
+    let text = screen(&with_picture(&mut app));
+    assert!(
+        text.contains(&format!("{TRACKS}  ┅ Hiking routes")),
+        "{text}"
+    );
+    // The licence of the routes asks for their credit on the map, in the last row of the column.
+    let end = screen(&with_picture_of(&mut app, 200, usize::MAX));
+    assert!(end.contains("routes © waymarkedtrails.org"), "{end}");
+}
+
+#[test]
 fn without_pois_and_without_the_overlay_the_legend_names_the_tracks() {
     let mut app = on_ridge();
     app.legend = true;

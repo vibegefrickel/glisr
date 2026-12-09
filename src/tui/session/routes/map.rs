@@ -22,7 +22,7 @@ use crate::{
     map::{
         MapPicture, MapSpec, cache,
         fetch::{Blocked, TileFetch},
-        layer::{Sources, TileLayer},
+        layer::{Routes, Sources, TileLayer},
         render::{self, Look, Overlay, Scene, TrackLine},
         tiles::{MapFrame, Placed},
     },
@@ -176,7 +176,7 @@ impl Session {
 /// The tiles of `spec` from the cache or the servers, then the picture, and the bytes that came
 /// from the servers. A picture with no tile at all is an error. A missing tile leaves a gap. The
 /// protected areas come from the offline file, else from the WMS of the BfN. A missing tile of
-/// the overlay leaves no area there and does not count as a gap.
+/// an overlay leaves no area or route there and does not count as a gap.
 async fn picture(
     tiles: &MapTiles,
     spec: &MapSpec,
@@ -213,7 +213,7 @@ async fn picture(
         scene.areas = areas;
         None
     } else if spec.overlay && !fetched.arrived.is_empty() {
-        let overlays = overlays(&fetch, &spec.frame.tiles(), scene.area_color).await;
+        let overlays = overlays(&fetch, &spec.frame.tiles(), &bfn_halves(scene.area_color)).await;
         downloaded += overlays.downloaded;
         // A half that loaded stays on the picture, and only an overlay without any half
         // starts the pause.
@@ -223,6 +223,16 @@ async fn picture(
     } else {
         None
     };
+    if !spec.routes.is_empty() && !fetched.arrived.is_empty() {
+        let layers: Vec<_> = spec
+            .routes
+            .iter()
+            .map(|&routes| Half::routes(routes))
+            .collect();
+        let routes = overlays(&fetch, &spec.frame.tiles(), &layers).await;
+        downloaded += routes.downloaded;
+        scene.overlays.extend(routes.halves);
+    }
     if let Some(error) = fetched.errors.first() {
         tracing::warn!(error, missing = fetched.errors.len(), "fetch the map tiles");
     }
@@ -271,26 +281,56 @@ struct Overlays {
     error: Option<String>,
 }
 
-/// The two halves of the overlay of the BfN. Each half asks for its first tile alone: when that
-/// tile fails without a copy in the cache, the half stops, so a WMS that fails gets one request
-/// per half and not one per tile. The other half still loads. A later tile that fails leaves no
-/// area there.
-async fn overlays(fetch: &TileFetch, tiles: &[Placed], color: [u8; 3]) -> Overlays {
+/// One layer of an overlay: its tiles, its colour and the alpha of a full pixel.
+struct Half {
+    layer: TileLayer,
+    color: Option<[u8; 3]>,
+    strength: f64,
+}
+
+impl Half {
+    /// A kind of route of Waymarked Trails in its own colours. The tracks on top stay clear.
+    const fn routes(routes: Routes) -> Self {
+        Self {
+            layer: TileLayer::Routes(routes),
+            color: None,
+            strength: 0.8,
+        }
+    }
+}
+
+/// The halves of the BfN, both in the one colour of the areas.
+fn bfn_halves(color: [u8; 3]) -> [Half; 2] {
+    let half = |layer| Half {
+        layer,
+        color: Some(color),
+        strength: 0.38,
+    };
+    [
+        half(TileLayer::NationalParks),
+        half(TileLayer::NatureReserves),
+    ]
+}
+
+/// The layers of an overlay: the two halves of the BfN or the kinds of routes. Each layer asks
+/// for its first tile alone: when that tile fails without a copy in the cache, the layer stops,
+/// so a server that fails gets one request per layer and not one per tile. The other layers
+/// still load. A later tile that fails leaves no area or route there.
+async fn overlays(fetch: &TileFetch, tiles: &[Placed], halves: &[Half]) -> Overlays {
     let mut overlays = Overlays::default();
     let Some((first, rest)) = tiles.split_first() else {
         return overlays;
     };
-    // Both layers take the one colour of the areas.
-    let strength = 0.38;
-    for layer in [TileLayer::NationalParks, TileLayer::NatureReserves] {
+    for &Half {
+        layer,
+        color,
+        strength,
+    } in halves
+    {
         let head = fetch.all(layer, &[*first], Timestamp::now()).await;
         overlays.downloaded += head.downloaded;
         if let Some(error) = head.errors.into_iter().next() {
-            tracing::warn!(
-                error,
-                layer = layer.key(),
-                "the overlay of the areas does not load"
-            );
+            tracing::warn!(error, layer = layer.key(), "an overlay does not load");
             overlays.error.get_or_insert(error);
             continue;
         }

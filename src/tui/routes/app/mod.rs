@@ -194,6 +194,8 @@ pub(crate) struct App {
     /// `zl`: the legend of the map colours shows in the bottom border of the Map box. Off at the
     /// start.
     pub(crate) legend: bool,
+    /// `zt`: the marked routes of Waymarked Trails show on the tile map. Off at the start.
+    pub(crate) trails: bool,
     /// The fetches of the POIs.
     pub(crate) pois: Fetches,
     /// The daily forecasts at the start of the tracks, one per adventure.
@@ -273,6 +275,7 @@ impl App {
             areas: Fetches::default(),
             area_overlay: true,
             legend: false,
+            trails: false,
             pois: Fetches::default(),
             forecasts: Forecasts::default(),
             poi_focus: None,
@@ -341,6 +344,7 @@ impl App {
             Action::NextLayer => return self.next_layer(),
             Action::ToggleAreas => self.toggle_areas(),
             Action::ToggleLegend => self.toggle_legend(),
+            Action::ToggleTrails => self.toggle_trails(),
             Action::OpenMaps => return self.open_maps_key(),
             Action::OpenOsm => return self.open_osm_key(),
             Action::OpenWebsite => return self.open_website_key(),

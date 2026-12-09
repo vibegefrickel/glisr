@@ -353,7 +353,14 @@ impl App {
                 self.close_popup();
             }
             (_, Action::Back | Action::Quit) => self.in_box = false,
-            (_, Action::Help | Action::NextLayer | Action::ToggleAreas | Action::ToggleLegend) => {
+            (
+                _,
+                Action::Help
+                | Action::NextLayer
+                | Action::ToggleAreas
+                | Action::ToggleLegend
+                | Action::ToggleTrails,
+            ) => {
                 return ControlFlow::Continue(());
             }
             (_, action) if action.is_command_only() => return ControlFlow::Continue(()),
@@ -366,6 +373,7 @@ impl App {
             (DetailBox::Map, Action::MapLayer) => return ControlFlow::Break(self.next_layer()),
             (DetailBox::Elevation, Action::Left | Action::Right) => self.move_marker(action),
             (DetailBox::Map, Action::Add) => self.toggle_areas(),
+            (DetailBox::Map, Action::NextActivity) => self.toggle_trails(),
             (DetailBox::Pois(_) | DetailBox::Areas, Action::Fetch) => {
                 return ControlFlow::Break(self.fetch_key());
             }

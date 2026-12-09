@@ -42,6 +42,9 @@ pub(crate) struct MapSpec {
     pub(crate) strokes: Vec<Stroke>,
     /// `za` over a box in Germany: the overlay of the BfN.
     pub(crate) overlay: bool,
+    /// `zt`: the marked routes of Waymarked Trails for the activity of the adventure, else
+    /// empty.
+    pub(crate) routes: &'static [layer::Routes],
     /// The POIs along the track on top.
     pub(crate) pins: Vec<Pin>,
     /// The marker of the profile: a red dot with a dark ring at its point.
