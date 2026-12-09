@@ -1,8 +1,6 @@
 //! The stats of invented tracks: with and without elevations, with and without times, with
 //! several segments.
 
-use jiff::Timestamp;
-
 use super::*;
 
 /// A point at `latitude`, 10° east, with an elevation and a time in minutes after 07:00 UTC.
@@ -121,6 +119,21 @@ fn a_pause_counts_in_the_total_time_and_not_in_the_moving_time() {
     let stats = of_segments(&[points], true).unwrap();
     assert_eq!(stats.total_s, Some(60 * 60));
     assert_eq!(stats.moving_s, Some(30 * 60));
+}
+
+#[test]
+fn a_stray_time_years_before_the_trip_adds_no_time() {
+    // The GPS week rollover gives the first point a time about 7 years early.
+    let mut points = walk(&[300.0, 300.0, 300.0], Some(&[0, 15, 30]));
+    points[0].time = Some("2019-04-07T07:00:00Z".parse().unwrap());
+    let stats = of_segments(&[points.clone()], true).unwrap();
+    assert_eq!(stats.total_s, Some(15 * 60));
+    let kept = trusted_times(&points);
+    assert_eq!(kept, [points[1].time.unwrap(), points[2].time.unwrap()]);
+    // A trip of 6 days keeps every time.
+    let long = walk(&[300.0, 300.0], Some(&[0, 6 * 1440]));
+    assert_eq!(trusted_times(&long).len(), 2);
+    assert!(trusted_times(&[]).is_empty());
 }
 
 #[test]

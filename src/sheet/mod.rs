@@ -39,11 +39,7 @@ pub(crate) struct Prepared {
 /// adventure has both. The POIs, the areas and their km belong to that track (`Content`), so
 /// the maps and the profile take it too.
 pub(crate) fn prepare(store: &Store, id: AdventureId) -> Result<Prepared> {
-    let adventure = store
-        .adventures()?
-        .into_iter()
-        .find(|adventure| adventure.id == id)
-        .context("the adventure is gone")?;
+    let adventure = store.adventure(id)?.context("the adventure is gone")?;
     let kind = adventure
         .top_track()
         .with_context(|| format!("\"{}\" has no track for a sheet", adventure.name))?;

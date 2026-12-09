@@ -12,7 +12,6 @@ use serde_json::{Map, Value};
 /// A GeoJSON answer.
 #[derive(Debug, Deserialize)]
 pub(super) struct Collection {
-    #[serde(default)]
     pub(super) features: Features,
 }
 

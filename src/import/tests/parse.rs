@@ -87,6 +87,16 @@ fn an_empty_qty_is_one_and_qty_zero_stays_zero() {
 }
 
 #[test]
+fn a_flag_column_takes_its_word_in_any_case_and_refuses_other_text() {
+    let text = format!("{HEADER}Hat,Worn,,1,85,gram,,0,worn,CONSUMABLE\n");
+    let rows = parse(&text).unwrap();
+    assert!(rows[0].worn && rows[0].consumable);
+    let error = parse(&format!("{HEADER}Tarp,Shelter,,1,217,gram,,0,FALSE,\n")).unwrap_err();
+    assert!(format!("{error:#}").contains("line 2"), "{error:#}");
+    parse(&format!("{HEADER}Tarp,Shelter,,1,217,gram,,0,,0\n")).unwrap_err();
+}
+
+#[test]
 fn a_bad_qty_or_a_broken_record_names_the_line() {
     let error = parse(&format!("{HEADER}Tarp,Shelter,,two,217,gram,,0,,\n")).unwrap_err();
     assert!(format!("{error:#}").contains("line 2"), "{error:#}");

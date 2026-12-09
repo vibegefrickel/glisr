@@ -4,6 +4,8 @@ use std::{path::Path, time::Duration};
 
 use crossterm::event::{KeyEvent, MouseEvent, MouseEventKind};
 
+use crossterm::event::{KeyCode, KeyModifiers};
+
 use super::*;
 use crate::{
     model::{Dropped, Fetched},

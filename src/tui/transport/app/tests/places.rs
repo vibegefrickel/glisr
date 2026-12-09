@@ -156,6 +156,25 @@ fn a_destination_name_asks_the_place_search_and_one_hit_goes_on_with_the_search(
 }
 
 #[test]
+fn a_hit_whose_name_holds_a_date_shows_the_error_and_starts_no_search() {
+    let mut app = app();
+    fill(&mut app, "juni street");
+    assert_eq!(
+        enter(&mut app),
+        Some(Command::FindPlace("juni street".to_owned()))
+    );
+    let name = "Straße des 17. Juni";
+    assert_eq!(
+        app.places_found("juni street", Ok(vec![hit(name, 52.5)])),
+        None
+    );
+    let error = app.status.error.clone().unwrap_or_default();
+    assert!(error.contains("holds a date or a time"), "{error}");
+    assert_eq!(app.lookup, None, "no second place search, so no loop");
+    assert_eq!(app.overlay, Some(Overlay::Search));
+}
+
+#[test]
 fn a_start_name_asks_the_place_search_and_its_hit_becomes_the_start() {
     let mut app = app();
     fill(&mut app, "Brookmere tomorrow at 9");

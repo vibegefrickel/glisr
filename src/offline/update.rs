@@ -265,13 +265,15 @@ pub(super) fn read_export(connection: &Connection, export: &Path) -> anyhow::Res
     ))
 }
 
-/// Removes the downloads and the files between the steps, each by its path, then the empty
-/// download directory. The result counts the removed files.
+/// Removes the downloads and the files between the steps, each by its path, then the extracts of
+/// other regions and the cut downloads that an older run left, then the empty download
+/// directory. The result counts the removed files.
 fn remove(work: &Work, downloads: &[Download], between: Vec<PathBuf>) -> anyhow::Result<String> {
     let files = downloads
         .iter()
         .flat_map(|download| [download.pbf.clone(), download.poly.clone()])
-        .chain(between);
+        .chain(between)
+        .chain(leftovers(&work.downloads)?);
     let mut removed = 0;
     for file in files {
         match std::fs::remove_file(&file) {
@@ -286,6 +288,23 @@ fn remove(work: &Work, downloads: &[Download], between: Vec<PathBuf>) -> anyhow:
         tracing::debug!(%error, "the download directory stays");
     }
     Ok(format!("removed {removed} files"))
+}
+
+/// The extracts, the cut downloads and the outlines in `directory` of a region that left the
+/// config or of a stopped run, each by its path. Each one has some GB, so none stays behind.
+fn leftovers(directory: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for entry in std::fs::read_dir(directory)? {
+        let path = entry?.path();
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let download = [".osm.pbf", ".osm.pbf.part", ".poly"]
+            .iter()
+            .any(|end| name.ends_with(end));
+        if download && path.is_file() {
+            files.push(path);
+        }
+    }
+    Ok(files)
 }
 
 /// Runs one step and writes its line with the time that it took.

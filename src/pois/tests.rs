@@ -278,6 +278,28 @@ async fn the_part_outside_goes_to_overpass_and_its_pois_join_the_offline_pois() 
 }
 
 #[tokio::test]
+async fn offline_pois_and_too_many_queries_keep_the_pois_and_ask_no_web_service() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = crate::offline::testing::source(dir.path());
+    let server = Server::start(vec![("/overpass", Reply::ok(answer()))]).await;
+    let interpreter = Interpreter::below(server.base());
+    // From the offline coverage 1400 km to the east, so the rest takes about 32 queries.
+    let mut line = vec![at(50.2, 10.2), at(50.21, 10.21)];
+    line.extend((0..2000).map(|step| at(50.9, 10.3 + f64::from(step) / 100.0)));
+    let config = PoisConfig {
+        corridor_m: 1000,
+        ..PoisConfig::default()
+    };
+    let fetched = fetch(&interpreter, vec![line], &config, Some(&source))
+        .await
+        .unwrap();
+    assert!(!fetched.pois.is_empty());
+    assert!(fetched.note.is_some());
+    assert!(!fetched.web, "no request went out, so r needs no pause");
+    assert!(server.requests().is_empty());
+}
+
+#[tokio::test]
 async fn a_missing_offline_file_asks_overpass_for_the_whole_track() {
     let dir = tempfile::tempdir().unwrap();
     let paths = crate::paths::Paths::below(dir.path());

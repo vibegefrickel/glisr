@@ -232,6 +232,14 @@ impl Session {
     /// the current tab. A request of that tab for another tab changes to it. When the user quits,
     /// the result is `true`.
     fn on_event(&mut self, event: &Event) -> bool {
+        // `Ctrl-c` quits in every tab and every mode, in a text input and on the command line too.
+        if let Event::Key(key) = event
+            && key.kind != KeyEventKind::Release
+            && key.code == KeyCode::Char('c')
+            && key.modifiers.contains(KeyModifiers::CONTROL)
+        {
+            return true;
+        }
         if let Some(quit) = self.command_event(event) {
             return quit;
         }

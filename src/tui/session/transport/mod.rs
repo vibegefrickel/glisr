@@ -11,7 +11,7 @@ use std::{
 };
 
 use anyhow::Context;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind};
 use jiff::tz::TimeZone;
 use tokio::sync::mpsc;
 use tuilibr::time::Spoken;
@@ -193,10 +193,6 @@ impl Session {
         };
         if key.kind == KeyEventKind::Release {
             return false;
-        }
-        // `Ctrl-c` quits in every mode, in the search too.
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            return true;
         }
         self.app.status.clear();
         let command = match self.app.mode() {

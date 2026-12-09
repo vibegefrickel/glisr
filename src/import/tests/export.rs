@@ -55,6 +55,25 @@ fn the_import_packs_no_row_and_the_export_writes_no_packed() {
     assert_eq!(exported(&bench, Some("EXAMPLE")), EXPECTED);
 }
 
+#[test]
+fn a_partner_row_exports_with_qty_0_so_the_totals_stay() {
+    let bench = Bench::new();
+    bench.import_fixture();
+    let row = bench.library().lists[0].categories[0].rows[0].clone();
+    let flags = crate::model::Flags {
+        partner: true,
+        ..row.flags
+    };
+    bench.store.set_flags(row.id, flags).unwrap();
+    let expected = EXPECTED.replacen(
+        "Bivy Bag,Shelter,\"Waterproof, breathable\",1,",
+        "Bivy Bag,Shelter,\"Waterproof, breathable\",0,",
+        1,
+    );
+    assert_ne!(expected, EXPECTED);
+    assert_eq!(exported(&bench, Some("EXAMPLE")), expected);
+}
+
 /// Gives the fields that the round trip keeps, sorted, because the export orders the rows by
 /// category.
 fn keys(rows: &[ImportRow]) -> Vec<(String, String, u32, u32, bool, bool)> {

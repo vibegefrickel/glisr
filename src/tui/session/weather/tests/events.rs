@@ -33,15 +33,13 @@ fn keys_move_the_app_and_q_quits() {
 }
 
 #[test]
-fn ctrl_c_quits_also_in_the_filter() {
+fn q_types_in_the_filter() {
     let dir = tempfile::tempdir().unwrap();
     let (mut session, _messages) = wired(dir.path(), places());
     session.on_event(&key(KeyCode::Char('/')));
     assert_eq!(session.app.mode(), Mode::Filter);
     assert!(!session.on_event(&key(KeyCode::Char('q'))), "q types");
     assert_eq!(session.app.filter.text(), "q");
-    let control_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
-    assert!(session.on_event(&Event::Key(control_c)));
 }
 
 #[test]

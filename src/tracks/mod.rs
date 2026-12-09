@@ -69,6 +69,24 @@ pub(crate) fn find_adventure<'a>(
     })
 }
 
+/// The report of a split or a merge on stdout: `headline` with the adventure `id`, then the
+/// stats of each of its tracks.
+pub(crate) fn report(
+    store: &Store,
+    id: AdventureId,
+    headline: &str,
+    output: &mut impl std::io::Write,
+) -> Result<()> {
+    let adventure = store
+        .adventure(id)?
+        .with_context(|| format!("the adventure {} is gone", id.0))?;
+    writeln!(output, "{headline} {} \"{}\".", id.0, adventure.name)?;
+    for track in &adventure.tracks {
+        writeln!(output, "  {}: {}", track.kind.key(), summary(&track.stats))?;
+    }
+    Ok(())
+}
+
 /// The stats in one line: `169.3 km · ↑3420 m ↓3180 m · 210–970 m · 41:20 h, moving 33:05 h`.
 pub(crate) fn summary(stats: &Stats) -> String {
     let mut parts = vec![

@@ -92,6 +92,16 @@ fn steps(output: &str) -> Vec<&str> {
 fn data_update_builds_the_offline_file_and_removes_the_downloads() {
     let bench = data_bench();
     regions(&bench, "\"example\", \"country/other\"");
+    // A region that left the config and a stopped download of an older run.
+    let downloads = bench.paths.offline_dir().join("download");
+    std::fs::create_dir_all(&downloads).unwrap();
+    for name in [
+        "gone-latest.osm.pbf",
+        "gone.poly",
+        "big-latest.osm.pbf.part",
+    ] {
+        std::fs::write(downloads.join(name), "old").unwrap();
+    }
     let (result, output) = bench.run(&["data", "update"], "");
     result.unwrap();
     assert_eq!(
@@ -133,7 +143,7 @@ fn data_update_builds_the_offline_file_and_removes_the_downloads() {
         "{output}"
     );
     assert!(output.contains("dem: 1 tiles, 1 new, "), "{output}");
-    assert!(output.contains("clean: removed 9 files ("), "{output}");
+    assert!(output.contains("clean: removed 12 files ("), "{output}");
     assert_eq!(entries(&bench.paths.offline_dir()), ["dem", "osm.sqlite3"]);
     assert_eq!(
         entries(&bench.paths.offline_dir().join("dem")),

@@ -293,11 +293,9 @@ fn a_dialog_ignores_the_mouse_and_takes_the_letters() {
     press(&mut session, "a");
     assert!(!session.on_event(&mouse(MouseEventKind::ScrollDown)));
     assert_eq!(session.app.mode(), Mode::Add);
-    // `q` goes into the text and does not quit. Ctrl-c quits.
+    // `q` goes into the text and does not quit.
     press(&mut session, "q");
     assert_eq!(session.app.input.text(), "q");
-    let ctrl_c = Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
-    assert!(session.on_event(&ctrl_c));
 }
 
 #[test]

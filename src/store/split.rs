@@ -61,8 +61,9 @@ impl Store {
     }
 }
 
-/// Stops the split when the moved track differs from the file that the plan read, because
-/// another glisr changed it in the meantime.
+/// Stops the split when the moved track, the status or the page differ from what the plan read,
+/// because another glisr changed them in the meantime. The split writes the status and the page,
+/// so no old snapshot overwrites a newer row.
 fn ensure_unchanged(connection: &Connection, split: &AdventureSplit) -> Result<()> {
     let file = read_track_files(connection, split.from, split.kind)?;
     if file.is_none_or(|(_, file)| Store::file_hash(&file) != split.file_hash) {
@@ -70,6 +71,14 @@ fn ensure_unchanged(connection: &Connection, split: &AdventureSplit) -> Result<(
             "the {} track changed after the read of the split, nothing split",
             split.kind.key()
         );
+    }
+    let (status, page): (String, Option<String>) = connection.query_row(
+        "SELECT status, outdooractive_url FROM adventures WHERE id = ?1",
+        [split.from.0],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    if status != split.seen_status.key() || page != split.seen_page {
+        bail!("the adventure changed after the read of the split, nothing split");
     }
     Ok(())
 }

@@ -296,3 +296,35 @@ fn a_clear_removes_the_pois_and_the_mark_of_one_track() {
     assert!(pois_of(&bench, id).is_empty());
     assert!(!bench.store.pois_fetched(id, TrackKind::Planned).unwrap());
 }
+
+#[test]
+fn one_adventure_loads_as_in_the_list_with_only_its_own_pois() {
+    let bench = Bench::new();
+    let ridge = with_track(&bench);
+    let valley = bench
+        .store
+        .save_track(
+            &AdventureTarget::New("Valley".to_owned()),
+            &draft(TrackKind::Planned, 7000),
+        )
+        .unwrap();
+    for (id, osm_id) in [(ridge, "node/1"), (valley, "node/2")] {
+        bench
+            .store
+            .replace_pois(
+                id,
+                TrackKind::Planned,
+                &bench.store.stamp(id, TrackKind::Planned),
+                &[poi(osm_id, 100, None)],
+            )
+            .unwrap();
+    }
+    let all = bench.store.adventures().unwrap();
+    for id in [ridge, valley] {
+        let one = bench.store.adventure(id).unwrap().unwrap();
+        assert_eq!(Some(&one), all.iter().find(|adventure| adventure.id == id));
+    }
+    assert_eq!(pois_of(&bench, valley)[0].osm_id, "node/2");
+    let gone = AdventureId(valley.0 + 1);
+    assert_eq!(bench.store.adventure(gone).unwrap(), None);
+}

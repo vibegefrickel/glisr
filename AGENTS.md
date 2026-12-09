@@ -529,8 +529,11 @@ A milestone that adds a module adds its line here.
   `model::joined` is the one rule for the join of ranges: the merge plan and the tracked import use
   it. The picker of `A` in the Transport tab uses `tui::routes::format::adventure_dates`. The days
   of a tracked track are one range per segment, joined with `model::joined`
-  (`tracks::import::days`). A split carries the ranges of the moved track and the hash of its file,
-  and `Store::split_adventure` refuses a track that changed after the plan. The ranges of the
+  (`tracks::import::days`). A split carries the ranges of the moved track, the hash of its file
+  and the status and the page that it read. `Store::split_adventure` refuses a track, a status
+  or a page that changed after the plan. A time more than 7 days from the median time of its
+  segment is a fault of the device: the days and the duration of an import leave it out
+  (`stats::trusted_times`). The ranges of the
   remaining adventure that lie wholly inside the moved days go away in the same transaction
   (`drop_moved_days`).
 - An adventure and its packing list share one icon set: `Activity::list_kind` gives the `ListKind`,
@@ -731,8 +734,9 @@ A milestone that adds a module adds its line here.
 - No test asks Open-Meteo for the forecast of an adventure. The session tests of Routes and the hub
   builders `session_on` and `session_with` set `Session::forecast_site` to `None`. A forecast test
   sets it to the test server. `routes::Session::new` already calls `follow_selection`. Thus give
-  invented adventures no dates, or dates outside the 70 days before today to today + 15. Open-Meteo
-  sends `null` for the weather code on the oldest 21 of 92 past days, so `PAST_DAYS` is 70. A past
+  invented adventures no dates, or dates outside the 71 days before today to today + 16 (one day of
+  slack on each side, `route::in_range`). Open-Meteo sends `null` for the weather code on the
+  oldest 21 of 92 past days, so `PAST_DAYS` is 70. A past
   trip asks the same request with `past_days` (`meteo::route::past_days`), and the box then shows
   the weather that was. One forecast fetch runs at a time. A forecast stays fresh for 1 hour
   (`FRESH`), an error for `FETCH_PAUSE`. A result with another `meteo::route::Stamp` (days and start
@@ -791,7 +795,9 @@ A milestone that adds a module adds its line here.
   `Sites::geofabrik` to the test server. Only `glisr data update` needs osmium-tool.
 - `glisr data update` writes `osm.sqlite3.new`, then renames it. A failed update keeps the old file
   and the downloads, so the next run keeps a `.pbf` whose MD5 matches. A successful update removes
-  each download and each file between the steps by its path. The date of an extract in `meta`
+  each download and each file between the steps by its path, and each `.osm.pbf`,
+  `.osm.pbf.part` and `.poly` that an older run or a removed region left in the download
+  directory (`update::leftovers`). The date of an extract in `meta`
   (`source.osm.<region>`) is the modification time of its `.pbf`, and a download sets it to the
   `Last-Modified` time of Geofabrik.
 - `osmium export` writes a closed way twice, as a `LineString` and as an area. `update::read_export`

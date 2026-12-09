@@ -72,7 +72,7 @@ impl Store {
     }
 
     /// Writes a copy of the database next to it, before a command that changes many rows. The
-    /// name holds `label` and the UTC time: `glisr-before-regions-2026-12-05-143000.sqlite3`.
+    /// name holds `label` and the UTC time: `glisr-before-regions-2026-12-05-143000.000.sqlite3`.
     pub(crate) fn backup(&self, label: &str) -> Result<PathBuf> {
         let path = self.beside(&format!("before-{label}"));
         self.backup_to(&path)?;
@@ -82,7 +82,7 @@ impl Store {
     /// The file `glisr-<name>-<UTC time>.sqlite3` next to the database, so the copies sort by
     /// their time.
     pub(crate) fn beside(&self, name: &str) -> PathBuf {
-        let stamp = jiff::Timestamp::now().strftime("%Y-%m-%d-%H%M%S");
+        let stamp = jiff::Timestamp::now().strftime("%Y-%m-%d-%H%M%S%.3f");
         self.path
             .with_file_name(format!("glisr-{name}-{stamp}.sqlite3"))
     }

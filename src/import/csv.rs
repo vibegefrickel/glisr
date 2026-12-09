@@ -67,7 +67,7 @@ pub(crate) fn parse(text: &str) -> Result<Vec<ImportRow>> {
     Ok(rows)
 }
 
-/// Turns one record into a row. An empty `qty` means 1, a filled flag column sets the flag.
+/// Turns one record into a row. An empty `qty` means 1, the word of a flag column sets the flag.
 fn read_row(columns: &Columns, record: &::csv::StringRecord) -> Result<ImportRow> {
     let field = |index: Option<usize>| {
         index
@@ -86,9 +86,19 @@ fn read_row(columns: &Columns, record: &::csv::StringRecord) -> Result<ImportRow
         description: field(columns.description).to_owned(),
         qty,
         weight: to_grams(field(Some(columns.weight)), field(columns.unit))?,
-        worn: !field(columns.worn).is_empty(),
-        consumable: !field(columns.consumable).is_empty(),
+        worn: flag(field(columns.worn), "Worn")?,
+        consumable: flag(field(columns.consumable), "Consumable")?,
     })
+}
+
+/// Reads a flag column. lighterpack writes its word or nothing, and other text such as `FALSE`
+/// is an error, so no row gets a flag by accident.
+fn flag(text: &str, word: &str) -> Result<bool> {
+    match text {
+        "" => Ok(false),
+        text if text.eq_ignore_ascii_case(word) => Ok(true),
+        text => bail!("`{text}` is not a flag, use `{word}` or leave the field empty"),
+    }
 }
 
 /// Converts a weight and its unit to whole grams. An empty weight is 0 g, an empty unit means

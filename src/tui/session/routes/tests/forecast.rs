@@ -66,7 +66,7 @@ async fn only_an_adventure_with_dates_in_range_and_a_track_fetches() {
     let id = session.app.selected().unwrap().id;
     session.follow_selection();
     assert_eq!(session.app.forecast(id), ForecastState::NoDates);
-    date_selected(&mut session, 16, 2);
+    date_selected(&mut session, 17, 2);
     session.follow_selection();
     assert_eq!(session.app.forecast(id), ForecastState::OutOfRange);
     date_selected(&mut session, -96, 2);

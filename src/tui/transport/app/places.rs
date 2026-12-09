@@ -12,7 +12,9 @@ use crate::{
     tui::{
         picker::{PickerChoice, PickerKey, filter_matches, picker_key},
         transport::{
-            app::{App, Command, Field, KnownPlace, Lookup, Overlay, PlacePicker},
+            app::{
+                App, Command, Field, KnownPlace, Lookup, Overlay, PlacePicker, form::same_words,
+            },
             when,
         },
     },
@@ -178,6 +180,7 @@ impl App {
     /// The stop goes into the place of the track end, which stays the place of the link. The
     /// search takes the keys, so the day can change before Enter.
     fn take_stop(&mut self, field: Field, hit: &Hit) {
+        // A stop name with a date shows its error, and the search waits for an edit.
         self.take_place(field, hit);
         if let Some(target) = &mut self.form.target {
             hit.name.clone_into(&mut target.track);
@@ -211,14 +214,20 @@ impl App {
 
     /// The hit goes into its place with its point, and the search goes on.
     fn take_hit(&mut self, field: Field, hit: &Hit) -> Option<Command> {
-        self.take_place(field, hit);
+        if !self.take_place(field, hit) {
+            if self.overlay.is_none() {
+                self.overlay = Some(Overlay::Search);
+            }
+            return None;
+        }
         self.run_search()
     }
 
     /// The hit with its point becomes the start or the destination, before the time words of
     /// its field. The field gets the text of the parser. A field that does not parse keeps only
-    /// the name.
-    fn take_place(&mut self, field: Field, hit: &Hit) {
+    /// the name. `false`, with the error, when the name holds a date or a time, such as
+    /// `Straße des 17. Juni`, so the field does not read back as the name.
+    fn take_place(&mut self, field: Field, hit: &Hit) -> bool {
         let known = Some(KnownPlace {
             text: hit.name.clone(),
             point: Coordinate {
@@ -238,6 +247,19 @@ impl App {
             Field::From => self.form.start = known,
             Field::To => self.form.known = known,
         }
+        let reads_back = self.reads_back(field, &hit.name);
+        if !reads_back {
+            self.status.error = Some(time_in_name(&hit.name));
+        }
+        reads_back
+    }
+
+    /// `true` when the text of `field` reads with `name` as its place, so no word of the name
+    /// reads as a date or a time.
+    pub(super) fn reads_back(&mut self, field: Field, name: &str) -> bool {
+        let today = self.today();
+        when::parse(self.field_mut(field).text(), today)
+            .is_ok_and(|read| same_words(&read.rest, name))
     }
 
     /// The open picker of the hits.
@@ -295,4 +317,9 @@ impl App {
             }
         }
     }
+}
+
+/// The error of a place name that holds a date or a time.
+pub(super) fn time_in_name(name: &str) -> String {
+    format!("the name \"{name}\" holds a date or a time: edit the line, then press Enter.")
 }

@@ -102,14 +102,19 @@ pub(super) fn stamped_track(
     Ok(track)
 }
 
-/// The sections of each track, by the id of the track, each by the metre of its start.
-pub(super) fn read_areas(connection: &Connection) -> Result<HashMap<i64, Vec<AreaSection>>> {
+/// The sections of each track, or of the tracks of the adventure `only`, by the id of the
+/// track, each by the metre of its start.
+pub(super) fn read_areas(
+    connection: &Connection,
+    only: Option<i64>,
+) -> Result<HashMap<i64, Vec<AreaSection>>> {
     let mut statement = connection.prepare(
         "SELECT track_id, source, class, name, area_id, from_m, to_m FROM areas
+         WHERE ?1 IS NULL OR track_id IN (SELECT id FROM tracks WHERE adventure_id = ?1)
          ORDER BY track_id, from_m, id",
     )?;
     let mut areas: HashMap<i64, Vec<AreaSection>> = HashMap::new();
-    let mut rows = statement.query([])?;
+    let mut rows = statement.query([only])?;
     while let Some(row) = rows.next()? {
         let source: String = row.get(1)?;
         let class: String = row.get(2)?;
@@ -149,15 +154,10 @@ impl Store {
     /// The stamp of the track of `kind` of the adventure `id` as it loads, or an empty stamp
     /// without that track, so a test can write a fetch result as the session does.
     pub(crate) fn stamp(&self, id: AdventureId, kind: TrackKind) -> Stamp {
-        self.adventures()
+        self.adventure(id)
             .ok()
-            .and_then(|adventures| {
-                adventures
-                    .iter()
-                    .find(|adventure| adventure.id == id)
-                    .and_then(|adventure| adventure.track(kind))
-                    .map(Stamp::of)
-            })
+            .flatten()
+            .and_then(|adventure| adventure.track(kind).map(Stamp::of))
             .unwrap_or(Stamp {
                 file_names: Vec::new(),
                 distance_m: 0,

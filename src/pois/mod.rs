@@ -68,7 +68,8 @@ pub(crate) async fn fetch(
             web: false,
         });
     }
-    let web = !queries.is_empty();
+    // A track over `MOST_QUERIES` sends no request, so `r` needs no pause after it.
+    let web = (1..=overpass::MOST_QUERIES).contains(&queries.len());
     let mut note = None;
     let client = http::http_client(overpass::TIMEOUT).map_err(|error| format!("{error:#}"))?;
     if let Some((text, is_error)) =

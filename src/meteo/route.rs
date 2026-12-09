@@ -54,10 +54,12 @@ pub(crate) fn days(adventure: &Adventure, today: Date) -> Option<(Date, Date)> {
 }
 
 /// `true` when the days from `start` to `end` overlap the days of Open-Meteo around `today`: the
-/// `PAST_DAYS` before it, today and the 15 days after it.
+/// `PAST_DAYS` before it, today and the 15 days after it, and one day more on each side.
+/// Open-Meteo counts the days in the zone of the place, and its today can be the day before or
+/// after the today of the Mac. `Stamp::contains` drops the days outside the trip.
 pub(crate) fn in_range(start: Date, end: Date, today: Date) -> bool {
-    let first = today.saturating_sub(PAST_DAYS.days());
-    let last = today.saturating_add((DAYS - 1).days());
+    let first = today.saturating_sub((PAST_DAYS + 1).days());
+    let last = today.saturating_add(DAYS.days());
     start <= last && end >= first
 }
 
@@ -202,14 +204,17 @@ mod tests {
     }
 
     #[test]
-    fn the_range_is_the_70_days_before_today_today_and_the_fifteen_days_after_it() {
+    fn the_range_is_the_70_days_before_today_today_and_the_fifteen_days_after_it_plus_one() {
         let today = date(12, 5);
         assert!(in_range(date(12, 1), date(12, 5), today));
         assert!(in_range(date(12, 20), date(12, 24), today));
         assert!(in_range(date(12, 1), date(12, 2), today));
         assert!(in_range(date(9, 20), date(9, 26), today));
-        assert!(!in_range(date(9, 20), date(9, 25), today));
-        assert!(!in_range(date(12, 21), date(12, 24), today));
+        // One day of slack on each side, for a place in another zone.
+        assert!(in_range(date(9, 20), date(9, 25), today));
+        assert!(in_range(date(12, 21), date(12, 24), today));
+        assert!(!in_range(date(9, 20), date(9, 24), today));
+        assert!(!in_range(date(12, 22), date(12, 24), today));
     }
 
     #[test]

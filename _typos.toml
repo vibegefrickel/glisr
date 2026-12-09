@@ -14,6 +14,8 @@ brouter = "brouter"
 nationales = "nationales"
 # The origin parameter of a prefilled search of bahn.de (`soid=O%3D<name>`).
 soid = "soid"
+# The German month in the street name "Straße des 17. Juni", which the time parser reads as a date.
+juni = "juni"
 
 [files]
 extend-exclude = ["Cargo.lock", "target/**", "src/**/fixtures/**", "lists/**"]

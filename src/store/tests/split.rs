@@ -15,13 +15,7 @@ use crate::model::{
 const PAGE: &str = "https://www.outdooractive.com/en/route/hiking/ridge/123456789/";
 
 fn adventure(bench: &Bench, id: AdventureId) -> Adventure {
-    bench
-        .store
-        .adventures()
-        .unwrap()
-        .into_iter()
-        .find(|adventure| adventure.id == id)
-        .unwrap()
+    bench.store.adventure(id).unwrap().unwrap()
 }
 
 /// An adventure with both tracks, a POI, an area and its mark on the tracked track, three links
@@ -103,6 +97,8 @@ fn file_hash(bench: &Bench, from: AdventureId, kind: TrackKind) -> u64 {
 }
 
 fn tracked_split(bench: &Bench, from: AdventureId, moves_page: bool) -> AdventureSplit {
+    // A test of a missing adventure reads no status and no page.
+    let seen = bench.store.adventure(from).unwrap();
     AdventureSplit {
         from,
         kind: TrackKind::Tracked,
@@ -112,6 +108,8 @@ fn tracked_split(bench: &Bench, from: AdventureId, moves_page: bool) -> Adventur
         file_hash: file_hash(bench, from, TrackKind::Tracked),
         remaining_status: Status::Planned,
         moves_page,
+        seen_status: seen.as_ref().map_or(Status::Planned, |seen| seen.status),
+        seen_page: seen.and_then(|seen| seen.outdooractive_url),
     }
 }
 
@@ -184,6 +182,8 @@ fn the_planned_track_moves_and_a_page_of_another_track_stays() {
         file_hash: file_hash(&bench, id, TrackKind::Planned),
         remaining_status: Status::Done,
         moves_page: false,
+        seen_status: Status::Done,
+        seen_page: Some(PAGE.to_owned()),
     };
     let added = bench.store.split_adventure(&split).unwrap();
     let new = adventure(&bench, added);
@@ -291,4 +291,23 @@ fn the_days_of_the_moved_recording_leave_the_planned_adventure() {
     let remaining = adventure(&bench, id);
     assert_eq!(remaining.ranges(), [plan]);
     assert_eq!(remaining.start_date, Some(date(2027, 8, 1)));
+}
+
+#[test]
+fn a_status_or_a_page_that_changed_after_the_plan_stops_the_split() {
+    let bench = Bench::new();
+    let id = both_tracks(&bench);
+    let split = tracked_split(&bench, id, true);
+    bench.store.set_status(id, Status::Planned).unwrap();
+    let error = bench.store.split_adventure(&split).unwrap_err();
+    assert!(error.to_string().contains("nothing split"), "{error:#}");
+    bench.store.set_status(id, split.seen_status).unwrap();
+    bench
+        .store
+        .set_outdooractive_url(id, "https://www.outdooractive.com/en/route/hiking/other/1/")
+        .unwrap();
+    bench.store.split_adventure(&split).unwrap_err();
+    assert_eq!(adventure(&bench, id).tracks.len(), 2, "nothing moved");
+    let fresh = tracked_split(&bench, id, true);
+    bench.store.split_adventure(&fresh).unwrap();
 }

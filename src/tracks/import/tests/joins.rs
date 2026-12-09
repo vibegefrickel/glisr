@@ -2,7 +2,7 @@
 //! the answer no.
 
 use super::*;
-use crate::tracks::Point;
+use crate::tracks::{Point, import::draft::segment_days};
 
 #[tokio::test]
 async fn a_second_tracked_file_adds_its_segments_after_y() {
@@ -321,5 +321,27 @@ async fn a_track_that_changed_during_the_question_stops_the_import() {
     assert_eq!(
         file::segments(&file::read(&stored.unwrap()).unwrap()).len(),
         1
+    );
+}
+
+#[test]
+fn a_stray_time_years_before_the_trip_gives_no_day() {
+    let point = |time: &str| Point {
+        coordinate: crate::model::Coordinate {
+            latitude: 50.9,
+            longitude: 10.3,
+        },
+        elevation: None,
+        time: Some(time.parse().unwrap()),
+    };
+    let segment = [
+        point("2019-04-07T07:00:00Z"),
+        point("2026-05-18T07:00:00Z"),
+        point("2026-05-19T15:00:00Z"),
+    ];
+    let day = |text: &str| text.parse::<jiff::civil::Date>().unwrap();
+    assert_eq!(
+        segment_days(&segment, &TimeZone::UTC),
+        Some((day("2026-05-18"), day("2026-05-19")))
     );
 }

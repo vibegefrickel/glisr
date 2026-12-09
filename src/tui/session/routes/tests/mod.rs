@@ -166,10 +166,6 @@ async fn the_keys_go_to_the_filter_the_help_and_the_app() {
         "q after g only drops the pair"
     );
     assert!(session.on_event(&key(KeyCode::Char('q'))));
-    assert!(session.on_event(&Event::Key(KeyEvent::new(
-        KeyCode::Char('c'),
-        KeyModifiers::CONTROL
-    ))));
 }
 
 #[tokio::test]

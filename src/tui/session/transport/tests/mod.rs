@@ -12,6 +12,8 @@ use std::{cell::RefCell, io};
 use crossterm::event::{KeyEvent, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Rect;
 
+use crossterm::event::{KeyCode, KeyModifiers};
+
 use super::*;
 use crate::{
     http::server::{Reply, Server},

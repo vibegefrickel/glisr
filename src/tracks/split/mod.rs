@@ -11,7 +11,7 @@ use jiff::tz::TimeZone;
 
 use self::plan::Moved;
 pub(crate) use self::plan::{name, refusal};
-use super::{file, find_adventure, import, summary};
+use super::{file, find_adventure, import, report};
 use crate::{
     model::{Adventure, AdventureId, AdventureSplit, TrackKind},
     store::{Shown, Store},
@@ -26,10 +26,8 @@ pub(crate) fn split(
     zone: &TimeZone,
 ) -> Result<AdventureId> {
     let Shown { id, name } = shown.into();
-    let adventures = store.adventures()?;
-    let adventure = adventures
-        .iter()
-        .find(|adventure| adventure.id == id)
+    let adventure = store
+        .adventure(id)?
         .with_context(|| format!("the adventure {} is gone", id.0))?;
     // SQLite gives the id of a removed adventure to the next new one.
     if let Some(name) = name {
@@ -38,7 +36,7 @@ pub(crate) fn split(
             "the adventure {name} changed outside glisr"
         );
     }
-    store.split_adventure(&prepare(store, adventure, kind, zone)?)
+    store.split_adventure(&prepare(store, &adventure, kind, zone)?)
 }
 
 /// The question of `:split` and of `glisr route split`.
@@ -68,7 +66,12 @@ pub(crate) fn run(
         return Ok(());
     }
     let id = store.split_adventure(&split)?;
-    report(store, &adventure.name, kind, id, output)
+    let headline = format!(
+        "Moved the {} track of \"{}\" into the adventure",
+        kind.key(),
+        adventure.name
+    );
+    report(store, id, &headline, output)
 }
 
 /// The split with the days of a tracked track, which need its GPX file.
@@ -94,32 +97,6 @@ fn prepare(
         file_hash: Store::file_hash(&bytes),
     };
     plan::plan(adventure, kind, &moved)
-}
-
-/// The report on stdout: the new adventure and the stats of its track.
-fn report(
-    store: &Store,
-    from: &str,
-    kind: TrackKind,
-    id: AdventureId,
-    output: &mut impl Write,
-) -> Result<()> {
-    let adventures = store.adventures()?;
-    let adventure = adventures
-        .iter()
-        .find(|adventure| adventure.id == id)
-        .context("the new adventure is gone")?;
-    writeln!(
-        output,
-        "Moved the {} track of \"{from}\" into the adventure {} \"{}\".",
-        kind.key(),
-        id.0,
-        adventure.name
-    )?;
-    for track in &adventure.tracks {
-        writeln!(output, "  {}: {}", track.kind.key(), summary(&track.stats))?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

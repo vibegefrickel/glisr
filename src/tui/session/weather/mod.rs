@@ -10,7 +10,7 @@ pub(crate) mod tests;
 
 use std::collections::HashSet;
 
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind};
 use jiff::{Timestamp, civil::Date};
 use tokio::{sync::mpsc, task::JoinHandle};
 
@@ -30,7 +30,7 @@ use crate::{
         },
         tabs::Tab,
         weather::{
-            app::{App, Command, Overlay},
+            app::{App, Overlay},
             keys::Action,
         },
     },
@@ -167,10 +167,6 @@ impl Session {
         };
         if key.kind == KeyEventKind::Release {
             return false;
-        }
-        // `Ctrl-c` quits in every mode, in the filter input too.
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            return self.run(Some(Command::Quit));
         }
         self.app.status.clear();
         // A dialog takes the letters too, for the text and for the answer `y`.

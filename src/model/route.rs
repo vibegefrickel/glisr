@@ -503,6 +503,12 @@ pub(crate) struct AdventureSplit {
     pub(crate) remaining_status: Status,
     /// The Outdooractive page of `from` names the moved track, so it moves too.
     pub(crate) moves_page: bool,
+    /// The status of `from` at the read of the plan. The split writes `remaining_status` over
+    /// it, so a status that changed since then stops the split.
+    pub(crate) seen_status: Status,
+    /// The Outdooractive page of `from` at the read of the plan, because `moves_page` depends
+    /// on it.
+    pub(crate) seen_page: Option<String>,
 }
 
 #[cfg(test)]

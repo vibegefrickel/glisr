@@ -119,6 +119,15 @@ fn a_feature_with_the_wrong_depth_or_a_bad_ring_drops() {
     assert_eq!(names, ["Late type"]);
     // An answer that is no list of features is the error of the layer.
     serde_json::from_str::<Collection>(r#"{"features":5}"#).unwrap_err();
+    // An answer without features is an error too, never a complete layer without areas.
+    serde_json::from_str::<Collection>(r#"{"error":"busy"}"#).unwrap_err();
+    assert_eq!(
+        serde_json::from_str::<Collection>(r#"{"features":[]}"#)
+            .unwrap()
+            .features
+            .total,
+        0
+    );
 }
 
 #[test]

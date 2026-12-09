@@ -28,18 +28,29 @@ impl Store {
     /// transaction, so a merge of another process cannot land between them. Each track holds
     /// only the POIs that its activity and its group show (`facts::shows`).
     pub(crate) fn adventures(&self) -> Result<Vec<Adventure>> {
+        self.read_adventures(None)
+    }
+
+    /// The adventure `id` with its tracks, as `adventures` gives it, or `None` when it is gone.
+    /// It reads only the tracks, the POIs and the areas of that adventure.
+    pub(crate) fn adventure(&self, id: AdventureId) -> Result<Option<Adventure>> {
+        Ok(self.read_adventures(Some(id))?.pop())
+    }
+
+    /// The adventures of `adventures`, or only the adventure `only`.
+    fn read_adventures(&self, only: Option<AdventureId>) -> Result<Vec<Adventure>> {
         let mut connection = self.connect()?;
         let connection = connection.transaction()?;
-        let mut tracks = read_tracks(&connection)?;
+        let mut tracks = read_tracks(&connection, only)?;
         let mut links = read_links(&connection, Links::Adventures)?;
-        let mut parts = read_parts(&connection, None)?;
+        let mut parts = read_parts(&connection, only)?;
         let mut statement = connection.prepare(
             "SELECT id, name, status, start_date, end_date, region, notes, post_notes, map_layer,
                     list_id, outdooractive_url, activity, group_trip
-             FROM adventures ORDER BY id",
+             FROM adventures WHERE ?1 IS NULL OR id = ?1 ORDER BY id",
         )?;
         let mut adventures = Vec::new();
-        let mut cursor = statement.query([])?;
+        let mut cursor = statement.query([only.map(|id| id.0)])?;
         while let Some(row) = cursor.next()? {
             let id = AdventureId(row.get(0)?);
             let status: String = row.get(2)?;
@@ -162,19 +173,23 @@ pub(super) fn shown_adventure(connection: &Connection, shown: Shown) -> Result<A
     ensure_shown(connection, shown)
 }
 
-/// The tracks of all adventures, without their GPX files.
-fn read_tracks(connection: &Connection) -> Result<HashMap<AdventureId, Vec<Track>>> {
+/// The tracks of all adventures, or of the adventure `only`, without their GPX files.
+fn read_tracks(
+    connection: &Connection,
+    only: Option<AdventureId>,
+) -> Result<HashMap<AdventureId, Vec<Track>>> {
     let mut statement = connection.prepare(
         "SELECT adventure_id, kind, file_names, distance_m, ascent_m, descent_m, min_ele_m,
              max_ele_m, total_s, moving_s, start_lat, start_lon, end_lat, end_lon, min_lat,
              min_lon, max_lat, max_lon, id
-         FROM tracks",
+         FROM tracks WHERE ?1 IS NULL OR adventure_id = ?1",
     )?;
-    let mut areas = read_areas(connection)?;
+    let only = only.map(|id| id.0);
+    let mut areas = read_areas(connection, only)?;
     let mut marks = read_area_marks(connection)?;
-    let mut pois = read_pois(connection)?;
+    let mut pois = read_pois(connection, only)?;
     let mut tracks: HashMap<AdventureId, Vec<Track>> = HashMap::new();
-    let rows = statement.query_map([], |row| {
+    let rows = statement.query_map([only], |row| {
         Ok((AdventureId(row.get(0)?), row.get::<_, i64>(18)?, track(row)))
     })?;
     for row in rows {

@@ -9,7 +9,7 @@ pub(crate) mod tests;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyEventKind};
 use tuilibr::text_field::{
     Edit as TextEdit, edit_for_key,
     editor::{Edited, edit_text},
@@ -140,10 +140,6 @@ impl Session {
         };
         if key.kind == KeyEventKind::Release {
             return false;
-        }
-        // `Ctrl-c` quits in every mode, in the filter input too.
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            return true;
         }
         self.app.status.clear();
         // Ctrl-G in a text field opens the editor after this key.

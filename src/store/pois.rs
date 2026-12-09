@@ -116,16 +116,22 @@ impl Store {
     }
 }
 
-/// The POIs of each track, by the id of the track, each by the metre of its closest point. A row
-/// of a category that this version does not know drops.
-pub(super) fn read_pois(connection: &Connection) -> Result<HashMap<i64, Vec<Poi>>> {
+/// The POIs of each track, or of the tracks of the adventure `only`, by the id of the track,
+/// each by the metre of its closest point. A row of a category that this version does not know
+/// drops.
+pub(super) fn read_pois(
+    connection: &Connection,
+    only: Option<i64>,
+) -> Result<HashMap<i64, Vec<Poi>>> {
     let mut statement = connection.prepare(
         "SELECT track_id, osm_id, category, name, latitude, longitude, at_m, off_m, opening_hours,
              tags
-         FROM pois ORDER BY track_id, at_m, off_m, id",
+         FROM pois
+         WHERE ?1 IS NULL OR track_id IN (SELECT id FROM tracks WHERE adventure_id = ?1)
+         ORDER BY track_id, at_m, off_m, id",
     )?;
     let mut pois: HashMap<i64, Vec<Poi>> = HashMap::new();
-    let mut rows = statement.query([])?;
+    let mut rows = statement.query([only])?;
     while let Some(row) = rows.next()? {
         let category: String = row.get(2)?;
         let Some(category) = PoiCategory::from_key(&category) else {

@@ -13,6 +13,8 @@ use tuilibr::terminal::LendError;
 pub(crate) mod editor;
 mod sheet;
 
+use crossterm::event::{KeyCode, KeyModifiers};
+
 use super::*;
 use crate::tui::{
     gear::app::{Mode, tests::library},
@@ -83,14 +85,12 @@ fn mouse(kind: MouseEventKind) -> Event {
 }
 
 #[test]
-fn q_and_ctrl_c_quit() {
+fn q_quits() {
     let (_dir, mut session) = session();
     assert_eq!(
         session.on_input(&key(KeyCode::Char('q'))),
         ControlFlow::Break(())
     );
-    let control_c = Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
-    assert_eq!(session.on_input(&control_c), ControlFlow::Break(()));
 }
 
 #[test]
@@ -127,8 +127,6 @@ fn the_filter_takes_the_letters_and_ctrl_c_still_quits() {
         ControlFlow::Continue(true)
     );
     assert_eq!(session.app.entry_filter.text(), "q");
-    let control_c = Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
-    assert_eq!(session.on_input(&control_c), ControlFlow::Break(()));
 }
 
 #[test]

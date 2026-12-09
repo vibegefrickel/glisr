@@ -67,6 +67,8 @@ pub(crate) fn plan(
             .outdooractive_url
             .as_deref()
             .is_some_and(|url| moved.link.as_deref() == Some(url) || names_page(url, file_names)),
+        seen_status: adventure.status,
+        seen_page: adventure.outdooractive_url.clone(),
     })
 }
 

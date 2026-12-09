@@ -13,7 +13,7 @@ use super::{
     file, find_adventure,
     import::{Known, ask, days},
     matching::{self, percent},
-    stats, stored_lines, summary,
+    report, stats, stored_lines,
 };
 use crate::{
     model::{Adventure, AdventureId, KeepPlanned, TrackDraft, TrackKind},
@@ -155,7 +155,12 @@ pub(crate) fn run(
         }
     }
     let id = merge(store, from, into, keep, zone)?;
-    report(store, &from.name, id, output)
+    report(
+        store,
+        id,
+        &format!("Merged \"{}\" into the adventure", from.name),
+        output,
+    )
 }
 
 /// The tracked track with the segments of both, `into` first. A segment of `from` that `into`
@@ -211,24 +216,6 @@ fn joined(
         region: None,
         link: None,
     })
-}
-
-/// The report on stdout: the merged adventure and the stats of its tracks.
-fn report(store: &Store, from: &str, id: AdventureId, output: &mut impl Write) -> Result<()> {
-    let adventures = store.adventures()?;
-    let adventure = adventures
-        .iter()
-        .find(|adventure| adventure.id == id)
-        .context("the merged adventure is gone")?;
-    writeln!(
-        output,
-        "Merged \"{from}\" into the adventure {} \"{}\".",
-        id.0, adventure.name
-    )?;
-    for track in &adventure.tracks {
-        writeln!(output, "  {}: {}", track.kind.key(), summary(&track.stats))?;
-    }
-    Ok(())
 }
 
 #[cfg(test)]

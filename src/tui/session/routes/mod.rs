@@ -260,10 +260,6 @@ impl Session {
         if key.kind == KeyEventKind::Release {
             return false;
         }
-        // `Ctrl-c` quits in every mode, in the filter input too.
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            return true;
-        }
         self.app.status.clear();
         // Ctrl-G in a text field opens the editor after this key.
         if edit_for_key(key) == Some(TextEdit::OpenEditor) && self.app.editor_text().is_some() {

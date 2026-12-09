@@ -484,8 +484,9 @@ removed or merged item empties the buffer.
 2. The list name is `--name`, or the file stem with every run of `_` as one space, trimmed.
    `Kelten__April_2026` becomes `Kelten April 2026`. `R` renames it in the TUI.
 3. Each row takes the weight in grams from `weight` and `unit`. An empty `qty` means 1. If the
-   `worn` column is not empty, the row is worn. If the `consumable` column is not empty, the row
-   is consumable.
+   `worn` column holds `Worn`, the row is worn. If the `consumable` column holds `Consumable`,
+   the row is consumable. The case of the word does not matter. An empty column sets no flag,
+   and other text such as `FALSE` is an error with the line number.
 4. The closet item matches on the trimmed name and the grams. No match creates the item in the
    closet category `Unsorted`. If `Unsorted` does not exist, the import creates it.
 5. The list category is the CSV category, matched with no regard to case, in the order of its
@@ -500,7 +501,8 @@ removed or merged item empties the buffer.
 - The columns and their order are the lighterpack columns. `unit` is `gram`, `url` is empty,
   `price` is `0`. `worn` is `Worn` or empty. `consumable` is `Consumable` or empty. The flags
   `partner`, `undecided`, `reweigh`, `luxury` and `review` do not exist in the format, so they
-  stay out.
+  stay out. A `partner` row counts 0 in every sum, so its `qty` is `0` in the CSV. Thus the
+  totals in lighterpack and after an import of the file stay the same.
 - Without `--out`, the CSV goes to stdout.
 - `--all <dir>` writes one file per list into the directory: `<name>.csv`, with `/` and the
   control characters of the name as `_`. The export writes over a file of the same name. If two

@@ -35,11 +35,7 @@ pub(crate) fn join_stored(
     notes: String,
 ) -> Result<Loaded> {
     let seen = Seen::now(store, id, kind)?;
-    let adventure = store
-        .adventures()?
-        .into_iter()
-        .find(|adventure| adventure.id == id)
-        .context("the adventure is gone")?;
+    let adventure = store.adventure(id)?.context("the adventure is gone")?;
     let join = join(store, Some(&adventure), kind, zone, prepared)?;
     Ok(Loaded {
         join,

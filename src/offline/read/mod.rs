@@ -98,13 +98,14 @@ impl Offline {
     /// source runs in SQL, so the shapes of the other source stay unparsed.
     pub(crate) fn areas(&self, rect: Rect<f64>, source: AreaSource) -> anyhow::Result<Vec<Area>> {
         let mut areas = Vec::new();
-        self.read_areas(rect, source, |_| true, &mut areas)?;
+        self.read_areas(rect, source, |_, _| true, &mut areas)?;
         Ok(areas)
     }
 
     /// The areas of `source` whose box touches any of the boxes, each area id once, in the order
     /// of the boxes. Only the first row of an area id gets its shape parsed, so a large area
-    /// along many boxes costs one parse.
+    /// along many boxes costs one parse. An area without an id goes by its row, so two such
+    /// areas both stay, as in the web read.
     pub(crate) fn areas_once(
         &self,
         boxes: &[Rect<f64>],
@@ -113,22 +114,33 @@ impl Offline {
         let mut known = HashSet::new();
         let mut areas = Vec::new();
         for rect in boxes {
-            self.read_areas(*rect, source, |id| known.insert(id.to_owned()), &mut areas)?;
+            self.read_areas(
+                *rect,
+                source,
+                |row, id| {
+                    known.insert(if id.is_empty() {
+                        Err(row)
+                    } else {
+                        Ok(id.to_owned())
+                    })
+                },
+                &mut areas,
+            )?;
         }
         Ok(areas)
     }
 
     /// Adds the areas of `source` in `rect` to `areas`, in the order of the file. A row whose
-    /// area id `wanted` refuses stays unparsed.
+    /// row id and area id `wanted` refuses stays unparsed.
     fn read_areas(
         &self,
         rect: Rect<f64>,
         source: AreaSource,
-        mut wanted: impl FnMut(&str) -> bool,
+        mut wanted: impl FnMut(i64, &str) -> bool,
         areas: &mut Vec<Area>,
     ) -> anyhow::Result<()> {
         let mut statement = self.connection.prepare_cached(
-            "SELECT a.source, a.class, a.name, a.area_id, a.shape
+            "SELECT a.source, a.class, a.name, a.area_id, a.shape, a.id
              FROM areas_index AS i JOIN areas AS a ON a.id = i.id
              WHERE i.west <= ?2 AND i.east >= ?1 AND i.south <= ?4 AND i.north >= ?3
                AND a.source = ?5
@@ -144,7 +156,7 @@ impl Offline {
                 continue;
             };
             let id: String = row.get(3)?;
-            if !wanted(&id) {
+            if !wanted(row.get(5)?, &id) {
                 continue;
             }
             areas.push(Area {

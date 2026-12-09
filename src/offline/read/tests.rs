@@ -235,3 +235,24 @@ fn an_area_along_several_boxes_comes_once_and_is_parsed_once() {
     offline.areas(boxes[0], AreaSource::Osm).unwrap_err();
     assert_eq!(offline.areas_once(&[], AreaSource::Osm).unwrap(), []);
 }
+
+#[test]
+fn two_areas_without_an_id_both_come_once_along_several_boxes() {
+    let dir = tempfile::tempdir().unwrap();
+    let square = r#"{"type":"MultiPolygon","coordinates":[[[[10.3,50.3],[10.4,50.3],[10.4,50.4],[10.3,50.3]]]]}"#;
+    let offline = offline_with(
+        &dir,
+        &format!(
+            "INSERT INTO areas (source, class, name, area_id, shape)
+                 VALUES ('bfn', 'naturschutzgebiet', 'Example North', '', '{square}');
+             INSERT INTO areas_index VALUES (last_insert_rowid(), 10.3, 10.4, 50.3, 50.4);
+             INSERT INTO areas (source, class, name, area_id, shape)
+                 VALUES ('bfn', 'naturschutzgebiet', 'Example South', '', '{square}');
+             INSERT INTO areas_index VALUES (last_insert_rowid(), 10.3, 10.4, 50.3, 50.4);"
+        ),
+    );
+    let boxes = [rect(10.29, 50.29, 10.4, 50.4), rect(10.3, 50.3, 10.5, 50.5)];
+    let areas = offline.areas_once(&boxes, AreaSource::Bfn).unwrap();
+    let names: Vec<_> = areas.iter().map(|area| area.name.as_str()).collect();
+    assert_eq!(names, ["Example North", "Example South"]);
+}

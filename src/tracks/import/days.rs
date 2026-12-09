@@ -25,7 +25,7 @@ struct Group {
 
 impl Group {
     /// The first to the last day of each segment, joined: the days that the save stores. A
-    /// range keeps the text short, also for a stray time years before the trip.
+    /// stray time drops (`stats::trusted_times`), and a range keeps the text short.
     fn of(segments: &[&[Point]], zone: &TimeZone) -> Self {
         let ranges: Vec<_> = segments
             .iter()
@@ -153,16 +153,13 @@ mod tests {
     }
 
     #[test]
-    fn a_stray_time_years_before_the_trip_gives_one_range_and_no_list_of_days() {
+    fn a_stray_time_years_before_the_trip_drops_and_gives_no_day() {
         let days = days(
             &[],
             &[segment(&["1970-01-01T00:00:00Z", "2026-05-18T06:00:00Z"])],
             &TimeZone::UTC,
         );
-        assert_eq!(
-            days.note().as_deref(),
-            Some("Added 1970-01-01 to 2026-05-18.")
-        );
+        assert_eq!(days.note().as_deref(), Some("Added 2026-05-18."));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! The command line of `:` in every tab. The loop owns the run: it hands the keys to the line of
 //! the current tab and runs a command through the tab, so each tab gives only its actions.
 
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseEventKind};
+use crossterm::event::{Event, KeyCode, KeyEvent, MouseEventKind};
 
 use crate::tui::{
     command::{self, Command, CommandLine, Step},
@@ -116,10 +116,6 @@ impl Session {
             }
             _ => return Some(false),
         };
-        // `Ctrl-c` quits in every mode, on the command line too.
-        if key.code == KeyCode::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL) {
-            return Some(true);
-        }
         match line.key(key) {
             Step::Stay => Some(false),
             Step::Close => {

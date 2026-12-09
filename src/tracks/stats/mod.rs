@@ -3,6 +3,7 @@
 //! and the moving time. The import calculates them one time and the store keeps them.
 
 use ::geo::{Distance, Haversine, Point as GeoPoint};
+use jiff::Timestamp;
 use tuilibr::cells;
 
 use super::Point;
@@ -160,18 +161,39 @@ pub(crate) fn bounds(
     })
 }
 
+/// A time this far from the median time of its segment is a fault of the device, for example
+/// the GPS week rollover that gives a date years before the trip.
+const STRAY_S: i64 = 7 * 24 * 3600;
+
+/// The times of the points of `segment` in their order, without a stray time: one more than
+/// `STRAY_S` from the median time of the segment. The days and the duration of an import use
+/// them, so one bad point gives no trip of several years.
+pub(crate) fn trusted_times(segment: &[Point]) -> Vec<Timestamp> {
+    let times: Vec<Timestamp> = segment.iter().filter_map(|point| point.time).collect();
+    let mut sorted = times.clone();
+    sorted.sort_unstable();
+    let Some(&median) = sorted.get(sorted.len() / 2) else {
+        return times;
+    };
+    times
+        .into_iter()
+        .filter(|time| (time.as_second() - median.as_second()).abs() <= STRAY_S)
+        .collect()
+}
+
 /// The total time and the moving time in seconds, summed over the segments. The night between
-/// two segments of a trip of several days does not count. `None` without two timed points.
+/// two segments of a trip of several days does not count, and neither does a stray time
+/// (`trusted_times`). `None` without two timed points.
 fn times(segments: &[Vec<Point>]) -> Option<(f64, f64)> {
     let mut timed = false;
     let (mut total, mut moving) = (0.0, 0.0);
     for segment in segments {
-        let mut points = segment.iter().filter(|point| point.time.is_some());
-        let (Some(first), Some(last)) = (points.next(), points.next_back()) else {
+        let trusted = trusted_times(segment);
+        let [first, .., last] = trusted.as_slice() else {
             continue;
         };
         timed = true;
-        total += elapsed(first, last);
+        total += last.duration_since(*first).as_secs_f64();
         moving += steps(segment)
             .map(|(from, to)| (elapsed(from, to), distance(from.coordinate, to.coordinate)))
             .filter(|&(time, way)| time > 0.0 && way / time >= MOVING_M_PER_S)

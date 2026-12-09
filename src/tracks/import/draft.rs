@@ -60,11 +60,12 @@ pub(crate) fn days(segments: &[Vec<Point>], zone: &TimeZone) -> Vec<DateRange> {
     )
 }
 
-/// The day of the earliest and of the latest time of one segment, in `zone`. The question and
-/// the note of a second file name these days too. `None` for a segment without a time.
+/// The day of the earliest and of the latest time of one segment, in `zone`, without a stray
+/// time (`stats::trusted_times`). The question and the note of a second file name these days
+/// too. `None` for a segment without a time.
 pub(super) fn segment_days(segment: &[Point], zone: &TimeZone) -> Option<DateRange> {
     let day = |time: Timestamp| time.to_zoned_datetime(zone.clone()).date();
-    let mut times = segment.iter().filter_map(|point| point.time);
+    let mut times = stats::trusted_times(segment).into_iter();
     let first = times.next()?;
     let (earliest, latest) = times.fold((first, first), |(earliest, latest), time| {
         (earliest.min(time), latest.max(time))

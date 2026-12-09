@@ -35,7 +35,8 @@ pub(crate) fn csv_text(list: &List, library: &Library) -> Result<String> {
                 item.name.as_str(),
                 category.name.as_str(),
                 item.description.as_str(),
-                &row.qty.to_string(),
+                // The format has no `partner`, and such a row counts 0 in every sum of glisr.
+                &if row.flags.partner { 0 } else { row.qty }.to_string(),
                 &item.weight.value().to_string(),
                 "gram",
                 "",

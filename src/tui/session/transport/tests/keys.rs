@@ -42,8 +42,6 @@ fn the_help_takes_the_next_key_and_q_and_ctrl_c_quit() {
     session.leave();
     assert_eq!(session.app.overlay, None);
     press(&mut session, "s");
-    let control_c = Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
-    assert!(session.on_event(&control_c));
     session.on_event(&key(KeyCode::Esc));
     session.left_tab();
     assert!(session.on_event(&key(KeyCode::Char('q'))));

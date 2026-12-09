@@ -194,6 +194,22 @@ fn the_transport_tab_takes_its_keys_and_quits_with_q() {
     release.kind = KeyEventKind::Release;
     assert!(!session.on_event(&Event::Key(release)));
     assert!(session.on_event(&key(KeyCode::Char('q'))));
+}
+
+#[test]
+fn ctrl_c_quits_in_every_tab_also_in_a_text_input() {
+    let (_dir, mut session) = session();
     let control_c = Event::Key(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL));
-    assert!(session.on_event(&control_c));
+    let mut release = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+    release.kind = KeyEventKind::Release;
+    for tab in Tab::ALL {
+        session.change_tab(tab);
+        // `/` opens the filter of Weather, Routes and Gear, and `s` the search of Transport.
+        let input = if tab == Tab::Transport { 's' } else { '/' };
+        session.on_event(&key(KeyCode::Char(input)));
+        assert!(!session.on_event(&key(KeyCode::Char('q'))), "{tab:?}");
+        assert!(!session.on_event(&Event::Key(release)), "{tab:?}");
+        assert!(session.on_event(&control_c), "{tab:?}");
+        session.on_event(&key(KeyCode::Esc));
+    }
 }

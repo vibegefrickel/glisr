@@ -15,8 +15,8 @@ use tuilibr::{
 use crate::{
     model::{Adventure, AdventureId, Coordinate, TransportId, Way},
     tui::transport::{
-        app::{App, Command, Field, KnownPlace, Overlay, Pane, Target, form::same_words},
-        when::{self, LEAVE_AT, hour_after},
+        app::{App, Command, Field, KnownPlace, Overlay, Pane, Target, places},
+        when::{LEAVE_AT, hour_after},
     },
 };
 
@@ -170,12 +170,10 @@ impl App {
             rest: track.clone(),
         };
         self.form.line = spoken.text(self.today()).as_str().into();
-        let read = when::parse(self.form.line.text(), self.today()).map(|read| read.rest);
-        if !read.is_ok_and(|rest| same_words(&rest, &spoken.rest)) {
+        if !self.reads_back(Field::To, &spoken.rest) {
             self.status.error = Some(format!(
-                "the name \"{}\" holds a date or a time: edit the line, then press Enter. The \
-                 save links no adventure.",
-                spoken.rest
+                "{} The save links no adventure.",
+                places::time_in_name(&spoken.rest)
             ));
         }
         let start = self.home_place();
