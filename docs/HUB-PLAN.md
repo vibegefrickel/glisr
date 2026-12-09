@@ -9,24 +9,23 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 
 ## Handoff
 
-- Date: 2026-12-08
-- Commit: fda27c4
-- Done: H11 is done. Offline first, then the web, without a setting. The POIs, the areas (box
-  and map), the elevations and the place names come from the offline copy of Germany and the
-  Czech Republic. O0: the BfN allows the bulk copy (GeoNutzV, "modified"). O5 is dropped.
-- Done: the Routes polish. The map takes the bright slots of the theme: the tracked track
-  LightGreen, the planned track LightMagenta, the areas and the marker LightRed, and the POIs
-  Water LightBlue, Food LightYellow, Sights LightCyan, Stay & go White. Enter enters a box, and
-  `q` leaves it as Esc does. The map follows the marker, takes the keys after a POI and zooms
-  from 0 to 19. A click on the map closes the popup and the dialogs. The area fill skips the
-  points within 1 px.
-- Done: the Transport tab sends no search before today (Transitous answers 400). `gt` and `R`
-  on a past trip search from today.
-- Decisions of the maintainer: the water gaps keep 5 km. The map tiles stay online.
-- Open (agent): nothing planned.
-- Open (user): commit this handoff. Look at the theme colours in Ghostty: lavender and the
-  profile can be soft.
-- Health: `just check` passes (2215 tests). No open review finding. No worker.
+- Date: 2026-12-09
+- Commit: a41e50c
+- Done: the PDF sheets (`081894d`): the adventure sheet (map pages first, then the uncut lists
+  in two columns) and the packing list with its weight chart, with krilla and Berkeley Mono or
+  Menlo. The Waymarked Trails overlay with `zt` and its Referer (`54e509e`). basemap.de is gone,
+  and the sheet always takes OSM Standard. `:sheet` of the Weather tab (12 days in 3 rows of 4)
+  and of the Transport tab (the right pane) (`2fe2741`), with the docs (`a41e50c`). `:sheet`
+  works in every tab.
+- Open (agent): 3 notes of the pre-review of `2fe2741`: the weather file name has no place id
+  (two places of the same name share one PDF), `write_file` repeats the write of
+  `write_packing`, and a weather session test needs Menlo. No worker is live.
+- Open (user): commit this handoff. Decide later: move the ten category colours out of
+  `tui::gear::colors` (the sheets now use `tui::gear`, `tui::weather` and `tui::transport`),
+  and 7 pt or no description on the packing list (a row has about 22 characters for the name).
+  Later in `docs/SHEET-PLAN.md`: fewer POIs on bike tours.
+- Health: `just check` passes on `main`. `cargo deny` warns about the yanked `serde` 1.0.229:
+  `cargo update -p serde`.
 
 ## The workflow of the maintainer
 
