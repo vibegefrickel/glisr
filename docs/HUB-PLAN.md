@@ -10,15 +10,15 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-10
-- Commit: 67e53c2
+- Commit: 2feb948
 - Done (`5fc814c`): the 14 fixes of the repo audit, the CSV flags, the cleanup of old
   downloads, the forecast slack, `Store::adventure(id)` and one Ctrl-C check in the hub.
 - Done (`67e53c2`): the stray GPS times. The times of a segment split at each gap of more
   than 7 days, and the largest group stays, so a tour of 3 weeks in one segment keeps its days.
-- Done (uncommitted): `pois::fetch` checks the cap of `MOST_QUERIES` once, and the same check
+- Done (`2feb948`): `pois::fetch` checks the cap of `MOST_QUERIES` once, and the same check
   gives `web`. `trusted_times` lost an unreachable `let else`.
 - Open (agent): none.
-- Open (user): commit the cap check and the handoff.
+- Open (user): none.
 - Health: `just check` passes (2344 tests, 3 skipped), without a warning. Line coverage is
   95.12 % in `pois/mod.rs` and 100 % in `tracks/stats/mod.rs`. No worker is live.
 
