@@ -180,12 +180,11 @@ pub(crate) fn trusted_times(segment: &[Point]) -> Vec<Timestamp> {
     else {
         return times;
     };
-    let (Some(&first), Some(&last)) = (kept.first(), kept.last()) else {
-        return times;
-    };
+    // `chunk_by` gives no empty group.
+    let range = kept[0]..=kept[kept.len() - 1];
     times
         .into_iter()
-        .filter(|time| (first..=last).contains(time))
+        .filter(|time| range.contains(time))
         .collect()
 }
 

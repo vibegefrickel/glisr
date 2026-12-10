@@ -10,19 +10,17 @@ start and back. The Gear tab is the glisr of `PLAN.md`. The four tabs link to ea
 ## Handoff
 
 - Date: 2026-12-10
-- Commit: 5fc814c
-- Done (`5fc814c`): the 14 fixes of the repo audit. A BfN answer without `features` is an
-  error. The split refuses a changed status or page. A `partner` row exports with qty 0.
-- Done (`5fc814c`): the CSV flags take only `Worn` and `Consumable`. `data update` removes the
-  downloads of old runs. The forecast range has one day of slack on each side.
-- Done (`5fc814c`): `Store::adventure(id)`, one report for the split and the merge, and one
-  Ctrl-C check in the hub. A place hit with a date in its name shows an error.
-- Done (uncommitted): the stray GPS times. The times of a segment split at each gap of more
+- Commit: 67e53c2
+- Done (`5fc814c`): the 14 fixes of the repo audit, the CSV flags, the cleanup of old
+  downloads, the forecast slack, `Store::adventure(id)` and one Ctrl-C check in the hub.
+- Done (`67e53c2`): the stray GPS times. The times of a segment split at each gap of more
   than 7 days, and the largest group stays, so a tour of 3 weeks in one segment keeps its days.
-- Open (agent): `pois::ask_all` can report whether it sent a request, so the cap check in
-  `fetch` goes away (review finding 2).
-- Open (user): commit the stray-time fix. Run `just coverage` for the changed files.
-- Health: `just check` passes (2344 tests, 3 skipped), without a warning. No worker is live.
+- Done (uncommitted): `pois::fetch` checks the cap of `MOST_QUERIES` once, and the same check
+  gives `web`. `trusted_times` lost an unreachable `let else`.
+- Open (agent): none.
+- Open (user): commit the cap check and the handoff.
+- Health: `just check` passes (2344 tests, 3 skipped), without a warning. Line coverage is
+  95.12 % in `pois/mod.rs` and 100 % in `tracks/stats/mod.rs`. No worker is live.
 
 ## The workflow of the maintainer
 

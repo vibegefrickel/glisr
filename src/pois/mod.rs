@@ -69,12 +69,21 @@ pub(crate) async fn fetch(
         });
     }
     // A track over `MOST_QUERIES` sends no request, so `r` needs no pause after it.
-    let web = (1..=overpass::MOST_QUERIES).contains(&queries.len());
+    let over = queries.len() > overpass::MOST_QUERIES;
+    let web = !over && !queries.is_empty();
     let mut note = None;
     let client = http::http_client(overpass::TIMEOUT).map_err(|error| format!("{error:#}"))?;
-    if let Some((text, is_error)) =
+    let problem = if over {
+        let text = format!(
+            "The track needs {} Overpass queries for the POIs, more than {}.",
+            queries.len(),
+            overpass::MOST_QUERIES
+        );
+        Some((text, true))
+    } else {
         ask_all(&client, interpreter, &queries, config, &mut found).await
-    {
+    };
+    if let Some((text, is_error)) = problem {
         // The offline POIs win: a failed web part leaves them in the result with the note.
         if found.is_empty() {
             return if is_error {
@@ -106,14 +115,6 @@ async fn ask_all(
     config: &PoisConfig,
     found: &mut Vec<Poi>,
 ) -> Option<(String, bool)> {
-    if queries.len() > overpass::MOST_QUERIES {
-        let text = format!(
-            "The track needs {} Overpass queries for the POIs, more than {}.",
-            queries.len(),
-            overpass::MOST_QUERIES
-        );
-        return Some((text, true));
-    }
     for query in queries {
         let answer: Answer = match overpass::ask(client, interpreter, &query.text).await {
             Ok(answer) => answer,
